@@ -182,7 +182,16 @@ export interface ViewportBounds {
   readonly top: number;
   readonly right: number;
   readonly bottom: number;
+  readonly innerWidth: number;
+  readonly innerHeight: number;
 }
+
+export type ViewportCaptureResult =
+  | Uint8Array
+  | null
+  | "resize"
+  | "window minimized"
+  | "window hidden";
 
 interface SessionApi {
   sessionReady(): Promise<SessionState | null>;
@@ -193,7 +202,11 @@ interface SessionApi {
 }
 
 export interface DesktopApi extends SessionApi {
-  captureViewport(bounds: ViewportBounds): Promise<Uint8Array | null>;
+  captureViewport(
+    requestId: string,
+    longEdge: number,
+    bounds: ViewportBounds,
+  ): Promise<ViewportCaptureResult>;
   copyDirection(code: string): Promise<void>;
   app(): Promise<AppInfo>;
   projectState(): Promise<ProjectState>;

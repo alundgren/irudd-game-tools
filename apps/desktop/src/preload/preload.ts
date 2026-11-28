@@ -24,7 +24,8 @@ const api: PreloadApi = {
   sessionReady: () => invoke(channels.sessionReady),
   sessionPublish: (update) => invoke(channels.sessionPublish, update),
   sessionRespond: (response) => invoke(channels.sessionRespond, response),
-  captureViewport: (bounds) => invoke(channels.captureViewport, bounds),
+  captureViewport: (requestId, longEdge, bounds) =>
+    invoke(channels.captureViewport, requestId, longEdge, bounds),
   onSessionEvent: (listener) => listen(channels.sessionEvent, listener),
   onSessionRequest: (listener) => listen(channels.sessionRequest, listener),
   onTorsoStudy(listener) {

@@ -573,7 +573,10 @@ export const actions = {
     description:
       "Read live controls and the session cursor. Request a viewport PNG to see the person's current view, including overlays and any visible draft. In a live collaboration, call session_wait when ready for the person's next instruction.",
     input: methodParams["session.read"].mapFields(({ capture }) => ({
-      capture: capture.annotateKey({ description: "Include a PNG of the live viewport." }),
+      capture: capture.annotateKey({
+        description:
+          'Use true for the visible viewport with overlays or "scene" for the rendered scene alone.',
+      }),
     })),
     permission: "read",
   },

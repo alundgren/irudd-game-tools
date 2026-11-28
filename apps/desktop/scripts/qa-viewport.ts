@@ -282,6 +282,29 @@ try {
   await page.getByRole("button", { name: "Colour", exact: true }).click();
   await quiet();
   const initial = await read();
+  await page.evaluate(async () => {
+    const api: unknown = Reflect.get(window, "workshop");
+    const capture: unknown = Reflect.get(Object(api), "captureViewport");
+    const callable = (
+      fn: unknown,
+    ): fn is (request: string, cap: number, bounds: object) => Promise<unknown> =>
+      typeof fn === "function";
+    if (!callable(capture)) throw new Error("The capture bridge is missing.");
+    try {
+      await capture(crypto.randomUUID(), 1568, {
+        left: 0,
+        top: 0,
+        right: 100,
+        bottom: 100,
+        innerWidth,
+        innerHeight,
+      });
+    } catch (error) {
+      if (String(error).includes("No session capture job is active")) return;
+      throw error;
+    }
+    throw new Error("Capture succeeded outside a session job.");
+  });
   assert.equal(initial.state.selection, null);
   assert.ok(isList(initial.snapshot));
   const component = initial.snapshot.find(
@@ -312,7 +335,9 @@ try {
     .waitFor();
   const { magenta, magentaBounds } = await outline();
   await snap("agent-selection-chip.png");
-  const credited = (await read()).state.activity.filter(({ actor }) => actor.id === "viewport-qa");
+  const credited = (await read()).state.activity.filter(
+    ({ actor, label }) => actor.id === "viewport-qa" && label !== "Looked at your view",
+  );
   assert.deepEqual(
     credited.map(({ label }) => label),
     [`Turned camera to Side · Selected ${agentView.inspector.partName}`],
@@ -465,6 +490,8 @@ try {
     const hidden = await minimizing;
     assert.equal(hidden.completedSteps, 2, JSON.stringify(hidden));
     assert.equal(hidden.image?.mediaType, "image/png");
+    assert.equal(hidden.image.overlays, "scene-only");
+    assert.equal(hidden.image.reason, "window minimized");
     assert.ok(Math.max(hidden.image.width, hidden.image.height) <= 1568);
     assert.equal((await read()).state.highlight, null);
     await completed([["selectPart", tailId], ["capture"]]);
@@ -612,10 +639,24 @@ try {
   const viewport = page.locator("#viewport");
   for (const selector of ["[data-viewport-pin]", "[data-part-chip]", "[data-agent-pointer]"])
     await page.locator(selector).filter({ visible: true }).waitFor();
-  const [capture, reference] = await Promise.all([
-    agent.call("session_read", { capture: true }).then(inlineCapture),
+  const [captured, reference] = await Promise.all([
+    agent.call("session_read", { capture: true }),
     viewport.screenshot({ scale: "css", timeout: 5_000 }),
   ]);
+  const capture = inlineCapture(captured);
+  const value = captured["structuredContent"];
+  assert.ok(isJsonObject(value) && isJsonObject(value["image"]));
+  const details = value["image"];
+  assert.equal(details["overlays"], "included");
+  const caption = details["caption"];
+  assert.ok(typeof caption === "string");
+  assert.match(
+    caption,
+    /Selected: Muzzle.*Draft prop-live-muzzle.*yellow hatching on Muzzle.*Pin 1 on Muzzle.*Agent pointer.*Portrait/,
+  );
+  const blocks = captured["content"];
+  assert.ok(isList(blocks));
+  assert.deepEqual(blocks.at(-2), { type: "text", text: details["caption"] });
   await page.locator("[data-agent-pointer]").waitFor({ state: "visible", timeout: 500 });
   writeFileSync(join(shots, "live-mcp.png"), capture);
   writeFileSync(join(shots, "live-playwright.png"), reference);
@@ -661,24 +702,42 @@ try {
   const packageDirectory = dirname(resolve(executable));
   const resources = process.platform === "win32" ? "resources" : "../Resources";
   const client = join(packageDirectory, resources, "app/dist/clients/irudd.mjs");
+  const credentialFile = pair["credentialFile"];
+  const runCli = (flag: string, target: string) =>
+    execFileSync(
+      process.execPath,
+      [client, "session", "read", flag, "--capture-file", target, "--credential", credentialFile],
+      { env, encoding: "utf8", timeout: 15_000, windowsHide: true },
+    );
   const cliImage = join(shots, "live-cli.png");
-  const cli = execFileSync(
-    process.execPath,
-    [
-      client,
-      "session",
-      "read",
-      "--capture",
-      "--capture-file",
-      cliImage,
-      "--credential",
-      pair["credentialFile"],
-    ],
-    { env, encoding: "utf8", timeout: 15_000, windowsHide: true },
-  );
+  const cli = runCli("--capture", cliImage);
   const png = readFileSync(cliImage);
   assert.deepEqual(png.subarray(0, 24), capture.subarray(0, 24));
   assert.match(cli, /live-cli\.png/);
+  assert.match(cli, /"overlays":"included"/);
+  assert.match(cli, /"caption":"Overlays included/);
+  const recent = Date.now();
+  const scene = await agent.call("session_read", { capture: "scene" });
+  const sceneValue = scene["structuredContent"];
+  assert.ok(isJsonObject(sceneValue) && isJsonObject(sceneValue["image"]));
+  assert.equal(sceneValue["image"]["overlays"], "scene-only");
+  assert.equal(sceneValue["image"]["reason"], "scene requested");
+  const scenePng = inlineCapture(scene);
+  writeFileSync(join(shots, "live-scene.png"), scenePng);
+  const cliScene = join(shots, "live-cli-scene.png");
+  assert.match(runCli("--capture-scene", cliScene), /"reason":"scene requested"/);
+  assert.deepEqual(readFileSync(cliScene), scenePng);
+  await page.getByRole("button", { name: "Command palette", exact: true }).click();
+  await page.getByRole("dialog", { name: "Command palette" }).waitFor();
+  const covered = (await agent.call("session_read", { capture: true }))["structuredContent"];
+  assert.ok(isJsonObject(covered) && isJsonObject(covered["image"]));
+  assert.equal(covered["image"]["overlays"], "scene-only");
+  assert.equal(covered["image"]["reason"], "dialog open");
+  await page.keyboard.press("Escape");
+  const looks = (await read()).state.activity.filter(
+    ({ label, at }) => label === "Looked at your view" && at >= recent,
+  );
+  assert.equal(looks.length, 1);
   const tools = await agent.tools();
   assert.doesNotMatch(
     JSON.stringify([initialization["instructions"], tools]),

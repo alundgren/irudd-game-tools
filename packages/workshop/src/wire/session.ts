@@ -119,11 +119,19 @@ export const ActRequest = Schema.Struct({
 });
 export type ActRequest = typeof ActRequest.Encoded;
 
-export const ReadSessionRequest = Schema.Struct({ capture: Schema.optionalKey(Schema.Boolean) });
+const CaptureMode = Schema.Union([Schema.Boolean, Schema.Literal("scene")]);
+export const ReadSessionRequest = Schema.Struct({ capture: Schema.optionalKey(CaptureMode) });
 export type ReadSessionRequest = typeof ReadSessionRequest.Encoded;
 
 export const QueryRequest = Schema.Struct({ query: JsonValue });
 export type QueryRequest = typeof QueryRequest.Encoded;
+
+const ImageDetails = Schema.Struct({
+  overlays: Schema.Literals(["included", "scene-only"]),
+  reason: Schema.optionalKey(Text),
+  caption: Schema.optionalKey(Text),
+});
+export type SessionImageDetails = typeof ImageDetails.Type;
 
 const Image = Schema.Struct({
   id: Id,
@@ -131,6 +139,7 @@ const Image = Schema.Struct({
   byteLength: NumberIndex,
   width: NumberIndex,
   height: NumberIndex,
+  ...ImageDetails.fields,
 });
 export type SessionImage = typeof Image.Type;
 
@@ -219,7 +228,7 @@ export const SessionRequest = Schema.Struct({
     Schema.Struct({
       ...requestFields,
       kind: Schema.Literal("read"),
-      capture: Schema.Boolean,
+      capture: CaptureMode,
       captureLongEdge: Schema.Literal(sessionCaptureLongEdge),
     }),
     Schema.Struct({ ...requestFields, kind: Schema.Literal("query"), query: QueryRequest }),
@@ -242,6 +251,8 @@ export const SessionWindowResult = Schema.Union([
     view: SessionView,
     snapshot: JsonValue,
     imagePng: Schema.optionalKey(Schema.String),
+    imageDetails: Schema.optionalKey(ImageDetails),
+    imageError: Schema.optionalKey(Text),
   }),
   Schema.Struct({ kind: Schema.Literal("query"), result: JsonValue }),
   Schema.Struct({
@@ -249,6 +260,7 @@ export const SessionWindowResult = Schema.Union([
     ...ActFields,
     activity: Schema.optionalKey(Text),
     imagePng: Schema.optionalKey(Schema.String),
+    imageDetails: Schema.optionalKey(ImageDetails),
     confirmLabel: Schema.optionalKey(Text),
   }),
 ]);
@@ -325,6 +337,7 @@ export interface SessionMethodResults {
     readonly state: SessionState;
     readonly snapshot: typeof JsonValue.Type;
     readonly image?: SessionImage;
+    readonly imageError?: string;
     readonly window?: "closed";
     readonly hint?: string;
   };

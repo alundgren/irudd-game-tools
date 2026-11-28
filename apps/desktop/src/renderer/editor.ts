@@ -236,8 +236,11 @@ export function mountEditor(
   }
 
   session.setPersonCommit(commitPerson);
-  session.setCapture((longEdge, signal) =>
-    viewport.captureLive(longEdge, signal, (bounds) => api.captureViewport(bounds)),
+  session.setCapture((longEdge, signal, requestId, sceneOnly) =>
+    viewport.captureWindow(longEdge, signal, {
+      captureViewport: (cap, bounds) => api.captureViewport(requestId, cap, bounds),
+      sceneOnly,
+    }),
   );
   session.setCamera(() => viewport.sessionCamera());
 

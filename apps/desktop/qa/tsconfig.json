@@ -4,5 +4,5 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": ["node"]
   },
-  "include": ["art", "shape", "human", "player", "recovery", "update"]
+  "include": ["art", "capture", "shape", "human", "player", "recovery", "update"]
 }

@@ -118,21 +118,20 @@ async function quiet(agent: WorkshopClient) {
 async function captureAtTwoX(page: Page, agent: WorkshopClient) {
   assert.equal(await page.evaluate(() => devicePixelRatio), 2);
   await page.waitForFunction((limit) => {
-    const canvas = document.querySelector<HTMLCanvasElement>("#viewport canvas");
-    return canvas && Math.max(canvas.width, canvas.height) > limit;
+    const bounds = document.querySelector("#viewport")?.getBoundingClientRect();
+    return bounds && Math.max(bounds.width, bounds.height) * devicePixelRatio > limit;
   }, sessionCaptureLongEdge);
-  const [width, height] = await page.locator("#viewport canvas").evaluate((node) => {
-    if (!(node instanceof HTMLCanvasElement)) throw new Error("The viewport canvas is missing.");
-    return [node.width, node.height] as const;
+  const [width, height] = await page.locator("#viewport").evaluate((node) => {
+    const bounds = node.getBoundingClientRect();
+    return [bounds.width * devicePixelRatio, bounds.height * devicePixelRatio] as const;
   });
   const result = await agent.call("session.read", { capture: true });
   const image = result.image;
   assert.ok(image);
+  assert.equal(image.overlays, "included");
   const scale = sessionCaptureLongEdge / Math.max(width, height);
-  assert.deepEqual(
-    [image.width, image.height],
-    [Math.round(width * scale), Math.round(height * scale)],
-  );
+  assert.ok(Math.abs(image.width - Math.round(width * scale)) <= 1);
+  assert.ok(Math.abs(image.height - Math.round(height * scale)) <= 1);
   assert.ok((await litPixels(page, (await readSessionImage(agent, image.id)).bytes)) > 0.1);
   console.log(
     `2× viewport capture: ${width}×${height} to ${image.width}×${image.height}, ${image.byteLength} bytes`,
@@ -171,6 +170,10 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     const initial = await agent.call("session.read", {});
     assert.ok(initial.state.windowId);
     assert.equal(initial.state.stage, mode === "host" ? "start" : "test");
+    if (mode === "host") {
+      const missing = await agent.call("session.read", { capture: true });
+      assert.equal(missing.imageError, "No viewport: Start stage");
+    }
     await page
       .locator("#viewport canvas")
       .evaluate((canvas) => Reflect.set(window, "qaWorkshopCanvas", canvas));

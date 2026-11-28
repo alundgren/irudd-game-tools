@@ -127,7 +127,7 @@ interface Image {
 type Job =
   | {
       readonly kind: "read";
-      readonly capture: boolean;
+      readonly capture: NonNullable<ReadSessionRequest["capture"]>;
       readonly captureLongEdge: typeof sessionCaptureLongEdge;
     }
   | { readonly kind: "query"; readonly query: QueryRequest }
@@ -354,6 +354,7 @@ export class LiveSession {
         snapshot: null,
         window: "closed",
         hint: windowHint,
+        ...(input.capture ? { imageError: "No viewport: workshop window closed" } : {}),
       };
     }
     const previous = this.view;
@@ -370,12 +371,16 @@ export class LiveSession {
       if (this.activeAct?.owner !== owner) this.touch(owner, "ready", focusPart(response.view));
       const image =
         input.capture && response.imagePng
-          ? this.keepImage(imageOwner, this.imageBytes(response.imagePng))
+          ? this.keepImage(imageOwner, this.imageBytes(response.imagePng), response.imageDetails)
           : undefined;
+      if (image && actor.kind === "agent") this.recordCapture(actor, response.view);
       return {
         state: this.forActor(this.changed(), actor),
         snapshot: response.snapshot,
         ...(image ? { image } : {}),
+        ...(!image && input.capture
+          ? { imageError: response.imageError ?? "No viewport: capture unavailable" }
+          : {}),
       };
     } finally {
       if (this.agents.get(owner)?.status === "looking") this.mark(owner, "ready");
@@ -478,11 +483,14 @@ export class LiveSession {
         return {
           ...this.outcome(active, "waiting-for-person"),
           confirmId: confirm.id,
-          ...(bytes ? { image: this.keepImage(imageOwner, bytes) } : {}),
+          ...(bytes ? { image: this.keepImage(imageOwner, bytes, response.imageDetails) } : {}),
         };
       }
       const applied = await this.applyAct(active);
-      const image = bytes && !active.canceled ? this.keepImage(imageOwner, bytes) : undefined;
+      const image =
+        bytes && !active.canceled
+          ? this.keepImage(imageOwner, bytes, response.imageDetails)
+          : undefined;
       return this.endAct(
         active,
         active.canceled ? "canceled" : "completed",
@@ -877,7 +885,11 @@ export class LiveSession {
     return bytes;
   }
 
-  private keepImage(owner: string, bytes: Buffer): SessionImage {
+  private keepImage(
+    owner: string,
+    bytes: Buffer,
+    details: Pick<SessionImage, "overlays" | "reason" | "caption"> = { overlays: "scene-only" },
+  ): SessionImage {
     const now = this.now();
     for (const [id, image] of this.images)
       if (image.owner === owner || image.expires <= now) this.images.delete(id);
@@ -889,9 +901,23 @@ export class LiveSession {
       byteLength: bytes.length,
       width: bytes.readUInt32BE(16),
       height: bytes.readUInt32BE(20),
+      ...details,
     } as const;
     this.images.set(ref.id, { ref, owner, bytes, expires: now + imageLifetimeMs });
     return ref;
+  }
+
+  private recordCapture(actor: Actor, view: SessionView): void {
+    const label = "Looked at your view";
+    const now = this.now();
+    this.activity = this.activity.filter(
+      (entry) =>
+        entry.actor.kind !== actor.kind ||
+        entry.actor.id !== actor.id ||
+        entry.label !== label ||
+        now - entry.at >= 3_000,
+    );
+    this.record(actor, "look", label, focusPart(view), null, view.camera);
   }
 
   private record(

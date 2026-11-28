@@ -25,7 +25,7 @@
     "qa:player": "node --import ../../packages/document/test/support/register.ts scripts/qa-player.ts",
     "qa:character": "node --import ../../packages/document/test/support/register.ts scripts/qa-character.ts",
     "qa:adult": "node --import ../../packages/document/test/support/register.ts scripts/qa-adult.ts",
-    "test": "node --import ../../packages/document/test/support/register.ts --test \"qa/{update,human,art}/*.test.ts\"",
+    "test": "node --import ../../packages/document/test/support/register.ts --test \"qa/{update,human,art,capture}/*.test.ts\"",
     "test:ui": "vp test run --root ../.. --project desktop-ui",
     "test:recovery": "node --import ../../packages/document/test/support/register.ts --test \"qa/recovery/*.test.ts\"",
     "package": "node --import ../../packages/document/test/support/register.ts scripts/package.ts",

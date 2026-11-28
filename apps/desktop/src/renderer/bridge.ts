@@ -11,6 +11,7 @@ import type {
   ProjectState,
   SteerNotice,
   UpdateStatus,
+  ViewportCaptureResult,
   WindowMethod,
 } from "../shared/api.js";
 
@@ -121,10 +122,15 @@ export function bridge(): DesktopApi {
       check(await api.sessionPublish(update), isSessionState, "session state"),
     sessionRespond: async (response) =>
       check(await api.sessionRespond(response), isBoolean, "session response acknowledgment"),
-    captureViewport: async (bounds) =>
+    captureViewport: async (requestId, longEdge, bounds) =>
       check(
-        await api.captureViewport(bounds),
-        (v): v is Uint8Array | null => v === null || v instanceof Uint8Array,
+        await api.captureViewport(requestId, longEdge, bounds),
+        (v): v is ViewportCaptureResult =>
+          v === null ||
+          v === "resize" ||
+          v === "window minimized" ||
+          v === "window hidden" ||
+          v instanceof Uint8Array,
         "viewport capture",
       ),
     onSessionEvent: (listener) => api.onSessionEvent(listener),

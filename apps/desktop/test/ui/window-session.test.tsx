@@ -15,6 +15,7 @@ import { DraftChanges, NameEdit } from "../../src/renderer/draft-fields.js";
 import { createWindowStore } from "../../src/renderer/window-state.js";
 import { createCommandRegistry, type WindowCommand } from "../../src/renderer/commands.js";
 import { createPanelRegistry } from "../../src/renderer/panel-registry.js";
+import { captureViewportFrame } from "../../src/renderer/viewport-capture.js";
 
 async function fixture() {
   const windowId = crypto.randomUUID();
@@ -122,8 +123,104 @@ async function fixture() {
       cursor: state.cursor,
       change: { kind: "state", state: { ...state, pendingConfirm: { id: actId, actor, label } } },
     });
-  return { session, store, start, responses, humanCommit, personEvent, confirm, request };
+  return {
+    session,
+    store,
+    start,
+    responses,
+    humanCommit,
+    personEvent,
+    confirm,
+    request,
+    windowId,
+    actor,
+  };
 }
+
+test("capture reads report a scene fallback and stop on cancellation", async () => {
+  const { session, store, request, responses, windowId, actor } = await fixture();
+  const read = (capture: true | "scene" = true) => {
+    const job = {
+      kind: "read",
+      requestId: crypto.randomUUID(),
+      windowId,
+      actor,
+      capture,
+      deadline: Date.now() + 8_000,
+      captureLongEdge: sessionCaptureLongEdge,
+    } as const;
+    request(job);
+    return job;
+  };
+  const compose = vi.fn(async () => null);
+  const scene = vi.fn(async () => new Uint8Array([1, 2, 3]));
+  try {
+    read();
+    await waitFor(() =>
+      expect(responses.at(-1)).toMatchObject({
+        outcome: { ok: true, value: { imageError: "No viewport: Start stage" } },
+      }),
+    );
+    store.set({ stage: "refine", libraryOpen: true });
+    read();
+    await waitFor(() =>
+      expect(responses.at(-1)).toMatchObject({
+        outcome: { ok: true, value: { imageError: "No viewport: library open" } },
+      }),
+    );
+    store.set({ libraryOpen: false });
+    session.setCapture((_cap, signal, _id, sceneOnly) =>
+      captureViewportFrame(signal, scene, compose, () => false, sceneOnly),
+    );
+    read();
+    await waitFor(() =>
+      expect(responses.at(-1)).toMatchObject({
+        outcome: {
+          ok: true,
+          value: {
+            imagePng: "AQID",
+            imageDetails: { overlays: "scene-only", reason: "window not composited" },
+          },
+        },
+      }),
+    );
+    read("scene");
+    await waitFor(() =>
+      expect(responses.at(-1)).toMatchObject({
+        outcome: { ok: true, value: { imageDetails: { reason: "scene requested" } } },
+      }),
+    );
+    expect(compose).toHaveBeenCalledTimes(1);
+    const retry = vi.fn(async (): Promise<Uint8Array | "resize"> => new Uint8Array([4, 5, 6]));
+    retry.mockResolvedValueOnce("resize");
+    session.setCapture((_cap, signal) => captureViewportFrame(signal, scene, retry, () => false));
+    read();
+    await waitFor(() =>
+      expect(responses.at(-1)).toMatchObject({
+        outcome: { ok: true, value: { imagePng: "BAUG", imageDetails: { overlays: "included" } } },
+      }),
+    );
+    expect(retry).toHaveBeenCalledTimes(2);
+    let complete = () => {};
+    const waiting = () =>
+      new Promise<null>((resolve) => {
+        complete = () => resolve(null);
+      });
+    session.setCapture((_cap, signal) => captureViewportFrame(signal, scene, waiting, () => false));
+    const job = read();
+    request({ kind: "cancel", windowId, requestId: job.requestId });
+    complete();
+    await waitFor(() =>
+      expect(responses.at(-1)).toMatchObject({
+        requestId: job.requestId,
+        outcome: { ok: false, message: "The host canceled the workshop action." },
+      }),
+    );
+    expect(scene).toHaveBeenCalledTimes(2);
+  } finally {
+    session.dispose();
+  }
+});
 
 test("workshop acts preserve the origin of asynchronous field and button edits", async () => {
   const { session, store, start, responses, humanCommit, personEvent, confirm } = await fixture();
