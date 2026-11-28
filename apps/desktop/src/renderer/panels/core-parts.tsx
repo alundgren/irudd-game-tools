@@ -61,12 +61,20 @@ function openPart(context: Pick<ReturnType<typeof useWorkshopWindow>, "store">, 
 
 type SelectionCommand = WindowCommand & { chip?: "quick" | "menu" };
 const chip = (
-  command: Omit<SelectionCommand, "home" | "tier" | "group" | "deck">,
-): SelectionCommand => ({ home: "Refine › Part", tier: 2, group: "selection", ...command });
+  command: Omit<SelectionCommand, "home" | "tier" | "group" | "deck" | "category">,
+): SelectionCommand => ({
+  home: "Refine › Part",
+  tier: 2,
+  group: "selection",
+  category: "Shape",
+  ...command,
+});
 
 export const partCommands: readonly SelectionCommand[] = [
   chip({
     id: "part-nudge",
+    description: "Adjust the position of the selected part.",
+    navigation: "Refine",
     label: "Nudge",
     exposure: "look",
     chip: "quick",
@@ -75,6 +83,7 @@ export const partCommands: readonly SelectionCommand[] = [
   }),
   chip({
     id: "part-protect",
+    description: "Keep the selected shape available but protected during agent edits.",
     label: "Keep shape in AI edits",
     exposure: "look",
     chip: "quick",
@@ -90,6 +99,8 @@ export const partCommands: readonly SelectionCommand[] = [
   }),
   chip({
     id: "part-add",
+    description: "Find the construction tools for this part.",
+    navigation: "Refine",
     label: "Add a part",
     exposure: "look",
     chip: "menu",
@@ -99,6 +110,9 @@ export const partCommands: readonly SelectionCommand[] = [
     chip({
       id: mirror ? "part-mirror" : "part-duplicate",
       label: mirror ? "Mirror branch" : "Duplicate branch",
+      description: mirror
+        ? "Copy the selected branch on the opposite side."
+        : "Copy the selected branch.",
       exposure: "draft",
       chip: "menu",
       shortcut: mirror ? "Mod+M" : "Shift+D",
@@ -128,6 +142,7 @@ export const partCommands: readonly SelectionCommand[] = [
   ),
   chip({
     id: "part-remove",
+    description: "Delete the selected part and its descendants.",
     label: "Remove branch",
     exposure: "draft",
     chip: "menu",
@@ -159,6 +174,7 @@ export const partCommands: readonly SelectionCommand[] = [
   }),
   chip({
     id: "part-seat",
+    description: "Fit the selected surface onto the parent.",
     label: "Seat or release",
     exposure: "look",
     chip: "menu",
@@ -167,6 +183,7 @@ export const partCommands: readonly SelectionCommand[] = [
   }),
   chip({
     id: "part-release",
+    description: "Free the selected surface from its parent fit.",
     label: "Release seated surface",
     exposure: "draft",
     chip: "menu",
@@ -183,6 +200,7 @@ export const partCommands: readonly SelectionCommand[] = [
   }),
   chip({
     id: "part-shuffle-region",
+    description: "Explore another shape for the selected region.",
     label: "Shuffle selected region",
     exposure: "draft",
     chip: "menu",
@@ -219,6 +237,8 @@ export const partCommands: readonly SelectionCommand[] = [
   }),
   chip({
     id: "part-graft-open",
+    description: "Choose a donor and an attachment mode.",
+    navigation: "Refine",
     label: "Choose a graft source",
     exposure: "look",
     chip: "menu",
@@ -230,6 +250,7 @@ export const partCommands: readonly SelectionCommand[] = [
   }),
   chip({
     id: "part-pin",
+    description: "Leave a viewport marker for your agent.",
     label: "Pin selection",
     exposure: "look",
     chip: "menu",

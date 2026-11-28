@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { callEditor, launchEditor } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
-import { selectPart, tab } from "./core-controls.js";
+import { tab } from "./core-controls.js";
 import { countControls } from "./window-controls.js";
 
 const [, , main, branch] = process.argv;
@@ -72,16 +72,13 @@ for (const { name, ...fixture } of fixtures) {
         mainTotal = count.total;
         console.log(JSON.stringify({ name, build, part, renderer, ...count }));
       } else {
-        await tab(page, "Refine");
-        assert.ok(part);
-        await selectPart(page, part);
         await page.mouse.move(0, 0);
         const cap = Math.floor(mainTotal / 2);
         for (const stage of stages) {
           await tab(page, stage);
           const count = await countControls(page);
           if (count.total > cap) missed++;
-          console.log(JSON.stringify({ name, build, stage, cap, part, renderer, ...count }));
+          console.log(JSON.stringify({ name, build, stage, cap, renderer, ...count }));
         }
       }
       assert.deepEqual(await security(), { requests: [], violations: [] });

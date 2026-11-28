@@ -209,6 +209,7 @@ try {
   await createHuman(page, 491);
   await page.locator('[data-stage="draft"]').waitFor();
   await tab(page, "Refine");
+  await page.getByRole("button", { name: "Shading", exact: true }).waitFor();
   if (adultWardrobeParams(await loadedDocument())?.outfit !== "Anatomy")
     await afterEdit(() => page.locator("#viewport").press("Shift+b"));
   await camera(page, "Front");
@@ -222,16 +223,18 @@ try {
   assert.ok(box);
   const ring = page.locator(".skin-brush-ring");
   let skin: { x: number; y: number } | undefined;
-  for (const row of [0.49, 0.42, 0.35, 0.56, 0.63, 0.28]) {
-    for (const column of [0.53, 0.5, 0.47, 0.56, 0.44]) {
-      const candidate = { x: box.x + box.width * column, y: box.y + box.height * row };
+  for (let row = 2; row <= 18 && !skin; row++) {
+    for (let column = 3; column <= 17; column++) {
+      const candidate = {
+        x: box.x + (box.width * column) / 20,
+        y: box.y + (box.height * row) / 20,
+      };
       await page.mouse.move(candidate.x, candidate.y);
       if (await ring.isVisible()) {
         skin = candidate;
         break;
       }
     }
-    if (skin) break;
   }
   assert.ok(skin, "Find a point where the connected-skin brush is visible.");
   const { x, y } = skin;

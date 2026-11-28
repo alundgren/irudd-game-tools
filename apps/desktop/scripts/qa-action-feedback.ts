@@ -211,5 +211,5 @@ try {
     for (const { action, longestGapMs } of results)
       assert.ok(longestGapMs < 950, action + " should split the mesh build across frames.");
 } finally {
-  await app.close();
+  await app.close(baseline ? undefined : { discardUntitled: true });
 }

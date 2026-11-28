@@ -172,14 +172,14 @@ test("capture reads report a scene fallback and stop on cancellation", async () 
         },
       }),
     );
-    store.set({ stage: "refine", libraryOpen: true, banner: null });
+    store.set({ stage: "export", checkFileOpen: true, banner: null });
     read();
     await waitFor(() =>
       expect(responses.at(-1)).toMatchObject({
-        outcome: { ok: true, value: { imageError: "No viewport: library open" } },
+        outcome: { ok: true, value: { imageError: "No character viewport: file check open" } },
       }),
     );
-    store.set({ libraryOpen: false });
+    store.set({ stage: "refine", checkFileOpen: false });
     session.setCapture((_cap, signal, _id, sceneOnly) =>
       captureViewportFrame(signal, scene, compose, () => false, sceneOnly),
     );
@@ -856,6 +856,8 @@ test("registries preserve the first ID and reject a fourth deck move or a second
   const move = (id: string, primary = false): WindowCommand => ({
     id,
     label: id,
+    category: "Shape",
+    description: "Perform a test edit.",
     home: "Draft",
     exposure: "look",
     tier: 1,

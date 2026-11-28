@@ -120,7 +120,7 @@ The renderer sends a refinement with `art.request` and an `ArtBrief` whose `kind
 
 ## Collaboration mounts
 
-Keep the shared provider in `workshop-context.ts`, including its `api` field. The shell controls the character and file Popover with `state.characterMenuOpen`. Its trigger has the accessible name **Character and file actions**, and the menu renders registered commands `start-new`, `character-save`, `character-open` and `tab-library` plus the `characterMenu` slot. The stage and draft transitions clear the open state. The remaining legacy project fields need `keepMounted` until project controls move to React.
+Keep the shared provider in `workshop-context.ts`, including its `api` field. Start owns recent characters and projects. The `startFiles` slot holds saved variations and alternates. Electron’s native File menu invokes the renderer’s project and character actions through the preload API. The `exportResult` and `checkFile` slots sit inside Export. Leaving Export closes the file check.
 
 Register `collaborationCommands` and `collaborationPanels` once in the renderer entry. `SteeringChat`, `WorkshopUpdates`, `DraftControls`, `Timeline` and `RevisionHistory`, `Agents`, and `VariationSettings` replace the legacy mounts `mountSteering`, `mountUpdates`, `mountProposals`, `mountHistory`, `mountAgents`, and `mountVariation`. The editor owns `createArtwork`, `createProposalReview`, `createVariation`, and `personHistory` for its lifetime. Keep those controllers when removing legacy mounts. The Library player is scoped to the workshop window and pauses while its panel is hidden.
 

@@ -96,12 +96,12 @@
   width: 100%;
 }
 
-.shell-library .panel {
+.shell-check-file .panel {
   min-height: 0;
   overflow: auto;
 }
 
-.shell-library .entries li {
+.shell-check-file .entries li {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
@@ -191,7 +191,7 @@
   background: var(--danger);
 }
 
-.shell-library .pl-shots img {
+.shell-check-file .pl-shots img {
   max-width: 100%;
 }
 

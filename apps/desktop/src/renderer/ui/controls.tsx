@@ -43,7 +43,6 @@ export function ActionButton({
   const error = result && "error" in result ? result.error : undefined;
   const label = (content: ReactNode, pending: boolean) => (
     <span data-workshop-label>
-      {yoursOnly && <span data-workshop-lock aria-hidden="true" />}
       {(iconSlot || pending || (result && "done" in result)) && (
         <span data-workshop-action-icon aria-hidden="true">
           {pending ? (

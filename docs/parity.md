@@ -4,7 +4,7 @@ This is the coverage map for the React workshop. The stages and breadcrumbs in
 the table start from the loaded character unless the home is on the Start
 launchpad. Fixtures are public examples. The [design specification](design/workshop-ui.md#6-where-everything-went)
 also maps the desktop's common surfaces, including history, pairing, policy and
-the GLB Library.
+the player in Export.
 
 Every capability is reachable from its tab or the palette.
 
@@ -77,13 +77,13 @@ absent.
 | 56 | Add visual references | Refine › Refs › Pictures (drop zone, role) | `qa:character` |
 | 57 | Request and apply painted edits | REQUEST ARTWORK split button (kind menu) → brief in chat; selection chip › Painted edit; reply arrives in the draft bar (see 57a–57c) | `qa:art` |
 | 58 | Refine a proposal, compare it or keep an alternate | Draft bar › Adjust, Compare (hold B), ⋯ Keep as alternate, Earlier proposals, Export or Import refinement (see 58a–58b) | `qa:art`, `qa:agent-drafts` |
-| 59 | Inspect a game export | Export bay (renders + metrics); Proposal export review for a pending draft (see 59a) | `qa:review`, `qa:player` |
+| 59 | Inspect a game export | Export › Check file for a GLB or the Game preset preview; Proposal export review for a pending draft (see 59a) | `qa:review`, `qa:player` |
 | 60 | Generate a starting form by archetype, colouring and family, dealt from the browser's family deck and biomes | Start launchpad cards; the creature drawer adds Biome (see 60a) | `qa:character` |
 | 61 | Trace artwork manually to build a character | Launchpad › Trace from artwork → Trace workbench (see 61a–61f) | `qa:portraits` |
 | 62 | Reuse a turnaround on other regions | Trace workbench / Refs › Tracing › Reuse turnaround (see 62a) | `qa:portraits` |
-| 63 | Save and open form files and choose export options | Character switcher › Save/Open; Export inspector | `qa:character`, `qa:player` |
+| 63 | Save and open form files and choose export options | Native File menu; Export settings | `qa:character`, `qa:player` |
 | 64 | Graft a part from a saved form | Part › Part construction › Graft drill-in; outliner context menu (see 64a–64b) | `qa:character` |
-| 65 | Save and revisit variations and alternates | Character switcher › Variations and alternates; draft bar ⋯ Keep (see 65a) | `qa:art` |
+| 65 | Save and revisit variations and alternates | Start › Variations and alternates; draft bar ⋯ Keep (see 65a) | `qa:art` |
 | 66 | Open reference studies | Start launchpad › Starters and studies (see 66a–66b) | `qa:portraits` |
 | 6a | Load a mesh or installed example, set units and orientation, compare side by side, with a wipe, an overlay or a deviation map | Fitting room › Alignment and comparison view | `qa:reference-parity` |
 | 6b | Fit measurements and local contours for the whole body or a region; set stature and rest the arms at the reference angle; undo a step or start over | Fitting room › Fit shape; Apply to character records one History edit | `qa:reference-parity` |
@@ -175,7 +175,7 @@ measurements. Each QA runner launches its own project and state.
 | `qa:clutter` | `<main-exe> <branch-exe>` | Changes to the controls visible by default |
 | `qa:art` | `--packaged <bundle-directory>` | Brief transport, image import and the proposal lifecycle |
 | `qa:review` | `--packaged <bundle-directory>` | Offscreen render comparisons, export formats and wardrobe scenes |
-| `qa:player` | `--packaged <exe>` | GLB player, project export or Library changes |
+| `qa:player` | `--packaged <exe>` | GLB player, project export or Check file changes |
 | `qa:window-shell`, `qa:viewport`, `qa:agent-drafts` | `<exe> <temporary-output>` | Shell, capture, live session or draft review changes |
 | `qa:action-feedback` | `<exe> <directory>` | Busy and done states, renderer frame gaps, affected parts and export cancellation at 1024 by 700 |
 | `qa:design-system` | Build desktop first. Set `IRUDD_QA_VISIBLE=1`. | Tokens, keyboard behavior, fonts, reduced motion or CSP changes |
@@ -200,10 +200,10 @@ Structural regions with negative `tabindex` are focus destinations and are
 excluded. Actual controls in roving groups remain eligible to be grouped.
 
 Main at `14397b2` uses one editor view, so its count applies to each stage.
-Every fixture has the same part selected on both builds. The fixtures and
-generated seed are the same across builds. Counts use each stage's default
-tab and leave all disclosures untouched. Contextual edits that appear without
-a disclosure count whenever the default tab shows them.
+The runner selects the reference part on this legacy build. It measures the
+staged build with no selection and no sections manually expanded. The fixtures
+and generated seed are the same across builds. The table records an earlier
+run in which both builds had the reference part selected.
 
 | View | Feline Worker | Adult, seed 4242 | Creature, seed 4242 |
 | --- | ---: | ---: | ---: |
@@ -357,8 +357,11 @@ command was measured once in this review.
 
 ### Together
 
-On the person's machine, open a fresh starter and connect Claude Code or Codex.
-Have the agent read the window and wait for a message. Start a 15-minute timer.
+Open the installed Irudd Workshop and create a fresh starter. Beside **Open
+agent chat**, open the presence menu and choose **Connect Claude Code / Codex**.
+Check the registration status, start a new session in a connected client and ask
+it to use Irudd Workshop. Have the agent read the window and wait for a message.
+Start a 15-minute timer.
 Keep the person in the workshop. Ask them to select a part, request a change in
 chat, watch the agent point or turn the camera, interrupt the camera, review
 the draft with **B**, and accept or request an adjustment. Have the agent wait
@@ -367,7 +370,7 @@ moment the person cannot explain the agent's state or action. At the end ask
 “How often did you need the terminal?”, “When did you lose track of what the
 agent was doing?” and “How did this compare with your usual workflow?”
 
-### First run
+### Viewport and posing
 
 - In Test, turn on Joints (J) and select a joint from the chip or the character.
   Check its affected surface, pivot, label and rotation rings. Move over a
@@ -381,10 +384,14 @@ agent was doing?” and “How did this compare with your usual workflow?”
   camera-facing surface. Cancel with Escape, then repeat and click to commit.
   Activate the button with Enter to place the shape nearest the view centre.
 
-Launch a packaged app with fresh app state for someone who has never used the
+### First run
+
+Launch the installed app with fresh app state for someone who has never used the
 workshop. Give only this task sentence. “Make a winged creature, give it longer
-wings, watch it fly and export a GLB.” Watch quietly and record any hesitation
-or point where progress stops. Afterwards ask “What did the big buttons do?”,
-“Where would you change the wing membrane colour?” and “What was your first
-impression of the look?” The observer records whether the GLB exists and the
-person's responses.
+wings, watch it fly and export a GLB.” Watch quietly and record any hesitation.
+Record whether Export shows the file name, path and size, and whether the person
+finds **Check file**. Then ask them to connect Claude Code or Codex. Observe
+whether they find **Connect Claude Code / Codex** in the presence menu and can
+start a fresh client session and ask it to use Irudd Workshop. Afterwards ask
+what the big buttons did, where they would change wing membrane colour and what
+their first impression of the look was.

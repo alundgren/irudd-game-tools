@@ -681,7 +681,7 @@ try {
   assert.match(runCli("--capture-scene", cliScene), /"reason":"scene requested"/);
   assert.ok(readFileSync(cliScene).equals(scenePng), "CLI and MCP scene captures match");
   await page.keyboard.press("Control+k");
-  await page.getByRole("dialog", { name: "Command palette" }).waitFor();
+  await page.getByRole("dialog", { name: "Everything drawer" }).waitFor();
   const covered = (await agent.call("session_read", { capture: true }))["structuredContent"];
   assert.ok(isJsonObject(covered) && isJsonObject(covered["image"]));
   assert.equal(covered["image"]["overlays"], "scene-only");

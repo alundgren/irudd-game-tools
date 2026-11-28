@@ -27,7 +27,7 @@ export function Alternates() {
 }
 
 function AlternateShelf({ project }: { project: string }) {
-  const { state, editor, session } = useWorkshopWindow();
+  const { state, editor, session, store } = useWorkshopWindow();
   const [covers, setCovers] = useState<readonly AlternateCover[]>([]);
   const [label, setLabel] = useState("");
   const [remove, setRemove] = useState<AlternateCover>();
@@ -77,8 +77,10 @@ function AlternateShelf({ project }: { project: string }) {
               "Compare saved variation",
             )) &&
             !agent
-          )
+          ) {
+            if (store.read().stage === "start") store.switchStage("refine");
             await editor.showDraftGhost(id);
+          }
         },
         { event },
       )

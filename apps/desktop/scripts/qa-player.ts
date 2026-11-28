@@ -8,7 +8,7 @@ import { build } from "vite-plus";
 import { repository } from "../../../tools/build/bundle-report.js";
 import { appDir, appEnvironment, electronExecutable } from "./electron.js";
 
-import { checkLibrary } from "./library-check.js";
+import { checkExportPlayer } from "./export-player-check.js";
 
 const { values } = parseArgs({
   args: process.argv.slice(2).filter((argument) => argument !== "--"),
@@ -63,7 +63,7 @@ try {
   });
   console.log(code === 0 ? "player check passed" : "player check FAILED");
   if (code === 0 && values.packaged)
-    await checkLibrary(resolve(values.packaged), values.screenshots);
+    await checkExportPlayer(resolve(values.packaged), values.screenshots);
   process.exitCode = code;
 } finally {
   rmSync(out, { recursive: true, force: true });

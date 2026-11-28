@@ -30,7 +30,7 @@ const clients: ReadonlyArray<AgentClient> = [
   },
 ];
 
-export const agentsUsage = `Usage: irudd agents <connect|disconnect|status> [--command <file>]
+export const agentsUsage = `Usage: irudd agents <connect|disconnect|status> [--command <file>] [--json]
 
 Register the workshop MCP server with the agents on this machine, so every
 Claude Code and Codex session can use the running Irudd Workshop without
@@ -45,6 +45,7 @@ installing one of those agents.
 Options:
   --command <file>   The irudd launcher to register (default: the launcher
                      running this command).
+  --json             Report a structured registration result.
   -h, --help         Show this help.
 `;
 
@@ -73,9 +74,9 @@ function run(executable: string, args: ReadonlyArray<string>): { code: number; o
     ? spawnSync(
         process.env["ComSpec"] ?? "cmd.exe",
         ["/d", "/s", "/c", `"${[executable, ...args].map(quote).join(" ")}"`],
-        { encoding: "utf8", windowsVerbatimArguments: true, timeout: 60_000 },
+        { encoding: "utf8", windowsVerbatimArguments: true, windowsHide: true, timeout: 60_000 },
       )
-    : spawnSync(executable, [...args], { encoding: "utf8", timeout: 60_000 });
+    : spawnSync(executable, [...args], { encoding: "utf8", windowsHide: true, timeout: 60_000 });
   return {
     code: result.status ?? 1,
     output: `${result.stdout ?? ""}${result.stderr ?? ""}${result.error ? String(result.error) : ""}`,
@@ -88,6 +89,20 @@ function serverCommand(launcher: string): ReadonlyArray<string> {
 
 const normalized = (text: string) => text.replace(/\\/g, "/").toLowerCase();
 
+type Registration = "set-up" | "not-set-up" | "not-installed" | "other" | "error";
+type RegistrationResult = {
+  client: string;
+  status: Registration;
+  message?: string;
+  matchesLauncher?: boolean;
+};
+
+function workshopCommand(output: string) {
+  const command = /^[ \t]*(?:command|args):[ \t]*(.*)$/gim;
+  const invocation = [...output.matchAll(command)].map((match) => match[1]).join(" ");
+  return /(?:^|[/\\])irudd(?:\.exe|\.cmd)?["']?[ \t]+mcp(?:\s|$)/i.test(invocation);
+}
+
 export function runAgents(
   argv: ReadonlyArray<string>,
   out: (text: string) => void,
@@ -98,7 +113,11 @@ export function runAgents(
     parsed = parseArgs({
       args: [...argv],
       allowPositionals: true,
-      options: { command: { type: "string" }, help: { type: "boolean", short: "h" } },
+      options: {
+        command: { type: "string" },
+        json: { type: "boolean" },
+        help: { type: "boolean", short: "h" },
+      },
     });
   } catch (error) {
     err(
@@ -121,57 +140,78 @@ export function runAgents(
     return 2;
   }
   const launcher = launcherOption ? path.resolve(launcherOption) : undefined;
-  let failed = false;
-  let found = 0;
+  const results: RegistrationResult[] = [];
   for (const client of clients) {
+    const report = (status: Registration, message?: string, matchesLauncher?: boolean) =>
+      results.push({
+        client: client.label,
+        status,
+        ...(message ? { message } : {}),
+        ...(matchesLauncher === undefined ? {} : { matchesLauncher }),
+      });
     const executable = findExecutable(client.executable);
     if (!executable) {
-      out(`${client.label}: not installed.`);
+      report("not-installed");
       continue;
     }
-    found++;
     const current = run(executable, client.get);
     const registered = current.code === 0;
-    const ours =
+    const targetMatches =
       registered &&
       launcher !== undefined &&
       normalized(current.output).includes(normalized(launcher));
-    if (action === "status") {
-      out(
-        `${client.label}: ${registered ? (ours || launcher === undefined ? "connected" : `has another "${serverName}" server`) : "not connected"}.`,
-      );
+    const workshop = registered && (targetMatches || workshopCommand(current.output));
+    if (registered && !workshop) {
+      report("other", 'Another server uses the name "irudd".');
       continue;
     }
-    if (action === "disconnect") {
-      if (!registered) {
-        out(`${client.label}: not connected.`);
-        continue;
-      }
-      if (!normalized(current.output).includes("irudd")) {
-        out(`${client.label}: its "${serverName}" server is not Irudd Workshop; left it alone.`);
+    if (
+      !registered &&
+      current.output.trim() &&
+      !/(?:not found|no (?:such |mcp )?server|not (?:configured|registered)|does not exist)/i.test(
+        current.output,
+      )
+    ) {
+      report("error", current.output.trim());
+      continue;
+    }
+    if (action === "status") {
+      report(workshop ? "set-up" : "not-set-up", undefined, workshop ? targetMatches : undefined);
+      continue;
+    }
+    if (action === "disconnect" || (workshop && !targetMatches)) {
+      if (!workshop) {
+        report("not-set-up");
         continue;
       }
       const removed = run(executable, client.remove);
-      if (removed.code === 0) out(`${client.label}: disconnected.`);
-      else {
-        failed = true;
-        err(`${client.label}: could not remove "${serverName}": ${removed.output.trim()}`);
+      if (removed.code !== 0) {
+        report("error", `Could not remove the registration. ${removed.output.trim()}`);
+        continue;
       }
-      continue;
+      if (action === "disconnect") {
+        report("not-set-up");
+        continue;
+      }
     }
-    if (ours) {
-      out(`${client.label}: already connected.`);
-      continue;
-    }
-    if (registered) run(executable, client.remove);
-    const added = run(executable, client.add(serverCommand(launcher ?? "irudd")));
-    if (added.code === 0) out(`${client.label}: connected. New sessions can use Irudd Workshop.`);
+    if (targetMatches) report("set-up", undefined, true);
     else {
-      failed = true;
-      err(`${client.label}: could not add "${serverName}": ${added.output.trim()}`);
+      const added = run(executable, client.add(serverCommand(launcher ?? "irudd")));
+      if (added.code === 0) report("set-up", undefined, true);
+      else report("error", `Could not add the registration. ${added.output.trim()}`);
     }
   }
-  if (found === 0 && action === "connect")
-    out("No Claude Code or Codex found on PATH. Install one, then run irudd agents connect.");
-  return failed ? 1 : 0;
+  if (parsed.values.json) out(JSON.stringify(results));
+  else {
+    for (const { client, status, message } of results) {
+      const line = `${client}: ${message ?? status.replaceAll("-", " ")}.`;
+      if (status === "error") err(line);
+      else out(line);
+    }
+  }
+  return results.some(
+    ({ status }) => status === "error" || (action === "connect" && status === "other"),
+  )
+    ? 1
+    : 0;
 }

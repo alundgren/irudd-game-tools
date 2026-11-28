@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Player,
   Inspector,
@@ -13,108 +13,61 @@ import {
   type PlayerState,
   type Surface,
 } from "@irudd/player";
-import type { LibraryEntry } from "../../shared/api.js";
+import type { LibraryEntry, LibraryFile } from "../../shared/api.js";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton, SwitchField, ValueSlider } from "../ui/controls.js";
+import { ActionButton, ValueSlider } from "../ui/controls.js";
 import { Choice } from "./choice.js";
 import { toBase64 } from "../art-files.js";
+import { GameExportInspection } from "./export-settings.js";
 import { failure } from "./context.js";
 
-function useEntries() {
-  const { api, state } = useWorkshopWindow();
-  const [entries, setEntries] = useState<readonly LibraryEntry[]>([]);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    void api
-      .library()
-      .then((next) => {
-        if (active) setEntries(next);
-      })
-      .catch((error: unknown) => {
-        if (active) setError(failure(error));
-      });
-    return () => {
-      active = false;
-    };
-  }, [api, state.project, state.libraryFile]);
-  return { entries, error };
-}
+const fileSize = (entry: LibraryEntry) =>
+  entry.byteLength < 1024 ? `${entry.byteLength} B` : `${(entry.byteLength / 1024).toFixed(1)} KiB`;
 
-function Entries({ recent = false }: { recent?: boolean }) {
+export function ExportResult() {
   const { api, state, session, store } = useWorkshopWindow();
-  const { entries, error } = useEntries();
-
-  function choose(entry: LibraryEntry, event: Event) {
-    void session
-      .runEdit(
-        async () => {
-          const result = await api.readLibrary(entry.id);
-          if (result && state.project === store.read().project)
-            store.set({ libraryOpen: true, libraryFile: result });
-        },
-        { event },
-        false,
-      )
-      .catch((error: unknown) => store.set({ status: failure(error) }));
-  }
-
+  const entry = state.savedExport;
+  if (!entry) return null;
   return (
-    <ul id={recent ? undefined : "library-list"} className="entries">
-      {error && <li>{error}</li>}
-      {!entries.length && <li>No GLBs yet.</li>}
-      {(recent ? entries.slice(0, 5) : entries).map((entry) => (
-        <li key={entry.id} className={entry.id === state.libraryFile?.entry.id ? "selected" : ""}>
-          <ActionButton
-            tier={3}
-            className="library-file-name"
-            title={entry.name}
-            onClick={(event) => choose(entry, event.nativeEvent)}
-          >
-            {entry.name}
-          </ActionButton>
-          <span className="muted">
-            {entry.origin} · {(entry.byteLength / 1024).toFixed(0)} KiB
-          </span>
-        </li>
-      ))}
-    </ul>
+    <section className="shell-export-result" aria-label="Export result" data-agent-hidden>
+      <div className="shell-export-result-heading">
+        <strong>Exported {entry.name}</strong>
+        <ActionButton
+          size="hud"
+          aria-label="Dismiss export result"
+          onClick={() => store.set({ savedExport: null })}
+        >
+          ×
+        </ActionButton>
+      </div>
+      <p title={entry.path}>
+        {entry.path} · {fileSize(entry)}
+      </p>
+      <div className="row-actions">
+        <ActionButton
+          onClick={(event) => {
+            if (!session.isTrusted(event.nativeEvent)) return;
+            void api
+              .revealExport(entry.id)
+              .catch((error: unknown) => store.set({ status: failure(error) }));
+          }}
+        >
+          Show in folder
+        </ActionButton>
+        <ActionButton
+          onClick={(event) => {
+            if (!session.isTrusted(event.nativeEvent)) return;
+            store.set({ checkFileOpen: true, checkFileId: entry.id, outlinerOpen: false });
+          }}
+        >
+          Check file
+        </ActionButton>
+      </div>
+    </section>
   );
 }
 
-export function RecentGlbs() {
-  const { store, state, session } = useWorkshopWindow();
-  return (
-    <>
-      <ActionButton
-        onClick={(event) =>
-          void session.runEdit(
-            () => store.set({ libraryOpen: true }),
-            { event: event.nativeEvent },
-            false,
-          )
-        }
-      >
-        Open library
-      </ActionButton>
-      <Entries key={state.project?.directory} recent />
-    </>
-  );
-}
-
-export function Library() {
-  const { state, editor } = useWorkshopWindow();
-  useEffect(() => {
-    if (!state.libraryOpen) editor?.viewport.request();
-  }, [editor, state.libraryOpen]);
-  return (
-    <main id="library" className="workspace library" aria-label="GLB library" data-panel-interior>
-      {state.libraryVisited && <LibraryControls />}
-    </main>
-  );
-}
-
-function LibraryControls() {
+export function CheckFile() {
   const { api, state, session, store } = useWorkshopWindow();
   const [player, setPlayer] = useState<Player>();
   const [model, setModel] = useState<PlayerState>();
@@ -123,8 +76,66 @@ function LibraryControls() {
   const [report, setReport] = useState("");
   const [sheet, setSheet] = useState<InspectionSheet>();
   const [working, setWorking] = useState(false);
-  const file = state.libraryFile;
-  const info = model?.info;
+  const [entries, setEntries] = useState<readonly LibraryEntry[]>([]);
+  const [allFiles, setAllFiles] = useState(false);
+  const [listError, setListError] = useState("");
+  const request = useRef(0);
+  const file = state.checkedFile;
+
+  useEffect(() => {
+    let active = true;
+    void api
+      .library()
+      .then((next) => {
+        if (active) setEntries(next);
+      })
+      .catch((error: unknown) => {
+        if (active) setListError(failure(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, state.project, state.savedExport, file]);
+
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const loadFile = useCallback(
+    (read: () => Promise<LibraryFile | null>, missing?: string) => {
+      const id = ++request.current;
+      return Promise.resolve()
+        .then(read)
+        .then((result) => {
+          if (
+            id !== request.current ||
+            state.project !== store.read().project ||
+            !store.read().checkFileOpen
+          )
+            return;
+          if (result) store.set({ checkedFile: result, checkFileId: result.entry.id });
+          else if (missing) setNote(missing);
+        })
+        .catch((error: unknown) => {
+          if (id === request.current) setNote(failure(error));
+        });
+    },
+    [state.project, store],
+  );
+
+  const cancelRequest = useCallback(() => {
+    request.current++;
+  }, []);
+
+  useEffect(() => {
+    closeButton.current?.focus();
+    return cancelRequest;
+  }, [cancelRequest]);
+
+  useEffect(() => {
+    const id = state.checkFileId;
+    if (id && store.read().checkedFile?.entry.id !== id)
+      void loadFile(() => api.readLibrary(id), "The exported file could not be read.");
+  }, [api, state.checkFileId, loadFile, store]);
+
+  const info = model?.info?.name === file?.entry.name ? model?.info : undefined;
 
   const canvas = useCallback((element: HTMLDivElement | null) => {
     if (!element) return;
@@ -137,8 +148,6 @@ function LibraryControls() {
       next.dispose();
     };
   }, []);
-
-  useEffect(() => player?.setVisible(state.libraryOpen), [player, state.libraryOpen]);
 
   useEffect(() => {
     if (!player) return;
@@ -164,11 +173,6 @@ function LibraryControls() {
   }, [file, player]);
 
   useEffect(() => player?.setSurface(surface), [player, surface, info]);
-
-  async function pickFile() {
-    const result = await api.openGlb();
-    if (result && state.project === store.read().project) store.set({ libraryFile: result });
-  }
 
   async function examine(kind: "motion" | "sheet" | "save") {
     if (!file || !model || !info || info.name !== file.entry.name || working) return;
@@ -200,7 +204,7 @@ function LibraryControls() {
           angle: model.angle,
         }),
       });
-      if (store.read().libraryFile !== file) return;
+      if (store.read().checkedFile !== file) return;
       setSheet(taken);
       if (kind === "save") {
         const directory = await api.saveInspection({
@@ -234,33 +238,84 @@ function LibraryControls() {
   ] as const;
   const provenance = info?.summary.provenance;
 
+  const exported = entries.filter(({ origin }) => origin === "export");
+  const opened = entries.filter(({ origin }) => origin === "opened");
+  const rows = (files: readonly LibraryEntry[]) =>
+    files.map((entry) => (
+      <li key={entry.id} className={entry.id === file?.entry.id ? "selected" : ""}>
+        <ActionButton
+          className="library-file-name"
+          title={entry.name}
+          onClick={(event) => {
+            if (session.isTrusted(event.nativeEvent))
+              void loadFile(() => api.readLibrary(entry.id), "The file could not be read.");
+          }}
+        >
+          {entry.name}
+        </ActionButton>
+        <span className="muted">{fileSize(entry)}</span>
+      </li>
+    ));
+
   return (
-    <>
+    <section className="shell-check-file" aria-label="Check file" data-panel-interior>
+      <header className="shell-check-heading">
+        <div>
+          <h2>Check file</h2>
+          <p>See the exported file exactly as a game engine loads it.</p>
+        </div>
+        <ActionButton
+          ref={closeButton}
+          size="hud"
+          onClick={() => store.set({ checkFileOpen: false })}
+        >
+          Close Check file
+        </ActionButton>
+      </header>
       <aside className="panel">
-        <h2>Library</h2>
+        <h3>Exported files</h3>
         <ActionButton
           id="library-open"
           yoursOnly
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent))
-              void pickFile().catch((error: unknown) => setNote(failure(error)));
+            if (session.isTrusted(event.nativeEvent)) void loadFile(() => api.openGlb());
           }}
         >
           Open GLB…
         </ActionButton>
-        <Entries />
+        {listError && <p role="status">{listError}</p>}
+        {exported.length === 0 && <p>No exports yet.</p>}
+        <ul id="exported-files" className="entries">
+          {rows(allFiles ? exported : exported.slice(0, 5))}
+        </ul>
+        {!allFiles && exported.length > 5 && (
+          <ActionButton onClick={() => setAllFiles(true)}>All exported files…</ActionButton>
+        )}
+        {opened.length > 0 && (
+          <>
+            <h3>Recently opened</h3>
+            <ul className="entries">{rows(opened)}</ul>
+          </>
+        )}
+        <GameExportInspection key={state.documentId} />
       </aside>
-      <section className="viewport-wrap">
-        <div id="player" ref={canvas} className="viewport" aria-label="GLB player" />
+      <section className="shell-file-preview" aria-label="Player">
+        <h3 title={file?.entry.name}>{file ? `Player · ${file.entry.name}` : "Player"}</h3>
+        {file ? (
+          <div id="player" ref={canvas} className="viewport" aria-label="GLB player" />
+        ) : (
+          <p className="muted">Choose an exported file or open a GLB.</p>
+        )}
       </section>
       <aside className="panel side">
-        <h2>Player</h2>
         <div id="player-controls" className="collab-fields">
           <p className="pl-status" role="status">
-            {(file && note) ||
+            {note ||
               (info
                 ? `${info.name} · ${info.heightMetres.toFixed(3)} m · ${info.skeletons} skeletons · ${info.clips.length} clips`
-                : "Open a GLB file.")}
+                : file
+                  ? "Loading file…"
+                  : "")}
           </p>
           {info && model && player && (
             <>
@@ -377,11 +432,9 @@ function LibraryControls() {
                       })),
                     ]}
                   />
-                  <SwitchField
-                    label="Play"
-                    checked={model.playing}
-                    onCheckedChange={(value) => player.setPlaying(value)}
-                  />
+                  <ActionButton onClick={() => player.setPlaying(!model.playing)}>
+                    {model.playing ? "Pause" : "Play"}
+                  </ActionButton>
                   <ValueSlider
                     label="Clip time"
                     min={0}
@@ -435,7 +488,7 @@ function LibraryControls() {
           {file && sheet && <PlayerSheet sheet={sheet} />}
         </div>
       </aside>
-    </>
+    </section>
   );
 }
 

@@ -54,7 +54,7 @@ export async function exportGlb({
   if (!documentId || !inspect || !document || state.exporting) return;
   const wardrobe = allOutfits && outfitCount(state) > 0;
   const staticMesh = !includeMotion;
-  store.set({ exporting: true, status: `Exporting revision ${inspect.revision} at ${preset}…` });
+  store.set({ exporting: true, status: `Exporting ${preset} GLB…` });
   try {
     operation?.step("Building GLB\u2026");
     const signal = operation?.offerCancel("Stopping after build\u2026");
@@ -82,10 +82,9 @@ export async function exportGlb({
     });
     if (store.read().project !== project) return;
     store.markExported(documentId);
+    if (store.read().stage === "export") store.set({ inspectorOpen: true, outlinerOpen: false });
     store.set({
-      libraryOpen: true,
-      libraryFile: { entry, bytes },
-      savedExport: { id: entry.id, path: entry.path ?? entry.name },
+      savedExport: entry,
       status: `Exported ${entry.path ?? entry.name}${exported.wardrobe ? ` with outfits ${exported.wardrobe.looks.join(", ")}` : ""}.`,
     });
     return true;

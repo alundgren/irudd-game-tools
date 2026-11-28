@@ -32,9 +32,7 @@ export function personHistory({ commit, say }: Pick<PanelContext, "commit" | "sa
     }
     await commit(
       { type: "undo", target: item.revision },
-      redo
-        ? `Redo revision ${item.undoes ?? item.revision}`
-        : `Undo ${item.summary ?? `revision ${item.revision}`}`,
+      redo ? "Redid edit" : item.summary ? `Undo ${item.summary}` : "Undid edit",
       undefined,
       event,
     );

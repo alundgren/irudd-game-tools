@@ -783,12 +783,8 @@ run: try {
           }
         }
         assert.ok(protectedRef, "A registered protected ref is refused for person-only access.");
-        for (const menu of [
-          "Workshop presence and access",
-          "Character and file actions",
-          "Workshop menu",
-        ]) {
-          await press(page, menu);
+        for (const menu of [/Workshop presence and access/, /^Workshop menu$/]) {
+          await page.getByRole("button", { name: menu }).click();
           await reservedInView();
           await page.keyboard.press("Escape");
         }

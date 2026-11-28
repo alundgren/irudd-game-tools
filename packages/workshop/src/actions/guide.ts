@@ -40,7 +40,7 @@ export function workshopInstructions(
         actions.sessionAct,
         actions.sessionWait,
       ],
-      text: `Read with ${name(actions.sessionRead)} and handle any steering. To listen, pass the latest cursor to ${name(actions.sessionWait)} and keep the turn open in that tool. Read with ${cli ? "--capture" : "capture: true"} for the person's view. Find part IDs in state.parts and controls with ${name(actions.sessionQuery)}. Use ${name(actions.sessionAct)} with state.stamp for viewport and live form actions. Use Viewport.showDraft with a proposalId or returned draftId, then capture the window to show the draft. The person accepts or discards drafts.`,
+      text: `Read with ${name(actions.sessionRead)} and handle any steering. To listen, pass the latest cursor to ${name(actions.sessionWait)} and keep the turn open in that tool. Read with ${cli ? "--capture" : "capture: true"} for the person's view. While Export shows the file player, state.tab is "check-file". Read its visible player controls instead of requesting a character viewport capture. Find part IDs in state.parts and controls with ${name(actions.sessionQuery)}. Use ${name(actions.sessionAct)} with state.stamp for viewport and live form actions. Use Viewport.showDraft with a proposalId or returned draftId, then capture the window to show the draft. The person accepts or discards drafts.`,
     },
     {
       requires: [actions.status, actions.documents, actions.starters, actions.create],

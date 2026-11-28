@@ -144,7 +144,7 @@ test("agent reaches named workshop controls", { timeout: 10_000 }, async () => {
   const acceptButton = within(draft).getByRole("button", { name: "Accept draft" });
   expect(acceptButton.hasAttribute("data-agent-hidden")).toBe(true);
   expect(acceptButton.getAttribute("aria-description")).toBe("Only you");
-  expect(acceptButton.querySelector("[data-workshop-lock]")).not.toBeNull();
+  expect(acceptButton.getAttribute("aria-description")).toContain("Only you");
   fireEvent.click(acceptButton);
   expect(accept).toHaveBeenCalledOnce();
 

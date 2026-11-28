@@ -1,12 +1,9 @@
 @layer workshop-base, ui-sdk, workshop;
 @import "./ui/workshop.css";
+@import "./frame.css";
+@import "./check-file.css";
 
 @layer workshop-base {
-  #game-results img {
-    display: block;
-    max-width: 100%;
-    height: auto;
-  }
   .shape-overlay {
     position: absolute;
     inset: 0;
@@ -399,7 +396,7 @@ html[data-workshop-theme] body {
   --pl-muted: var(--muted);
   --pl-border: var(--line);
   display: grid;
-  grid-template-rows: 56px minmax(0, 1fr) 60px;
+  grid-template-rows: 56px 30px minmax(0, 1fr) 60px;
   position: relative;
   overflow: hidden;
 }
@@ -431,29 +428,42 @@ html[data-workshop-theme] body {
 }
 
 .shell-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
   border-bottom: 1px solid var(--line);
   min-width: 0;
 }
 
-.shell-header-actions,
-.shell-characters {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.shell-character-title {
+  min-width: 0;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .shell-header-actions {
-  margin-left: auto;
-  flex: 0 1 auto;
+  align-self: center;
+  justify-self: end;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--line);
+  color: var(--text-2);
 }
 
-.shell-characters {
-  min-width: 0;
+.shell-header-actions:empty {
+  visibility: hidden;
 }
-.shell-characters [data-slot="select-trigger"] {
-  min-width: 64px;
-  max-width: clamp(92px, 12vw, 220px);
-  text-overflow: ellipsis;
+
+.shell-stage-purpose {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--s1);
+  color: var(--text-2);
+  font-size: 13px;
 }
 
 .shell-brand {
@@ -585,9 +595,11 @@ html[data-workshop-theme] body {
   display: flex;
   align-items: center;
   gap: 4px;
-  border: 0;
-  background: transparent;
-  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--s2);
+  padding: 0 8px;
+  color: var(--text-2);
   max-width: min(24vw, 380px);
   overflow: hidden;
 }
@@ -634,7 +646,16 @@ html[data-workshop-theme] body {
 }
 
 .shell-stage-view,
-.shell-library,
+.shell-workspace {
+  --inspector-width: attr(data-inspector-width px, 364px);
+  min-width: 0;
+  min-height: 0;
+}
+
+.shell-stage-view {
+  grid-area: 1 / 2;
+}
+
 .shell-workspace {
   min-width: 0;
   min-height: 0;
@@ -780,7 +801,7 @@ html[data-workshop-theme] body {
   position: absolute;
   inset: 0;
   display: grid;
-  place-content: center stretch;
+  align-content: safe center;
   justify-items: center;
   gap: 16px;
   overflow: auto;
@@ -1078,9 +1099,6 @@ html[data-workshop-theme] body {
 .core-selection-actions [data-protection-active] {
   background: var(--s3);
 }
-.core-selection-actions [data-protection-active] [data-workshop-lock] {
-  display: none;
-}
 
 .core-lock-icon {
   position: relative;
@@ -1325,10 +1343,6 @@ html[data-workshop-theme] body {
   transform: skewX(7deg);
 }
 
-.shell-moves [data-tier="1"] > [data-workshop-label]:has([data-workshop-lock]) {
-  gap: var(--space-2);
-}
-
 .shell-inspector {
   overflow: auto;
   background: var(--s1);
@@ -1463,6 +1477,51 @@ html[data-workshop-theme] body {
   grid-template-columns: minmax(180px, 1fr) auto minmax(100px, 1fr);
 }
 
+.shell-console-prompt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shell-agent-result {
+  white-space: pre-line;
+}
+
+.shell-refine-hint {
+  position: absolute;
+  inset: 76px 16px auto;
+  z-index: 1;
+  justify-self: center;
+  max-width: 34ch;
+  padding: 8px 12px;
+  background: var(--s1);
+  color: var(--text-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  text-align: center;
+  pointer-events: none;
+}
+
+.shell-start-files {
+  width: min(1040px, 100%);
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.shell-start-files h2 {
+  margin-block: 10px 6px;
+  font: 700 15px/1.15 var(--f-cond);
+}
+
+.shell-recent-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
 .shell-console > #status {
   font: 500 11px/1.35 var(--f-mono);
   color: var(--text-3);
@@ -1542,56 +1601,6 @@ html[data-workshop-theme] body {
   margin-bottom: 8px;
 }
 
-.shell-backdrop {
-  background: rgb(0 0 0 / 0.64);
-}
-
-:is(.shell-palette, .shell-confirm)[data-slot="dialog-content"] {
-  width: min(580px, calc(100vw - 32px));
-  max-width: none;
-  border: 1px solid var(--edge);
-  background: var(--s1);
-  border-radius: var(--r-drawer);
-  box-shadow: 6px 6px var(--ink);
-}
-
-.shell-palette
-  :is(
-    [data-slot="command"],
-    [data-slot="command-list"],
-    [data-slot="command-group"],
-    [data-slot="command-item"]
-  ) {
-  width: 100%;
-  max-width: none;
-}
-
-.shell-palette [data-slot="command-list"] {
-  max-height: min(50vh, 460px);
-  overflow: auto;
-}
-
-.shell-palette [data-slot="command-item"] {
-  min-height: 38px;
-}
-
-.shell-palette [data-slot="command-item"] small {
-  display: block;
-  color: var(--text-3);
-  font-size: 12px;
-}
-
-.shell-palette [data-unavailable] {
-  color: var(--text-3);
-}
-
-.shell-confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  align-items: center;
-}
-
 .shell-inspector header h2 button {
   background: transparent;
   color: inherit;
@@ -1629,8 +1638,7 @@ html[data-workshop-theme] body {
     padding-inline: 7px;
   }
 
-  .shell-stage-rail small,
-  .shell-presence [data-author="agent"] strong {
+  .shell-stage-rail small {
     display: none;
   }
   .shell-presence [data-workshop-presence] {

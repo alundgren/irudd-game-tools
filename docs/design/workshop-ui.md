@@ -10,7 +10,7 @@ The viewport is the hero, and everything else is arranged by how big a decision 
 
 | Region | Size | Always visible | Contents |
 | --- | --- | --- | --- |
-| Top bar | 56 px tall | yes | Brand menu, character switcher, stage rail, palette button, presence chips, Undo and Redo |
+| Top bar | 56 px tall | yes | Brand menu, character title, stage rail, Undo and Redo |
 | Tool rail | 56 px wide | yes | Select, Move, Rotate, Scale; Pull, Draw, Place, Mark, Cage; outliner toggle; settings |
 | Viewport | rest | yes | The character, view toolbar (shading, camera, focus, scale), breadcrumb, selection chip, action deck or transport bar or draft bar, pins, agent pointer |
 | Inspector | 448 px in Draft and Refine, 320 px in Test and Export, resizable 320–480, collapsible with I | yes, except on the Start launchpad | Header for the selection or character, stage tabs, sections |
@@ -34,7 +34,7 @@ While a sculpt tool (Pull, Draw, Place, Mark or Cage) is active, the inspector p
 
 ### Stages set emphasis. They are not modes.
 
-A stage decides four things: which moves the action deck shows, which inspector tabs and sections open first, which viewport overlays are on by default (handles, joints, trails, ruler), and when the outliner opens. The selection chip and command palette link to the relevant inspector tab when an edit belongs to another stage.
+The line under the stage rail describes the current stage. Refine with no selection prompts you to choose a part in the viewport or outliner. A stage decides four things: which moves the action deck shows, which inspector tabs and sections open first, which viewport overlays are on by default (handles, joints, trails, ruler), and when the outliner opens. The selection chip and command palette link to the relevant inspector tab when an edit belongs to another stage.
 
 Why emphasis rather than modes:
 
@@ -48,7 +48,21 @@ Two exceptions behave like modes, because the screen itself changes:
 - **Start** replaces the viewport with the launchpad until a character exists or is opened. With a character open, Start is still a launchpad, but Escape or any other stage returns you to the character.
 - **Export** turns the viewport into the export bay. Its turntable is still a live view, and the view toolbar still works.
 
-The Library (the GLB player) is a view, not a stage. Open it with Ctrl+L, from the Export inspector's Library tab, or from Test's **Player** button. It takes over the viewport and inspector with its own transport bar and the inspection-sheet ⋯ menu. Escape returns you to the stage you came from.
+Export keeps the character in view after writing a GLB. Its result card shows
+the file name, path and size in the Export inspector. **Show in folder** reveals
+it on disk. **Check file** opens a player panel in the viewport area and loads
+the saved file. The stage rail, action deck and inspector remain available.
+Choose another item under **Exported files** or use **Open GLB…** for a file from
+elsewhere. **Check the current character** previews the Game preset before you
+write a file. The player title names the loaded file. **Close Check file** or
+Escape returns focus to the export deck. Dismiss the result card with **×**.
+
+Start groups form creation, file opening, recent characters and projects,
+and saved variations. Use the native **File** menu to open or save a character
+or create or open a project folder. When you leave an untitled project with
+unsaved changes, the workshop asks whether to save, discard or keep editing.
+The save action is focused when the dialog opens. The title shows **Unsaved**
+until a changed untitled character has been saved to a file.
 
 **Proposal export review** is also a view. Open it from the draft bar's ⋯ menu while a draft is pending. It shows the export bay's renders and metrics for the drafted character, with a segmented control for **This proposal** and **Earlier export**, another for **At rest** and **In motion**, and a **Garment coverage** accordion in the inspector. The draft bar stays at the bottom, so you can accept, adjust or discard from the review. Escape returns you to the stage you came from.
 
@@ -74,13 +88,13 @@ Rules:
 2. **Display type is for moves and stage names only.** It never appears on a control smaller than 40 px or in body copy.
 3. **A move that needs options keeps them beside it,** in a split-button menu or the launchpad drawer, not in a dialog.
 4. **Destructive edits** (remove branch, discard draft, clear markings) use the danger outline style and can be undone. Removing a saved outfit or variation needs an Alert Dialog confirmation.
-5. **Every tier 3 item has a palette entry** that shows its home breadcrumb, so the palette also teaches where things live.
+5. **Every tier 3 item has a drawer entry** that opens its related controls.
 
 ## 4. What is visible when
 
 | Always visible | Contextual (appears with its trigger) | On demand (only when asked) |
 | --- | --- | --- |
-| Stage rail, character switcher, presence chips, Undo and Redo | Selection chip: appears with any selection, positioned beside the part's screen bounds, and moves away from the agent's pins | Command palette (Ctrl+K) |
+| Stage rail, character title, Everything, Undo and Redo | Selection chip: appears with any selection, positioned beside the part's screen bounds, and moves away from the agent's pins | Command palette (Ctrl+K) |
 | Tool rail | Handles: body hover or open Body plan in Draft, or H; joints: enable Joints (J) in Test; trails: Test; wrist and limb-tip targets: Test, while Guide wrist or Guide limb tip is on | Outliner drawer outside Refine (O) |
 | Viewport view toolbar: shading, camera (Front, Portrait, Side, Back, Three-quarter), focus, and scale in Draft | Draft bar and amber ghost: while a draft is pending. It replaces the action deck | Chat drawer (/ or a click on the prompt) |
 | Action deck, or transport bar in Test | Pins and agent pointer: while the agent is pointing | Portrait workbench, Fitting room, Trace workbench (dialogs) |
@@ -125,7 +139,7 @@ Tabs display their sections immediately. Draft Body plan uses summary cards that
 | Refine | Wear | Base outfit · Show base shape · Styling (main and secondary cloth design, jewellery, accessories) · [Character artwork: original figure and its compatible garments] · Tailored pieces (armour set or current clothing colour, up to 12 layers in wearing order, cuirass device, heavier shoulder, mantle shoulder and clasp) · Garments (cut cape, poncho, tabard, skirt; skirt trace) · Layers (visibility, overdye, order) · Saved outfits · Adult wings · Accessories (earrings, bags, fan, hats) |
 | Refine | Refs | Pictures and their role (face, body silhouette, garment, colour and surface) · Fit to reference (Quick fit for an upright mesh; Open the Fitting room) · Portrait (opens the workbench) · Tracing (Trace another region, Reuse turnaround) · Start editable copy from plan |
 | Test | Motion · Pose · Face · Review | Clip list, play state · Joint (rotate or move, Relax joint, Undo pose edit) · Guide (Guide wrist, Guide limb tip, Choose a point on the model, Point elbow, Elbow turn, Pose together, Keep the other feet planted) · Arms (bend elbow, carry pose, recut sleeves) · Posture · Named poses · gaze pad, expressions · review renders |
-| Export | Export · Library | What goes in (skeleton and motion, every outfit as a scene), variations and alternates, files · recent GLBs, open library |
+| Export | Export · Check file | Skeleton, motion and outfit scenes, the export result, exported files and the GLB player |
 | Any (tool active) | Tool (pinned above the tabs) | Pull: one part or Sculpt skin, reach in centimetres, mirror, Screen plane or Normal, Soften corrections · Draw: horn, tail, fin or walking limb, radius, colour, mirror · Place: Copy or Move branch, size, turn axis, angle, seating depth, match destination height · Mark: location name · Cage: face operation |
 
 ## 6. Where everything went
@@ -136,10 +150,10 @@ Every panel and control group in today's `index.html` and its panel modules, and
 
 | Today | New home | Comes forward in | Tier |
 | --- | --- | --- | --- |
-| Top bar: brand, Workshop/Library tabs | Top bar: brand menu (updates, settings) and the stage rail. Library becomes a view under Export (Ctrl+L) | Any stage | T1 |
-| Top bar: project label, New untitled, Open project, New folder project | Character switcher › Project section | Any stage | T3 |
-| Top bar: document picker, New character from… | Character switcher (characters, variations, alternates) and the Start launchpad | Start | T1 |
-| Top bar: Save character…, Open character… | Character switcher › Save / Open (Ctrl+S, Ctrl+O); also Export inspector | Export | T2 |
+| Top bar: brand, Workshop/Library tabs | Top bar: brand menu (updates, settings) and the stage rail. Check file opens in Export (Ctrl+L) | Any stage | T1 |
+| Top bar: project label, New untitled, Open project, New folder project | Native File menu; Start lists recent projects | Any stage | T3 |
+| Top bar: document picker, New character from… | Start launchpad, recent characters and saved alternates | Start | T1 |
+| Top bar: Save character…, Open character… | Native File menu (Ctrl+S, Ctrl+O) | Export | T2 |
 | Viewport quick start: New random human / creature | Start launchpad hero cards; agent prompt on the launchpad | Start | T1 |
 | Dialogs: New random creature / human | Launchpad card drawer: family, archetype, form, colour range, seed | Start | T2 |
 | Viewport toolbar: Select, Move, Rotate, Scale | Tool rail (Q, G, R, S) | Any stage | T2 |
@@ -164,13 +178,13 @@ Every panel and control group in today's `index.html` and its panel modules, and
 | Trace a new character dialog (sheet-tools, trace-guides, trace-agent) | Trace workbench dialog: outlines with the height guide, region shapes, head landmarks, part map, Fit with agent | Start | T3 |
 | Display (shading, focus, camera angles including Portrait) | Viewport HUD, always on (V, F, 1-5) | Any stage | T2 |
 | Proposals | Draft bar in the viewport + amber marks on the timeline; earlier proposals and refinement files in its ⋯ menu | Any stage | T1 |
-| Variation › alternate shelf (alternate-shelf) | Character switcher › Variations and alternates, with Compare and Remove on each saved alternate | Any stage | T2 |
+| Variation › alternate shelf (alternate-shelf) | Start › Variations and alternates, with Compare and Remove on each saved alternate | Any stage | T2 |
 | History | Timeline strip (Edits lane) with author filter; full list on demand | Any stage | T2 |
 | Agents (pairing) | Presence chip menu › Pair an agent (yours only) | Any stage | T3 |
 | Steer | Console prompt and the Co-pilot chat drawer | Any stage | T2 |
 | Artwork | REQUEST ARTWORK action → brief composer in the chat drawer; replies arrive as drafts | Refine | T1 |
-| Library tab and GLB player | Library view (Export stage, Ctrl+L); Test › Open in player | Export | T2 |
-| Player panel: controls, Save inspection sheet | Library view transport bar and its ⋯ menu | Export | T3 |
+| Library tab and GLB player | Check file in Export (Ctrl+L); Test › Player | Export | T2 |
+| Player panel: controls, Save inspection sheet | Check file player controls | Export | T3 |
 | Status bar (status, updates, revision, access) | Toasts for events; revision on the timeline; access and updates in the brand menu | Any stage | T3 |
 
 ### Parity checklist, 1–66
@@ -239,9 +253,9 @@ Every panel and control group in today's `index.html` and its panel modules, and
 | 60 | Starting form by archetype, colouring, family | Start launchpad cards; the creature drawer adds Biome (see 60a) | Start |
 | 61 | Trace artwork to build a character | Launchpad › Trace from artwork → Trace workbench (see 61a–61f) | Start |
 | 62 | Reuse a turnaround on other regions | Trace workbench / Refs › Tracing › Reuse turnaround (see 62a) | Refine |
-| 63 | Save and open form files; export options | Character switcher › Save/Open; Export inspector | Export |
+| 63 | Save and open form files; export options | Native File menu; Export settings | Export |
 | 64 | Graft a part from a saved form | Part › Part construction › Graft drill-in; outliner context menu (see 64a–64b) | Refine |
-| 65 | Save and revisit variations and alternates | Character switcher › Variations and alternates; draft bar ⋯ Keep (see 65a) | Any stage |
+| 65 | Save and revisit variations and alternates | Start › Variations and alternates; draft bar ⋯ Keep (see 65a) | Any stage |
 | 66 | Open reference studies | Start launchpad › Starters and studies (see 66a–66b) | Start |
 
 ### Features added within checklist rows, 6a–66b
@@ -289,7 +303,7 @@ Phases 9-1 to 9-7 finished 24 rows of the checklist without adding new rows. The
 | 62a | Reuse a turnaround with chosen regions, sheet, matching edges and direction | Reuse turnaround drill-in in the Trace workbench and Refs › Tracing | Refine | T3 |
 | 64a | Graft from a project character, a shelf component or a saved character file | Graft drill-in › Source Combobox (Project characters, Shelf components, From a file) | Refine | T3 |
 | 64b | Attach the donor branch, replace the part or its whole branch, wear it in the current outfit, recut its garment pattern | Graft drill-in › Mode segmented control and Wear switch | Refine | T3 |
-| 65a | Compare a saved alternate with the open character, or remove it | Character switcher › Variations and alternates › Compare, Remove (Alert Dialog) | Any stage | T2 |
+| 65a | Compare a saved alternate with the open character, or remove it | Start › Variations and alternates › Compare, Remove (Alert Dialog) | Any stage | T2 |
 | 66a | Study catalogue: body scan studies, the measured torso, editable body fits, the head scan study, and example forms; each opens with its display mode and camera | Launchpad › Starters and studies, grouped as Studies and Example forms | Start | T2 |
 | 66b | View the original scan; compare the measured torso with a rigged reference; open a study or its fitting comparison from the command line | Study card ⋯ menu; the comparison opens in its own window; a command-line study opens on the launchpad, and a 3D comparison opens the Fitting room | Start | T3 |
 
@@ -305,7 +319,7 @@ Phases 9-1 to 9-7 finished 24 rows of the checklist without adding new rows. The
 - **The fitting room (6a–6c, 15a)** is a staged workbench with its own comparison viewport, landmark marking and undo steps. It is too large for inspector sections, so it is a **Fitting room** dialog, like the Portrait workbench, reached from Refs › Fit to reference and from Face › Head from a mesh family. Its changes stay staged until Apply to character, which records one History edit. Quick fit stays in the Refs tab for the simple case.
 - **Tool options (7a, 8a, 8b)** have no selection to follow. They live in the inspector's Tool section while the tool is active, so the viewport stays clear and big moves stay in the deck.
 - **Earlier proposals (58a)** sit beside the rule that a new agent draft replaces the pending one. Only one draft is pending and drawn as a ghost. Earlier drafts in the same refinement chain are kept read-only under the draft bar's ⋯ menu, and restoring one makes it the pending draft again.
-- **Proposal export review (59a)** belongs to Export but is needed while judging a draft in any stage. It is a view, like the Library, so it does not move you to Export, and the draft bar stays in reach.
+- **Proposal export review (59a)** belongs to Export but is needed while judging a draft in any stage. It is a review within the current stage, and the draft bar stays in reach.
 - **Fit with agent (61f)** is an agent request inside a dialog. Its reply fills the Trace workbench's part map in amber, and nothing is built until you choose to build, so it follows the draft rules without using the draft bar.
 - **The rigged torso comparison (66b)** is a separate window today. It stays one, opened from the study card, because it compares two rigs side by side and does not edit the character.
 
@@ -328,19 +342,24 @@ Each renderer file added since 4660b25 goes to the plan item that owns its home 
 
 ## 7. Keyboard and command palette
 
-### Command palette
+### Everything drawer
 
-- **Ctrl+K** (also Ctrl+Shift+P) opens the palette, built on ui-sdk Command.
-- Every command in the app is registered once, in one registry, with a label, synonyms, home breadcrumb, tier, shortcut, stage, availability rule and agent exposure level. The palette, menus, buttons and shortcuts all read the same registry. All 66 parity rows and their lettered features (6a–66b) are commands.
-- Result groups, in order: **On the selection**, **This stage**, **Everywhere**, **Characters and files**, then **Ask the agent** as a fallback that sends the typed text to the chat.
-- Unavailable commands still appear, disabled, with the reason ("Select a hand to shape fingers"). Choosing one explains how to make it available instead of doing nothing.
-- `>` filters commands, `@` searches parts and selects the one you pick, `#` searches characters, variations and alternates, and `?` searches help.
+- Choose **Everything** in the top bar, or press **Ctrl+K** or **Ctrl+Shift+P**.
+  The default order follows the active stage. Use the Character, Shape, Surface,
+  Motion, Files and Agent filters with search or on their own.
+- Command cards show what they do and the assigned shortcut. Tinted cards with
+  an **Opens** chip take you to a stage, panel or control. Arrow keys move among
+  cards, and Enter runs the selected command.
+- Search matches words in any order. For example, **glb export** finds **Export
+  GLB**. Actions whose labels begin with a matching word appear first.
+- Search by command, or prefix your search with **@** for parts, **#** for
+  characters, **?** for keyboard help or **>** for commands only.
 
 ### Shortcuts
 
 | Scope | Keys |
 | --- | --- |
-| Global | Ctrl+K palette · / focus the agent prompt (Escape returns) · Alt+1–5 stages · Ctrl+Z undo, Ctrl+Shift+Z redo · Ctrl+S save character · Ctrl+O open · Ctrl+N new (launchpad) · Ctrl+E export GLB · Ctrl+L library · F6 cycle regions (top bar → rail → viewport → inspector → console) · ? shortcut sheet |
+| Global | Ctrl+K palette · / focus the agent prompt (Escape returns) · Alt+1–5 stages · Ctrl+Z undo, Ctrl+Shift+Z redo · Ctrl+S save character · Ctrl+O open · Ctrl+N new (launchpad) · Ctrl+E export GLB · Ctrl+L Check file · F6 cycle regions (top bar → rail → viewport → inspector → console) · ? shortcut sheet |
 | Tools | Q select · G move · R rotate · S scale · P pull · Shift+P sculpt skin · D draw · A place branch · M mark · K cage |
 | View | F focus selection or whole character · Escape clear selection or close the top popover · V cycle Studio, Clay, Silhouette · hold Shift+V silhouette peek · 1 front · 2 side · 3 back · 4 three-quarter · 5 portrait · H handles · J joints · O outliner · I inspector |
 | Selection | Shift+D duplicate branch · Ctrl+M mirror · Delete remove (undoable) · L keep shape lock · Shift+F10 or the Menu key opens the selection chip menu |
@@ -362,13 +381,19 @@ Shortcuts appear in tooltips and palette rows, as small key labels in the tool r
 
 ### Consent and permissions
 
-The presence chip opens a Popover with the connection, the permission summary, and Pair or Disconnect. Pairing, Disconnect and policy are yours only.
+The presence button beside the chat prompt shows the active agent or **No agent
+connected**. The menu shows which clients are set up and has **Connect Claude
+Code / Codex**, **Remove from Claude Code / Codex**, and the **Agent edits need
+your approval** switch. A source run identifies its checkout launcher and offers
+to restore the installed launcher when available. After setup, start a fresh
+agent session and ask it to use Irudd Workshop. Pair another client under **Other
+agents (advanced)**.
 
 | Level | What the agent can do | How it shows | Your action |
 | --- | --- | --- | --- |
 | **Look and point** (free) | Turn the camera, select, highlight, pin notes, read selection, tool, camera and preview, and see the live viewport image | Magenta: pointer, highlight glow, pins, Agent lane dots, "Claude has the camera" banner | None needed. Any input takes over |
 | **Draft** (you accept) | Propose geometry, surface, garment, pose or artwork changes | Amber: hatched ghost in the viewport, draft bar, changed values in the inspector, hatched mark on the timeline | Accept, Adjust or Discard. Hold B to compare. ⋯ Keep as alternate |
-| **Yours only** (invisible) | Nothing. Accept, agent policy, pairing, files (save, open, export writes, file pickers for reference meshes, sheets and pictures, refinement files, offline briefs), removing a saved alternate, undo and redo are not in the agent's tool list or its view of the UI | A cyan "only you" lock mark on these controls, explained in the presence popover | They work exactly as they do with no agent paired |
+| **Yours only** (invisible) | Nothing. Accept, agent policy, pairing, files (save, open, export writes, file pickers for reference meshes, sheets and pictures, refinement files, offline briefs), removing a saved alternate, undo and redo are not in the agent's tool list or its view of the UI | Undo and Redo tooltips say “Only you” | They work exactly as they do with no agent paired |
 
 - **The agent always sees the live window.** There is no sharing switch. While connected, the agent reads the live selection, camera, tool and preview and can capture the viewport image.
 - **Your input always takes over.** A pointer down, wheel or key in the viewport cancels an agent camera move on the same frame, and your selection replaces the agent's. The agent receives a takeover event. The banner changes to a one-time toast, "You have the camera", and the agent waits until you stop interacting, for at least 1.5 seconds, before pointing again.
@@ -479,7 +504,7 @@ Run `vp test run --project desktop-ui` during control edits. It checks accessibl
 2. The person writes GLBs and inspection files. The agent may run game inspection and read the resulting review.
 3. Creating a character advances from Start to Draft. Opening a character restores its saved stage preference when available.
 4. The agent suggests a stage through presence. The person chooses when to switch.
-5. Library stays under Export and is accessible from Test or Ctrl+L.
+5. Check file stays in Export and is accessible from Test or Ctrl+L.
 6. Bungee remains the display face, with Barlow for UI text and JetBrains Mono for values.
 7. Use the existing responsive breakpoint below 1280 px for the overlay inspector, and the compact console near 1024 px. The 1440 × 900 gate measures the full layout.
 8. Keep **Body plan** for creatures and **Body** for adults.

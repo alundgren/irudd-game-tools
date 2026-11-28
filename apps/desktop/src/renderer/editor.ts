@@ -333,8 +333,8 @@ export function mountEditor(
             : null;
       say(
         decision && proposal
-          ? `You ${decision} ${proposal.author.kind === "human" ? "your" : `${proposal.author.name ?? proposal.author.id}’s`} draft · r${result.receipt.revision}`
-          : `${what} · revision ${result.receipt.revision}`,
+          ? `You ${decision} ${proposal.author.kind === "human" ? "your" : `${proposal.author.name ?? proposal.author.id}’s`} draft`
+          : what,
       );
       const compare = previous && /^(Generate creature coat|Try new look)$/.test(what);
       viewport.rememberComparison(compare ? previous : undefined);
@@ -420,8 +420,7 @@ export function mountEditor(
 
   const motion = createMotionControls(viewport);
   const coreChoices = createCoreChoices();
-  const syncMotion = (character = doc) =>
-    motion.sync(character, store.read().stage === "test" && !store.read().libraryOpen);
+  const syncMotion = (character = doc) => motion.sync(character, store.read().stage === "test");
   const variation = createVariation(panels, () =>
     store.set({ artVersion: store.read().artVersion + 1 }),
   );
@@ -500,7 +499,7 @@ export function mountEditor(
     (shapeMode) => store.set({ shapeMode }),
     session,
     () => store.read().characters,
-    () => store.read().stage === "refine" && !store.read().libraryOpen,
+    () => store.read().stage === "refine",
   );
   const handles = planHandles(
     viewportElement,
@@ -522,7 +521,7 @@ export function mountEditor(
   let handleDocument: CharacterDocument | undefined;
   let handleRevision: number | undefined;
   function refreshHandles() {
-    const { stage, libraryOpen, shapeMode, tool, bodyPlanOpen } = store.read();
+    const { stage, shapeMode, tool, bodyPlanOpen } = store.read();
     if (stage !== handleStage) {
       handleStage = stage;
       showHandles = false;
@@ -531,7 +530,6 @@ export function mountEditor(
     const current =
       (showHandles || (stage === "draft" && (hoveringBody || bodyPlanOpen))) &&
       stage !== "start" &&
-      !libraryOpen &&
       shapeMode === "Select" &&
       tool === "select" &&
       doc &&
@@ -976,6 +974,7 @@ export function mountEditor(
 
   async function chooseCharacter(id: string) {
     if (!store.read().characters.some(({ documentId }) => documentId === id)) return;
+    if (store.read().stage === "start") restoreStageOnLoad = true;
     documentId = id;
     proposals.reset();
     hideBanner();
@@ -986,6 +985,7 @@ export function mountEditor(
 
   async function adopt(state: ProjectState): Promise<void> {
     if (disposed) return;
+    store.set({ recentProjects: state.recent });
     headRequest++;
     listRequest++;
     displaySequence++;
@@ -1030,7 +1030,7 @@ export function mountEditor(
       const saved = await api.saveCharacter(documentId);
       if (saved.ok)
         say(
-          `Saved ${saved.label} (revision ${saved.revision}) as ${saved.name}: ${saved.entries} history entries, ${saved.assets} picture(s).`,
+          `Saved ${saved.label} as ${saved.name}: ${saved.entries} history entries, ${saved.assets} picture(s).`,
         );
       else if (!saved.canceled) showBanner("error", `Save failed: ${saved.error.message}`);
     } catch (error) {
@@ -1049,7 +1049,7 @@ export function mountEditor(
         hideBanner();
         await loadDocuments(opened.documentId);
         say(
-          `Opened ${opened.label} from ${opened.name} at revision ${opened.revision}, with ${opened.entries} history entries and ${opened.assets} picture(s).`,
+          `Opened ${opened.label} from ${opened.name} with ${opened.entries} history entries and ${opened.assets} picture(s).`,
         );
       } else if (!opened.canceled) {
         const details = opened.problems
@@ -1075,15 +1075,14 @@ export function mountEditor(
   }
 
   let changingProject = false;
-  async function changeProject(kind: "untitled" | "folder" | "open") {
+  async function changeProject(kind: "untitled" | "folder" | "open", directory?: string) {
     if (changingProject) return;
     changingProject = true;
     try {
-      await adopt(
-        await (kind === "open"
-          ? api.openProject()
-          : api.createProject(kind === "untitled" ? "untitled" : undefined)),
-      );
+      const next = await (kind === "open"
+        ? api.openProject(directory)
+        : api.createProject(kind === "untitled" ? "untitled" : undefined));
+      if (next.project?.directory !== project?.directory || next.error) await adopt(next);
     } catch (error) {
       showBanner("error", failure(error));
     } finally {
@@ -1111,7 +1110,7 @@ export function mountEditor(
               : notice.command === "proposal.discard"
                 ? "withdrew its draft"
                 : "edited the character";
-        say(`${notice.actor.name ?? notice.actor.id} ${action} · r${notice.revision}`);
+        say(`${notice.actor.name ?? notice.actor.id} ${action}`);
       }
       if (!busy) {
         const parts = notice.affectedParts;
@@ -1238,9 +1237,9 @@ export function mountEditor(
     undo: (event?: Event) => editHistory(false, view?.history, event),
     redo: (event?: Event) => editHistory(true, view?.history, event),
     undoRevision: (target: number, event: Event) =>
-      commit({ type: "undo", target }, `Undo revision ${target}`, undefined, event),
+      commit({ type: "undo", target }, "Undid edit", undefined, event),
     restoreRevision: (revision: number, event: Event) =>
-      commit({ type: "restore", revision }, `Restore revision ${revision}`, undefined, event),
+      commit({ type: "restore", revision }, "Restored edit", undefined, event),
     viewport,
     toggleHandles,
     handlesVisible: () => showHandles,
