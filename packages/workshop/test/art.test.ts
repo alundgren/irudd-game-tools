@@ -293,6 +293,8 @@ test("a brief with attachments reaches the bound conversation and the reply is t
     );
     assert.equal(fake.sent.length, 1);
     const prompt = fake.sent[0]?.prompt ?? "";
+    assert.match(prompt, /session_read \{\}/);
+    assert.match(prompt, /session_wait \{"after":"<cursor>"\}/);
     assert.ok(prompt.includes(`art_brief ${JSON.stringify({ artId: requested.artId })}`));
     assert.ok(
       prompt.includes(

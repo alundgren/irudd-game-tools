@@ -12,7 +12,7 @@ import {
   type SessionView,
 } from "@irudd/workshop/wire";
 import { readZipDirectory, readZipEntry } from "../src/service/zip.js";
-import { docId, pngBytes, request, requestId } from "./support/fixtures.js";
+import { docId, request, requestId } from "./support/fixtures.js";
 import {
   attachedWindow,
   completed,
@@ -22,6 +22,7 @@ import {
   reply,
   sculptor,
   sessionRig,
+  sessionPngBytes,
   stamp,
   tagged,
 } from "./support/session.js";
@@ -94,7 +95,7 @@ test(
     const agent = rig.agent;
     let view = makeView("local");
     let reads = 0;
-    const png = Buffer.from(pngBytes(1_048_600));
+    const png = sessionPngBytes(1_048_600);
     const local = host.registerWindow({
       request(job) {
         if (job.kind === "read")
@@ -149,7 +150,7 @@ test(
     );
     const query = { ref: viewportLabel };
     assert.deepEqual(await agent.call("session.query", { query }), { result: query });
-    const proposal = await agent.call("session.act", { stamp, steps });
+    const proposal = await agent.call("session.act", { stamp, steps, intent: "draft" });
     assert.ok(proposal.draftId && proposal.submitted);
     await removePresence(t, agent, observer, "in-process");
 
@@ -191,7 +192,10 @@ test(
       text: chat,
       documentId: docId,
     });
-    assert.equal((await nextAgent.call("session.act", { stamp, steps })).draftId, proposal.draftId);
+    assert.equal(
+      (await nextAgent.call("session.act", { stamp, steps, intent: "draft" })).draftId,
+      proposal.draftId,
+    );
     await removePresence(t, nextAgent, observer, "attached");
     const archive = path.join(rig.root, "fixture.irudd-character");
     await person.call("document.save", { documentId: docId, path: archive });
@@ -283,11 +287,15 @@ test("two acts accumulate into a pre-existing draft and newDraft explicitly repl
     event() {},
   });
   local.publish({ windowId: local.windowId, view });
-  const one = await agent.call("session.act", { stamp, steps });
+  await assert.rejects(
+    agent.call("session.act", { stamp, steps, intent: "look" }),
+    tagged("Forbidden"),
+  );
+  const one = await agent.call("session.act", { stamp, steps, intent: "draft" });
   assert.equal(one.draftId, draftId);
   assert.equal(one.replaced, false);
   edits = [edit(third, "Third edit")];
-  const two = await agent.call("session.act", { stamp: one.stamp, steps });
+  const two = await agent.call("session.act", { stamp: one.stamp, steps, intent: "draft" });
   assert.equal(two.draftId, draftId);
   assert.equal(two.replaced, false);
   assert.notEqual(two.actId, one.actId);
@@ -304,7 +312,12 @@ test("two acts accumulate into a pre-existing draft and newDraft explicitly repl
   await person.call("apply", {
     request: { ...request(1, { type: "policy.set", agentDirectEdit: true }) },
   });
-  const replaced = await agent.call("session.act", { stamp, steps, newDraft: true });
+  const replaced = await agent.call("session.act", {
+    stamp,
+    steps,
+    intent: "draft",
+    newDraft: true,
+  });
   assert.equal(replaced.draftId, draftId);
   assert.equal(replaced.replaced, true);
   assert.equal(replaced.applied.length, 2);
@@ -323,7 +336,7 @@ test("two acts accumulate into a pre-existing draft and newDraft explicitly repl
     request: { ...request(1, { type: "policy.set", agentDirectEdit: false }) },
   });
   edits = [edit(third, "Fresh draft after discard")];
-  const fresh = await agent.call("session.act", { stamp, steps });
+  const fresh = await agent.call("session.act", { stamp, steps, intent: "draft" });
   assert.ok(fresh.draftId);
   assert.notEqual(fresh.draftId, draftId);
   assert.equal(fresh.replaced, false);

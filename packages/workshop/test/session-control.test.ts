@@ -7,7 +7,7 @@ import {
   type SessionRequest,
   type SessionWindowReply,
 } from "@irudd/workshop/wire";
-import { docId, pngBytes, rename, request, requestId } from "./support/fixtures.js";
+import { docId, rename, request, requestId } from "./support/fixtures.js";
 import {
   attachedWindow,
   completed,
@@ -16,6 +16,7 @@ import {
   reply,
   sculptor,
   sessionRig,
+  sessionPngBytes,
   stamp,
   tagged,
 } from "./support/session.js";
@@ -45,7 +46,7 @@ test("attached confirmation resolves once as the original agent and only that ag
       );
   });
   await client.call("session.publish", { windowId: served.windowId, view });
-  const waiting = await agent.call("session.act", { stamp, steps: ["confirm"] });
+  const waiting = await agent.call("session.act", { stamp, steps: ["confirm"], intent: "draft" });
   assert.equal(waiting.status, "waiting-for-person");
   assert.equal(waiting.confirmId, waiting.actId);
   assert.equal(waiting.requests.length, 1);
@@ -99,7 +100,7 @@ test("attached confirmation resolves once as the original agent and only that ag
     });
     assert.equal(unseen.event, null);
   }
-  const next = await agent.call("session.act", { stamp, steps: ["decline"] });
+  const next = await agent.call("session.act", { stamp, steps: ["decline"], intent: "draft" });
   assert.deepEqual(
     await client.call("session.respond", {
       kind: "act-settled",
@@ -119,7 +120,7 @@ test("attached confirmation resolves once as the original agent and only that ag
   assert.equal(declined.event.change.act.submitted, false);
   assert.equal((await person.call("inspect", { documentId: docId })).proposals[0]?.version, 2);
 
-  const stale = await agent.call("session.act", { stamp, steps: ["stale"] });
+  const stale = await agent.call("session.act", { stamp, steps: ["stale"], intent: "draft" });
   await person.call("apply", { request: { ...rename(1, parts[1], "Person edited") } });
   await client.call("session.respond", { ...settled, actId: stale.actId });
   const failure = await agent.call("session.wait", {
@@ -153,7 +154,7 @@ test("takeover reports progress, blocks acts during the quiet period, and leaves
             kind: "read",
             view,
             snapshot: "live",
-            ...(job.capture ? { imagePng: Buffer.from(pngBytes()).toString("base64") } : {}),
+            ...(job.capture ? { imagePng: sessionPngBytes().toString("base64") } : {}),
           }),
         );
       if (job.kind === "cancel") canceled.resolve(job);
@@ -331,7 +332,11 @@ test(
     assert.ok(!noAgent.change.state.participants.some(({ actor }) => actor.id === sculptor.id));
 
     const paired = await rig.openAgent();
-    const waiting = await paired.call("session.act", { stamp, steps: ["confirm"] });
+    const waiting = await paired.call("session.act", {
+      stamp,
+      steps: ["confirm"],
+      intent: "draft",
+    });
     assert.deepEqual(await response, { accepted: true });
     canceled = Promise.withResolvers<SessionRequest>();
     await person.call("pair.revoke", { agent: sculptor.id });

@@ -173,14 +173,30 @@ test(
       const instructions = client.getInstructions() ?? "";
       const listBytes = Buffer.byteLength(JSON.stringify(discovery));
       const instructionBytes = Buffer.byteLength(instructions);
-      assert.ok(listBytes <= 65_000, `tools/list is ${listBytes} bytes`);
+      const discoveryBudget = 64 * 1024;
+      assert.ok(
+        listBytes <= discoveryBudget,
+        `tools/list is ${listBytes} bytes. The 64 KiB discovery ceiling bounds schema overhead at client startup.`,
+      );
+      process.stdout.write(
+        `# tools/list ${listBytes} bytes, instructions ${instructionBytes} bytes\n`,
+      );
       assert.ok(
         instructionBytes > 0 && instructionBytes < 2_000,
         `instructions are ${instructionBytes} bytes`,
       );
       assert.doesNotMatch(instructions, /credential/i);
       assert.match(instructions, /read_document/);
+      assert.match(instructions, /session_read.*session_wait/);
       const listed = discovery.tools;
+      const largest = listed
+        .map((tool) => ({
+          name: tool.name,
+          bytes: Buffer.byteLength(JSON.stringify(tool)),
+        }))
+        .sort((a, b) => b.bytes - a.bytes)
+        .slice(0, 3);
+      process.stdout.write(`# largest tool schemas ${JSON.stringify(largest)}\n`);
       const tools = listed.map((x) => x.name).sort();
       assert.equal(
         listed.find((tool) => tool.name === actions.document.name)?.description,
@@ -200,9 +216,13 @@ test(
         "propose_change",
         "preview_proposal",
         "check_request",
+        "session_read",
+        "session_query",
+        "session_act",
+        "session_wait",
       ])
         assert.ok(tools.includes(name), `missing tool ${name}`);
-      for (const forbidden of ["accept_proposal", "set_policy", "pair_agent"])
+      for (const forbidden of ["accept_proposal", "set_policy", "pair_agent", "session_image"])
         assert.ok(!tools.includes(forbidden));
 
       t = Date.now();

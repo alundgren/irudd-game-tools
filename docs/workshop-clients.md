@@ -94,6 +94,70 @@ What an agent can do:
 
 `irudd pairs` lists paired agents.
 
+## Share the live workshop
+
+The live session exposes the workshop's current selection, camera, preview and
+controls. Agents in Claude Code and Codex use the following MCP tools.
+
+| MCP tool | What it does |
+| --- | --- |
+| `session_read` | Read the live state and control snapshot. Pass `capture: true` to see the viewport PNG. |
+| `session_query` | Find controls by label or context. |
+| `session_act` | Run steps from the snapshot with the document stamp. Use `look` for the view and camera, `point` for pointing and pins, and `draft` for character edits. |
+| `session_wait` | Wait for a steering message or another session event after the cursor from your latest result. |
+
+Read the session first. After a step, wait with the latest cursor. A delivered
+steering event contains the message, so use its message ID to acknowledge it.
+Read again after an event and use the returned cursor on timeout. When the
+person takes control, wait for them to release it. When an act returns
+`waiting-for-person`, wait for the confirmation event. Use `newDraft: true`
+to replace your pending draft. The host checks the revision when submitting
+edits.
+
+Each MCP wait lasts up to 50 seconds. Codex wakes only while waiting inside a
+tool call. After a host restart, read the session again to get a fresh cursor.
+When the workshop window is closed, the read result includes an opening hint.
+A wait can wake when the window opens.
+
+A shell-based agent uses these commands with its `--credential <file>`.
+
+```text
+irudd session read --capture
+irudd session query '{"text":"Wing span"}'
+irudd session act '[{"ref":"wing-scale","action":"set","args":[1.3]}]' --document doc-marsh01 --revision 1 --intent draft
+irudd session wait <cursor>
+irudd session image <capture-id> --capture-file viewport.png
+```
+
+Use the actual document stamp and control references from your read. Read and
+act captures are saved to a temporary PNG unless you give `--capture-file`
+with a new path. The JSON result gives the path, dimensions and byte length.
+Open that path with Claude Code's Read tool to see the image.
+When MCP omits a PNG above 3.75 MB, fetch the capture ID with `irudd session
+image` using the same pairing.
+
+Run `irudd session wait <cursor> --credential <file>` as a background shell
+command in Claude Code to listen between turns. It stays running across
+50-second host waits and exits 0 with the event. Set `--timeout <seconds>`
+to cap the total wait. On timeout the command prints the current cursor
+and exits 2.
+
+### Local session verification
+
+Run `pnpm --filter @irudd/mcp gate:session` for scripted transport coverage.
+Set `IRUDD_SESSION_GATE_LONG_WAIT=1` to exercise a CLI wait across the full
+50-second host timeout. Run `pnpm --filter @irudd/mcp gate:native` when changing
+agent guidance, tool discovery or MCP session responses. It needs signed-in
+`claude` and `codex` executables on PATH and uses three fresh Haiku sessions
+plus one Codex session. The fixture publishes a 64 × 64 PNG and sends real
+steering messages. The rehearsal ends each client once its expected wait
+behavior is observed. On Windows with Node 26.13.1, the first passing run
+took 52.0 seconds and the warm rerun took 48.9 seconds.
+
+The clients gate caps the serialized `tools/list` result at 64 KiB to bound
+schema overhead at client startup. It also checks that generated instructions
+fit under 2,000 bytes.
+
 ## Inspect an exported character
 
 With the desktop open on your project, this example creates an editable reef cartographer and inspects its first revision. For an existing character, use its document ID and revision in the inspection command.
@@ -110,7 +174,7 @@ In a paired MCP session, use `inspect_character` for the manifest and the first 
 
 ## Steer an agent
 
-An agent that connected on its own already reads an inbox. Send it instructions, and tell it in its conversation to check the workshop:
+Send an instruction to a connected agent. A waiting agent receives it through the live session.
 
 ```
 irudd send claude "Build on my jaw edit" --doc doc-marsh01

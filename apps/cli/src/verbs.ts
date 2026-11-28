@@ -3,6 +3,7 @@ import { artVerbs } from "./art.js";
 import { characterVerbs } from "./character.js";
 import { verbs as projectVerbs, type Verb } from "./commands.js";
 import { reviewVerbs } from "./review.js";
+import { sessionVerb } from "./session.js";
 import { steeringVerbs } from "./steering.js";
 
 export const verbs: ReadonlyArray<Verb> = [
@@ -11,6 +12,7 @@ export const verbs: ReadonlyArray<Verb> = [
   ...steeringVerbs,
   ...reviewVerbs,
   ...artVerbs,
+  sessionVerb,
 ];
 
 export function validateCliBindings(verbs: ReadonlyArray<Verb>): void {

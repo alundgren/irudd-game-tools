@@ -166,6 +166,7 @@ export class Dispatcher {
     const text = (key: string): string => String(params[key]);
     const number = (key: string): number => Number(params[key]);
     const connectionId = caller.connection?.id ?? "in-process";
+    const imageOwner = caller.link ? `agent:${caller.link.pairingId}` : `human:${caller.actor.id}`;
     const { live } = this.context;
     switch (method) {
       case "session.read":
@@ -175,6 +176,7 @@ export class Dispatcher {
             connectionId,
             caller.actor,
             typeof params["capture"] === "boolean" ? { capture: params["capture"] } : {},
+            imageOwner,
           ),
         };
       case "session.query":
@@ -190,25 +192,30 @@ export class Dispatcher {
         if (!("steps" in p && "stamp" in p)) break;
         return {
           ok: true,
-          value: await live.act(connectionId, caller.actor, p, (stamp, requests, isActive) =>
-            applySessionDocuments(
-              project,
-              caller.actor,
-              stamp,
-              requests,
-              p.newDraft ?? false,
-              isActive,
-              async (request, options) => {
-                const outcome = await this.apply(caller, request, options);
-                if (!outcome.ok) throw outcome.error;
-                if (!resultGuards.apply(outcome.value))
-                  throw new SessionError(
-                    "HostFailed",
-                    "The workshop returned an unexpected apply result.",
-                  );
-                return outcome.value;
-              },
-            ),
+          value: await live.act(
+            connectionId,
+            caller.actor,
+            p,
+            imageOwner,
+            (stamp, requests, isActive) =>
+              applySessionDocuments(
+                project,
+                caller.actor,
+                stamp,
+                requests,
+                p.newDraft ?? false,
+                isActive,
+                async (request, options) => {
+                  const outcome = await this.apply(caller, request, options);
+                  if (!outcome.ok) throw outcome.error;
+                  if (!resultGuards.apply(outcome.value))
+                    throw new SessionError(
+                      "HostFailed",
+                      "The workshop returned an unexpected apply result.",
+                    );
+                  return outcome.value;
+                },
+              ),
           ),
         };
       }
@@ -219,7 +226,9 @@ export class Dispatcher {
         break;
       }
       case "session.image":
-        return { ok: true, value: live.image(connectionId, text("id"), number("offset")) };
+        return { ok: true, value: live.image(imageOwner, text("id"), number("offset")) };
+      case "session.cancelWait":
+        return { ok: true, value: { canceled: live.cancelWait(connectionId, text("waitId")) } };
       case "session.serve": {
         const connection = caller.connection;
         if (!connection)

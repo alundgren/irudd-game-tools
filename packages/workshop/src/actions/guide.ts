@@ -34,6 +34,15 @@ export function workshopInstructions(
   const name = (action: ActionDefinition) => (cli ? `irudd ${action.cli}` : action.name);
   const workflows = [
     {
+      requires: [
+        actions.sessionRead,
+        actions.sessionQuery,
+        actions.sessionAct,
+        actions.sessionWait,
+      ],
+      text: `In a live workshop, never end your turn to wait for the person or ask them in chat. Call ${name(actions.sessionRead)} for the view, stamp and cursor, then ${name(actions.sessionWait)} if you need an instruction. Use ${name(actions.sessionQuery)} to find controls and ${name(actions.sessionAct)} with intent draft for edits. After acting, wait again. Always use the cursor from the latest result. On PersonDriving or takeover, wait. If status is waiting-for-person, wait for a confirm event. On timeout, wait again with the returned cursor. A delivered steer event already contains the message. Handle each message ID once. ${cli ? "--new-draft replaces your pending draft. Claude Code can run the wait command in the background." : "newDraft replaces your pending draft. Codex wakes only while waiting inside a tool call."}`,
+    },
+    {
       requires: [actions.status, actions.documents, actions.starters, actions.create],
       text: `Find the shared character with ${name(actions.status)} and ${name(actions.documents)}. To create one, choose a starter with ${name(actions.starters)} and call ${name(actions.create)}.`,
     },
@@ -46,7 +55,7 @@ export function workshopInstructions(
         actions.propose,
         actions.applied,
       ],
-      text: `When the person mentions the workshop or something they sent, start with ${name(actions.inbox)}. Acknowledge once with ${name(actions.acknowledge)}. Read changes by the person with ${name(actions.changes)} (${cli ? "--by human" : 'by: "human"'}), then use ${name(actions.document)} for the current revision. Reuse the same request ID when retrying. Use ${name(actions.propose)} for changes the person reviews and ${name(actions.applied)} to link the request to their message.`,
+      text: `Find pending messages with ${name(actions.inbox)} and acknowledge once with ${name(actions.acknowledge)}. Read changes by the person with ${name(actions.changes)} (${cli ? "--by human" : 'by: "human"'}), then use ${name(actions.document)} for the current revision. Reuse the same request ID when retrying. When the window is closed, use ${name(actions.propose)} for changes the person reviews and ${name(actions.applied)} to link the request to their message.`,
     },
     {
       requires: [
@@ -96,6 +105,12 @@ export type SteeringPromptTransport =
   | { readonly kind: "mcp" }
   | { readonly kind: "cli"; readonly irudd: string; readonly credential: string };
 
+export function liveEditInstructions(transport: "mcp" | "cli"): string {
+  const name = (action: ActionDefinition) =>
+    transport === "cli" ? `irudd ${action.cli}` : action.name;
+  return `Use ${name(actions.sessionAct)} with intent draft for live edits in the window. Use ${name(actions.propose)} only when the window is closed.`;
+}
+
 export function steeringCli(
   transport: Extract<SteeringPromptTransport, { kind: "cli" }>,
   action: { readonly cli: string },
@@ -135,6 +150,11 @@ export function steeringPrompt(
           `Use your per-user agent credential file at ${transport.credential}. Never print or copy its contents.`,
         ]
       : []),
+    `Call ${command(actions.sessionRead, "")} to read the live workshop and get its cursor.`,
+    `After reading or acting, use the latest cursor in ${command(actions.sessionWait, "<cursor>", { after: "<cursor>" })} to wait for the person. Wait in the tool, including after finishing an action. Read the live workshop again when an event arrives.`,
+    ...(transport.kind === "cli"
+      ? ["In Claude Code, run the wait command in the background to listen between turns."]
+      : []),
     ...(doc && cursor
       ? [
           `Manual changes since your last acknowledged revision: ${command(actions.changes, `${doc} --since ${cursor.since} --by human`, { documentId: doc, since: cursor.since, by: "human" })}`,
@@ -145,7 +165,7 @@ export function steeringPrompt(
     ...(special ??
       (doc
         ? [
-            `Propose your change for review: ${command(actions.propose, `${doc} <prop-id> --base <revision> --summary "<what and why>" --op '<operation JSON>'`, { documentId: doc, baseRevision: cursor?.head ?? "<revision>", proposalId: "<prop-id>", summary: "<what and why>", ops: [], requestId: "<new request ID>" })}`,
+            liveEditInstructions(transport.kind),
             `Then link the resulting request ID: ${command(actions.applied, `${messageId} --doc ${doc} --request-id <request ID>`, { messageId, documentId: doc, requestId: "<request ID>" })}. It counts as applied when the person accepts that version.`,
           ]
         : [])),
