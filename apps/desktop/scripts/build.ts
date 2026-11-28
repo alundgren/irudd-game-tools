@@ -11,6 +11,17 @@ import { stageForms } from "./forms.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const dist = join(root, "dist");
+const fontNotices = ["bungee", "barlow", "barlowcondensed", "jetbrainsmono"].map((name) => ({
+  name,
+  license: "OFL-1.1",
+  licenseFile: `${name}-ofl.txt`,
+}));
+const desktopCodeNotices = [
+  { name: "react", license: "MIT", licenseFile: "react.txt" },
+  { name: "react-dom", license: "MIT", licenseFile: "react-dom.txt" },
+  { name: "@ui-sdk/core", license: "Apache-2.0", licenseFile: "ui-sdk-core.txt" },
+  { name: "@ui-sdk/react", license: "Apache-2.0", licenseFile: "ui-sdk-react.txt" },
+];
 
 const builtins = new Set(
   builtinModules.flatMap((name) => [name, `node:${name}`, name.replace(/^node:/, "")]),
@@ -47,6 +58,7 @@ await build({
     outDir: join(dist, "renderer"),
     emptyOutDir: true,
     target: "es2024",
+    assetsInlineLimit: (filePath) => (filePath.endsWith(".woff2") ? false : undefined),
     modulePreload: false,
     chunkSizeWarningLimit: 4096,
     rolldownOptions: {
@@ -115,17 +127,32 @@ for (const name of ["makehuman-cc0", "hsrd-100-cc-by-4.0", "studio-rain-cc-by-4.
     join(repository, "docs", "licenses", `${name}.md`),
     join(dist, "licenses", `${name}.txt`),
   );
+for (const notice of fontNotices)
+  copyFileSync(
+    join(repository, "docs", "licenses", `${notice.name}-ofl.md`),
+    join(dist, "licenses", notice.licenseFile),
+  );
 writeFileSync(join(dist, "licenses", "rocketbox-mit.txt"), rocketboxLicense + "\n");
 for (const notice of codeNotices)
   copyFileSync(
     join(repository, "packages", "character", "node_modules", notice.name, notice.licenseFile),
     join(dist, "licenses", `${notice.name}.txt`),
   );
+for (const notice of desktopCodeNotices)
+  copyFileSync(
+    join(root, "node_modules", notice.name, "LICENSE"),
+    join(dist, "licenses", notice.licenseFile),
+  );
 writeFileSync(
   join(dist, "licenses", "notices.json"),
   JSON.stringify(
     {
-      code: codeNotices,
+      code: [
+        ...codeNotices,
+        ...desktopCodeNotices,
+        { name: "scheduler", license: "MIT", licenseFile: "react-dom.txt" },
+      ],
+      fonts: fontNotices,
       humanPacks: [...humanPackFiles, humanPaintFile],
       artwork: bundledAssets.map((a) => ({ file: a.file, digest: a.digest, origin: a.origin })),
     },

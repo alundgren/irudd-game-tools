@@ -1,0 +1,7 @@
+{
+  "extends": "./tsconfig.renderer.json",
+  "compilerOptions": {
+    "types": ["node", "vite-plus/test"]
+  },
+  "include": ["test/ui"]
+}

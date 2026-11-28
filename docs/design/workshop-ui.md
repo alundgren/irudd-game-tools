@@ -346,6 +346,8 @@ Rules: at most one decorative animation at a time. Nothing decorative loops, exc
 
 ### Styling within the CSP
 
+Keep `<meta property="csp-nonce" />` in the renderer head. The empty marker tells ui-sdk to use constructed stylesheets for its behavior rules under `style-src 'self'`.
+
 The renderer CSP is `style-src 'self'`, so markup carries no `style` attributes. All styling targets ui-sdk `data-slot` and state attributes (`data-pressed`, `data-selected`, `data-open`, `data-highlighted`), plus app attributes: `data-stage` on the root, `data-author="person|agent"` on timeline marks and messages, `data-state="draft"` on drafted controls, and `data-agent-sees` on tools. Positions that follow the 3D view, such as pins, the agent pointer and the selection chip, are set as CSS custom properties through the CSSOM (`element.style.setProperty('--x', …)` from a ref). That is not an inline style attribute, so the CSP allows it. Check this in the packaged build.
 
 ## 10. Open questions for you

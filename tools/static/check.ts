@@ -591,6 +591,7 @@ const compilerOptions = new Set([
   "module",
   "moduleResolution",
   "moduleDetection",
+  "jsx",
   "verbatimModuleSyntax",
   "erasableSyntaxOnly",
   "resolveJsonModule",
