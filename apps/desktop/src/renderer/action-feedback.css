@@ -11,6 +11,12 @@
   block-size: 1em;
 }
 
+.shell-moves [data-tier="1"] [data-workshop-action-icon] {
+  position: absolute;
+  inset-inline-start: calc(2px - var(--space-4));
+  inline-size: 0.75em;
+}
+
 [data-workshop-action-copy] {
   display: inline-grid;
   position: relative;
