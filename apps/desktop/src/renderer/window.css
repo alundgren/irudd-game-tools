@@ -1071,42 +1071,11 @@ html[data-workshop-theme] body {
   background: var(--phosphor);
 }
 
-.shell-name-edit,
-.shell-legacy-inspector {
+.shell-name-edit {
   display: grid;
   gap: 8px;
   padding-top: 8px;
-}
-
-.shell-name-edit {
   grid-template-columns: minmax(0, 1fr) auto;
-  align-items: end;
-}
-
-.shell-legacy-inspector:not([data-legacy-active="all"]) > [data-legacy-tab] {
-  display: none;
-}
-
-.shell-legacy-inspector[data-legacy-active="part"] > [data-legacy-tab~="part"]:not([hidden]),
-.shell-legacy-inspector[data-legacy-active="body"] > [data-legacy-tab~="body"]:not([hidden]),
-.shell-legacy-inspector[data-legacy-active="variation"]
-  > [data-legacy-tab~="variation"]:not([hidden]),
-.shell-legacy-inspector[data-legacy-active="scale"] > [data-legacy-tab~="scale"]:not([hidden]),
-.shell-legacy-inspector[data-legacy-active="surface"] > [data-legacy-tab~="surface"]:not([hidden]),
-.shell-legacy-inspector[data-legacy-active="face"] > [data-legacy-tab~="face"]:not([hidden]),
-.shell-legacy-inspector[data-legacy-active="hair"] > [data-legacy-tab~="hair"]:not([hidden]),
-.shell-legacy-inspector[data-legacy-active="wear"] > [data-legacy-tab~="wear"]:not([hidden]),
-.shell-legacy-inspector[data-legacy-active="refs"] > [data-legacy-tab~="refs"]:not([hidden]),
-.shell-legacy-inspector[data-legacy-active="motion"] > [data-legacy-tab~="motion"]:not([hidden]),
-.shell-legacy-inspector[data-legacy-active="pose"] > [data-legacy-tab~="pose"]:not([hidden]),
-.shell-legacy-inspector[data-legacy-active="review"] > [data-legacy-tab~="review"]:not([hidden]),
-.shell-legacy-inspector[data-legacy-active="export"] > [data-legacy-tab~="export"]:not([hidden]),
-.shell-legacy-inspector[data-legacy-active="library"] > [data-legacy-tab~="library"]:not([hidden]) {
-  display: revert;
-}
-
-.shell-legacy-inspector > dialog:not([open]) {
-  display: none !important;
 }
 
 .shell-console {

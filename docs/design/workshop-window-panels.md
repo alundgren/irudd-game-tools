@@ -108,11 +108,9 @@ The UI suite covers session attribution without starting Electron. The packaged 
 
 The pointer transform callback keeps the trusted pointer-up event until Three.js reports that the drag ended. Clearing it in a microtask could remove the event between the capture and target listeners. The base gate checks that a pointer drag creates one revision and that a competing revision cancels an active drag.
 
-The UI coverage runs the Start, Parts and Surface, Shape and Trace, and Display and Test fixtures in separate workers. It checks visible names, captured edit requests and the absence of person commits for agent steps. The Start fixture loads the real adult pack. Its two runs took 5.96 and 5.76 seconds end to end, with the Create test taking 3.68 and 3.69 seconds. The full reviewed suite took 21.24 seconds and 18.77 seconds on the repeat. Some packaged checks were running in parallel. Run the focused UI file during edits to its controls and the full suite after changing session attribution or command registration.
+The UI coverage runs the Start, Parts and Surface, Shape and Trace, and Display and Test fixtures in separate workers. It checks visible names, captured edit requests and the absence of person commits for agent steps. The Start fixture loads the real adult pack. Run the focused UI file during edits to its controls and the full suite after changing session attribution or command registration.
 
-The packaged gates ran on Windows with ANGLE and an RTX 5070 Ti. Each run used a fresh project and Electron profile. A build and packaging run took 8.91 and 5.68 seconds respectively. The repeat took 15.07 and 3.34 seconds with other checks active. With the package built, base QA took 37.71 seconds and 34.02 seconds on the repeat. The four selected character checks took 254.78 seconds with other graphics checks running. The first visible and hidden shell gates took 91.87 and 174.22 seconds. A visible shell repeat took 80.89 seconds. The viewport gate took 40.52 seconds and the design-system fixture took 5.49 seconds.
-
-Use `qa:window-shell` after changes to keyboard routing, panel layout or the docked frame. It counts hit-tested controls at 1440×900 and 1024×700 and checks the 100-entry snapshot limit. The 52-part human produced 26 snapshot entries with branches collapsed and 27 with branches expanded. The Parts Tree entry described all 52 rows. At 1440×900 in the host window, Start, Draft, Refine, Test and Export had 11, 19, 19, 18 and 18 fixed-frame controls. Their total counts were 26, 25, 47, 27 and 27. Toasts count toward the total while visible and sit outside the fixed frame.
+Use `qa:window-shell` after changes to keyboard routing, panel layout or the docked frame. It counts hit-tested controls at 1440×900 and 1024×700 and checks the 100-entry snapshot limit. The 52-part human produced 27 snapshot entries with branches collapsed and 28 with branches expanded. The Parts Tree entry described all 52 rows. In stage order from Start through Export, the fixed frame has 11, 19, 19, 18 and 18 controls at both sizes. The total counts at 1440×900 are 26, 25, 47, 27 and 27. At 1024×700 they are 26, 25, 43, 27 and 27. Totals include the visible part chip, body handles and toasts when present.
 
 ## Artwork requests and refinements
 
@@ -173,5 +171,42 @@ The review reruns used Windows x64 with an RTX 5070 Ti and hardware rendering. P
 | Artwork | 155.64 s | 170.95 s |
 | Review | 174.34 s | 189.65 s |
 | Library and standalone Player | 24.16 s | 39.47 s |
-| Window shell | 62.74 s | 78.05 s |
-| Viewport | 40.82 s | 56.13 s |
+
+## Family panel verification
+
+Run the desktop UI suite after changing a family form, its Inspector registration, or its session binding. It uses generated creature and adult documents, an imported hybrid, a fitted garment, and portraits with front, profile and depth pictures. Group staged field changes and Apply in one agent act to check the captured document request, transient amber values and field reset. The fixture requires zero person commits. Portrait pictures and local reference files use the person-only file picker.
+
+Use a fresh project and visible packaged window for geometry, reference and export checks.
+
+```powershell
+pnpm --filter @irudd/desktop qa:character --executable $packagedExecutable
+pnpm --filter @irudd/desktop qa:character --executable $packagedExecutable --only creature
+pnpm --filter @irudd/desktop qa:adult --executable $packagedExecutable
+pnpm --filter @irudd/desktop qa:portraits --executable $packagedExecutable
+pnpm --filter @irudd/desktop qa:reference-parity --executable $packagedExecutable
+pnpm --filter @irudd/desktop qa --executable $packagedExecutable
+pnpm --filter @irudd/desktop qa:window-shell -- $packagedExecutable $screenshotDirectory
+pnpm --filter @irudd/desktop qa:viewport -- $packagedExecutable $screenshotDirectory
+```
+
+Place the package under the OS temporary directory. Character, adult, portrait and variation checks also write their output there by default. The character, adult and portrait commands accept `--out` for an explicit output directory.
+
+Run Character QA after changing character geometry, controls, rendering or export. The `--only creature` option focuses on seeded creation, paired wings, pointer handles, limb groups, scoped shuffles and coat edits. Run Adult QA for exported provenance, carried part edits, measurements, appearance and wardrobe. Run Portrait QA for painting, landmarks, profiles, depth, and a comparison fit that stays staged through Undo and records one revision on Apply. Run Reference Parity for the Fitting room and head transfer. It compares against the browser workshop and reopens the saved fit in a fresh desktop project. Run base QA for staging and delivery of the Variation brief, including reference bytes and protected part IDs. Run shell QA for layout, fixed-frame counts, focus and visible draft state. Run Viewport QA for real pointer targets, agent selection, live captures and overlays.
+
+Run the UI suite separately from the GPU gates to keep action deadlines steady. A fitting step uses the same hardware renderer as the live viewport and draws the original and fitted shapes side by side.
+
+The desktop UI suite passed 55 tests with two workers in 72.72 seconds on the first merged run and 71.64 seconds on the repeat. The family fixture opens all 27 registered sections and drives six chip commands through the Inspector or chat.
+
+The review gates ran on Windows x64 with an RTX 5070 Ti, ANGLE and fresh projects and profiles. The cold budget includes the measured desktop build of 7.03 seconds and package of 10.02 seconds. Reference Parity also includes 1.23 seconds to build the browser workshop. Several visible GPU gates overlapped during measurement.
+
+| Packaged gate | Warm package | Cold budget |
+| --- | ---: | ---: |
+| Design system | 5.47 s | 22.53 s |
+| Window shell | 99.52 s | 116.57 s |
+| Viewport | 46.43 s | 63.48 s |
+| Base, including Variation | 32.90 s | 49.95 s |
+| Draft in view | 42.39 s | 59.44 s |
+| Character, including Creature | 356.62 s | 373.68 s |
+| Adult, including wardrobe and human editing | 212.89 s | 229.94 s |
+| Portraits | 114.75 s | 131.80 s |
+| Reference Parity, 67 cases | 588.71 s | 606.99 s |

@@ -91,14 +91,17 @@ export async function sessionFixture(document?: CharacterDocument) {
   const humanCommit = vi.fn(async () => true);
   session.setPersonCommit(humanCommit);
   await session.connect();
-  const start = (steps: Extract<SessionRequest, { kind: "act" }>["act"]["steps"]) => {
+  const start = (
+    steps: Extract<SessionRequest, { kind: "act" }>["act"]["steps"],
+    budget = 8000,
+  ) => {
     const job = {
       kind: "act",
       requestId: crypto.randomUUID(),
       actId: crypto.randomUUID(),
       windowId,
       actor,
-      deadline: Date.now() + 8_000,
+      deadline: Date.now() + budget,
       captureLongEdge: sessionCaptureLongEdge,
       act: { stamp, steps },
     } as const;

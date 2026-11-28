@@ -39,12 +39,8 @@ import { EditorViewport, type Tool, type Transform } from "./viewport.js";
 import { createProposalReview } from "./panels/proposals.js";
 import { personHistory } from "./panels/person-history.js";
 import { createVariation } from "./panels/variation.js";
-import { mountPortrait } from "./panels/portrait.js";
 import { mountShape } from "./panels/shape.js";
-import { mountWardrobe } from "./panels/wardrobe.js";
-import { mountCreature } from "./panels/creature.js";
 import { planHandles } from "./panels/creature-handles.js";
-import { mountHuman } from "./panels/human.js";
 import { mountStart } from "./panels/start.js";
 import { exportGlb } from "./panels/export-files.js";
 import { describe, failure, type PanelContext } from "./panels/context.js";
@@ -145,9 +141,7 @@ export function mountEditor(
         ? { tab: "part" }
         : {}),
     });
-    wardrobe.render();
     shape.render();
-    portrait.render();
   }
 
   function requestId(): string {
@@ -384,7 +378,6 @@ export function mountEditor(
     viewport.frame();
     return id;
   }
-  const portrait = mountPortrait(panels, viewport);
   const editHistory = personHistory(panels);
   const shape = mountShape(
     panels,
@@ -401,7 +394,6 @@ export function mountEditor(
     () => store.read().characters,
     () => store.read().stage === "refine" && !store.read().libraryOpen,
   );
-  const wardrobe = mountWardrobe(panels, (host, kind, color) => viewport.cut(host, kind, color));
   const handles = planHandles(
     viewportElement,
     (point) => viewport.project(point),
@@ -470,12 +462,6 @@ export function mountEditor(
     showHandles = !showHandles;
     refreshHandles();
   }
-  const creature = mountCreature(
-    panels,
-    () => variation.current()?.direction,
-    { visible: () => showHandles, toggle: toggleHandles },
-    (p, label) => start.fromPlan(p, label),
-  );
   viewport.onFrame = () => {
     handles.place();
     shape.place();
@@ -485,11 +471,9 @@ export function mountEditor(
     const stageChanged = handleStage !== store.read().stage;
     refreshHandles();
     if (stageChanged) {
-      creature.render();
       syncMotion();
     }
   });
-  const human = mountHuman(panels, () => variation.current()?.direction);
   const start = mountStart(
     panels,
     async (id) => {
@@ -501,6 +485,14 @@ export function mountEditor(
     (mode, angle) => {
       viewport.setDisplay(mode);
       viewport.setAngle(angle);
+    },
+    () => {
+      store.switchStage("refine");
+      store.set({
+        tab: "refs",
+        inspectorOpen: true,
+        inspectorSection: { id: "family-reference-fit" },
+      });
     },
   );
 
@@ -604,11 +596,7 @@ export function mountEditor(
 
   function renderAll(): void {
     store.set({ documentId, document: doc, inspect: view, selection: viewport.selection });
-    human.render();
-    creature.render();
-    wardrobe.render();
     shape.render();
-    portrait.render();
     const res = viewport.resolution;
     statusRight.textContent = [
       view ? `revision ${view.revision}` : "",
@@ -1056,6 +1044,7 @@ export function mountEditor(
       stopHandles();
       start.stop();
       stopAgentList();
+      variation.reset();
       handles.show();
       viewport.dispose();
       viewportElement.replaceChildren();
@@ -1089,10 +1078,8 @@ export function mountEditor(
     restoreRevision: (revision: number, event: Event) =>
       commit({ type: "restore", revision }, `Restore revision ${revision}`, undefined, event),
     viewport,
-    toggleHandles() {
-      toggleHandles();
-      creature.render();
-    },
+    toggleHandles,
+    handlesVisible: () => showHandles,
     showDraftGhost,
     refreshDraftGhost,
     setTool,

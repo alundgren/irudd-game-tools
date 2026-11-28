@@ -1,4 +1,3 @@
-import { createHuman } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import {
@@ -16,13 +15,32 @@ import { tmpdir } from "node:os";
 import { chromium, type Page } from "@playwright/test";
 import { appDir, electronExecutable, appEnvironment } from "./electron.js";
 import { launchEditor, callEditor } from "./editor-session.js";
+import {
+  characterPicker,
+  choose as chooseControl,
+  createHuman,
+  filesMenu,
+  press,
+  redo,
+  section,
+  tab,
+  undo,
+} from "./core-controls.js";
 import { openDetails } from "./qa-field-parity.js";
 import { contactSheet } from "./contact-sheet.js";
 import { build } from "vite-plus";
 import type {} from "../qa/shape/probe.js";
 
 const stages = ["body", "head", "marks", "family", "studio"];
-const requested = process.argv[2];
+const requested = process.argv[2] === "--executable" ? "all" : process.argv[2];
+const executableIndex = process.argv.indexOf("--executable");
+const executable =
+  executableIndex >= 0
+    ? resolve(process.argv[executableIndex + 1] ?? "")
+    : process.env["IRUDD_REFERENCE_EXE"] || electronExecutable();
+const packaged = executableIndex >= 0 || !!process.env["IRUDD_REFERENCE_EXE"];
+const output =
+  process.env["IRUDD_REFERENCE_OUTPUT"] || mkdtempSync(join(tmpdir(), "irudd-reference-output-"));
 if (!requested || requested === "all") {
   const runDir = mkdtempSync(join(tmpdir(), "irudd-comparison-"));
   try {
@@ -34,7 +52,12 @@ if (!requested || requested === "all") {
           cwd: appDir,
           stdio: "inherit",
           windowsHide: true,
-          env: { ...process.env, IRUDD_REFERENCE_RUN: runDir },
+          env: {
+            ...process.env,
+            IRUDD_REFERENCE_RUN: runDir,
+            IRUDD_REFERENCE_OUTPUT: output,
+            ...(packaged ? { IRUDD_REFERENCE_EXE: executable } : {}),
+          },
         },
       );
   } finally {
@@ -44,10 +67,15 @@ if (!requested || requested === "all") {
 }
 if (!stages.includes(requested)) throw new Error("Unknown comparison group " + requested);
 const root = resolve(appDir, "../.."),
-  dir = join(root, ".reference-cache/phase9-4"),
+  dir = output,
   work = mkdtempSync(join(tmpdir(), "reference-parity-"));
 const fixtures = join(dir, "fixtures");
+const installedFamily =
+  existsSync(join(root, "examples/human-targets/mhr-f1.glb")) &&
+  existsSync(join(root, ".reference-cache/phase9-4/mhr-neutral.glb"));
 mkdirSync(fixtures, { recursive: true });
+if (!existsSync(join(root, "dist/character-view.html")))
+  execFileSync(process.execPath, ["scripts/build.mjs"], { cwd: root, stdio: "inherit" });
 execFileSync(process.execPath, ["scripts/reference-parity-fixtures.mjs", fixtures], { cwd: root });
 const server = spawn(process.execPath, ["scripts/workshop.mjs"], {
   cwd: root,
@@ -65,7 +93,7 @@ const url = await new Promise<string>((done, reject) => {
 });
 const errors: string[] = [];
 const editor = await launchEditor(
-  electronExecutable(),
+  executable,
   [
     "--project",
     join(work, "study"),
@@ -77,9 +105,14 @@ const editor = await launchEditor(
   join(work, "user"),
   appEnvironment({ IRUDD_STATE_DIR: join(work, "state") }),
   errors,
-  appDir,
+  packaged ? undefined : appDir,
+  true,
 );
-const browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=default"] });
+const browser = await chromium.launch({
+  channel: "chrome",
+  headless: false,
+  args: ["--use-angle=default"],
+});
 const web = await browser.newPage({ viewport: { width: 1440, height: 950 } }),
   desk = editor.page;
 const pages = [web, desk] as const;
@@ -87,29 +120,188 @@ const both = async (fn: (p: Page) => Promise<unknown>) => {
   await Promise.all(pages.map(fn));
 };
 const rid = (id: string) => "#hfit-" + id;
-const click = (id: string) => both((p) => p.locator(rid(id)).click({ timeout: 240000 }));
+const buttonLabels: Record<string, string> = {
+  close: "Close fitting room",
+  run: "Fit shape",
+  undo: "Undo step",
+  reset: "Start over",
+  apply: "Apply to character",
+  landmarks: "Match three landmarks",
+  mask: "Hide parts that are not skin",
+  "mask-undo": "Undo hide",
+  "mask-clear": "Show everything",
+  feature: "Match a feature",
+  prop: "Match proportions",
+  "prop-fit": "Fit controls to the marks",
+  "family-run": "Transfer head",
+  "family-clear": "Remove fine layer",
+  "view-score": "Measure this camera view",
+};
+const toggleLabel =
+  /^(Match three landmarks|Cancel landmark placement|Hide parts that are not skin|Stop hiding parts|Match a feature|Stop matching features|Match proportions|Stop matching proportions)$/;
+function button(p: Page, id: string) {
+  if (p !== desk) return p.locator(rid(id));
+  if (["landmarks", "mask", "feature", "prop"].includes(id))
+    return p.getByRole("button", { name: toggleLabel }).and(p.locator(rid(id)));
+  return p.getByRole("button", { name: buttonLabels[id] ?? id, exact: true });
+}
+const click = (id: string) => both((p) => button(p, id).click({ timeout: 240000 }));
+const fieldLabels: Record<string, string> = {
+  kind: "Reference contains",
+  source: "Model",
+  frame: "Frame",
+  region: "Region",
+  units: "Source units",
+  up: "Up axis",
+  turn: "Turn to face front",
+  "mask-kind": "A click hides",
+  "prop-pick": "Proportion to mark",
+  "nudge-x": "Right (mm)",
+  "nudge-y": "Up (mm)",
+  "nudge-z": "Forward (mm)",
+  wipe: "Reference coverage",
+  opacity: "Reference opacity",
+  "mask-size": "Patch radius (mm)",
+  "feature-reach": "Area around the click (cm)",
+  original: "Show my original shape",
+  "match-stature": "Set my stature to the reference",
+  "match-arms": "Rest my arms at the reference angle",
+  eyes: "Keep my eye openings",
+  measure: "Fit measurements first",
+  contour: "Refine facial contours",
+  "feature-mirror": "Mirror left and right",
+  "family-measure": "Head measurements",
+  "family-detail": "Fine head layer",
+};
+const field = (p: Page, id: string) =>
+  p === desk ? p.getByLabel(fieldLabels[id] ?? id, { exact: true }) : p.locator(rid(id));
 const choose = (id: string, value: string) =>
-  both((p) => p.selectOption(rid(id), value, { timeout: 240000 }));
+  both(async (p) => {
+    if (p !== desk) {
+      await p.selectOption(rid(id), value, { timeout: 240000 });
+      return;
+    }
+    const webOption = web
+      .locator(rid(id))
+      .locator("option")
+      .evaluateAll(
+        (options, value) =>
+          options
+            .find((entry) => entry instanceof HTMLOptionElement && entry.value === value)
+            ?.textContent?.trim(),
+        value,
+      );
+    const labels: Record<string, Record<string, string>> = {
+      kind: { body: "Standing body", head: "Isolated head or bust" },
+      frame: { whole: "Whole body", head: "Head", trunk: "Trunk", arms: "Arms", legs: "Legs" },
+      region: { whole: "Whole body", head: "Head", trunk: "Trunk", arms: "Arms", legs: "Legs" },
+      units: {
+        auto: "Detect from height",
+        m: "Metres",
+        cm: "Centimetres",
+        mm: "Millimetres",
+        in: "Inches",
+        ft: "Feet",
+        stature: "Scale to template",
+      },
+      up: { auto: "Detect", y: "Y up", z: "Z up" },
+      turn: {
+        auto: "Detect from width and feet",
+        "0": "No turn",
+        "90": "90\u00b0",
+        "180": "180\u00b0",
+        "270": "270\u00b0",
+      },
+      "mask-kind": {
+        patch: "A patch around the click",
+        above: "Everything above the click",
+        below: "Everything below the click",
+      },
+    };
+    const label = labels[id]?.[value] ?? (await webOption);
+    if (!label) throw new Error("Missing label for " + id + " " + value);
+    await p.getByRole("combobox", { name: fieldLabels[id] ?? id, exact: true }).click();
+    const option = p.getByRole("option", { name: label, exact: true });
+    if (await option.count()) await option.click();
+    else
+      await p
+        .getByRole("option")
+        .filter({ hasText: label.replace(/\s*[?]$/, "") })
+        .first()
+        .click();
+  });
 const fill = (id: string, value: string) =>
   both(async (p) => {
-    await p.locator(rid(id)).fill(value);
-    await p.locator(rid(id)).press("Tab");
+    await field(p, id).fill(value);
+    await field(p, id).press("Tab");
   });
-const check = (id: string, checked: boolean) => both((p) => p.locator(rid(id)).setChecked(checked));
+const check = (id: string, checked: boolean) =>
+  both(async (p) => {
+    if (p !== desk) {
+      await p.locator(rid(id)).setChecked(checked);
+      return;
+    }
+    const control = p.getByRole("switch", { name: fieldLabels[id] ?? id, exact: true });
+    if (((await control.getAttribute("aria-checked")) === "true") !== checked)
+      await control.click();
+  });
+const modal = (p: Page) =>
+  p === desk
+    ? p.getByRole("dialog", { name: "Fitting room", exact: true })
+    : p.locator("#hfit-room[open]");
+function reading(p: Page, selector: string) {
+  if (p !== desk) return p.locator(selector);
+  const names: Record<string, RegExp> = {
+    "#hfit-landmark-instruction": /Three landmarks matched|Match both outer eye corners|Click the /,
+    "#hfit-mask-reading": /of editable head surface held|All triangles shown|triangles excluded/,
+    "#hfit-feature-reading": /^Matched a feature/,
+    "#hfit-family-reading":
+      /registered|reference has the same vertex count|reference has a different vertex count/,
+    "#hfit-view-reading": /depth/,
+  };
+  const name = names[selector];
+  if (name) return modal(p).locator('[aria-live="polite"]').filter({ hasText: name }).first();
+  if (selector === "#hfit-units")
+    return p.getByRole("combobox", { name: "Source units", exact: true });
+  if (["#hfit-nudge-z", "#hfit-match-arms"].includes(selector))
+    return field(p, selector.slice("#hfit-".length));
+  return p.locator(selector);
+}
 async function note(p: Page) {
-  return p.locator("#hfit-note").innerText();
+  return p === desk
+    ? modal(p).getByRole("status").innerText()
+    : p.locator("#hfit-note").innerText();
 }
 async function ready() {
   await both((p) =>
     p.waitForFunction(
-      () => !document.querySelector<HTMLButtonElement>("#hfit-browse")?.disabled,
+      () => {
+        const browse = [...document.querySelectorAll("button")].find(
+          (b) => b.id === "hfit-browse" || b.textContent?.includes("Choose reference mesh"),
+        );
+        return !!browse && !browse.disabled;
+      },
       null,
       { timeout: 240000 },
     ),
   );
 }
 async function inputFile(id: string, file: string) {
-  await both((p) => p.locator(rid(id)).setInputFiles(file));
+  await both(async (p) => {
+    if (p === web) return p.locator(rid(id)).setInputFiles(file);
+    const cdp = await p.context().newCDPSession(p);
+    try {
+      const { root } = await cdp.send("DOM.getDocument");
+      const { nodeId } = await cdp.send("DOM.querySelector", {
+        nodeId: root.nodeId,
+        selector: rid(id),
+      });
+      assert.ok(nodeId, id);
+      await cdp.send("DOM.setFileInputFiles", { nodeId, files: [file] });
+    } finally {
+      await cdp.detach();
+    }
+  });
   await ready();
 }
 async function source(file: string) {
@@ -122,14 +314,26 @@ async function action(id: string) {
   await ready();
 }
 async function expand(p: Page, id: string) {
+  if (p === desk) {
+    const names: Record<string, string> = {
+      "#hfit-alignment": "Alignment",
+      "#hfit-family": "Head from a mesh family",
+      "#hfit-head-tools": "Head alignment and masking",
+      "#hfit-distance": "Distance to the reference",
+    };
+    const name = names[id];
+    if (!name) throw new Error("Unknown fitting section " + id);
+    await section(p, name);
+    return;
+  }
   const el = p.locator(id);
   if (!(await el.evaluate((el) => el.hasAttribute("open"))))
     await el.locator(":scope > summary").click();
 }
 const captures: { id: number; name: string }[] = [];
 async function desktopFrame() {
-  const modal = desk.locator("#hfit-room[open]");
-  const box = await modal.boundingBox();
+  const roomDialog = modal(desk);
+  const box = await roomDialog.boundingBox();
   assert.ok(box);
   const clip = {
     x: Math.round(box.x),
@@ -137,7 +341,7 @@ async function desktopFrame() {
     width: Math.floor(box.width),
     height: Math.floor(box.height),
   };
-  const position = await modal.evaluate((dialog) => {
+  const position = await roomDialog.evaluate((dialog) => {
     const marker = document.createElement("span");
     marker.id = "qa-frame-marker";
     marker.style.cssText =
@@ -147,7 +351,7 @@ async function desktopFrame() {
     return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
   });
   for (const marked of [true, false]) {
-    if (!marked) await modal.locator("#qa-frame-marker").evaluate((el) => el.remove());
+    if (!marked) await roomDialog.locator("#qa-frame-marker").evaluate((el) => el.remove());
     const deadline = Date.now() + 30000;
     for (;;) {
       const shot = (await editor.capture(clip)).toString("base64");
@@ -194,7 +398,7 @@ async function capture(
   portraits?: string[],
 ) {
   await both(async (p) => {
-    if (part) await p.locator(part).scrollIntoViewIfNeeded();
+    if (part) await reading(p, part).scrollIntoViewIfNeeded();
     await p.evaluate(
       () =>
         new Promise<void>((done) => {
@@ -207,8 +411,8 @@ async function capture(
     portraits ??
     (await Promise.all(
       pages.map(async (p) => {
-        const modal = p.locator("#hfit-room[open]");
-        const area = (await modal.count()) ? modal : p.locator("body");
+        const dialog = modal(p);
+        const area = (await dialog.count()) ? dialog : p.locator("body");
         if (p === desk) return desktopFrame();
         return (await area.screenshot({ timeout: 120000 })).toString("base64");
       }),
@@ -257,21 +461,14 @@ async function launchAdult() {
   await web.waitForFunction(() =>
     document.querySelector("#status")?.textContent?.includes("Form opened"),
   );
-  const old = await desk.inputValue("#document");
   await createHuman(desk, 491);
-  await desk.waitForFunction(
-    (old) =>
-      document.querySelector<HTMLSelectElement>("#document")?.value !== old &&
-      !document.querySelector("#viewport")?.hasAttribute("inert"),
-    old,
-    { timeout: 120000 },
-  );
-  await expand(desk, "#portrait-editor");
 }
 async function room() {
   await web.locator("#human-fit-open").evaluate((b: HTMLButtonElement) => b.click());
-  await desk.getByRole("button", { name: "Fit 3D reference", exact: true }).click();
-  await both((p) => p.locator("#hfit-room[open]").waitFor());
+  await tab(desk, "Refine");
+  await tab(desk, "Refs");
+  await press(desk, "Open Fitting room");
+  await both((p) => modal(p).waitFor());
 }
 async function bodyChecks() {
   await capture(1, "Editable adult");
@@ -279,15 +476,36 @@ async function bodyChecks() {
   for (const p of pages)
     assert.match(await p.locator("#hfit-facts").innerText(), /2 (?:drawn )?meshes|meshes\s*2/i);
   await capture(2, "Choose local reference", "#hfit-facts");
-  const file = readFileSync(join(fixtures, "cm.glb")).toString("base64");
+  const dropFile = readFileSync(join(fixtures, "cm.glb"));
+  writeFileSync(join(fixtures, "dropped.glb"), dropFile);
+  const file = dropFile.toString("base64");
   await both((p) =>
-    p.locator("#hfit-stage").evaluate((stage, file) => {
-      const d = new DataTransfer();
-      d.items.add(new File([Uint8Array.from(atob(file), (c) => c.charCodeAt(0))], "dropped.glb"));
-      stage.dispatchEvent(
-        new DragEvent("drop", { dataTransfer: d, bubbles: true, cancelable: true }),
-      );
-    }, file),
+    (async () => {
+      if (p === desk) {
+        const box = await p.getByLabel("Comparison surface", { exact: true }).boundingBox();
+        assert.ok(box);
+        const cdp = await p.context().newCDPSession(p);
+        try {
+          for (const type of ["dragEnter", "dragOver", "drop"] as const)
+            await cdp.send("Input.dispatchDragEvent", {
+              type,
+              x: box.x + box.width / 2,
+              y: box.y + box.height / 2,
+              data: { files: [join(fixtures, "dropped.glb")], items: [], dragOperationsMask: 1 },
+            });
+        } finally {
+          await cdp.detach();
+        }
+        return;
+      }
+      await p.locator("#hfit-stage").evaluate((stage, file) => {
+        const d = new DataTransfer();
+        d.items.add(new File([Uint8Array.from(atob(file), (c) => c.charCodeAt(0))], "dropped.glb"));
+        stage.dispatchEvent(
+          new DragEvent("drop", { dataTransfer: d, bubbles: true, cancelable: true }),
+        );
+      }, file);
+    })(),
   );
   await ready();
   await both((p) =>
@@ -304,18 +522,27 @@ async function bodyChecks() {
   for (const p of pages) assert.match(await note(p), /750,000/);
   await capture(4, "Rejected oversized reference");
   for (const [i, key] of ["rest", "f1", "f2", "f3", "m1", "m2", "m3"].entries()) {
-    await choose("source", "mhr-" + key);
+    if (installedFamily) await choose("source", "mhr-" + key);
+    else await source("estuary-" + key + ".glb");
     await ready();
     await action("run");
     for (const p of pages)
       assert.equal(await p.locator("#hfit-steps li").count(), 1, await note(p));
-    await capture(5 + i, "MHR " + key + " fit", "#hfit-table");
+    await section(desk, "Distance to the reference");
+    await capture(5 + i, (installedFamily ? "MHR " : "Estuary ") + key + " fit", "#hfit-table");
   }
   await applySave("builtin-body");
   await room();
   await ready();
-  for (const p of pages) assert.equal(await p.inputValue("#hfit-source"), "mhr-m3");
-  await capture(12, "Reopened linked model", "#hfit-facts");
+  if (installedFamily) {
+    assert.equal(await web.inputValue("#hfit-source"), "mhr-m3");
+    assert.match(await desk.getByRole("combobox", { name: "Model" }).innerText(), /M3/i);
+  } else await source("estuary-m3.glb");
+  await capture(
+    12,
+    installedFamily ? "Reopened linked model" : "Reopened fit and local model",
+    "#hfit-facts",
+  );
   await action("run");
   await action("run");
   await action("undo");
@@ -349,9 +576,7 @@ async function bodyChecks() {
   for (const [i, m] of ["side", "wipe", "overlay", "deviation"].entries()) {
     await both((p) => p.click('#hfit-views [data-view="' + m + '"]'));
     if (m === "wipe" || m === "overlay")
-      await both((p) =>
-        p.locator(m === "wipe" ? "#hfit-wipe" : "#hfit-opacity").press("ArrowRight"),
-      );
+      await both((p) => field(p, m === "wipe" ? "wipe" : "opacity").press("ArrowRight"));
     await check("original", true);
     await check("original", false);
     await capture(23 + i, "Comparison " + m);
@@ -360,9 +585,10 @@ async function bodyChecks() {
   for (const angle of ["0", "1.5708", "3.1416", "0.62"])
     await both((p) => p.click('#hfit-angles [data-angle="' + angle + '"]'));
   await capture(27, "Frame and turn head");
+  await section(desk, "Distance to the reference");
   await capture(28, "Regional distance and bias", "#hfit-table");
   await action("view-score");
-  for (const p of pages) assert.match(await p.locator("#hfit-view-reading").innerText(), /depth/);
+  for (const p of pages) assert.match(await reading(p, "#hfit-view-reading").innerText(), /depth/);
   await capture(29, "Camera view measurement", "#hfit-view-reading");
   await action("reset");
   for (const [i, region] of ["whole", "head", "trunk", "arms", "legs"].entries()) {
@@ -396,8 +622,7 @@ async function heads() {
   await source("bust.glb");
   await choose("kind", "head");
   await front();
-  await click("landmarks");
-  await click("landmarks");
+  await section(desk, "Head alignment and masking");
   await click("landmarks");
   for (const [x, y] of [
     [0.041, 0.017],
@@ -406,7 +631,7 @@ async function heads() {
   ] as const)
     for (const pane of [0, 1] as const) await both((p) => headClick(p, pane, x, y, 1.77));
   for (const p of pages)
-    assert.match(await p.locator("#hfit-landmark-instruction").innerText(), /RMS/);
+    assert.match(await reading(p, "#hfit-landmark-instruction").innerText(), /RMS/);
   await capture(35, "Three head landmarks", "#hfit-landmark-instruction");
   await check("measure", true);
   await check("contour", true);
@@ -417,7 +642,15 @@ async function heads() {
   await click("mask");
   for (const [i, kind] of ["patch", "above", "below"].entries()) {
     await choose("mask-kind", kind);
-    if (kind === "patch") await both((p) => p.locator("#hfit-mask-size").press("End"));
+    if (kind === "patch")
+      await both(async (p) => {
+        const size = field(p, "mask-size");
+        if (p === web) await size.press("End");
+        else {
+          await size.fill("60");
+          await size.press("Tab");
+        }
+      });
     await both((p) =>
       headClick(
         p,
@@ -427,7 +660,8 @@ async function heads() {
         1.77,
       ),
     );
-    for (const p of pages) assert.equal(await p.isEnabled("#hfit-mask-undo"), true, await note(p));
+    for (const p of pages)
+      assert.equal(await button(p, "mask-undo").isEnabled(), true, await note(p));
     await capture(37 + i, "Hide " + kind, "#hfit-mask-reading");
     await click("mask-undo");
   }
@@ -438,7 +672,14 @@ async function heads() {
   await click("mask");
   await click("feature");
   await check("feature-mirror", true);
-  await both((p) => p.locator("#hfit-feature-reach").press("End"));
+  await both(async (p) => {
+    const reach = field(p, "feature-reach");
+    if (p === web) await reach.press("End");
+    else {
+      await reach.fill("14");
+      await reach.press("Tab");
+    }
+  });
   await both((p) => headClick(p, 0, 0.022, -0.024, 1.77));
   await both((p) => headClick(p, 1, 0.014, -0.019, 1.77));
   for (const p of pages) assert.ok((await p.locator("#hfit-steps li").count()) > 0, await note(p));
@@ -485,9 +726,15 @@ async function markedChecks() {
   for (const x of [-0.032, 0.032])
     await both((p) => headClick(p, 0, x, 1.633 - 1.83 * 0.937, 1.83));
   await both(async (p) => {
-    const options = p.locator("#hfit-prop-controls input:checked");
-    if ((await options.count()) > 1)
-      await options.last().evaluate((box: HTMLInputElement) => box.click());
+    if (p === desk) {
+      const options = modal(p)
+        .getByRole("switch", { checked: true })
+        .filter({ hasNotText: /original shape|fit measurements/ });
+      if ((await options.count()) > 1) await options.last().click();
+    } else {
+      const options = p.locator("#hfit-prop-controls input:checked");
+      if ((await options.count()) > 1) await options.last().click();
+    }
   });
   await action("prop-fit");
   for (const p of pages) assert.ok(await p.locator("#hfit-steps li").count(), await note(p));
@@ -495,7 +742,9 @@ async function markedChecks() {
   await click("prop");
 }
 async function snapshot(p: Page = desk) {
-  const current = await callEditor(p, "current", { documentId: await p.inputValue("#document") });
+  const current = await callEditor(p, "current", {
+    documentId: await characterPicker(p).inputValue(),
+  });
   return String(Reflect.get(Object(current), "documentDigest"));
 }
 async function applySave(label: string) {
@@ -512,37 +761,40 @@ async function applySave(label: string) {
   await web.waitForFunction(() =>
     document.querySelector("#status")?.textContent?.includes("Form opened"),
   );
-  await desk.click("#undo");
+  await undo(desk);
   await desk.waitForFunction(() => !document.querySelector("#viewport")?.hasAttribute("inert"));
   for (let i = 0; i < 80 && (await snapshot()) !== before; i++)
     await new Promise((done) => setTimeout(done, 50));
   assert.equal(await snapshot(), before);
-  await desk.click("#redo");
+  await redo(desk);
   for (let i = 0; i < 80 && (await snapshot()) !== after; i++)
     await new Promise((done) => setTimeout(done, 50));
   assert.equal(await snapshot(), after);
   const file = join(work, label + ".irudd-character");
   await editor.answerDialogs({ save: file });
-  await desk.click("#character-save");
+  await filesMenu(desk);
+  await press(desk, "Save character");
   await desk.waitForFunction(
     (name) => document.querySelector("#status")?.textContent?.includes(name),
     label + ".irudd-character",
   );
   assert.ok(existsSync(file));
   const loaded = await launchEditor(
-    electronExecutable(),
+    executable,
     ["--project", join(work, label + "-reopen"), "--create"],
     join(work, label + "-userdata"),
     appEnvironment({ IRUDD_STATE_DIR: join(work, label + "-state") }),
     errors,
-    appDir,
+    packaged ? undefined : appDir,
+    true,
   );
   try {
     await loaded.answerDialogs({ open: file });
-    await loaded.page.click("#character-open");
-    const id = await desk.inputValue("#document");
+    await filesMenu(loaded.page);
+    await press(loaded.page, "Open character");
+    const id = await characterPicker(desk).inputValue();
     await loaded.page.waitForFunction(
-      (id) => document.querySelector<HTMLSelectElement>("#document")?.value === id,
+      (id) => document.querySelector<HTMLSelectElement>('[aria-label="Character"]')?.value === id,
       id,
     );
     assert.equal(await snapshot(loaded.page), after);
@@ -554,34 +806,34 @@ async function applySave(label: string) {
 async function families() {
   await choose("kind", "body");
   await choose("units", "auto");
-  await choose("source", "mhr-f1");
+  if (installedFamily) await choose("source", "mhr-f1");
+  else await source("estuary-f1.glb");
   await ready();
   await front();
   await both((p) => expand(p, "#hfit-family"));
-  const familyNeutral = join(dir, "mhr-neutral.glb");
-  assert.ok(
-    existsSync(familyNeutral),
-    "Prepare the MHR family neutral using scripts/family-transfer/build-neutral.py.",
-  );
+  const familyNeutral = installedFamily
+    ? join(root, ".reference-cache/phase9-4/mhr-neutral.glb")
+    : join(fixtures, "neutral.glb");
   await inputFile("family-file", familyNeutral);
   await action("family-run");
   for (const p of pages)
-    assert.match(await p.locator("#hfit-family-reading").innerText(), /registered/);
+    assert.match(await reading(p, "#hfit-family-reading").innerText(), /registered/);
   await capture(55, "Register neutral and fit member", "#hfit-family-reading");
   await source("bust.glb");
-  for (const p of pages) assert.equal(await p.isDisabled("#hfit-family-run"), true);
+  for (const p of pages) assert.equal(await button(p, "family-run").isDisabled(), true);
   await capture(56, "Reject unrelated member", "#hfit-family-reading");
-  await source("mhr-order.glb");
+  await source(installedFamily ? "mhr-order.glb" : "order.glb");
   await action("family-run");
   for (const p of pages) {
     assert.match(await note(p), /order|differently/);
     assert.equal(await p.locator("#hfit-steps li").count(), 0);
   }
-  await choose("source", "mhr-f2");
+  if (installedFamily) await choose("source", "mhr-f2");
+  else await source("estuary-f2.glb");
   await ready();
   await check("family-measure", false);
   await check("family-detail", false);
-  for (const p of pages) assert.equal(await p.isDisabled("#hfit-family-run"), true);
+  for (const p of pages) assert.equal(await button(p, "family-run").isDisabled(), true);
   for (const [i, [measure, detail]] of [
     [true, false],
     [false, true],
@@ -601,12 +853,13 @@ async function families() {
     if (i < 2) await click("undo");
   }
   await click("family-clear");
-  for (const p of pages) assert.equal(await p.isDisabled("#hfit-family-clear"), true);
+  for (const p of pages) assert.equal(await button(p, "family-clear").isDisabled(), true);
   await capture(60, "Remove fine head layer", "#hfit-steps");
   await click("undo");
   await choose("region", "trunk");
   await action("run");
-  for (const p of pages) assert.equal(await p.isEnabled("#hfit-family-clear"), true, await note(p));
+  for (const p of pages)
+    assert.equal(await button(p, "family-clear").isEnabled(), true, await note(p));
   await front();
   await capture(61, "Keep transferred head on body fit", "#hfit-steps");
   await applySave("head-family");
@@ -614,15 +867,37 @@ async function families() {
 async function studio() {
   await click("close");
   await web.click('[data-tab="sculpt"]');
+  const homes: Record<string, readonly [string, string, string]> = {
+    faceFamily: ["Face", "Face family", "Face family"],
+    faceFamilyHair: ["Hair", "", "Family hairstyle"],
+    hair: ["Hair", "", "Hairstyle"],
+    hat: ["Wear", "Styling", "Hat"],
+    eyewear: ["Wear", "Styling", "Eyewear"],
+    earrings: ["Wear", "Styling", "Earrings"],
+    cast: ["Wear", "Character artwork", "Character artwork"],
+    outfit: ["Wear", "Styling", "Clothing"],
+  };
+  async function studioField(key: string) {
+    const home = homes[key];
+    assert.ok(home, key);
+    const [lens, fold, label] = home;
+    await tab(desk, "Refine");
+    await tab(desk, lens);
+    if (fold) await section(desk, fold);
+    return desk.getByRole("combobox", { name: label, exact: true });
+  }
   async function style(key: string, value: string) {
-    await both(async (p) => {
-      const field = p.locator((p === web ? "#adult-" : "#human-") + key);
-      await openDetails(field);
-      await field.selectOption(p === desk && key === "cast" && value === "None" ? "" : value, {
-        timeout: 120000,
-      });
-    });
-    await desk.waitForFunction(() => !document.querySelector("#viewport")?.hasAttribute("inert"));
+    const legacy = web.locator("#adult-" + key);
+    await openDetails(legacy);
+    await legacy.selectOption(value, { timeout: 120000 });
+    const control = await studioField(key);
+    await control.click();
+    await desk
+      .getByRole("option", {
+        name: key === "cast" && value === "None" ? "Individual styling" : value,
+        exact: true,
+      })
+      .click();
   }
   async function visibleFrame() {
     await both((p) => p.evaluate(() => new Promise<void>((done) => setTimeout(done, 350))));
@@ -679,7 +954,8 @@ async function studio() {
   async function artwork(id: number, title: string, field: string, yaw = 0.26) {
     const labels = await Promise.all(
       pages.map(async (p) => {
-        const c = p.locator((p === web ? "#adult-" : "#human-") + field);
+        if (p === desk) return (await studioField(field)).innerText();
+        const c = p.locator("#adult-" + field);
         await openDetails(c);
         return c.evaluate(
           (s: HTMLSelectElement) =>
@@ -700,26 +976,30 @@ async function studio() {
   await web.click("#human-apply");
   await web.locator("#human-delta").press("End");
   await web.click("#human-apply");
-  await openDetails(desk.locator("#human-region"));
-  await desk.selectOption("#human-region", "Face");
-  await desk.selectOption("#human-axis", "jaw");
-  await desk.locator("#human-measurement").press("End");
+  await tab(desk, "Draft");
+  await tab(desk, "Body");
+  await chooseControl(desk, "Region", "Face");
+  await chooseControl(desk, "Measurement", "Jaw");
+  await desk.getByRole("slider", { name: "Jaw", exact: true }).press("End");
   await visibleFrame();
-  await expand(desk, "#motion-editor");
-  await desk.getByLabel("Expression", { exact: true }).selectOption("Smile");
-  await desk.getByLabel("Expression strength", { exact: true }).press("End");
-  await desk.getByLabel("Horizontal gaze", { exact: true }).press("End");
+  await tab(desk, "Test");
+  await tab(desk, "Face");
+  await chooseControl(desk, "Expression", "Smile");
+  await desk.getByRole("slider", { name: "Expression strength", exact: true }).press("End");
+  await desk.getByRole("slider", { name: "Horizontal gaze", exact: true }).press("End");
   await web.selectOption("#face-pose", "Smile");
   await web.locator("#face-pose-amount").press("End");
   await web.locator("#look-x").press("End");
   await artwork(62, "Choose Studio Rain", "faceFamily");
-  await desk.getByLabel("Expression", { exact: true }).selectOption("Rest");
+  await tab(desk, "Test");
+  await tab(desk, "Face");
+  await chooseControl(desk, "Expression", "Neutral");
   await desk.getByRole("button", { name: "Centre gaze" }).click();
-  await desk.locator("#motion-editor > summary").click();
   await web.selectOption("#face-pose", "Rest");
   await web.click("#look-center");
   await style("faceFamilyHair", "Family");
-  for (const p of pages) assert.ok(await p.isDisabled(p === web ? "#adult-hair" : "#human-hair"));
+  assert.ok(await web.isDisabled("#adult-hair"));
+  assert.ok(await (await studioField("hair")).isDisabled());
   await artwork(63, "Family ribbon ponytail", "faceFamilyHair", 2.35);
   await style("faceFamilyHair", "Chosen");
   await style("hair", "Ribbon ponytail");
@@ -738,14 +1018,15 @@ async function studio() {
   await artwork(65, "Restore native face and styling", "faceFamily");
   await style("cast", "Gardener");
   assert.ok(await web.isDisabled("#adult-faceFamily"));
-  assert.equal(await desk.locator("#human-faceFamily:enabled").count(), 0);
+  assert.equal(await (await studioField("faceFamily")).count(), 0);
   await style("cast", "None");
   const saved = join(work, "studio.glb");
   async function exportGlb(key: "faceFamily" | "studioHair") {
     const dl = web.waitForEvent("download", { timeout: 180000 });
     await web.locator("#glb").evaluate((b: HTMLButtonElement) => b.click());
     await (await dl).saveAs(saved);
-    await desk.click("#export");
+    await tab(desk, "Export");
+    await press(desk, "Export GLB");
     await desk.waitForFunction(
       () => document.querySelector("#status")?.textContent?.startsWith("Exported"),
       null,
@@ -781,7 +1062,7 @@ async function studio() {
     return credits;
   }
   await exportGlb("studioHair");
-  await desk.click("#tab-workshop");
+  await desk.getByRole("button", { name: /^Return to / }).click();
   await web.click('[data-tab="sculpt"]');
   const clothing = "Hoodie and joggers";
   await style("outfit", clothing);
@@ -790,11 +1071,12 @@ async function studio() {
       name: "Start a Studio Rain person",
       includeHidden: true,
     });
-    await openDetails(preset);
+    if (p === web) await openDetails(preset);
+    else await studioField("faceFamily");
     await preset.click();
   });
-  for (const p of pages)
-    assert.equal(await p.inputValue(p === web ? "#adult-outfit" : "#human-outfit"), clothing);
+  assert.equal(await web.inputValue("#adult-outfit"), clothing);
+  assert.equal((await (await studioField("outfit")).innerText()).trim(), clothing);
   await artwork(66, "Start a Studio Rain person", "faceFamily");
   const exportPortraits = await portraits(-0.4, true);
   const credits = await exportGlb("faceFamily");
@@ -877,10 +1159,11 @@ try {
     await families();
   }
   if (suite === "all" || suite === "studio") {
-    if (!(await desk.locator("#hfit-room[open]").count())) await room();
+    if (!(await modal(desk).count())) await room();
     await studio();
   }
   await sheet();
+  console.log("Reference parity output", dir);
   assert.deepEqual(errors, []);
 } finally {
   await editor.close();

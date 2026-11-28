@@ -26,7 +26,8 @@ export function countControls(page: Page) {
       );
     });
     const frame = visible.filter(
-      (element) => !element.closest("[data-panel-interior], [data-workshop-toasts]"),
+      (element) =>
+        !element.closest("[data-panel-interior], [data-workshop-toasts], .creature-handle"),
     );
     return {
       total: visible.length,

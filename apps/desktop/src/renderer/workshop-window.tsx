@@ -36,9 +36,10 @@ import type { Editor } from "./editor.js";
 import { ShellMenu } from "./shell-menu.js";
 import { WorkshopViewport } from "./workshop-viewport.js";
 import { useWorkshopWindow, WorkshopPanelContext } from "./workshop-context.js";
-import { CorePanels } from "./panels/core-registration.js";
+import { CorePanels, LookDirection } from "./panels/core-registration.js";
 import { SelectionActions } from "./panels/core-parts.js";
-import { LegacyPanels, LegacyProject } from "./legacy-panels.js";
+import { FamilyPanels } from "./panels/family-registration.js";
+import { LegacyProject } from "./legacy-panels.js";
 import { ActionButton } from "./ui/controls.js";
 import { PresenceChip, WorkshopToasts } from "./ui/feedback.js";
 import type { WindowSession } from "./window-session.js";
@@ -403,6 +404,7 @@ export function WorkshopWindow({
   return (
     <WorkshopPanelContext.Provider value={runtime}>
       <CorePanels />
+      <FamilyPanels />
       <div
         className="workshop-shell"
         data-stage={activeStage}
@@ -505,7 +507,13 @@ export function WorkshopWindow({
               </span>
               <kbd>Ctrl K</kbd>
             </ActionButton>
-            <Popover open={accessOpen} onOpenChange={setAccessOpen}>
+            <Popover
+              open={accessOpen || !!state.accessRequested}
+              onOpenChange={(open) => {
+                setAccessOpen(open);
+                if (state.accessRequested) store.set({ accessRequested: false });
+              }}
+            >
               <PopoverTrigger
                 id="workshop-access"
                 aria-label="Workshop presence and access"
@@ -669,7 +677,7 @@ export function WorkshopWindow({
                             state.document?.generation?.generator === humanAdultId
                               ? "Try new look"
                               : command.label;
-                          return (
+                          const button = (
                             <ActionButton
                               key={command.id}
                               id={command.id === "export" ? "export" : undefined}
@@ -687,6 +695,34 @@ export function WorkshopWindow({
                             >
                               {label}
                             </ActionButton>
+                          );
+                          return label === "Try new look" ? (
+                            <Popover key={command.id}>
+                              <PopoverTrigger
+                                render={<ActionButton tier={1} tone="primary" />}
+                                disabled={!!reason}
+                                title={reason ?? command.shortcut}
+                              >
+                                Try new look
+                              </PopoverTrigger>
+                              <PopoverContent
+                                className="shell-menu"
+                                aria-label="Try new look options"
+                              >
+                                <LookDirection />
+                                <ActionButton
+                                  onClick={(event) =>
+                                    void runCommand(command, runtime, session, {
+                                      event: event.nativeEvent,
+                                    })
+                                  }
+                                >
+                                  Try new look
+                                </ActionButton>
+                              </PopoverContent>
+                            </Popover>
+                          ) : (
+                            button
                           );
                         })}
                       </div>
@@ -884,40 +920,55 @@ function ToolMark({ shortcut }: { shortcut: string }) {
 
 function InspectorSection({
   item,
-  stage,
+  open,
+  onOpenChange,
 }: {
   item: Extract<PanelRegistration, { tab: InspectorTab }>;
-  stage: ShellStage;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }) {
   const Panel = item.component;
   const { state } = useWorkshopWindow();
   const request = state.inspectorSection;
-  const [open, setOpen] = useState(item.defaultOpen?.includes(stage) ?? false);
-  const [previousRequest, rememberRequest] = useState<typeof request>(null);
-  if (request !== previousRequest) {
-    rememberRequest(request);
-    if (request?.id === item.id) setOpen(true);
-  }
-  const trigger = useRef<HTMLButtonElement>(null);
+  const section = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (request?.id === item.id) trigger.current?.scrollIntoView({ block: "nearest" });
-  }, [item.id, request]);
-  return item.tier === 3 ? (
-    <Collapsible id={item.id} className="core-section" open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger ref={trigger}>{item.title}</CollapsibleTrigger>
-      <CollapsiblePanel>
-        <Panel />
-      </CollapsiblePanel>
-    </Collapsible>
-  ) : (
-    <section aria-label={item.title}>
-      <h3>{item.title}</h3>
-      <Panel />
-    </section>
+    if (request?.id !== item.id || (item.tier === 3 && !open)) return;
+    const target = section.current;
+    const scroller = target?.closest<HTMLElement>(".shell-inspector");
+    if (target && scroller) {
+      const header = scroller.querySelector(".shell-inspector-top");
+      const offset = header?.getBoundingClientRect().height ?? 0;
+      scroller.scrollTop +=
+        target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - offset;
+    }
+    if (request.focus) {
+      const content =
+        item.tier === 3 ? target?.querySelector('[data-slot="collapsible-panel"]') : target;
+      const first = content?.querySelector<HTMLElement>(
+        '[role="combobox"]:not([disabled]), [role="slider"], input:not([type="hidden"]):not([hidden]):not([disabled]), [data-slot="button"]:not([disabled]), [data-slot="collapsible-trigger"]',
+      );
+      first?.focus({ preventScroll: true });
+    }
+  }, [item.id, item.tier, request, open]);
+  const content = <Panel key={request?.id === item.id ? request.item : undefined} />;
+  return (
+    <div ref={section} data-inspector-section={item.id}>
+      {item.tier === 3 ? (
+        <Collapsible id={item.id} className="core-section" open={open} onOpenChange={onOpenChange}>
+          <CollapsibleTrigger>{item.title}</CollapsibleTrigger>
+          <CollapsiblePanel>{content}</CollapsiblePanel>
+        </Collapsible>
+      ) : (
+        <section aria-label={item.title}>
+          {!item.hideTitle && <h3>{item.title}</h3>}
+          {content}
+        </section>
+      )}
+    </div>
   );
 }
 
-function Inspector({
+export function Inspector({
   state,
   store,
   session,
@@ -937,18 +988,29 @@ function Inspector({
   const tabs: readonly InspectorTab[] = [...stageTabs[state.stage], "all"];
   const tab = tabs.includes(state.tab) ? state.tab : "all";
   const draft = state.inspect?.proposals.find((proposal) => proposal.status === "draft");
+  const area = state.stage + ":" + tab;
+  const request = state.inspectorSection;
+  const [fold, setFold] = useState<{ area: string; request: typeof request; id: string | null }>({
+    area,
+    request: null,
+    id: null,
+  });
+  if (fold.area !== area || fold.request !== request)
+    setFold({ area, request, id: request?.id ?? null });
   const scroller = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;
   }, [state.shapeMode, state.stage]);
   const available: readonly InspectorTab[] = stageTabs[state.stage];
-  const sections = panels.filter(
-    (item) =>
-      "tab" in item &&
-      available.includes(item.tab) &&
-      (item.visible?.(state) ?? true) &&
-      (!item.partKinds || (part && item.partKinds.includes(part.shape))),
-  );
+  const sections = panels
+    .filter(
+      (item) =>
+        "tab" in item &&
+        available.includes(item.tab) &&
+        (item.visible?.(state) ?? true) &&
+        (!item.partKinds || (part && item.partKinds.includes(part.shape))),
+    )
+    .sort((a, b) => ("order" in a ? (a.order ?? 0) : 0) - ("order" in b ? (b.order ?? 0) : 0));
   return (
     <aside
       ref={scroller}
@@ -962,7 +1024,7 @@ function Inspector({
       <Tabs<InspectorTab>
         value={tab}
         onValueChange={(next) => {
-          if (next) store.set({ tab: next });
+          if (next) store.set({ tab: next, inspectorSection: null });
         }}
       >
         <div className="shell-inspector-top">
@@ -1012,14 +1074,25 @@ function Inspector({
             {tab === entry &&
               sections.map((item) => {
                 if (!("tab" in item) || (entry !== "all" && item.tab !== entry)) return null;
-                return <InspectorSection key={item.id} item={item} stage={state.stage} />;
+                const initial = sections.find(
+                  (entry) =>
+                    "tab" in entry &&
+                    entry.tab === item.tab &&
+                    entry.defaultOpen?.includes(state.stage),
+                );
+                const open = (fold.id ?? initial?.id) === item.id;
+                return (
+                  <InspectorSection
+                    key={item.id}
+                    item={item}
+                    open={open}
+                    onOpenChange={(next) => setFold({ area, request, id: next ? item.id : "" })}
+                  />
+                );
               })}
           </TabsPanel>
         ))}
       </Tabs>
-      <div className="shell-legacy-inspector" data-legacy-active={tab} data-agent-hidden>
-        <LegacyPanels />
-      </div>
     </aside>
   );
 }

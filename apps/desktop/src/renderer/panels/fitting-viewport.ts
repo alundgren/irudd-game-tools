@@ -43,13 +43,16 @@ export function referenceViewport(
   renderer.setScissorTest(true);
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 40);
-  scene.background = new T.Color(0xdfe5df);
+  const theme = getComputedStyle(stage);
+  const stageColor = theme.getPropertyValue("--s1").trim() || "#0e1412";
+  const gridColor = theme.getPropertyValue("--line").trim() || "#26332e";
+  scene.background = new T.Color(stageColor);
   const light = new T.DirectionalLight(0xfffaf0, 2.1);
   scene.add(
     new T.HemisphereLight(0xffffff, 0x737a72, 1.05),
     light,
     light.target,
-    new T.GridHelper(3, 30, 0x93a297, 0xc3ccc3),
+    new T.GridHelper(3, 30, gridColor, gridColor),
   );
   const orbit = new OrbitControls(camera, canvas);
   orbit.minZoom = 0.5;
@@ -139,10 +142,11 @@ export function referenceViewport(
     }
   }
   orbit.addEventListener("change", render);
-  new ResizeObserver(() => {
+  const resize = new ResizeObserver(() => {
     size();
     render();
-  }).observe(stage);
+  });
+  resize.observe(stage);
   function look(angle: number) {
     camera.position
       .copy(orbit.target)
@@ -312,10 +316,10 @@ export function referenceViewport(
     }
     render();
   }
-  function pick(event: PointerEvent, tool: string) {
+  function pick(at: { clientX: number; clientY: number }, tool: string) {
     const rect = canvas.getBoundingClientRect(),
-      x = event.clientX - rect.left,
-      y = event.clientY - rect.top;
+      x = at.clientX - rect.left,
+      y = at.clientY - rect.top;
     const side = x < rect.width / 2 ? "reference" : "human";
     const ray = new T.Raycaster();
     ray.setFromCamera(
@@ -365,6 +369,22 @@ export function referenceViewport(
       masking = maskActive;
       size();
       render();
+    },
+    dispose() {
+      resize.disconnect();
+      orbit.dispose();
+      const materials = new Set<{ dispose(): void }>([clay, ghost, heat]);
+      scene.traverse((object) => {
+        if (!(object instanceof T.Mesh || object instanceof T.Line)) return;
+        const geometry: unknown = object.geometry;
+        if (geometry instanceof T.BufferGeometry) geometry.dispose();
+        const material: unknown = object.material;
+        for (const candidate of Array.isArray(material) ? material : [material])
+          if (candidate instanceof T.Material) materials.add(candidate);
+      });
+      for (const material of materials) material.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
     },
     score: () => measureReferenceView(renderer, camera, reference, original, now),
     cameraUp: () => new T.Vector3(0, 1, 0).applyQuaternion(camera.quaternion),

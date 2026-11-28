@@ -187,6 +187,7 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
     redo: unused,
     viewport,
     toggleHandles: unused,
+    handlesVisible: () => store.read().stage === "draft",
     showDraftGhost: unused,
     refreshDraftGhost: unused,
     setTool: unused,
@@ -244,9 +245,13 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
     for (const entry of live) expect(entry.label, `${entry.component} ${entry.ref}`).toBeTruthy();
     return live;
   }
-  async function driveAct(steps: NonNullable<Parameters<typeof start>[0]>, requests: number) {
+  async function driveAct(
+    steps: NonNullable<Parameters<typeof start>[0]>,
+    requests: number,
+    timeout = Math.max(5000, steps.length * 500),
+  ) {
     liveControls();
-    const job = start(steps);
+    const job = start(steps, Math.max(8000, timeout + 1500));
     let captured: readonly { command: unknown }[] = [];
     await waitFor(
       () => {
@@ -258,6 +263,7 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
             "outcome" in response &&
             response.outcome.ok &&
             response.outcome.value.kind === "act",
+          `Act ${JSON.stringify(steps)}: ${JSON.stringify(response)}`,
         );
         expect(
           response.outcome.value.completedSteps,
@@ -267,7 +273,7 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
         captured = response.outcome.value.requests;
         for (const request of captured) expect(decodeWith(Command, request.command).ok).toBe(true);
       },
-      { interval: 10, timeout: Math.max(5000, steps.length * 500) },
+      { interval: 10, timeout },
     );
     await waitFor(() => expect(store.read().control).toBe("idle"), { interval: 10 });
     expect(harness.humanCommit).not.toHaveBeenCalled();
@@ -291,6 +297,7 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
     api,
     context,
     registry,
+    panels,
     render: (child: ReactNode) => render(<Provider>{child}</Provider>),
     drive,
     driveAct,

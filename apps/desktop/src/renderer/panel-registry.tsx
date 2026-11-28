@@ -25,6 +25,8 @@ export type PanelRegistration = { id: string; component: ComponentType } & (
       tab: Exclude<InspectorTab, "all">;
       title: string;
       tier: 2 | 3;
+      hideTitle?: boolean;
+      order?: number;
       partKinds?: readonly PartKind[];
       visible?: (state: WindowState) => boolean;
       defaultOpen?: readonly Stage[];

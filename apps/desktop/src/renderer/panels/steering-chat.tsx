@@ -155,8 +155,13 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
 
   const canSend = !!recipient?.recipient && recipient.availability.state !== "offline";
   return (
-    <section id="steering" className="steering" aria-label="Steering messages">
-      {paired.length ? (
+    <section
+      id="steering"
+      className="steering"
+      aria-label={state.variationChat ? "Variation brief" : "Steering messages"}
+    >
+      {state.variationChat && <h3>Variation brief</h3>}
+      {paired.length || state.variationChat ? (
         <>
           {paired.length > 1 && (
             <Choice
@@ -201,10 +206,22 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
                   disabled={!canSend || !draft.trim() || sending}
                   onClick={(event) => void send(draft, event.nativeEvent)}
                 >
-                  Send to {recipient?.name ?? recipient?.agent}
+                  {recipient
+                    ? `Send to ${recipient.name ?? recipient.agent}`
+                    : "Send variation brief"}
                 </ActionButton>
               </div>
             </div>
+          )}
+          {!recipient && (
+            <ActionButton
+              yoursOnly
+              onClick={(event) => {
+                if (session.isTrusted(event.nativeEvent)) store.set({ accessRequested: true });
+              }}
+            >
+              Pair an agent
+            </ActionButton>
           )}
         </>
       ) : (

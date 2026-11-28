@@ -3,7 +3,11 @@ import { useCoreEdit } from "./core-edit.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { makeFields, type Edit, type Fields, type FormValues } from "./core-form-model.js";
 
-export function useCoreForm(select: (part: string | null) => void, scope: string) {
+export function useCoreForm(
+  select: (part: string | null) => void,
+  scope: string,
+  creature = false,
+) {
   const [memory, setMemory] = useState<{ scope: string; values: FormValues }>(() => ({
     scope,
     values: new Map(),
@@ -30,6 +34,7 @@ export function useCoreForm(select: (part: string | null) => void, scope: string
       },
       title,
       session,
+      creature,
     );
     sections.push({ title, fields });
     return fields;

@@ -744,12 +744,7 @@ try {
     async () => {
       assert.ok(agent);
       await page.getByRole("button", { name: "Close chat" }).click();
-      await verifyVariation(
-        page,
-        agent,
-        documentId,
-        join(repository, ".reference-cache", "phase3"),
-      );
+      await verifyVariation(page, agent, documentId);
     },
   );
 

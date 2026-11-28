@@ -182,6 +182,13 @@
         background-image: none;
         color: var(--danger);
       }
+
+      &:is([data-disabled], [disabled]) {
+        border-color: var(--line);
+        background: var(--s1);
+        box-shadow: none;
+        color: var(--text-3);
+      }
     }
 
     [data-workshop-label] {

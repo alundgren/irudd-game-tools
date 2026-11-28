@@ -100,7 +100,13 @@ export const collaborationCommands: readonly WindowCommand[] = [
     stage: "refine",
     deck: { order: 2 },
     unavailable: character,
-    run: ({ store }) => store.set({ chatOpen: true, artworkOpen: true, artworkKind: "variation" }),
+    run: ({ store }) =>
+      store.set({
+        chatOpen: true,
+        artworkOpen: true,
+        artworkKind: "variation",
+        variationChat: false,
+      }),
   },
   {
     id: "chat",
@@ -111,7 +117,7 @@ export const collaborationCommands: readonly WindowCommand[] = [
     shortcut: "/",
     viewportShortcut: true,
     run: ({ store }) => {
-      store.set({ chatOpen: true });
+      store.set({ chatOpen: true, variationChat: false });
       fillSteering("");
     },
   },
