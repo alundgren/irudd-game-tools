@@ -18,7 +18,13 @@ import {
   type SessionState,
   type SessionUpdate,
 } from "@irudd/workshop/wire";
-import type { CallOutcome, CommitNotice, SteerNotice, WindowMethod } from "../shared/api.js";
+import type {
+  ArtNotice,
+  CallOutcome,
+  CommitNotice,
+  SteerNotice,
+  WindowMethod,
+} from "../shared/api.js";
 import { registerInProcess, serveAttached } from "./review-link.js";
 import type { ReviewWorker } from "./review.js";
 import { fittedTurnaround, withPaintNudge } from "./fitted-art.js";
@@ -41,6 +47,7 @@ export interface WorkshopLink {
   readonly label: string;
   call(method: WindowMethod, params: unknown): Promise<CallOutcome>;
   onCommit(listener: (notice: CommitNotice) => void): () => void;
+  onArt(listener: (notice: ArtNotice) => void): () => void;
   onSteer(listener: (notice: SteerNotice) => void): () => void;
   registerWindow(window: SessionWindow): Promise<DesktopSession>;
   characterFile<M extends "document.save" | "document.open" | "document.donor">(
@@ -193,6 +200,10 @@ export async function openWorkshop(options: LinkOptions): Promise<WorkshopLink> 
   const emit = (event: CommitEvent): void => {
     for (const listener of listeners) listener(notice(event));
   };
+  const artListeners = new Set<(notice: ArtNotice) => void>();
+  const emitArt = (event: ArtNotice) => {
+    for (const listener of artListeners) listener(event);
+  };
   const steerListeners = new Set<(notice: SteerNotice) => void>();
   const emitSteer = (event: SteerEvent): void => {
     const steered: SteerNotice = {
@@ -209,6 +220,7 @@ export async function openWorkshop(options: LinkOptions): Promise<WorkshopLink> 
     const host = attached.host;
     verbs = host;
     const off = host.onCommit(emit);
+    const offArt = host.onArt(emitArt);
     const offSteer = host.onSteer(emitSteer);
     let closed = false;
     let offReview = (): void => undefined;
@@ -220,6 +232,7 @@ export async function openWorkshop(options: LinkOptions): Promise<WorkshopLink> 
     stop = async () => {
       closed = true;
       off();
+      offArt();
       offSteer();
       offReview();
       await host.close();
@@ -229,6 +242,7 @@ export async function openWorkshop(options: LinkOptions): Promise<WorkshopLink> 
     verbs = client;
     const off = client.onEvent((event) => {
       if (event.event === "commit") emit(event);
+      else if (event.event === "art.changed") emitArt(event);
       else if (event.event === "steer") emitSteer(event);
     });
     await client.call("subscribe", {});
@@ -261,6 +275,10 @@ export async function openWorkshop(options: LinkOptions): Promise<WorkshopLink> 
       return () => listeners.delete(listener);
     },
     characterFile: (method, params) => verbs.call(method, params),
+    onArt(listener) {
+      artListeners.add(listener);
+      return () => artListeners.delete(listener);
+    },
     onSteer(listener) {
       steerListeners.add(listener);
       return () => steerListeners.delete(listener);

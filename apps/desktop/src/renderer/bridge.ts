@@ -1,6 +1,7 @@
 import type { MethodParams, MethodResults, SessionState } from "@irudd/workshop/wire";
 import type {
   AppInfo,
+  ArtNotice,
   CallOutcome,
   CharacterFileOutcome,
   CommitNotice,
@@ -26,6 +27,7 @@ function isPreload(value: unknown): value is PreloadApi {
     "call",
     "onCommit",
     "onSteer",
+    "onArt",
     "library",
     "saveExport",
     "sessionReady",
@@ -58,6 +60,13 @@ const isNotice = (v: unknown): v is CommitNotice =>
   typeof v["revision"] === "number" &&
   typeof v["command"] === "string" &&
   isRecord(v["actor"]);
+
+const isArt = (v: unknown): v is ArtNotice =>
+  isRecord(v) &&
+  v["t"] === "event" &&
+  v["event"] === "art.changed" &&
+  typeof v["artId"] === "string" &&
+  typeof v["documentId"] === "string";
 
 const isSteer = (v: unknown): v is SteerNotice =>
   isRecord(v) &&
@@ -139,6 +148,10 @@ export function bridge(): DesktopApi {
     onCommit: (listener) =>
       api.onCommit((notice) => {
         if (isNotice(notice)) listener(notice);
+      }),
+    onArt: (listener) =>
+      api.onArt((notice) => {
+        if (isArt(notice)) listener(notice);
       }),
     onSteer: (listener) =>
       api.onSteer((notice) => {

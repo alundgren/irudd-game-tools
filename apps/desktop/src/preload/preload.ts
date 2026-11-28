@@ -42,6 +42,13 @@ const api: PreloadApi = {
       ipcRenderer.removeListener(channels.commit, forward);
     };
   },
+  onArt(listener) {
+    const forward = (_event: unknown, notice: unknown): void => listener(notice);
+    ipcRenderer.on(channels.art, forward);
+    return () => {
+      ipcRenderer.removeListener(channels.art, forward);
+    };
+  },
   onSteer(listener) {
     const forward = (_event: unknown, notice: unknown): void => listener(notice);
     ipcRenderer.on(channels.steer, forward);

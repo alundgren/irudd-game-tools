@@ -1,10 +1,17 @@
 import { spawn } from "node:child_process";
 import { builtinModules } from "node:module";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { build } from "vite-plus";
 import { repository } from "../../../tools/build/bundle-report.js";
 import { appDir, appEnvironment, electronExecutable } from "./electron.js";
 
+import { checkLibrary } from "./library-check.js";
+
+const { values } = parseArgs({
+  args: process.argv.slice(2).filter((argument) => argument !== "--"),
+  options: { packaged: { type: "string" }, screenshots: { type: "string" } },
+});
 const source = join(appDir, "qa", "player");
 const out = join(appDir, "qa", "dist");
 const builtins = new Set(builtinModules.flatMap((name) => [name, `node:${name}`]));
@@ -49,4 +56,5 @@ const child = spawn(electronExecutable(), [join(out, "host", "host.mjs")], {
 });
 const code = await new Promise<number>((resolve) => child.on("exit", (c) => resolve(c ?? 1)));
 console.log(code === 0 ? "player check passed" : "player check FAILED");
+if (code === 0 && values.packaged) await checkLibrary(resolve(values.packaged), values.screenshots);
 process.exitCode = code;

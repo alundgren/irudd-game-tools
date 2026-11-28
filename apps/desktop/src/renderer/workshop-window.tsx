@@ -1,8 +1,7 @@
 import { humanAdultId } from "@irudd/character/human";
+import { gpuInfo } from "@irudd/player";
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -27,31 +26,28 @@ import {
   type PanelRegistry,
   workshopPanels,
 } from "./panel-registry.js";
+import { WorkshopUpdates, useWorkshopUpdates } from "./workshop-updates.js";
+import { RevisionHistory, activitySentence } from "./panels/timeline.js";
 import { DraftChanges, NameEdit } from "./draft-fields.js";
 import { CommandPalette } from "./command-palette.js";
-import { runCommand, type CommandContext, type CommandRegistry } from "./commands.js";
+import { runCommand, type CommandRegistry } from "./commands.js";
+import { WorkshopPanelContext } from "./workshop-context.js";
+export { useWorkshopWindow } from "./workshop-context.js";
 import type { Editor } from "./editor.js";
 import { ShellMenu } from "./shell-menu.js";
 import { WorkshopViewport } from "./workshop-viewport.js";
 import {
-  LegacyAgents,
-  LegacyCharacter,
-  LegacyChat,
-  LegacyDialog,
-  LegacyExportControls,
-  LegacyHistory,
   LegacyLaunch,
-  LegacyLibrary,
   LegacyOutliner,
   LegacyPanels,
   LegacyProject,
-  LegacyProposals,
   LegacyStudies,
 } from "./legacy-panels.js";
 import { ActionButton } from "./ui/controls.js";
-import { DraftBar, PresenceChip, WorkshopToasts } from "./ui/feedback.js";
+import { PresenceChip, WorkshopToasts } from "./ui/feedback.js";
 import type { WindowSession } from "./window-session.js";
 import {
+  activeDraft,
   isStage,
   stages,
   stageTabs,
@@ -59,7 +55,7 @@ import {
   type WindowState,
   type WindowStore,
 } from "./window-state.js";
-import { fillSteering, sculptTools, transformTools } from "./workshop-commands.js";
+import { sculptTools, transformTools } from "./workshop-commands.js";
 
 const stageNames = {
   start: "Start",
@@ -86,19 +82,6 @@ const tabNames: Record<InspectorTab, string> = {
   library: "Library",
 };
 
-type PanelContext = CommandContext & {
-  registry: CommandRegistry;
-  panels: PanelRegistry;
-  session: WindowSession;
-};
-const context = createContext<PanelContext | null>(null);
-
-export function useWorkshopWindow(): PanelContext {
-  const value = useContext(context);
-  if (!value) throw new Error("Mount workshop panels inside WorkshopWindow.");
-  return value;
-}
-
 export function WorkshopWindow({
   api,
   store,
@@ -124,11 +107,48 @@ export function WorkshopWindow({
     setEditor(instance);
   }, []);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyOpen = state.historyFocus !== null;
+  const setHistoryOpen = (open: boolean) => store.set({ historyFocus: open ? {} : null });
+  const fileButton = useRef<HTMLButtonElement>(null);
+  const draftBar = useRef<HTMLDivElement>(null);
+  const [draftHeight, setDraftHeight] = useState(0);
+  const [brandOpen, setBrandOpen] = useState(false);
   const [inspectorWidth, setInspectorWidth] = useState(364);
   const [toaster] = useState(() => createToaster());
+  const update = useWorkshopUpdates(api);
+  const announcement = update.error
+    ? "error"
+    : update.status?.phase === "ready" || update.status?.phase === "error"
+      ? update.status.phase
+      : undefined;
+  const updateMessage = update.error || update.status?.message;
+  useEffect(() => {
+    if (announcement && updateMessage)
+      toaster(updateMessage, { type: announcement === "error" ? "error" : "info" });
+  }, [announcement, updateMessage, toaster]);
   const previousControl = useRef(state.control);
   const activeStage = state.stage;
+  const draft = activeDraft(state);
+  useLayoutEffect(() => {
+    if (!state.chatOpen || !draft || !draftBar.current) {
+      setDraftHeight(0);
+      return;
+    }
+    const view = draftBar.current;
+    const measure = () => {
+      const bottom = view.closest(".shell-body")?.getBoundingClientRect().bottom;
+      if (bottom !== undefined)
+        setDraftHeight(Math.ceil(bottom - view.getBoundingClientRect().top));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(view);
+    measure();
+    return () => observer.disconnect();
+  }, [state.chatOpen, draft, state.stage, state.libraryOpen]);
+  useEffect(() => {
+    if (!state.characterMenuOpen && document.activeElement?.closest(".shell-character-actions"))
+      fileButton.current?.focus();
+  }, [state.characterMenuOpen]);
   const offerStage = useCallback(
     (label: string, stage: ShellStage) => {
       toaster(label, {
@@ -136,7 +156,7 @@ export function WorkshopWindow({
           label: `Go to ${stageNames[stage]}`,
           onAction: (_event, details) => {
             if (details.source === "agent" || !session.isTrusted(_event)) return;
-            document.getElementById("tab-workshop")?.click();
+            store.set({ libraryOpen: false });
             store.switchStage(stage);
           },
         },
@@ -144,7 +164,16 @@ export function WorkshopWindow({
     },
     [session, store, toaster],
   );
-  const runtime = { state, store, editor, registry, panels: panelRegistry, session, offerStage };
+  const runtime = {
+    api,
+    state,
+    store,
+    editor,
+    registry,
+    panels: panelRegistry,
+    session,
+    offerStage,
+  };
 
   useEffect(() => {
     if (previousControl.current === "agent" && state.control === "person")
@@ -165,9 +194,30 @@ export function WorkshopWindow({
       const target = event.target;
       const active =
         !(target instanceof Element) ||
-        !target.closest("input, textarea, select, [contenteditable=true]");
+        !target.closest(
+          "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]",
+        );
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
+      if (mod && (key === "z" || key === "y") && !active) return;
+      if (
+        key === "b" &&
+        active &&
+        !mod &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !paletteRef.current &&
+        !state.session?.pendingConfirm &&
+        !state.libraryOpen &&
+        activeDraft(state)
+      ) {
+        event.preventDefault();
+        if (!event.repeat) {
+          currentEditor?.peekDraft("keyboard", true);
+          store.set({ comparingCurrent: true });
+        }
+        return;
+      }
       if (mod && (key === "k" || (event.shiftKey && key === "p"))) {
         event.preventDefault();
         setPaletteOpen(true);
@@ -177,7 +227,7 @@ export function WorkshopWindow({
         const stage = stages[Number(key) - 1];
         if (stage) {
           event.preventDefault();
-          document.getElementById("tab-workshop")?.click();
+          store.set({ libraryOpen: false });
           store.switchStage(stage);
           return;
         }
@@ -195,11 +245,18 @@ export function WorkshopWindow({
         if (
           paletteRef.current ||
           state.session?.pendingConfirm ||
-          document.querySelector("dialog[open]")
+          document.querySelector("dialog[open]") ||
+          (target instanceof Element &&
+            target.closest(
+              '[data-slot="select-content"], [data-slot="select-trigger"][aria-expanded=true]',
+            ))
         )
           return;
-        if (state.chatOpen) store.set({ chatOpen: false });
-        else if (state.libraryOpen) document.getElementById("tab-workshop")?.click();
+        if (state.characterMenuOpen) return;
+        if (state.proposalReviewOpen) store.set({ proposalReviewOpen: false });
+        else if (state.chatOpen) store.set({ chatOpen: false });
+        else if (state.historyFocus) store.set({ historyFocus: null });
+        else if (state.libraryOpen) store.set({ libraryOpen: false });
         else currentEditor?.closePreview();
         return;
       }
@@ -223,15 +280,41 @@ export function WorkshopWindow({
         event,
       });
     }
+    function stopComparison() {
+      if (!store.read().comparingCurrent) return;
+      editorRef.current?.peekDraft("keyboard", false);
+      store.set({ comparingCurrent: false });
+    }
+    function keyup(event: KeyboardEvent) {
+      if (event.isTrusted && event.key.toLowerCase() === "b") stopComparison();
+    }
     document.addEventListener("keydown", keydown);
-    return () => document.removeEventListener("keydown", keydown);
+    document.addEventListener("keyup", keyup);
+    window.addEventListener("blur", stopComparison);
+    return () => {
+      document.removeEventListener("keydown", keydown);
+      document.removeEventListener("keyup", keyup);
+      window.removeEventListener("blur", stopComparison);
+    };
   }, [offerStage, registry, session, store]);
 
   const participants =
     state.session?.participants.filter(({ actor }) => actor.kind === "agent") ?? [];
   const connected = participants.find(({ status }) => status !== "offline");
   const name = connected?.actor.name ?? connected?.actor.id;
-  const draft = state.inspect?.proposals.find((proposal) => proposal.status === "draft");
+  useEffect(() => {
+    if (draft?.author.kind !== "agent") return;
+    const activity = store
+      .read()
+      .session?.activity.slice()
+      .reverse()
+      .find(({ kind, proposalId }) => kind === "draft" && proposalId === draft.id);
+    store.set({
+      status: activity
+        ? activitySentence(activity, [draft])
+        : `${draft.author.name ?? draft.author.id} drafted: ${draft.summary}`,
+    });
+  }, [draft, store]);
   const playing = activeStage === "test";
   const showingCharacter = activeStage !== "start" && !state.libraryOpen;
   const confirmation = state.session?.pendingConfirm;
@@ -269,7 +352,19 @@ export function WorkshopWindow({
       <>
         {commandButton("undo")}
         {commandButton("redo")}
-        <ActionButton size="hud" onClick={() => setHistoryOpen(true)}>
+        <ActionButton
+          size="hud"
+          onClick={(event) =>
+            void session.runEdit(
+              () => {
+                setBrandOpen(false);
+                setHistoryOpen(true);
+              },
+              { event: event.nativeEvent },
+              false,
+            )
+          }
+        >
           Revision history
         </ActionButton>
       </>
@@ -277,7 +372,7 @@ export function WorkshopWindow({
   }
 
   return (
-    <context.Provider value={runtime}>
+    <WorkshopPanelContext.Provider value={runtime}>
       <div
         className="workshop-shell"
         data-stage={activeStage}
@@ -289,24 +384,51 @@ export function WorkshopWindow({
           tabIndex={-1}
           aria-label="Workshop navigation"
         >
-          <div className="shell-brand" aria-label="Irudd Workshop">
-            Irudd<span>Workshop</span>
-          </div>
+          <Popover open={brandOpen} onOpenChange={setBrandOpen}>
+            <PopoverTrigger
+              className="shell-brand"
+              aria-label="Workshop menu"
+              data-update={announcement}
+            >
+              Irudd<span>Workshop</span>
+            </PopoverTrigger>
+            <PopoverContent className="shell-menu" keepMounted>
+              <PopoverTitle>Irudd Workshop</PopoverTitle>
+              <WorkshopUpdates update={update} />
+              {brandOpen && editor && (
+                <p className="muted">{gpuInfo(editor.viewport.renderer).renderer}</p>
+              )}
+              {historyActions()}
+            </PopoverContent>
+          </Popover>
           <div className="shell-characters">
             <select id="document" aria-label="Character" data-agent-hidden />
-            <details className="shell-character-menu" data-agent-hidden>
-              <summary aria-label="Character and file actions">⋯</summary>
-              <div className="shell-menu">
-                <LegacyProject />
-                <LegacyCharacter />
-                <button id="tab-library" type="button" aria-selected={state.libraryOpen}>
-                  Open library
-                </button>
-                <span id="update" className="update" hidden />
+            <Popover
+              open={state.characterMenuOpen}
+              onOpenChange={(open) => store.set({ characterMenuOpen: open })}
+            >
+              <PopoverTrigger
+                ref={fileButton}
+                className="shell-menu-trigger"
+                aria-label="Character and file actions"
+              >
+                ⋯
+              </PopoverTrigger>
+              <PopoverContent
+                className="shell-menu shell-character-actions"
+                keepMounted
+                finalFocus={() => fileButton.current}
+              >
+                <PopoverTitle data-workshop-sr-only>Character and file actions</PopoverTitle>
+                <div data-agent-hidden>
+                  <LegacyProject />
+                </div>
+                {commandButton("character-save")}
+                {commandButton("character-open")}
+                {commandButton("tab-library")}
                 {slot("characterMenu")}
-                {draft && historyActions()}
-              </div>
-            </details>
+              </PopoverContent>
+            </Popover>
           </div>
           <Tabs<ShellStage>
             value={activeStage}
@@ -320,7 +442,7 @@ export function WorkshopWindow({
                 details.cancel();
                 return;
               }
-              document.getElementById("tab-workshop")?.click();
+              store.set({ libraryOpen: false });
               store.switchStage(stage);
             }}
           >
@@ -409,15 +531,9 @@ export function WorkshopWindow({
                     Disconnect {name}
                   </ActionButton>
                 )}
-                <LegacyAgents />
                 {slot("presenceMenu")}
               </PopoverContent>
             </Popover>
-            {!draft && (
-              <ShellMenu label="Edit history" text="↶" hiddenFromAgent>
-                {historyActions()}
-              </ShellMenu>
-            )}
           </div>
         </header>
 
@@ -523,68 +639,47 @@ export function WorkshopWindow({
                   {slot("outliner")}
                 </div>
                 <div id="banner" className="banner" hidden data-agent-hidden />
-                <div data-agent-hidden>
-                  <LegacyDialog />
-                </div>
                 {showingCharacter && (
                   <div className="shell-deck">
-                    {slot("draft") ??
-                      (draft ? (
-                        <DraftBar
-                          title="Draft"
-                          author={draft.author.name ?? draft.author.id}
-                          summary={draft.summary}
-                          onAccept={(event) => {
-                            if (session.isTrusted(event.nativeEvent))
-                              void editor?.acceptDraft(draft.id, draft.version);
-                          }}
-                          onAdjust={() => {
-                            store.set({ chatOpen: true });
-                            fillSteering("");
-                          }}
-                          discardAgentHidden
-                          onDiscard={(event) => {
-                            if (session.isTrusted(event.nativeEvent))
-                              void editor?.discardDraft(draft.id);
-                          }}
-                          menu={<DraftMenu draft={draft} editor={editor} session={session} />}
-                        />
-                      ) : playing && slot("transport") ? (
-                        slot("transport")
-                      ) : (
-                        <div
-                          className="shell-moves"
-                          role="toolbar"
-                          aria-label={playing ? "Transport" : "Action deck"}
-                        >
-                          {deck.map((command) => {
-                            const reason = command.unavailable?.(runtime);
-                            const label =
-                              command.id === "generate-coat" &&
-                              state.document?.generation?.generator === humanAdultId
-                                ? "Try new look"
-                                : command.label;
-                            return (
-                              <ActionButton
-                                key={command.id}
-                                tier={1}
-                                {...(command === primaryMove ? { tone: "primary" } : {})}
-                                yoursOnly={command.exposure === "person"}
-                                {...(command.legacy ? { "data-agent-hidden": "" } : {})}
-                                disabled={!!reason}
-                                title={reason ?? command.shortcut}
-                                onClick={(event) =>
-                                  void runCommand(command, runtime, session, {
-                                    event: event.nativeEvent,
-                                  })
-                                }
-                              >
-                                {label}
-                              </ActionButton>
-                            );
-                          })}
-                        </div>
-                      ))}
+                    {draft && slot("draft") ? (
+                      <div ref={draftBar}>{slot("draft")}</div>
+                    ) : playing && slot("transport") ? (
+                      slot("transport")
+                    ) : (
+                      <div
+                        className="shell-moves"
+                        role="toolbar"
+                        aria-label={playing ? "Transport" : "Action deck"}
+                      >
+                        {deck.map((command) => {
+                          const reason = command.unavailable?.(runtime);
+                          const label =
+                            command.id === "generate-coat" &&
+                            state.document?.generation?.generator === humanAdultId
+                              ? "Try new look"
+                              : command.label;
+                          return (
+                            <ActionButton
+                              key={command.id}
+                              id={command.id === "export" ? "export" : undefined}
+                              tier={1}
+                              {...(command === primaryMove ? { tone: "primary" } : {})}
+                              yoursOnly={command.exposure === "person"}
+                              {...(command.legacy ? { "data-agent-hidden": "" } : {})}
+                              disabled={!!reason}
+                              title={reason ?? command.shortcut}
+                              onClick={(event) =>
+                                void runCommand(command, runtime, session, {
+                                  event: event.nativeEvent,
+                                })
+                              }
+                            >
+                              {label}
+                            </ActionButton>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </section>
@@ -629,16 +724,36 @@ export function WorkshopWindow({
               />
             </div>
           </main>
-          <div className="shell-library-return" hidden={!state.libraryOpen} data-agent-hidden>
-            <button id="tab-workshop" type="button" aria-selected={!state.libraryOpen}>
-              Return to {stageNames[activeStage]}
-            </button>
-          </div>
-          <div data-agent-hidden className="shell-library">
-            <LegacyLibrary />
+          <div className="shell-library-view" hidden={!state.libraryOpen}>
+            <>
+              <div className="shell-library-return">
+                <ActionButton
+                  id="tab-workshop"
+                  onClick={(event) => {
+                    void session.runEdit(
+                      () => store.set({ libraryOpen: false }),
+                      { event: event.nativeEvent },
+                      false,
+                    );
+                  }}
+                >
+                  Return to {stageNames[activeStage]}
+                </ActionButton>
+              </div>
+              <div className="shell-library">{slot("library")}</div>
+            </>
           </div>
           <div
             className="shell-chat"
+            data-panel-interior
+            style={
+              draftHeight
+                ? {
+                    bottom: draftHeight + 8,
+                    maxHeight: `min(76vh, calc(100% - ${draftHeight + 16}px))`,
+                  }
+                : undefined
+            }
             hidden={!state.chatOpen}
             aria-label={name ? `Chat with ${name}` : "Agent chat"}
           >
@@ -647,9 +762,6 @@ export function WorkshopWindow({
               <ActionButton size="hud" onClick={() => store.set({ chatOpen: false })}>
                 Close chat
               </ActionButton>
-            </div>
-            <div data-agent-hidden>
-              <LegacyChat />
             </div>
             {slot("chat")}
           </div>
@@ -661,35 +773,32 @@ export function WorkshopWindow({
           tabIndex={-1}
           aria-label="Workshop console"
         >
-          {slot("timeline") ?? <Timeline state={state} />}
-          <ActionButton
-            id="console-prompt"
-            data-agent-hidden
-            hidden={!!draft && showingCharacter}
-            onClick={() => {
-              store.set({ chatOpen: true });
-              fillSteering("");
-            }}
-          >
-            <span className="shell-prompt-symbol" aria-hidden="true">
-              ›
-            </span>{" "}
-            {name ? `Ask ${name}…` : "Open agent chat"} <kbd>/</kbd>
-          </ActionButton>
+          {slot("timeline")}
+          <div hidden={!!draft && showingCharacter} className="shell-console-prompt">
+            {commandButton(
+              "chat",
+              <>
+                <span className="shell-prompt-symbol" aria-hidden="true">
+                  ›
+                </span>{" "}
+                {name ? `Ask ${name}…` : "Open agent chat"} <kbd>/</kbd>
+              </>,
+            )}
+          </div>
           <span id="status" role="status">
             {state.status}
           </span>
           <span id="status-right" hidden />
         </footer>
 
-        <div className="shell-history" hidden={!historyOpen} data-agent-hidden>
+        <div className="shell-history" hidden={!historyOpen}>
           <div className="shell-drawer-heading">
             <strong>Revision history</strong>
             <ActionButton size="hud" onClick={() => setHistoryOpen(false)}>
               Close history
             </ActionButton>
           </div>
-          <LegacyHistory />
+          {historyOpen && <RevisionHistory key={JSON.stringify(state.historyFocus)} />}
         </div>
       </div>
       <div data-agent-hidden>
@@ -729,7 +838,7 @@ export function WorkshopWindow({
           </div>
         </DialogContent>
       </Dialog>
-    </context.Provider>
+    </WorkshopPanelContext.Provider>
   );
 }
 
@@ -761,85 +870,6 @@ function InspectorSection({
   );
 }
 
-const draftActions = [
-  ["alternate", "Keep as alternate", false],
-  ["compare", "Compare side by side", false],
-  ["inspect", "Inspect game export", false],
-  ["earlier", "Earlier proposals", false],
-  ["export", "Export refinement", true],
-  ["import", "Import refinement", true],
-] as const;
-
-function DraftMenu({
-  draft,
-  editor,
-  session,
-}: {
-  draft: import("@irudd/document").Proposal;
-  editor: Editor | null;
-  session: WindowSession;
-}) {
-  const [comparison, setComparison] = useState<readonly [string, string]>();
-  useEffect(
-    () => () => {
-      comparison?.forEach((url) => URL.revokeObjectURL(url));
-    },
-    [comparison],
-  );
-  return (
-    <>
-      <ShellMenu label="Draft options" text="⋯" hiddenFromAgent>
-        {draftActions.map(([action, label, yoursOnly]) => (
-          <ActionButton
-            key={action}
-            tier={3}
-            yoursOnly={yoursOnly}
-            disabled={action === "earlier" && draft.version < 2}
-            onClick={(event) => {
-              if (!editor || !session.isTrusted(event.nativeEvent)) return;
-              if (action === "compare") {
-                void editor.compareDraft(draft.id).then((images) => {
-                  if (!images) return;
-                  const url = (bytes: Uint8Array) =>
-                    URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
-                  setComparison([url(images[0]), url(images[1])]);
-                });
-              } else {
-                void editor.draftAction(draft.id, draft.version, action);
-              }
-            }}
-          >
-            {label}
-          </ActionButton>
-        ))}
-      </ShellMenu>
-      <Dialog
-        open={!!comparison}
-        onOpenChange={(open) => {
-          if (!open) setComparison(undefined);
-        }}
-      >
-        <DialogBackdrop className="shell-backdrop" />
-        <DialogContent className="shell-comparison">
-          <DialogTitle>Compare draft</DialogTitle>
-          {comparison && (
-            <div>
-              <figure>
-                <img src={comparison[0]} alt="Current character" />
-                <figcaption>Current</figcaption>
-              </figure>
-              <figure>
-                <img src={comparison[1]} alt="Draft character" />
-                <figcaption>Draft</figcaption>
-              </figure>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-    </>
-  );
-}
-
 function Inspector({
   state,
   store,
@@ -859,7 +889,7 @@ function Inspector({
   const label = part?.label ?? state.document?.label ?? "Character";
   const tabs: readonly InspectorTab[] = [...stageTabs[state.stage], "all"];
   const tab = tabs.includes(state.tab) ? state.tab : "all";
-  const draft = state.inspect?.proposals.find((proposal) => proposal.status === "draft");
+  const draft = activeDraft(state);
   const available: readonly InspectorTab[] = stageTabs[state.stage];
   const sections = panels.filter(
     (item) =>
@@ -934,50 +964,7 @@ function Inspector({
       </Tabs>
       <div className="shell-legacy-inspector" data-legacy-active={tab} data-agent-hidden>
         <LegacyPanels />
-        <section data-legacy-tab="export">
-          <LegacyExportControls />
-        </section>
-        <section data-legacy-tab="library">
-          <button type="button" onClick={() => document.getElementById("tab-library")?.click()}>
-            Open library
-          </button>
-        </section>
-        <section data-legacy-tab="all">
-          <LegacyProposals />
-        </section>
       </div>
     </aside>
-  );
-}
-
-function Timeline({ state }: { state: WindowState }) {
-  const history = state.inspect?.history.slice(-12) ?? [];
-  const activity =
-    state.session?.activity.filter(({ actor }) => actor.kind === "agent").slice(-12) ?? [];
-  const draft = state.inspect?.proposals.some(({ status }) => status === "draft");
-  return (
-    <div className="shell-timeline" aria-label="Workshop timeline">
-      <div className="shell-lane">
-        <span className="shell-lane-name">Edits</span>
-        {history.map(({ revision, author, summary, kind }) => (
-          <span
-            key={revision}
-            data-author={author.kind === "agent" ? "agent" : "person"}
-            title={`Revision ${revision} · ${summary ?? kind}`}
-          />
-        ))}
-        {draft && <span data-state="draft" title="Pending draft" />}
-      </div>
-      <div className="shell-lane">
-        <span className="shell-lane-name">Agent</span>
-        {activity.map(({ at, label, actor }, index) => (
-          <span
-            key={`${at}-${index}`}
-            data-author="agent"
-            title={`${actor.name ?? actor.id} · ${label}`}
-          />
-        ))}
-      </div>
-    </div>
   );
 }

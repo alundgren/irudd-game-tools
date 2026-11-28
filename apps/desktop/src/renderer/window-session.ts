@@ -11,7 +11,7 @@ import type {
 import type { DesktopApi } from "../shared/api.js";
 import { captureCaption } from "./capture-caption.js";
 import type { SessionViewportFrame, ViewportFrame } from "./viewport-capture.js";
-import type { WindowStore } from "./window-state.js";
+import { activeDraft, type WindowStore } from "./window-state.js";
 
 type Agent = ReturnType<typeof createAgent>;
 type Step = Parameters<Agent["act"]>[0]["steps"][number];
@@ -159,7 +159,7 @@ export function createWindowSession(
   function view(camera = readCamera?.() ?? null): SessionView {
     const state = store.read();
     const selected = state.inspect;
-    const draft = selected?.proposals.find((proposal) => proposal.status === "draft");
+    const draft = activeDraft(state);
     const editing = state.stage !== "start" && !state.libraryOpen;
     return {
       stamp:

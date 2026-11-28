@@ -1,11 +1,9 @@
 import { stagePicture, type BriefDraft } from "../art-files.js";
-import { button, byId, el } from "../dom.js";
 import { deckText, parseDecks } from "../choice-decks.js";
 import {
   redrawDirection,
   replayDirection,
   directionCode,
-  strengths,
   type Direction,
   type Strength,
 } from "../direction.js";
@@ -21,16 +19,15 @@ interface Settings {
   note: string;
 }
 
-export function mountVariation(ctx: PanelContext, onProtection: () => void) {
+export function createVariation(ctx: PanelContext, onProtection: () => void) {
   const drafts = new Map<string, Settings>();
-  const root = byId("variation", HTMLDetailsElement);
-  const decks = byId("variation-decks", HTMLTextAreaElement);
-  const range = byId("variation-strength", HTMLSelectElement);
-  const code = byId("variation-code", HTMLInputElement);
-  const draw = byId("variation-draw", HTMLButtonElement);
-  const copy = byId("variation-copy", HTMLButtonElement);
-  const protect = byId("variation-protect", HTMLInputElement);
-  const files = byId("variation-files", HTMLInputElement);
+  const listeners = new Set<() => void>();
+  let revision = 0;
+  function publish() {
+    revision++;
+    listeners.forEach((listener) => listener());
+  }
+
   function current() {
     const id = ctx.documentId;
     if (!id || ctx.view?.documentId !== id) return undefined;
@@ -57,149 +54,12 @@ export function mountVariation(ctx: PanelContext, onProtection: () => void) {
     } catch (error) {
       s.note = failure(error);
     }
-    render();
+    publish();
   }
   function setDirection(s: Settings, d: Direction) {
     s.direction = d;
     s.strength = d.strength;
     s.code = directionCode(d);
-  }
-  range.onchange = () =>
-    update((s) => {
-      s.strength = strengths.find((v) => v === range.value) ?? "exploratory";
-    });
-  decks.oninput = () => {
-    const s = current();
-    if (s) s.text = decks.value;
-  };
-  code.oninput = () => {
-    const s = current();
-    if (s) s.code = code.value;
-  };
-  draw.onclick = () =>
-    update((s) =>
-      setDirection(s, redrawDirection(s.direction, s.strength, undefined, parseDecks(s.text))),
-    );
-  byId("variation-clear", HTMLButtonElement).onclick = () =>
-    update((s) => {
-      delete s.direction;
-      s.code = "";
-    });
-  byId("variation-replay", HTMLButtonElement).onclick = () =>
-    update((s) => {
-      const replayed = replayDirection(s.code);
-      setDirection(s, replayed);
-      s.text = deckText(replayed.decks);
-    });
-  copy.onclick = async () => {
-    const s = current();
-    if (!s?.direction) return;
-    try {
-      await ctx.api.copyDirection(directionCode(s.direction));
-      s.note = "Direction code copied.";
-    } catch (error) {
-      s.note = failure(error);
-    }
-    render();
-  };
-  protect.onchange = () =>
-    update((s) => {
-      const part = ctx.selection;
-      if (!part) return;
-      if (!protect.checked) s.protected.delete(part);
-      else if (s.protected.size >= 32) throw new Error("Choose up to 32 protected parts.");
-      else s.protected.add(part);
-      onProtection();
-    });
-  files.onchange = async () => {
-    const s = current();
-    const picked = Array.from(files.files ?? []);
-    const role = byId("variation-reference-role", HTMLSelectElement).value;
-    files.value = "";
-    if (!s) return;
-    try {
-      const { limits } = await ctx.host.call("art.capabilities", {});
-      for (const file of picked) {
-        if (s.references.length >= limits.attachments)
-          throw new Error("Attach up to eight references.");
-        if (file.size > limits.attachmentBytes) throw new Error("Choose an image under 16 MiB.");
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        if (current() !== s) return;
-        const image = await stagePicture(ctx.host, bytes);
-        if (current() !== s) return;
-        if (
-          !s.references.some(
-            (a) => a.digest === image.digest && a.label === (role + ": " + file.name).slice(0, 120),
-          )
-        )
-          s.references.push({
-            role: "reference",
-            digest: image.digest,
-            label: (role + ": " + file.name).slice(0, 120),
-          });
-      }
-      s.note = "";
-    } catch (error) {
-      s.note = failure(error);
-    }
-    render();
-  };
-  function pin(label: string, checked: boolean, change: (on: boolean) => void) {
-    const input = el("input");
-    input.type = "checkbox";
-    input.checked = checked;
-    input.onchange = () => change(input.checked);
-    return el("label", {}, input, label);
-  }
-  function render() {
-    const s = current();
-    root.hidden = !s;
-    if (!s) return;
-    range.value = s.strength;
-    decks.value = s.text;
-    code.value = s.code;
-    const d = s.direction;
-    draw.textContent = d ? "Redraw direction" : "Draw direction";
-    copy.disabled = !d;
-    const results = byId("variation-results", HTMLDivElement);
-    results.replaceChildren();
-    if (d) {
-      results.append(el("strong", { text: d.strength + " · " + d.magnitude + "%" }));
-      for (const [i, cue] of d.cues.entries())
-        results.append(
-          pin(" Pin " + cue, d.pins[i] != null, (on) =>
-            update(() => {
-              d.pins[i] = on ? d.seed : null;
-              setDirection(s, redrawDirection(d, d.strength, d.seed));
-            }),
-          ),
-        );
-      for (const deck of d.decks)
-        results.append(
-          pin(" Pin " + deck.label + " = " + deck.value, deck.pin !== null, (on) =>
-            update(() => {
-              deck.pin = on ? d.seed : null;
-              setDirection(s, redrawDirection(d, d.strength, d.seed));
-            }),
-          ),
-        );
-    }
-    byId("variation-references", HTMLDivElement).replaceChildren(
-      ...s.references.map((a) =>
-        button("Remove " + (a.label ?? "reference"), () =>
-          update(() => {
-            s.references = s.references.filter((x) => x !== a);
-          }),
-        ),
-      ),
-    );
-    const part = ctx.selection ? ctx.part(ctx.selection) : undefined;
-    byId("variation-part", HTMLSpanElement).textContent = part
-      ? "(" + part.label + ")"
-      : "(select a part)";
-    protect.disabled = !part;
-    protect.checked = !!part && s.protected.has(part.id);
-    byId("variation-note", HTMLParagraphElement).textContent = s.note;
   }
   function enrich(brief: BriefDraft): BriefDraft {
     const s = current();
@@ -233,5 +93,113 @@ export function mountVariation(ctx: PanelContext, onProtection: () => void) {
       ],
     };
   }
-  return { render, enrich, current, reset: () => drafts.clear() };
+  return {
+    revision: () => revision,
+    subscribe(this: void, listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    enrich,
+    current,
+    setStrength: (strength: Strength) =>
+      update((s) => {
+        s.strength = strength;
+      }),
+    setChoices: (text: string) =>
+      update((s) => {
+        s.text = text;
+      }),
+    setCode: (code: string) =>
+      update((s) => {
+        s.code = code;
+      }),
+    drawDirection: () =>
+      update((s) =>
+        setDirection(s, redrawDirection(s.direction, s.strength, undefined, parseDecks(s.text))),
+      ),
+    clear: () =>
+      update((s) => {
+        delete s.direction;
+        s.code = "";
+      }),
+    replay: () =>
+      update((s) => {
+        const direction = replayDirection(s.code);
+        setDirection(s, direction);
+        s.text = deckText(direction.decks);
+      }),
+    async copy() {
+      const direction = current()?.direction;
+      if (!direction) return;
+      try {
+        await ctx.api.copyDirection(directionCode(direction));
+        update((s) => {
+          s.note = "Direction code copied.";
+        });
+      } catch (error) {
+        update((s) => {
+          s.note = failure(error);
+        });
+      }
+    },
+    pinCue: (index: number, on: boolean) =>
+      update((s) => {
+        const direction = s.direction;
+        if (!direction) return;
+        direction.pins[index] = on ? direction.seed : null;
+        setDirection(s, redrawDirection(direction, direction.strength, direction.seed));
+      }),
+    pinChoice: (name: string, on: boolean) =>
+      update((s) => {
+        const direction = s.direction;
+        const deck = direction?.decks.find(({ label }) => label === name);
+        if (!direction || !deck) return;
+        deck.pin = on ? direction.seed : null;
+        setDirection(s, redrawDirection(direction, direction.strength, direction.seed));
+      }),
+    protect: (part: string, on: boolean) =>
+      update((s) => {
+        if (!on) s.protected.delete(part);
+        else if (s.protected.size >= 32) throw new Error("Choose up to 32 protected parts.");
+        else s.protected.add(part);
+        onProtection();
+      }),
+    remove: (ref: BriefDraft["attachments"][number]) =>
+      update((s) => {
+        s.references = s.references.filter((item) => item !== ref);
+      }),
+    async attach(files: readonly File[], role: string) {
+      const s = current();
+      if (!s) return;
+      try {
+        const { limits } = await ctx.host.call("art.capabilities", {});
+        for (const file of files) {
+          if (s.references.length >= limits.attachments)
+            throw new Error("Attach up to eight references.");
+          if (file.size > limits.attachmentBytes) throw new Error("Choose an image under 16 MiB.");
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          if (current() !== s) return;
+          const image = await stagePicture(ctx.host, bytes);
+          if (current() !== s) return;
+          const label = (role + ": " + file.name).slice(0, 120);
+          if (
+            !s.references.some(
+              ({ digest, label: title }) => digest === image.digest && title === label,
+            )
+          )
+            s.references.push({ role: "reference", digest: image.digest, label });
+        }
+        s.note = "";
+      } catch (error) {
+        s.note = failure(error);
+      }
+      publish();
+    },
+    reset() {
+      drafts.clear();
+      publish();
+    },
+  };
 }

@@ -20,6 +20,7 @@ import {
   type MethodParams,
   type MethodResults,
 } from "../wire/protocol.js";
+import type { ArtEvent } from "../wire/art.js";
 import type { SteerEvent } from "../wire/steering.js";
 import { Steering } from "../steering/service.js";
 import { SteeringStore } from "../steering/store.js";
@@ -102,6 +103,7 @@ export interface WorkshopHost {
   readonly human: Actor;
   call<M extends MethodName>(method: M, params: MethodParams[M]): Promise<MethodResults[M]>;
   onCommit(listener: (event: CommitEvent) => void): () => void;
+  onArt(listener: (event: ArtEvent) => void): () => void;
   onSteer(listener: (event: SteerEvent) => void): () => void;
   registerRenderer(renderer: ReviewRenderer): () => void;
   registerWindow(window: SessionWindow): WindowRegistration;
@@ -181,6 +183,7 @@ export const hostProject = (
     });
     const subscribers = new Set<Subscriber>();
     const listeners = new Set<(event: CommitEvent) => void>();
+    const artListeners = new Set<(event: ArtEvent) => void>();
     const steerListeners = new Set<(event: SteerEvent) => void>();
     const live = new LiveSession(instance, options.sessionTiming);
     const broadcast = (event: HostEvent, roles: ReadonlyArray<"human" | "agent">) => {
@@ -260,7 +263,10 @@ export const hostProject = (
       },
     });
     for (const translator of options.artTranslators ?? []) art.register(translator);
-    const artRoutes = new ArtRoutes(art);
+    const artRoutes = new ArtRoutes(art, (event) => {
+      broadcast(event, ["human"]);
+      for (const listener of artListeners) listener(event);
+    });
     const dispatcher = new Dispatcher({
       project,
       credentials,
@@ -366,6 +372,10 @@ export const hostProject = (
       onCommit(listener) {
         listeners.add(listener);
         return () => listeners.delete(listener);
+      },
+      onArt(listener) {
+        artListeners.add(listener);
+        return () => artListeners.delete(listener);
       },
       onSteer(listener) {
         steerListeners.add(listener);

@@ -751,8 +751,8 @@ try {
     await page.waitForSelector('#outliner [data-part="p-body"] >> text=torso');
   });
   await step("a GLB opened with --open has no recipe and still plays", async () => {
-    await page.locator(".shell-character-menu > summary").click();
-    await page.click("#tab-library");
+    await page.getByRole("button", { name: "Character and file actions" }).click();
+    await page.getByRole("button", { name: "Open library", exact: true }).click();
     await page.click("#library-list li:has-text('fen-crown.glb')");
     await page.waitForSelector(".pl-status:has-text('fen-crown.glb')");
     await page.waitForSelector(".pl-origin:has-text('No workshop recipe')");

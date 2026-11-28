@@ -343,7 +343,11 @@ try {
     [`Turned camera to Side · Selected ${agentView.inspector.partName}`],
   );
   await page
-    .locator('.shell-lane span[title^="Viewport QA · Turned camera to Side · Selected"]')
+    .locator(".shell-lane")
+    .getByRole("button", {
+      name: `Viewport QA turned camera to Side · Selected ${agentView.inspector.partName}`,
+      exact: true,
+    })
     .waitFor();
   await page.locator("#viewport").focus();
   await page.keyboard.press("Escape");

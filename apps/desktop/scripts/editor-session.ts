@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { dirname } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { channels, type UpdateStatus } from "../src/shared/api.js";
 export interface Running {
   readonly page: Page;
   readonly browser: Browser;
@@ -10,6 +11,7 @@ export interface Running {
     page?: string,
   ): Promise<Buffer>;
   answerDialogs(answers: { save?: string; open?: string }): Promise<void>;
+  notifyUpdate(status: UpdateStatus): Promise<void>;
   sizeWindow(width: number, height: number): Promise<void>;
   minimize(minimized: boolean): Promise<{ visibilityEmulated: boolean }>;
   observeReload(): Promise<() => Promise<{ requests: string[]; violations: string[] }>>;
@@ -145,6 +147,18 @@ export async function launchEditor(
         return Buffer.from(png, "base64");
       },
       answerDialogs: (answers) => answerFileDialogs(inspector, answers),
+      async notifyUpdate(status) {
+        const result = await evaluateInMain(
+          inspector,
+          `(() => {
+          const target = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith("/renderer/index.html"));
+          if (!target) return false;
+          target.webContents.send(${JSON.stringify(channels.updateStatus)}, ${JSON.stringify(status)});
+          return true;
+        })()`,
+        );
+        assert.equal(result, true);
+      },
       async sizeWindow(width, height) {
         const size = await evaluateInMain(
           inspector,

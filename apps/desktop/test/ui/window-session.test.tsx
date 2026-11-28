@@ -13,7 +13,13 @@ import { ActionButton, TextField } from "../../src/renderer/ui/controls.js";
 import { createWindowSession } from "../../src/renderer/window-session.js";
 import { DraftChanges, NameEdit } from "../../src/renderer/draft-fields.js";
 import { createWindowStore } from "../../src/renderer/window-state.js";
-import { createCommandRegistry, type WindowCommand } from "../../src/renderer/commands.js";
+import {
+  createCommandRegistry,
+  runCommand,
+  type WindowCommand,
+} from "../../src/renderer/commands.js";
+import { collaborationCommands } from "../../src/renderer/panels/collaboration-commands.js";
+import { personHistory } from "../../src/renderer/panels/person-history.js";
 import { createPanelRegistry } from "../../src/renderer/panel-registry.js";
 import { captureViewportFrame } from "../../src/renderer/viewport-capture.js";
 
@@ -136,6 +142,84 @@ async function fixture() {
     actor,
   };
 }
+
+test("the trusted Ctrl+Z command commits the person's undo while an agent step is in flight", async () => {
+  const { session, store, start, responses, personEvent, humanCommit } = await fixture();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const started = vi.fn();
+  const person = { id: "you", kind: "human" } as const;
+  const undo = personHistory({
+    commit: async (command, label, _base, event) =>
+      Boolean(await session.runEdit((commit) => commit(command, label), { event })),
+    say: vi.fn(),
+  });
+  const applyUndo = (event?: Event) =>
+    undo(
+      false,
+      [
+        {
+          revision: 1,
+          kind: "edit",
+          actor: person,
+          author: person,
+          summary: "Your edit",
+          undone: false,
+          digest: "",
+          requestId: "prior",
+          changeCount: 1,
+        },
+      ],
+      event,
+    );
+  const command = collaborationCommands.find(({ id }) => id === "undo");
+  assert.ok(command);
+  try {
+    render(
+      <ActionButton
+        onClick={(event) => {
+          void session.runEdit(
+            async () => {
+              started();
+              await held;
+            },
+            { event: event.nativeEvent },
+            false,
+          );
+        }}
+      >
+        Slow view action
+      </ActionButton>,
+    );
+    const job = start([{ ref: "Slow view action", action: "press" }]);
+    await waitFor(() => expect(started).toHaveBeenCalledOnce());
+    expect(
+      responses.some((reply) => "requestId" in reply && reply.requestId === job.requestId),
+    ).toBe(false);
+    const key = personEvent("keydown");
+    await runCommand(
+      { ...command, run: ({ event }) => applyUndo(event) },
+      {
+        state: { ...store.read(), document: store.read().inspect?.document ?? undefined },
+        store,
+        editor: null,
+      },
+      session,
+      { event: key },
+    );
+    expect(humanCommit).toHaveBeenCalledWith(
+      { type: "undo", target: 1 },
+      "Undo Your edit",
+      expect.anything(),
+    );
+  } finally {
+    release();
+    cleanup();
+    session.dispose();
+  }
+});
 
 test("capture reads report a scene fallback and stop on cancellation", async () => {
   const { session, store, request, responses, windowId, actor } = await fixture();

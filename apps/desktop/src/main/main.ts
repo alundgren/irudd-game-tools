@@ -211,9 +211,11 @@ async function openDirectory(
       if (inMemory) unsaved.set(notice.documentId, ++generation);
       window?.webContents.send(channels.commit, notice);
     });
+    const offArt = link.onArt((notice) => window?.webContents.send(channels.art, notice));
     const offSteer = link.onSteer((notice) => window?.webContents.send(channels.steer, notice));
     unsubscribe = () => {
       offCommit();
+      offArt();
       offSteer();
     };
     window?.setTitle(`${link.label} — Irudd Workshop`);

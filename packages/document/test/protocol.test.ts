@@ -388,7 +388,33 @@ test("a stale acceptance is refused without damaging the draft, which stays revi
     }),
   );
   const before = s.head;
-  s = run(s, env, envelope(human, 3, { type: "proposal.discard", proposal: "prop-head" }));
+  s = run(
+    s,
+    env,
+    envelope(agent, 3, {
+      type: "proposal.refine",
+      proposal: "prop-head",
+      version: 1,
+      summary: "Broader head",
+      content: { kind: "ops", ops: [{ op: "part.transform", part: head.id, scale: [1.5, 2, 2] }] },
+    }),
+  );
+  const staleDiscard = reduce(
+    s,
+    envelope(human, 3, {
+      type: "proposal.discard",
+      proposal: "prop-head",
+      version: 1,
+    }),
+    env,
+  );
+  assert.equal(rejected(staleDiscard.outcome).diagnostics[0]?.code, "proposal-version");
+  assert.equal(staleDiscard.state.proposals.get("prop-head")?.status, "draft");
+  s = run(
+    s,
+    env,
+    envelope(human, 3, { type: "proposal.discard", proposal: "prop-head", version: 2 }),
+  );
   assert.equal(s.head, before);
   assert.equal(s.proposals.get("prop-head")?.status, "discarded");
 });

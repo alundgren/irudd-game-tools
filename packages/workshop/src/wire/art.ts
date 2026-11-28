@@ -65,6 +65,99 @@ export const ArtAttachment = Schema.Struct({
 });
 export type ArtAttachment = typeof ArtAttachment.Type;
 
+export const ArtEvent = Schema.Struct({
+  t: Schema.Literal("event"),
+  event: Schema.Literal("art.changed"),
+  artId: ArtId,
+  documentId: DocumentId,
+});
+export type ArtEvent = typeof ArtEvent.Type;
+
+const Position = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite]);
+const SpatialGuide = Schema.Struct({
+  units: Schema.String,
+  regions: Schema.Array(
+    Schema.Struct({
+      id: Text(64),
+      pivot: Position,
+      bounds: Schema.NullOr(Schema.Tuple([Position, Position])),
+    }),
+  ),
+});
+const SurfaceMarks = Schema.Array(
+  Schema.Struct({
+    name: Schema.String,
+    region: Text(64),
+    world: Position,
+  }),
+);
+const SkinPatches = Schema.Array(
+  Schema.Struct({
+    pixels: Schema.Int,
+    borderingPieces: Schema.Array(Schema.String),
+  }),
+);
+const ExportMetrics = Schema.Struct({
+  source: Schema.String,
+  triangles: Schema.Int,
+  restHeightMetres: Schema.Finite,
+  clip: Schema.NullOr(Schema.String),
+  timeSeconds: Schema.Finite,
+  cameraFrame: Schema.Struct({ center: Position, span: Schema.Finite }),
+  matchedPreviousFrame: Schema.Boolean,
+  attachments: Schema.Array(Schema.String),
+  coverage: Schema.optionalKey(
+    Schema.Struct({
+      resolution: Schema.Int,
+      changes: Schema.Array(
+        Schema.Struct({
+          view: Schema.String,
+          garment: Schema.String,
+          body: Schema.String,
+          pixels: Schema.Int,
+        }),
+      ),
+    }),
+  ),
+  detailCoverage: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({
+        view: Schema.String,
+        frame: Schema.String,
+        interiorClothingPixels: Schema.Int,
+        exposedSkinPixels: Schema.Int,
+        layers: Schema.optionalKey(
+          Schema.Array(
+            Schema.Struct({
+              fullPiece: Schema.String,
+              gamePiece: Schema.String,
+              pixels: Schema.Int,
+            }),
+          ),
+        ),
+        fullSkinPatches: Schema.optionalKey(SkinPatches),
+        gameSkinPatches: Schema.optionalKey(SkinPatches),
+      }),
+    ),
+  ),
+});
+
+export const ArtRefinement = Schema.Struct({
+  proposal: Text(128),
+  version: Revision,
+  summary: Schema.String.check(Schema.isMaxLength(500)),
+  earlierDirection: Schema.String.check(Schema.isMaxLength(8000)),
+  exportReview: Schema.optionalKey(
+    Schema.Struct({
+      ...ExportMetrics.fields,
+      previous: Schema.optionalKey(ExportMetrics),
+    }),
+  ),
+  spatialGuide: Schema.optionalKey(SpatialGuide),
+  surfaceMarks: Schema.optionalKey(SurfaceMarks),
+});
+export type ArtRefinement = typeof ArtRefinement.Type;
+
 export const ArtBrief = Schema.Struct({
   format: Schema.Literal(artBriefFormat),
   version: Schema.Literal(1),
@@ -88,17 +181,7 @@ export const ArtBrief = Schema.Struct({
   parts: Schema.optionalKey(Schema.Array(PartId).check(Schema.isMaxLength(128))),
   height: Schema.optionalKey(Height),
   protected: Schema.optionalKey(Schema.Array(Text(64)).check(Schema.isMaxLength(32))),
-  refinement: Schema.optionalKey(
-    Schema.Struct({
-      proposal: Text(128),
-      version: Revision,
-      summary: Schema.String.check(Schema.isMaxLength(500)),
-      earlierDirection: Schema.String.check(Schema.isMaxLength(8000)),
-      exportReview: Schema.optionalKey(JsonValue),
-      spatialGuide: Schema.optionalKey(JsonValue),
-      surfaceMarks: Schema.optionalKey(JsonValue),
-    }),
-  ),
+  refinement: Schema.optionalKey(ArtRefinement),
   nudge: Schema.optionalKey(
     Schema.Struct({
       target: Schema.NullOr(PartId),

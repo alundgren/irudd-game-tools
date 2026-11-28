@@ -31,7 +31,7 @@ import {
 } from "@irudd/document";
 import { createProject, openProject, restoreProject } from "@irudd/workshop";
 import { ArtBrief as ArtBriefSchema, ArtReply, type artParams } from "@irudd/workshop/wire";
-import type { ArtBrief, MethodResults, RecipientRoute } from "@irudd/workshop/wire";
+import type { ArtBrief, ArtEvent, MethodResults, RecipientRoute } from "@irudd/workshop/wire";
 import { docId, generate, rename, request, requestId, tempDir } from "./support/fixtures.js";
 import { png } from "./support/png.js";
 
@@ -231,6 +231,13 @@ async function headPart(rig: Rig): Promise<string> {
 
 test("an offline brief preserves its images for a human import without sending a message", async () => {
   await withRig("offline-file", async (rig) => {
+    const inProcess: ArtEvent[] = [];
+    const attached: ArtEvent[] = [];
+    const stopHost = rig.host.onArt((event) => inProcess.push(event));
+    const stopClient = rig.human.onEvent((event) => {
+      if (event.event === "art.changed") attached.push(event);
+    });
+    await rig.human.call("subscribe", {});
     const { front } = await views(rig);
     const request = {
       agent: "offline",
@@ -253,6 +260,12 @@ test("an offline brief preserves its images for a human import without sending a
     });
     assert.equal(reply.submission.state, "proposed");
     assert.equal(reply.submission.via, "person-import");
+    await rig.human.call("art.cancel", { artId: saved.artId });
+    const notice = { t: "event", event: "art.changed", artId: saved.artId, documentId: docId };
+    assert.deepEqual(inProcess, [notice, notice, notice, notice]);
+    assert.deepEqual(attached, inProcess);
+    stopClient();
+    stopHost();
   });
 });
 

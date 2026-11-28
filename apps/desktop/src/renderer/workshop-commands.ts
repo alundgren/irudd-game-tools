@@ -1,12 +1,6 @@
 import { creatureGenerator } from "@irudd/character/creature";
 import { humanAdultId } from "@irudd/character/human";
-import {
-  type CommandContext,
-  type CommandTier,
-  type WindowCommand,
-  pressLegacy,
-  revealInspector,
-} from "./commands.js";
+import { type CommandContext, type WindowCommand, revealInspector } from "./commands.js";
 import { featureHomes } from "./feature-homes.js";
 import type { ShapeMode } from "./panels/shape.js";
 import { stageTabs, type InspectorTab } from "./window-state.js";
@@ -56,33 +50,10 @@ async function clickNamed(root: string, label: string | RegExp) {
     ?.click();
 }
 
-export function fillSteering(text: string, send = false) {
-  requestAnimationFrame(() => {
-    const composer = document.querySelector("#steering .steer-compose");
-    const input = composer?.querySelector("textarea");
-    if (!input) return;
-    if (text) {
-      input.value = text;
-      input.dispatchEvent(new Event("input"));
-    }
-    input.focus();
-    if (send) composer?.querySelector("button")?.click();
-  });
-}
+export { fillSteering } from "./steering.js";
 
 const noCharacter = ({ state }: CommandContext) =>
   state.document ? undefined : "Open a character first.";
-const noProject = ({ state }: CommandContext) =>
-  state.project ? undefined : "Open a project first.";
-
-function forwards(
-  id: string,
-  label: string,
-  home: string,
-  options: CommandTier & Partial<Omit<WindowCommand, keyof CommandTier>>,
-): WindowCommand {
-  return { id, label, home, exposure: "person", run: () => pressLegacy(id), ...options };
-}
 
 const builtIn: WindowCommand[] = [
   ...transformTools.map(({ id, label, shortcut, tool }): WindowCommand => ({
@@ -197,61 +168,10 @@ const builtIn: WindowCommand[] = [
     stage: "start",
     group: "files",
     run: ({ store }) => {
-      pressLegacy("tab-workshop");
+      store.set({ libraryOpen: false });
       store.switchStage("start");
     },
   },
-  forwards("character-save", "Save character", "Character switcher › Save", {
-    stage: "export",
-    tier: 1,
-    shortcut: "Mod+S",
-    group: "files",
-    deck: { order: 2 },
-    unavailable: noCharacter,
-  }),
-  forwards("character-open", "Open character", "Character switcher › Open", {
-    tier: 2,
-    shortcut: "Mod+O",
-    group: "files",
-    unavailable: noProject,
-  }),
-  forwards("export", "Export GLB", "Export › Export bay", {
-    stage: "export",
-    tier: 1,
-    shortcut: "Mod+E",
-    group: "files",
-    deck: { order: 1, primary: true },
-    unavailable: noCharacter,
-  }),
-  forwards("tab-library", "Open library", "Export › Library", {
-    stage: "export",
-    tier: 2,
-    shortcut: "Mod+L",
-    group: "files",
-    exposure: "look",
-    legacy: true,
-  }),
-  forwards("undo", "Undo", "Top bar › Edit history", {
-    shortcut: "Mod+Z",
-    tier: 2,
-    unavailable: noCharacter,
-    run: ({ editor }) => editor?.undo(),
-  }),
-  forwards("redo", "Redo", "Top bar › Edit history", {
-    shortcut: "Mod+Shift+Z",
-    tier: 2,
-    unavailable: noCharacter,
-    run: ({ editor }) => editor?.redo(),
-  }),
-  forwards("variation-draw", "Draw variation", "Draft › Variation", {
-    stage: "draft",
-    tier: 1,
-    exposure: "look",
-    legacy: true,
-    shortcut: "Mod+D",
-    deck: { order: 2 },
-    unavailable: noCharacter,
-  }),
   {
     id: "shuffle",
     label: "Shuffle body",
@@ -299,22 +219,6 @@ const builtIn: WindowCommand[] = [
     },
   },
   {
-    id: "request-artwork",
-    label: "Request artwork",
-    home: "Refine › Chat drawer › Artwork",
-    stage: "refine",
-    tier: 1,
-    exposure: "look",
-    deck: { order: 2 },
-    unavailable: noProject,
-    run: ({ store }) => {
-      store.set({ chatOpen: true });
-      requestAnimationFrame(() =>
-        document.getElementById("art")?.scrollIntoView({ block: "nearest" }),
-      );
-    },
-  },
-  {
     id: "play",
     label: "Play or pause motion",
     home: "Test › Transport",
@@ -329,20 +233,6 @@ const builtIn: WindowCommand[] = [
     run: (context) => {
       reveal(context, "motion", "motion-editor");
       return clickNamed("motion-editor", /^(Play|Pause)$/);
-    },
-  },
-  {
-    id: "chat",
-    label: "Open agent chat",
-    home: "Console › Agent prompt",
-    shortcut: "/",
-    viewportShortcut: true,
-    tier: 2,
-    exposure: "look",
-    legacy: true,
-    run: ({ store }) => {
-      store.set({ chatOpen: true });
-      fillSteering("");
     },
   },
 ];
@@ -423,11 +313,17 @@ const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCom
         case "49":
           return document.querySelector<HTMLElement>("#display")?.focus();
         case "51":
-        case "57":
           return context.store.set({ chatOpen: true });
+        case "57":
+          return context.store.set({ chatOpen: true, artworkOpen: true });
+        case "59":
+        case "63":
+          context.store.switchStage("export");
+          return revealInspector(context.store, "export");
         case "58":
+          return document.querySelector<HTMLElement>('[aria-label="Draft options"]')?.click();
         case "65":
-          return reveal(context, "all", "proposals");
+          return context.store.set({ characterMenuOpen: true });
         case "60":
         case "61":
           return context.store.switchStage("start");

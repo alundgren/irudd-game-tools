@@ -467,12 +467,10 @@ export const actions = {
     summary: "Fetch an earlier review image.",
     mcp: true,
     title: "Review image",
-    description:
-      "Fetch an image from an earlier character inspection by its SHA-256. The host serves images issued by this project.",
+    description: "Fetch an image from a project inspection by SHA-256.",
     input: Schema.Struct({
       sha256: methodParams["review.read"].fields.sha256.annotate({
-        description:
-          "The image's SHA-256 from the inspection manifest, as 64 lowercase hex digits.",
+        description: "The 64-digit lowercase SHA-256 from the inspection manifest.",
       }),
     }),
     permission: "read",
@@ -484,8 +482,7 @@ export const actions = {
     mcp: true,
     cliArgs: "",
     title: "Art requests",
-    description:
-      "List open art briefs, including their document, revision, direction, attachments and replies.",
+    description: "List open art briefs and replies.",
     input: Schema.Struct({
       all: methodParams["art.list"].fields.all.annotate({
         description: "Include cancelled requests.",
@@ -500,8 +497,7 @@ export const actions = {
     mcp: true,
     cliArgs: "<art-id>",
     title: "Art brief",
-    description:
-      "Read one art brief, its attached editor views, what the host can apply, and any earlier replies. Make the artwork in this conversation, or tell the person if they need to import a file.",
+    description: "Read an art brief, views and replies. Refinements name the target draft version.",
     input: Schema.Struct({ artId }),
     permission: "read",
   },
@@ -512,40 +508,39 @@ export const actions = {
     mcp: true,
     cliArgs: "<art-id>",
     title: "Submit artwork",
-    description: `Answer a brief with an ${artReplyFormat} v1 reply. Turnaround uses a square 2×2 sheet (front, profile facing left, rear, profile facing right on #ff00ff). Depth uses a depth image framed like the front view. Trace uses an ${traceMapFormat}. Variation uses document operations. The host checks the reply and drafts a proposal on the brief's revision. Reuse submissionId to retry.`,
+    description: `Submit an ${artReplyFormat} v1 reply on the brief's revision. Turnaround: 2×2 front, left-facing profile, rear, right-facing profile on #ff00ff. Depth: match the front view. Trace: ${traceMapFormat}. Variation: operations.`,
     cliDescription:
       "Answer an art brief or import a reply made elsewhere. Reuse --submission-id when retrying the same reply.",
     input: Schema.Struct({
       artId,
       submissionId: Schema.optionalKey(methodParams["art.submit"].fields.submissionId).annotate({
-        description: "Idempotency key. Omit it for a fresh key or reuse the same key for a retry.",
+        description: "Reuse the same key to retry.",
       }),
       summary: variation.fields.summary.annotate({
-        description: "Briefly describe what you made for the person reviewing it.",
+        description: "Summary for the reviewer.",
       }),
       attribution: variation.fields.attribution.annotate({
-        description:
-          "Credit the maker, licence and source. The credits carry through to the character and its exports.",
+        description: "Maker, licence and source.",
       }),
       imageFile: Schema.optionalKey(Schema.String).annotate({
         description: "Absolute path to your PNG, JPEG or WebP.",
       }),
       imageBase64: Schema.optionalKey(Schema.String).annotate({
-        description: "Picture bytes in base64, instead of imageFile.",
+        description: "Base64 image instead of imageFile.",
       }),
       height: turnaround.fields.height.annotate({
-        description: "Standing height in metres for a turnaround.",
+        description: "Standing height in metres.",
       }),
       coverage: turnaround.fields.coverage.annotate({
-        description: "Whether a wearable turnaround leaves the underlying body open or covers it.",
+        description: "Wearable coverage.",
       }),
       traceMap: turnaround.fields.traceMap.annotateKey({
-        description: "The trace map for a trace reply or a fitted turnaround.",
+        description: "Trace or fitted turnaround map.",
       }),
       operations: Schema.optionalKey(
         Operations.check(Schema.isMaxLength(artLimits.operations)),
       ).annotate({
-        description: "Document operations for a variation reply, based on the brief's revision.",
+        description: "Apply operations to the draft version named in brief.refinement.",
       }),
     }),
     permission: "proposal",
@@ -557,8 +552,7 @@ export const actions = {
     mcp: true,
     cliArgs: "",
     title: "Art capabilities",
-    description:
-      "Show which art replies the host can turn into proposals, why it only records others, and the picture limits.",
+    description: "Show supported art replies and image limits.",
     input: methodParams["art.capabilities"],
     permission: "read",
   },
@@ -571,11 +565,10 @@ export const actions = {
     cliArgs: "",
     title: "Read the live session",
     description:
-      "Read live controls and the session cursor. Request a viewport PNG to see the person's current view, including overlays and any visible draft. In a live collaboration, call session_wait when ready for the person's next instruction.",
+      "Read live controls and the cursor. Use session_wait for the person's next instruction.",
     input: methodParams["session.read"].mapFields(({ capture }) => ({
       capture: capture.annotateKey({
-        description:
-          'Use true for the visible viewport with overlays or "scene" for the rendered scene alone.',
+        description: 'True for the viewport with overlays, "scene" for the scene alone.',
       }),
     })),
     permission: "read",
@@ -588,7 +581,7 @@ export const actions = {
     mcp: true,
     cliArgs: "<query-json>",
     title: "Query the live session",
-    description: "Query the workshop's live controls using the query format of its UI snapshot.",
+    description: "Query live controls.",
     input: methodParams["session.query"].mapFields(({ query }) => ({
       query: query.annotateKey({
         description: 'A ui-sdk query, for example {"within":"Part","text":"wing"}.',
@@ -605,20 +598,17 @@ export const actions = {
     cliArgs: "<steps-json>",
     title: "Act in the live session",
     description:
-      "Run UI steps from the live snapshot. Use the current document ID. Revision is checked when edits are submitted. After acting, call session_wait with the returned cursor.",
+      "Run live UI steps. Use the current document stamp and pass the returned cursor to session_wait.",
     input: methodParams["session.act"].mapFields(({ stamp, steps, newDraft, intent }) => ({
       stamp: stamp.annotate({
-        description:
-          "Document ID and revision from session_read, or null when no document is open.",
+        description: "Stamp from session_read, or null.",
       }),
       steps: steps.annotateKey({
-        description:
-          "ui-sdk steps with ref, action and optional args. Get refs and actions from the live snapshot.",
+        description: "UI steps with ref, action and optional args.",
       }),
       newDraft: newDraft.annotateKey({ description: "Replace your pending draft with this one." }),
       intent: intent.annotateKey({
-        description:
-          "look for camera and view only, point for pins and pointing, draft to create or update your proposal.",
+        description: "Look, point, or draft your proposal.",
       }),
     })),
     permission: "session-act",

@@ -61,7 +61,7 @@ export const Command = Schema.Union([
     ]),
     accumulate: Schema.optionalKey(Schema.Literal(true)),
   }),
-  command("proposal.discard", { proposal: ProposalId }),
+  command("proposal.discard", { proposal: ProposalId, version: Schema.optionalKey(Revision) }),
   command("proposal.accept", { proposal: ProposalId, version: Revision }),
   command("policy.set", { agentDirectEdit: Schema.Boolean }),
 ]);

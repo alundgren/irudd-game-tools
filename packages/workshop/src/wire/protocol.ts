@@ -41,7 +41,13 @@ import {
   reviewParams,
   type ReviewMethodResults,
 } from "./review.js";
-import { artAgentMethods, artParams, type ArtMethodResults, type ArtReadView } from "./art.js";
+import {
+  ArtEvent,
+  artAgentMethods,
+  artParams,
+  type ArtMethodResults,
+  type ArtReadView,
+} from "./art.js";
 import {
   SessionEvent,
   SessionRequest,
@@ -163,6 +169,7 @@ export const ClientFrame = Call;
 export const HostEvent = Schema.Union([
   CommitEvent,
   SteerEvent,
+  ArtEvent,
   InboxEvent,
   ReviewJobEvent,
   SessionEvent,
