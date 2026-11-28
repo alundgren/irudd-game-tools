@@ -231,7 +231,7 @@ test.each([
   "Generating",
   "Shuffling",
   "Preparing fit",
-  "Preparing artwork",
+  "Preparing brief",
   "Inspecting",
 ])("%s shows busy feedback through slow work and clears it on finish", async (label) => {
   const { session, store, personEvent } = await sessionFixture(character("feline-worker"));
