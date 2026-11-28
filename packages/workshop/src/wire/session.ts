@@ -18,7 +18,9 @@ const Id = Schema.String.check(Schema.isPattern(/^[0-9a-f-]{36}$/));
 const Cursor = Schema.String.check(Schema.isPattern(/^[0-9a-f]{32}:[0-9]{1,16}$/));
 const Text = Schema.String.check(Schema.isMaxLength(500));
 const JsonValue = Schema.declare(isJson);
-const DocumentKey = Schema.declare((value): value is string => Schema.is(DocumentId)(value));
+const DocumentKey = Schema.String.check(
+  Schema.makeFilter((value) => Schema.is(DocumentId)(value) || "Use a valid document ID."),
+);
 const ProposalKey = Schema.declare((value): value is string => Schema.is(ProposalId)(value));
 const RequestKey = Schema.declare((value): value is string => Schema.is(RequestId)(value));
 const RevisionStamp = Schema.Struct({ documentId: DocumentKey, revision: NumberIndex });
@@ -52,6 +54,15 @@ const Activity = Schema.Struct({
   camera: Schema.NullOr(JsonValue),
 });
 export type SessionActivity = typeof Activity.Type;
+
+const PartIndex = Schema.Array(
+  Schema.Struct({
+    id: Text,
+    label: Text,
+    slot: Schema.optionalKey(Text),
+    kind: Text,
+  }),
+);
 
 export const SessionView = Schema.Struct({
   stamp: Schema.NullOr(RevisionStamp),
@@ -92,6 +103,7 @@ export type SessionView = typeof SessionView.Encoded;
 
 export const SessionState = Schema.Struct({
   ...SessionView.fields,
+  parts: Schema.optionalKey(PartIndex),
   cursor: Cursor,
   windowId: Schema.NullOr(Id),
   participants: Schema.Array(Presence),
@@ -267,6 +279,7 @@ export const SessionWindowResult = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("read"),
     view: SessionView,
+    parts: Schema.optionalKey(PartIndex),
     snapshot: JsonValue,
     imagePng: Schema.optionalKey(Schema.String),
     imageDetails: Schema.optionalKey(ImageDetails),

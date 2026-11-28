@@ -1,7 +1,7 @@
 import type { Vec3 } from "@irudd/document";
+import { viewportArguments, type ViewportAction } from "@irudd/workshop/viewport";
 import type { CommandContext, CommandRegistry } from "./commands.js";
 import { cameraPresets, displayModes, type CameraPose, type DisplayMode } from "./viewport.js";
-import type { ViewportAction } from "./viewport-primitive.js";
 import type { WindowSession } from "./window-session.js";
 import { sculptTools, transformTools } from "./workshop-commands.js";
 
@@ -48,9 +48,37 @@ export function performViewportAction(
       if (!editor || !document || state.stage === "start" || state.libraryOpen)
         throw new Error("Open the character viewport first.");
       const { viewport } = editor;
+      const signature = `Viewport.${action}(${viewportArguments[action]})`;
       function findPart(id: unknown) {
         const match = document?.parts.find((part) => part.id === id);
-        if (!match) throw new Error("Use a part ID from the current character.");
+        if (!match) {
+          const words =
+            typeof id === "string"
+              ? id
+                  .toLowerCase()
+                  .split(/[^a-z0-9]+/)
+                  .filter(Boolean)
+              : [];
+          const parts = document?.parts ?? [];
+          const suggestions = parts
+            .map((part) => ({
+              part,
+              score: words.filter(
+                (word) =>
+                  word !== "p" &&
+                  `${part.id} ${part.label} ${part.slot ?? ""}`
+                    .toLowerCase()
+                    .split(/[^a-z0-9]+/)
+                    .includes(word),
+              ).length,
+            }))
+            .sort((a, b) => b.score - a.score)
+            .slice(0, 4)
+            .map(({ part }) => `${part.id} (${part.label})`);
+          throw new Error(
+            `Expected ${signature}. Current selection: ${state.selection ?? "none"}. ${words.length ? "Closest part IDs" : "Example part IDs"}: ${suggestions.join(", ")}. See state.parts from session_read.`,
+          );
+        }
         return match;
       }
       async function rendered(label: string) {
@@ -84,7 +112,7 @@ export function performViewportAction(
         }
         case "setCameraPreset": {
           const preset = cameraPresets.find(({ angle }) => angle === first);
-          if (!preset) throw new Error("Choose front, side, back, threequarter or portrait.");
+          if (!preset) throw new Error(`Expected ${signature}.`);
           cue(`turned the camera to ${preset.label}`, state.selection ?? undefined);
           await command(`camera-${preset.angle}`);
           return rendered(`Turned camera to ${preset.label}`);
@@ -126,11 +154,11 @@ export function performViewportAction(
         case "pin": {
           const part = findPart(first);
           if (!vector(second))
-            throw new Error("Provide three finite part-local coordinates for the pin.");
+            throw new Error(`Expected ${signature} with three finite coordinates.`);
           if (typeof third !== "string" || !third.trim() || third.length > 500)
-            throw new Error("Provide a pin note of 1 to 500 characters.");
+            throw new Error(`Expected ${signature} with a note of 1 to 500 characters.`);
           if (fourth !== undefined && (typeof fourth !== "string" || fourth.length > 500))
-            throw new Error("The optional message ID must be a string of up to 500 characters.");
+            throw new Error(`Expected ${signature} with a message ID of at most 500 characters.`);
           if (state.viewportPins.length >= 16)
             throw new Error("Dismiss a viewport pin before adding another.");
           store.set({

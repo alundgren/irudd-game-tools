@@ -336,7 +336,7 @@ export const bundleProbes = [
     output: "apps/desktop/dist/renderer/index.html",
     entry: "apps/desktop/src/renderer/main.tsx",
     allowedSource:
-      /^(apps\/desktop\/src\/(renderer|shared)|packages\/(document|character|player)\/src)\//,
+      /^(?:(apps\/desktop\/src\/(renderer|shared)|packages\/(document|character|player)\/src)\/|packages\/workshop\/src\/wire\/viewport\.ts$)/,
   },
   {
     name: "player",

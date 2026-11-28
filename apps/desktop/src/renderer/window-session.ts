@@ -1,6 +1,7 @@
 import { isJson, isJsonObject, type Json } from "@irudd/document";
 import { elementOf } from "@ui-sdk/core/observe";
 import { createAgent } from "@ui-sdk/react/agent";
+import { viewportSignatures } from "@irudd/workshop/viewport";
 import { createAgentFrames } from "./agent-frames.js";
 import type {
   RevisionStamp,
@@ -614,8 +615,16 @@ export function createWindowSession(
     });
   }
 
-  function visible(entries: ReturnType<Agent["snapshot"]>) {
-    return entries.filter((entry) => !entry.offPage);
+  function visible(entries: ReturnType<Agent["snapshot"]>, actor: SessionJob["actor"]) {
+    return entries
+      .filter(
+        (entry) =>
+          !entry.offPage &&
+          elementOf(entry.ref)?.getAttribute("data-session-activity-actor") !== actor.id,
+      )
+      .map((entry) =>
+        entry.label === "Viewport" ? { ...entry, arguments: viewportSignatures } : entry,
+      );
   }
 
   function handle(job: SessionRequest) {
@@ -672,10 +681,23 @@ export function createWindowSession(
               }
             }
           }
+          const current = store.read();
+          const document =
+            current.stage !== "start" && !current.libraryOpen ? current.document : undefined;
           await reply(job, {
             kind: "read",
             view: view(),
-            snapshot: json(visible(agent.snapshot())),
+            ...(document
+              ? {
+                  parts: document.parts.map(({ id, label, slot, shape }) => ({
+                    id,
+                    label,
+                    ...(slot ? { slot } : {}),
+                    kind: shape,
+                  })),
+                }
+              : {}),
+            snapshot: json(visible(agent.snapshot(), job.actor)),
             ...(image ? captureReply(image) : {}),
             ...(imageError ? { imageError } : {}),
           });
@@ -696,7 +718,7 @@ export function createWindowSession(
           );
           await reply(job, {
             kind: "query",
-            result: json(Array.isArray(result) ? visible(result) : result),
+            result: json(Array.isArray(result) ? visible(result, job.actor) : result),
           });
           break;
         }
@@ -797,10 +819,8 @@ export function createWindowSession(
           });
           act.signal.throwIfAborted();
           const label = typeof output === "string" ? output : output.label;
-          if (typeof output !== "string") {
-            if (output.preview) act.preview = output.preview;
-            act.viewportStepLabel = output.label;
-          }
+          if (typeof output !== "string" && output.preview) act.preview = output.preview;
+          act.viewportStepLabel = label;
           const { camera } = view();
           const { agentCue, selection } = store.read();
           act.viewportActivity = {

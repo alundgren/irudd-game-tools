@@ -15,11 +15,27 @@ function gpuLine(gpu: { renderer: string; software: boolean }): string {
   return `${gpu.renderer}${gpu.software ? " (SOFTWARE FALLBACK)" : ""}`;
 }
 
-function manifest(view: InspectReviewView, inline: ReadonlyArray<string>): unknown {
-  const { inventory: _inventory, ...rest } = view;
+function manifest(
+  view: InspectReviewView,
+  images: InspectReviewView["images"],
+  inline: ReadonlyArray<string>,
+) {
   return {
-    ...rest,
-    images: view.images.map((i) => ({ ...i, inline: inline.includes(i.sha256) })),
+    format: view.format,
+    version: view.version,
+    source: view.source,
+    glb: view.glb,
+    preset: view.preset,
+    metrics: view.metrics,
+    gpu: view.gpu,
+    images: images.map((i) => ({
+      name: i.name,
+      kind: i.kind,
+      width: i.width,
+      height: i.height,
+      sha256: i.sha256,
+      inline: inline.includes(i.sha256),
+    })),
   };
 }
 
@@ -60,7 +76,13 @@ export function reviewTools(host: HostConnection) {
         pixelRatio: args.pixelRatio ?? reviewPixelRatioDefault,
         ...(args.light === undefined ? {} : { light: args.light }),
       });
-      const shown = view.images.slice(0, args.inline ?? reviewInlineDefault);
+      const unique = new Set<string>();
+      const images = view.images.filter(({ sha256 }) => {
+        if (unique.has(sha256)) return false;
+        unique.add(sha256);
+        return true;
+      });
+      const shown = images.slice(0, args.inline ?? reviewInlineDefault);
       const content: CallToolResult["content"] = [];
       for (const image of shown) {
         const { bytes, mediaType } = await readArtifact(host, image.sha256);
@@ -74,11 +96,11 @@ export function reviewTools(host: HostConnection) {
           mimeType: mediaType,
         });
       }
-      const rest = view.images.length - shown.length;
+      const rest = images.length - shown.length;
       const summary = [
         `Inspected ${view.source.documentId} revision ${view.source.revision} (digest ${view.source.documentDigest}) at ${view.preset} on ${gpuLine(view.gpu)}.`,
         `GLB sha256 ${view.glb.sha256}: ${view.metrics.geometry.triangles} triangles, ${view.metrics.textures.images} textures, ${view.metrics.rig.joints} joints, ${view.metrics.rig.clips} clips, ${view.metrics.rig.morphTargets} morph targets.`,
-        `${view.images.length} images, ${shown.length} inline${rest ? ` and ${rest} more by SHA-256 with ${actions.reviewImage.name}` : ""}.`,
+        `${images.length} unique images, ${shown.length} inline${rest ? ` and ${rest} more by SHA-256 with ${actions.reviewImage.name}` : ""}.`,
         ...view.notes.map((n) => `Note: ${n}`),
         ...(view.source.headMoved
           ? [
@@ -93,10 +115,9 @@ export function reviewTools(host: HostConnection) {
             text: `${summary}\n\n${JSON.stringify(
               manifest(
                 view,
+                images,
                 shown.map((i) => i.sha256),
               ),
-              null,
-              2,
             )}`,
           },
           ...content,

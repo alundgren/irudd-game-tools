@@ -101,10 +101,17 @@ async function act(
   intent = "point",
   newDraft = false,
 ) {
-  const response = payload(await agent.call("session_act", { stamp, steps, intent, newDraft }));
+  const reply = await agent.call("session_act", { stamp, steps, intent, newDraft }, true);
+  const response = payload(reply);
   const { next: _next, ...result } = response;
   const decoded = decodeWith(ActResult, result);
   if (!decoded.ok) throw new Error(JSON.stringify(decoded.diagnostics));
+  if (
+    decoded.value.status === "completed" &&
+    isJsonObject(decoded.value.result) &&
+    decoded.value.result["ok"] === false
+  )
+    assert.equal(reply["isError"], true, JSON.stringify(reply));
   return decoded.value;
 }
 
@@ -701,7 +708,8 @@ try {
             },
             true,
           );
-          if (response["isError"]) {
+          if (!isJsonObject(response["structuredContent"])) {
+            assert.equal(response["isError"], true);
             assert.match(
               JSON.stringify(response),
               /That control is outside the visible workshop view/,
@@ -710,6 +718,7 @@ try {
           }
           const attempt = payload(response);
           const result = attempt["result"];
+          assert.equal(response["isError"], true, JSON.stringify(response));
           assert.ok(
             isJsonObject(result) && result["ok"] === false && isJsonObject(result["error"]),
           );
@@ -785,6 +794,14 @@ try {
         await page.getByRole("slider", { name: "Weight on right or left leg" }).waitFor();
         const adult = await inspect(adultId);
         const adultView = await quiet(agent);
+        const adultDocument = adult["document"];
+        const index = adultView.state.parts;
+        assert.ok(isJsonObject(adultDocument) && isJsonArray(adultDocument["parts"]));
+        assert.ok(index && index.length >= 52);
+        assert.deepEqual(
+          index.map(({ id }) => id),
+          adultDocument["parts"].map((part) => (isJsonObject(part) ? part["id"] : null)),
+        );
         const slider = completed(
           await act(
             agent,
@@ -805,6 +822,7 @@ try {
           duplicateRequests: duplicate.requests.length,
           graftRequests: graft.requests.length,
           sliderRequests: slider.requests.length,
+          partsIndexed: index.length,
           head: unchanged["revision"],
         });
       }

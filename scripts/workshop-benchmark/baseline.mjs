@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { documentId } from "./fixture.mjs";
 
-function content(result) {
+export function content(result) {
   if (!result || result.is_error) return [];
   return typeof result.content === "string"
     ? [{ type: "text", text: result.content }]
@@ -15,7 +15,7 @@ function reply(trace, call) {
   return start < 0 ? null : JSON.parse(text.slice(start + 2));
 }
 
-function toolReplies(trace, tool) {
+export function toolReplies(trace, tool) {
   return trace.calls
     .filter(({ name }) => name.endsWith(`__${tool}`))
     .flatMap((call) => {

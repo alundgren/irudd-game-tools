@@ -1,6 +1,12 @@
 import { randomBytes } from "node:crypto";
-import { commandFormat, commandVersion, isJson, type Json, type Operation } from "@irudd/document";
-import type { CurrentView } from "../contract/project.js";
+import {
+  commandFormat,
+  commandVersion,
+  isJson,
+  mergePatch,
+  type Json,
+  type Operation,
+} from "@irudd/document";
 
 export function newRequestId(prefix = "req"): string {
   return `${prefix}-${randomBytes(12).toString("hex")}`;
@@ -22,25 +28,10 @@ export function envelope(
   };
 }
 
-const isObject = (value: Json | undefined): value is { readonly [key: string]: Json } =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+export { mergePatch };
 
-export function mergePatch(target: Json, patch: Json): Json {
-  if (!isObject(patch)) return patch;
-  const result: Record<string, Json> = isObject(target) ? { ...target } : {};
-  for (const [key, value] of Object.entries(patch)) {
-    if (value === null) delete result[key];
-    else result[key] = mergePatch(result[key] ?? null, value);
-  }
-  return result;
-}
-
-export function steerOperation(
-  head: CurrentView,
-  patch: Json,
-): Extract<Operation, { op: "generation.steer" }> | undefined {
-  const generation = head.document?.generation;
-  return generation && { op: "generation.steer", params: mergePatch(generation.params, patch) };
+export function steerOperation(patch: Json): Extract<Operation, { op: "generation.steer" }> {
+  return { op: "generation.steer", params: patch, merge: true };
 }
 
 export function assignmentsPatch(assignments: ReadonlyArray<string>): Json {

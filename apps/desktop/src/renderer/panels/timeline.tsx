@@ -121,6 +121,7 @@ export function Timeline() {
             className="timeline-mark"
             key={activityKey(item)}
             data-author="agent"
+            data-session-activity-actor={item.actor.id}
             aria-label={activitySentence(item, state.inspect?.proposals)}
             data-label={activitySentence(item, state.inspect?.proposals)}
             onClick={(event) =>

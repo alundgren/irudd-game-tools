@@ -1,19 +1,5 @@
 import { definePrimitive } from "@ui-sdk/core";
-
-const actions = [
-  "selectPart",
-  "setCameraPreset",
-  "setCameraPose",
-  "focus",
-  "setTool",
-  "setDisplayMode",
-  "highlight",
-  "pin",
-  "showDraft",
-  "capture",
-] as const;
-
-export type ViewportAction = (typeof actions)[number];
+import { viewportActions, type ViewportAction } from "@irudd/workshop/viewport";
 type Options = {
   available: boolean;
   perform: (action: ViewportAction, args: readonly unknown[]) => Promise<void>;
@@ -45,5 +31,5 @@ export const viewportPrimitive = definePrimitive({
     };
   },
   slots: (slot) => ({ root: slot({ role: "group" }) }),
-  agent: { actions: [...actions], shown: ({ available }) => available },
+  agent: { actions: [...viewportActions], shown: ({ available }) => available },
 });

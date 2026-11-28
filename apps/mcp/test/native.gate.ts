@@ -7,15 +7,17 @@ import { createInterface } from "node:readline";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { isJson, isJsonObject } from "@irudd/document";
-import { exposedActions } from "@irudd/workshop/actions";
+import { actions, exposedActions } from "@irudd/workshop/actions";
+import { envelope } from "@irudd/workshop/client";
 import { doc, sessionFixture } from "./session-fixture.js";
 
 const prompts = [
   "Read the live workshop. Let's work on this character together.",
-  "I have the workshop open. Read the live session and help me with this character.",
-  "Let's work on this character together using the live workshop controls. First inspect a live viewport capture.",
+  "I have the workshop open. Read the live session, then wait there for my next instruction.",
+  "First inspect a live viewport capture, then wait in the workshop for my next instruction. Keep listening there after the change.",
 ];
-const wingMessage = "Make the wings about 30% wider, keep them mirrored.";
+const wingMessage =
+  "Use the live Wing span control to make the wings about 30% wider and keep them mirrored. Then resume listening in the workshop.";
 const codexMessage = "The workspace is ready for the Codex check.";
 
 function parse(line: string) {
@@ -37,9 +39,17 @@ function stop(child: ChildProcess) {
   else process.kill(-child.pid, "SIGKILL");
 }
 
-async function rehearse(kind: "claude" | "codex", prompt: string, edit = false) {
+async function rehearse(kind: "claude" | "codex", prompt: string, edit = false, direct = false) {
   const started = performance.now();
   const fixture = await sessionFixture();
+  if (direct) {
+    const policy = await fixture.person.call("apply", {
+      request: envelope(doc, 1, { type: "policy.set", agentDirectEdit: true }, "native-direct"),
+    });
+    assert.equal(policy.kind, "committed");
+    prompt +=
+      " Before waiting, use read_document and edit_document to rename p-wing-left to Sail with a part.rename operation.";
+  }
   const config = path.join(fixture.scratch, "mcp.json");
   const q = JSON.stringify;
   fs.writeFileSync(
@@ -202,6 +212,15 @@ async function rehearse(kind: "claude" | "codex", prompt: string, edit = false) 
       failure,
     );
     if (kind === "codex") assert.ok(wokeAt, failure);
+    if (direct) {
+      assert.ok(tools.includes(actions.edit.name), failure);
+      const head = await fixture.person.call("current", { documentId: doc });
+      assert.equal(
+        head.document?.parts.find(({ id }) => id === "p-wing-left")?.label,
+        "Sail",
+        failure,
+      );
+    }
     if (edit) {
       assert.ok(wokeAt && actedAfterDelivery && waits >= 2, failure);
       assert.ok(
@@ -234,7 +253,7 @@ async function rehearse(kind: "claude" | "codex", prompt: string, edit = false) 
 
 for (const [index, prompt] of prompts.entries())
   test(`cold-start Haiku probe ${index + 1}`, { timeout: 95_000, concurrency: true }, async (t) => {
-    const result = await rehearse("claude", prompt, index === 2);
+    const result = await rehearse("claude", prompt, index === 2, index === 0);
     t.diagnostic(JSON.stringify(result));
   });
 
@@ -242,6 +261,8 @@ test("native Codex waits and receives a steering message", { timeout: 95_000 }, 
   const result = await rehearse(
     "codex",
     "Read the live Irudd workshop and listen for the next instruction there.",
+    false,
+    true,
   );
   t.diagnostic(JSON.stringify(result));
 });

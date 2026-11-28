@@ -1,4 +1,5 @@
-import { type CharacterDocument, type Operation, type Json } from "@irudd/document";
+import { CharacterDocument, Operation, Operations, type Json } from "@irudd/document";
+import { Schema } from "effect";
 import { actions, liveEditInstructions } from "@irudd/workshop/actions";
 import { envelope, steerOperation, WorkshopError } from "@irudd/workshop/client";
 import type { ApplyResult } from "@irudd/workshop/contract";
@@ -6,9 +7,14 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { actionTool, json, text } from "./actions.js";
 import type { HostConnection } from "./connection.js";
 
-function applied(result: ApplyResult, request: string): CallToolResult {
+function applied(result: ApplyResult, request: string, summary?: string): CallToolResult {
   switch (result.kind) {
     case "committed":
+      if (summary && result.receipt.proposal?.status === "draft")
+        return json(
+          `Drafted ${summary}; head unchanged at r${result.receipt.revision}. Next: Viewport.showDraft ${result.receipt.proposal.id}`,
+          result,
+        );
       return json(
         `Committed (request ${request}): head is revision ${result.receipt.revision}.${result.receipt.proposal ? ` Proposal ${result.receipt.proposal.id} v${result.receipt.proposal.version} is ${result.receipt.proposal.status}.` : ""}`,
         result,
@@ -24,15 +30,18 @@ function applied(result: ApplyResult, request: string): CallToolResult {
   }
 }
 
+function editOperations(ops: ReadonlyArray<Operation>) {
+  return ops.map((op) =>
+    op.op === "generation.steer" && op.merge !== false ? steerOperation(op.params) : op,
+  );
+}
+
 export function documentTools(host: HostConnection) {
-  const content = async (
-    id: string,
-    args: {
-      readonly ops?: ReadonlyArray<Operation>;
-      readonly document?: CharacterDocument;
-      readonly steer?: Json;
-    },
-  ): Promise<Json> => {
+  const content = (args: {
+    readonly ops?: ReadonlyArray<Operation>;
+    readonly document?: CharacterDocument;
+    readonly steer?: Json;
+  }): Json => {
     const given = [args.ops, args.document, args.steer].filter((v) => v !== undefined).length;
     if (given !== 1)
       throw new WorkshopError({
@@ -40,14 +49,8 @@ export function documentTools(host: HostConnection) {
         message: "Give exactly one of ops, document and steer.",
       });
     if (args.document !== undefined) return { kind: "replace", document: args.document };
-    if (args.ops !== undefined) return { kind: "ops", ops: args.ops };
-    const op = steerOperation(await host.call("current", { documentId: id }), args.steer ?? {});
-    if (!op)
-      throw new WorkshopError({
-        _tag: "InvalidArgument",
-        message: `${id} was not built by a generator; steer does not apply.`,
-      });
-    return { kind: "ops", ops: [op] };
+    if (args.ops !== undefined) return { kind: "ops", ops: editOperations(args.ops) };
+    return { kind: "ops", ops: [steerOperation(args.steer ?? {})] };
   };
   return [
     actionTool(actions.status, async () => {
@@ -73,10 +76,44 @@ export function documentTools(host: HostConnection) {
     }),
     actionTool(actions.document, async (args) => {
       const view = await host.call("current", { documentId: args.documentId });
+      const { document, ...head } = view;
+      const details =
+        args.detail === "full" || !document
+          ? document
+          : {
+              id: document.id,
+              label: document.label,
+              generation: document.generation && {
+                generator: document.generation.generator,
+                version: document.generation.version,
+                params: document.generation.params,
+              },
+              parts: document.parts.map(({ id, label, parent, shape, slot }) => ({
+                id,
+                label,
+                parent,
+                kind: shape,
+                ...(slot ? { slot } : {}),
+              })),
+            };
       return json(
-        `${view.documentId} is at revision ${view.revision}. Direct agent edits are ${view.policy.agentDirectEdit ? "on" : "off"}. ${liveEditInstructions("mcp")}`,
-        view,
+        `${view.documentId} is at revision ${view.revision}. ${liveEditInstructions("mcp", view.policy.agentDirectEdit)}`,
+        { ...head, document: details },
       );
+    }),
+    actionTool(actions.opsReference, async ({ schema, op }) => {
+      if (schema === "document" && op)
+        return text("Choose either the document schema or an operation.", true);
+      const selected =
+        schema === "document"
+          ? CharacterDocument
+          : op
+            ? (Operation.members.find((entry) => entry.fields.op.literal === op) ?? Operations)
+            : Operations;
+      const { schema: reference, definitions } = Schema.toJsonSchemaDocument(selected, {
+        onExcessProperty: "error",
+      });
+      return json("Schema reference:", { ...reference, $defs: definitions });
     }),
     actionTool(actions.history, async (args) =>
       json("History and proposals:", await host.call("inspect", { documentId: args.documentId })),
@@ -101,12 +138,12 @@ export function documentTools(host: HostConnection) {
             type: "proposal.create",
             proposal: args.proposalId,
             summary: args.summary,
-            content: await content(args.documentId, args),
+            content: content(args),
           },
           args.requestId,
         ),
       });
-      return applied(result, args.requestId);
+      return applied(result, args.requestId, args.summary);
     }),
     actionTool(actions.refine, async (args) => {
       const result = await host.call("apply", {
@@ -118,12 +155,12 @@ export function documentTools(host: HostConnection) {
             proposal: args.proposalId,
             version: args.version,
             summary: args.summary,
-            content: await content(args.documentId, args),
+            content: content(args),
           },
           args.requestId,
         ),
       });
-      return applied(result, args.requestId);
+      return applied(result, args.requestId, args.summary);
     }),
     actionTool(actions.preview, async (args) => {
       const view = await host.call("draft", {
@@ -156,7 +193,7 @@ export function documentTools(host: HostConnection) {
           args.baseRevision,
           {
             type: "edit",
-            ops: args.ops,
+            ops: editOperations(args.ops),
             ...(args.summary === undefined ? {} : { summary: args.summary }),
           },
           args.requestId,
@@ -186,7 +223,13 @@ export function documentTools(host: HostConnection) {
     }),
     actionTool(actions.acknowledge, async (args) => {
       const acked = await host.call("inbox.ack", { messageId: args.messageId });
-      return json(`Acknowledged ${acked.messageId}. ${liveEditInstructions("mcp")}`, acked);
+      const view = acked.documentId
+        ? await host.call("current", { documentId: acked.documentId })
+        : undefined;
+      return json(
+        `Acknowledged ${acked.messageId}. ${liveEditInstructions("mcp", view?.policy.agentDirectEdit)}`,
+        acked,
+      );
     }),
     actionTool(actions.applied, async (args) => {
       const done = await host.call("inbox.applied", {

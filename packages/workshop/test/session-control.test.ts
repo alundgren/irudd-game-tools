@@ -284,7 +284,7 @@ test("takeover during document submission retains the receipt already committed"
 });
 
 test("viewport progress credits one activity per act and publishes the live highlight", async (t) => {
-  const { host, agent, parts } = await sessionRig(t);
+  const { host, agent, observer, parts } = await sessionRig(t);
   const held = Promise.withResolvers<Extract<SessionJob, { kind: "act" }>>();
   const local = host.registerWindow({
     request(job) {
@@ -321,7 +321,9 @@ test("viewport progress credits one activity per act and publishes the live high
   assert.equal((await result).completedSteps, 2);
   const { state } = await agent.call("session.read", {});
   assert.deepEqual(state.highlight, highlight);
-  const activity = state.activity.filter(({ actor }) => actor.id === sculptor.id);
+  assert.ok(!state.activity.some(({ actor }) => actor.id === sculptor.id));
+  const observed = await observer.call("session.read", {});
+  const activity = observed.state.activity.filter(({ actor }) => actor.id === sculptor.id);
   assert.equal(activity.length, 1);
   assert.equal(activity[0]?.label, "Turned camera to Side · Highlighted tail");
   assert.deepEqual(activity[0]?.camera, camera);
