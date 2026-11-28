@@ -1,7 +1,17 @@
 import * as T from "three";
-import { decodeWith, finishes, type CharacterDocument, type Finish } from "@irudd/document";
+import {
+  humanCorrections,
+  humanFineHead,
+  humanRegionCopy,
+  decodeWith,
+  finishes,
+  canonicalJson,
+  type AdultRegionSource,
+  type CharacterDocument,
+  type Finish,
+} from "@irudd/document";
 import { isMesh } from "../mesh.js";
-import { buildView, type BuildPart, type BuildView } from "../view.js";
+import { visibleIn, buildView, type BuildPart, type BuildView } from "../view.js";
 import type { HumanBody } from "./body.js";
 import { boneNames, type BoneName } from "./catalogue.js";
 import {
@@ -18,6 +28,7 @@ import { fittedBrow } from "./strands.js";
 import { surfaceRegions } from "./draw.js";
 import { humanRegions, humanWeightsOf } from "./mesh.js";
 import { pullSurface } from "../surfaces/pull.js";
+import { familyHolds } from "./wardrobe.js";
 import { readTailor } from "./dress/tailor-data.js";
 import type { HumanBuild } from "./binding.js";
 import { isPresetOutfit } from "./dress/outfit-names.js";
@@ -69,25 +80,36 @@ export function buildHuman(
   doc: CharacterDocument,
   body: HumanBody,
   options: HumanBuildOptions,
+  donor?: AdultRegionSource,
 ): BuiltHuman {
   const generation = doc.generation;
-  if (!generation || generation.generator !== humanAdultId)
+  if (!donor && generation?.generator !== humanAdultId)
     throw new Error("This document was not generated as an adult human.");
-  if (generation.version !== humanAdultVersion)
-    throw new Error(`This build has no adult human builder version ${generation.version}.`);
-  const decoded = decodeWith(HumanAdultParams, generation.params, ["generation", "params"]);
+  if ((donor?.version ?? generation?.version) !== humanAdultVersion)
+    throw new Error(
+      `This build has no adult human builder version ${donor?.version ?? generation?.version}.`,
+    );
+  const decoded = decodeWith(HumanAdultParams, donor?.params ?? generation?.params, [
+    "generation",
+    "params",
+  ]);
   if (!decoded.ok) throw new Error(decoded.diagnostics.map((d) => d.message).join(" "));
   const params = decoded.value;
   const view = buildView(doc);
   const bones = new Map<string, BoneName>();
   const colors = new Map<BoneName, string>();
   const regionParts: BuildPart[] = [];
+  const sourceKey = donor && canonicalJson(donor);
   for (const part of view.parts) {
-    const slot = doc.parts.find((p) => p.id === part.id)?.slot;
+    const source = doc.parts.find((p) => p.id === part.id);
+    const copied = source && humanRegionCopy.read(source.features);
+    if ((copied?.source && canonicalJson(copied.source)) !== sourceKey) continue;
+    const slot = copied?.slot ?? source?.slot;
     const bone = slot === undefined ? undefined : humanSlotBone(slot);
-    if (!bone || colors.has(bone)) continue;
+    if (!bone && copied) throw new Error("Unknown copied adult region " + copied.slot + ".");
+    if (!bone) continue;
     bones.set(part.id, bone);
-    colors.set(bone, part.color);
+    if (donor || !copied) colors.set(bone, part.color);
     regionParts.push({ ...part, motion: humanRole(bone) });
   }
   const order = (p: BuildPart) => boneNames.indexOf(bones.get(p.id) ?? "head");
@@ -125,12 +147,19 @@ export function buildHuman(
   const portrait = regionParts.find((p) => p.nativePortrait);
   if (portrait && bones.get(portrait.id) !== "head")
     throw new Error(`A native portrait layer belongs on the adult's head, not ${portrait.label}.`);
-  const unregioned = view.parts.find((p) => p.nativePortrait && !bones.has(p.id));
+  const unregioned = view.parts.find(
+    (p) =>
+      p.nativePortrait &&
+      !doc.parts.some(
+        (q) => q.id === p.id && (humanRegionCopy.read(q.features) || humanSlotBone(q.slot ?? "")),
+      ),
+  );
   if (unregioned)
     throw new Error(
       `A native portrait layer belongs on the adult's head, not ${unregioned.label}.`,
     );
-  const member = portrait ? null : humanWornCast(params, regionParts.length);
+  const grafted = doc.parts.some((p) => humanRegionCopy.read(p.features));
+  const member = portrait || donor || grafted ? null : humanWornCast(params, colors.size);
   const uniform =
     params.outfit === "Base layer"
       ? "Running kit"
@@ -144,13 +173,11 @@ export function buildHuman(
     !member &&
     params.style.tailor === undefined &&
     presetName &&
-    isPresetOutfit(presetName)
+    (isPresetOutfit(presetName) || presetName === "Pressure suit")
       ? presetName
       : undefined);
-  if (work && !member && params.style.tailor === undefined && !preset)
-    throw new Error(
-      "Work clothes need a tailored or preset outfit or a worn cast member; the default field jacket and denim is not built yet.",
-    );
+  const fieldClothes =
+    work && !member && params.style.tailor === undefined && !preset ? params.style : undefined;
   const cast = member
     ? {
         name: member,
@@ -162,6 +189,9 @@ export function buildHuman(
   const regions = humanRegions(body, measurements, (bone) => colors.get(bone) ?? params.skin, {
     material: (color) => options.materials(color, "plain"),
     dressMaterial,
+    planes: params.style.facePlanes,
+    fineHead: donor ? donor.fineHead : humanFineHead.read(doc.features),
+    corrections: donor ? donor.corrections : humanCorrections.read(doc.features),
     studio:
       params.style.faceFamily === "Studio Rain"
         ? {
@@ -181,41 +211,58 @@ export function buildHuman(
     height: measurements["height"] ?? 1.72,
     paint,
     cast,
-    dress:
-      params.outfit === "Anatomy"
-        ? undefined
-        : {
-            accessories: preset === "Pressure suit" ? undefined : params.style,
-            tailor:
-              !work || params.style.tailor === undefined
-                ? undefined
-                : readTailor(params.style.tailor),
-            outfit: preset ? { name: preset, tones: params.style } : undefined,
-            hair:
-              params.style.faceFamily === "Studio Rain" && params.style.faceFamilyHair !== "Chosen"
-                ? undefined
-                : {
-                    hair:
-                      preset === "Pressure suit"
-                        ? "Crop"
-                        : params.style.faceFamily &&
-                            params.style.faceFamily !== "None" &&
-                            params.style.faceFamilyHair !== "Chosen"
-                          ? params.style.faceFamily === "Angular"
-                            ? "Layered short"
-                            : "Tied bun"
-                          : params.style.hair,
-                    fringe: params.style.fringe,
-                    hairColor: params.style.hairColor,
-                  },
-            skin: params.skin,
-            eyewear: params.style.eyewear,
-            necklace: preset === "Pressure suit" ? "None" : params.style.necklace,
-            clothAccent: params.style.clothAccent,
-            clothDesign: params.style.clothDesign,
-            secondDesign: params.style.secondDesign,
-            metalColor: params.style.metalColor,
-          },
+    dress: {
+      fieldClothes,
+      accessories:
+        preset === "Pressure suit"
+          ? undefined
+          : {
+              ...params.style,
+              hat: familyHolds(params.style, "hat") ? "None" : (params.style.hat ?? "None"),
+              earrings: familyHolds(params.style, "earrings")
+                ? "None"
+                : (params.style.earrings ?? "None"),
+              facialHair: familyHolds(params.style, "facialHair")
+                ? "None"
+                : (params.style.facialHair ?? "None"),
+              handProp: params.outfit === "Anatomy" ? "None" : (params.style.handProp ?? "None"),
+              waistBag: params.outfit === "Anatomy" ? "None" : (params.style.waistBag ?? "None"),
+            },
+      tailor:
+        !work || params.style.tailor === undefined ? undefined : readTailor(params.style.tailor),
+      outfit: preset ? { name: preset, tones: params.style } : undefined,
+      hair:
+        params.style.faceFamily === "Studio Rain" && params.style.faceFamilyHair !== "Chosen"
+          ? undefined
+          : {
+              hair:
+                preset === "Pressure suit" &&
+                [
+                  "Crown braid",
+                  "Rounded bob",
+                  "Blunt bob",
+                  "Low ponytail",
+                  "Long centre part",
+                ].includes(params.style.hair ?? "")
+                  ? "Crop"
+                  : params.style.faceFamily &&
+                      params.style.faceFamily !== "None" &&
+                      params.style.faceFamilyHair !== "Chosen"
+                    ? params.style.faceFamily === "Angular"
+                      ? "Layered short"
+                      : "Tied bun"
+                    : params.style.hair,
+              fringe: params.style.fringe,
+              hairColor: params.style.hairColor,
+            },
+      skin: params.skin,
+      eyewear: familyHolds(params.style, "eyewear") ? undefined : params.style.eyewear,
+      necklace: preset === "Pressure suit" ? "None" : params.style.necklace,
+      clothAccent: params.style.clothAccent,
+      clothDesign: params.style.clothDesign,
+      secondDesign: params.style.secondDesign,
+      metalColor: params.style.metalColor,
+    },
   });
   const group = new T.Group();
   const built = new Map<
@@ -234,6 +281,7 @@ export function buildHuman(
       applyNativePortrait(face, layer, paint.sources.raster);
     }
     pullSurface(object, part.pulls, (original) => original.dispose());
+    object.visible = visibleIn(view, part);
     object.name = part.label;
     object.position.fromArray(part.position);
     object.scale.fromArray(part.size);

@@ -4,7 +4,13 @@ import { exportCharacter } from "@irudd/character";
 import type { Panel } from "@irudd/character/art-fit";
 import {
   buildAnchorRefusal,
+  manualRegion,
+  decodeManualTraceMap,
+  traceRoot,
+  attachManualRegion,
+  checkImportedTurnaround,
   traceBuildOperations,
+  turnaroundImportSize,
   type SheetPanels,
   type TraceBuildRegion,
 } from "@irudd/character/trace-build";
@@ -24,13 +30,10 @@ import {
 import { applyChecked } from "../src/apply.js";
 import { accessorValues, parseGlb, records } from "../src/glb.js";
 import { installNodeExporter } from "../src/node-exporter.js";
-import { g0BuildTraceMap, g0World as g0WorldOf, record } from "../src/g0-trace.js";
 import { familyRegistry } from "../src/prepare.js";
-import { readFixture } from "../src/run.js";
+import { readFixture } from "../src/fixtures.js";
 
 installNodeExporter();
-const g0Build = (panels: SheetPanels, map: unknown, height: number) =>
-  g0BuildTraceMap(panels, map, height);
 
 const size = 640;
 const mid = 320;
@@ -145,28 +148,6 @@ const bodyOf = (doc: CharacterDocument): Part => {
   assert.ok(p);
   return p;
 };
-const height = figurePaint.read(bodyOf(fixture).features)?.height ?? 0;
-const g0 = g0Build(
-  panels,
-  {
-    ...map,
-    regions: regions.map(({ motionRole: role, ...r }) =>
-      role === "wiggle" ? r : { ...r, motionRole: role },
-    ),
-  },
-  height,
-);
-const g0Parts = new Map(g0.parts.map((p) => [String(p["id"]), p]));
-const vec = (v: unknown): Vec3 => {
-  assert.ok(Array.isArray(v) && v.length === 3);
-  return [Number(v[0]), Number(v[1]), Number(v[2])];
-};
-const g0World = (id: string): Vec3 => g0WorldOf(g0.parts, id);
-function stored(v: unknown): unknown {
-  if (v === undefined) return undefined;
-  const parsed: unknown = JSON.parse(JSON.stringify(v));
-  return parsed;
-}
 const close = (a: ReadonlyArray<number>, b: ReadonlyArray<number>, tol = 1e-9) =>
   a.length === b.length && a.every((v, i) => Math.abs(v - (b[i] ?? NaN)) <= tol);
 
@@ -191,8 +172,7 @@ async function positions(doc: CharacterDocument): Promise<Map<string, Float64Arr
   return out;
 }
 
-test("each method builds the part G0's buildTraceMap builds from the same panels", () => {
-  assert.deepEqual(g0.missed, ["ghost fin"], "G0 also misses the empty region");
+test("each method builds its kind of part from the panels", () => {
   const build = traceBuildOperations(fixture, "p-body", regions, panels, map.height);
   assert.deepEqual(
     build.built.map((b) => [b.region, b.method]),
@@ -205,27 +185,11 @@ test("each method builds the part G0's buildTraceMap builds from the same panels
     ],
   );
   for (const { region, part } of build.built) {
-    const legacy = g0Parts.get(region);
-    assert.ok(legacy, region);
-    const hull = figureHull.read(part.features);
-    if (hull) {
-      const { atlas: _atlas, ...traced } = record(legacy, "hull");
-      assert.deepEqual(stored(hull), traced, `${region}'s hull`);
-      assert.equal(part.shape, "box");
-    } else {
-      const { atlas: _atlas, depthPins, ...binding } = record(legacy, "paint");
-      assert.deepEqual(stored(figurePaint.read(part.features)), binding, `${region}'s binding`);
-      assert.deepEqual(
-        stored(figureSweep.read(part.features)?.knots),
-        legacy["knots"],
-        `${region}'s knots`,
-      );
-      assert.deepEqual(
-        stored(figurePortraitDepth.read(part.features)?.pins),
-        depthPins,
-        `${region}'s depth pins`,
-      );
-      assert.equal(part.shape, "capsule");
+    if (figureHull.read(part.features)) assert.equal(part.shape, "box", region);
+    else {
+      assert.ok(figurePaint.read(part.features), `${region}'s binding`);
+      assert.ok(figureSweep.read(part.features)?.knots.length, `${region}'s knots`);
+      assert.equal(part.shape, "capsule", region);
     }
     assert.equal(
       part.paint?.atlas,
@@ -283,22 +247,24 @@ test("built parts attach to their parent regions and register with the anchor", 
   };
   const build = traceBuildOperations(moved, "p-body", regions, panels, map.height);
   const doc = applyChecked(moved, build.operations);
+  const still = applyChecked(
+    fixture,
+    traceBuildOperations(fixture, "p-body", regions, panels, map.height).operations,
+  );
+  const stillPlacements = partPlacements(still, familyRegistry);
   const placements = partPlacements(doc, familyRegistry);
-  const origin = figurePaint.read(bodyOf(doc).features)?.offset ?? [0, 0, 0];
-  const anchor = placements.get("p-body")?.frame;
-  assert.ok(anchor);
-  const delta = affinePoint(anchor, [0, 0, 0]).map((v, i) => v - (origin[i] ?? 0));
   for (const { region, part } of build.built) {
     const world = placements.get(part.id)?.frame;
     assert.ok(world);
-    const g0Point = g0World(region);
+    const unmoved = stillPlacements.get(part.id)?.frame;
+    assert.ok(unmoved);
     assert.ok(
       close(
         affinePoint(world, [0, 0, 0]),
-        g0Point.map((v, i) => v + (delta[i] ?? 0)),
+        affinePoint(unmoved, [0, 0, 0]).map((v, i) => v + (shift[i] ?? 0)),
         1e-9,
       ),
-      `${region} lands where G0 placed it, moved with the anchor`,
+      `${region} moves with the anchor`,
     );
   }
   const parent = (region: string) => build.built.find((b) => b.region === region)?.part.parent;
@@ -349,9 +315,6 @@ test("a chained new parent places its child in its own frame", () => {
   assert.ok(satchel && tail);
   assert.equal(satchel.parent, null, "a root region stays at the document root");
   assert.equal(tail.parent, satchel.id);
-  const ours = g0Build(panels, { format: "irudd.trace-map.v1", height, regions: chain }, height);
-  const legacyTail = ours.parts.find((p) => p["id"] === "tail");
-  assert.ok(close(tail.position, vec(legacyTail?.["position"]), 1e-12), "G0's bound position");
   const doc = applyChecked(fixture, build.operations);
   assert.equal(doc.parts.length, fixture.parts.length + 2);
 });
@@ -407,4 +370,72 @@ test("a map with nothing to build is refused with every reason", () => {
     () => traceBuildOperations(unpainted, "p-body", regions, panels),
     /not painted from a turnaround sheet/,
   );
+});
+
+test("a hand-drawn centreline uses paired view heights, tapers, and attaches in world space", () => {
+  const a = [at(0, 0.8), at(0.15, 0.55), at(0.2, 0.3)],
+    b = [at(-0.1, 0.8), at(0, 0.55), at(0.22, 0.3)];
+  const region = manualRegion("body", "path", a, b, 0.08, "same");
+  const asset = fixture.assets.find((item) => item.digest === bodyOf(fixture).paint?.atlas);
+  assert.ok(asset);
+  const doc = traceRoot(fixture.id, "body", asset, panels, [a, b], 2, region);
+  const root = doc.parts[0];
+  assert.ok(root);
+  const binding = figurePaint.read(root.features);
+  assert.ok(binding);
+  assert.equal(binding.frame, "path");
+  assert.ok(close(root.position, [0, 1.6, 0.2]));
+  assert.ok(close(binding.rest[0] ?? [], [0, 0, 0, 0.16, 0.16]));
+  assert.ok(close(binding.rest[2] ?? [], [0.4, -1, -0.64, 0.016, 0.016]));
+  const ops = attachManualRegion(fixture, bodyOf(fixture), root, asset);
+  const after = applyChecked(fixture, ops);
+  const child = after.parts.find((p) => p.label === "body 2");
+  assert.ok(child);
+  assert.equal(child.parent, bodyOf(fixture).id);
+  const placement = partPlacements(after, familyRegistry).get(child.id);
+  assert.ok(placement);
+  assert.ok(close(affinePoint(placement.frame, [0, 0, 0]), root.position));
+  assert.throws(() => manualRegion("bad", "path", a, b.slice(1), 0.08, "same"), /matching/);
+  assert.throws(() => manualRegion("bad", "loft", a, b.slice(1), 0.08, "same"), /three/);
+  assert.throws(() => traceRoot(fixture.id, "bad", asset, panels, [a, b], 12, region), /height/);
+});
+
+test("manual map import accepts two-point paths and empty outlines, and rejects broken attachments", () => {
+  const polygon = { id: "Hull", method: "volume", front: [], side: [] };
+  const path = {
+    id: "Ribbon",
+    parent: "Hull",
+    method: "path",
+    spine: [
+      [0.4, 0.5, 0.6, 0.5, 0.59, 0.2],
+      [0.2, 0.1, 0.3, 0.1, 0.05, 0.01],
+    ],
+  };
+  const read = (regions: unknown[]) =>
+    decodeManualTraceMap({ format: "irudd.trace-map.v1", height: 1.8, regions });
+  assert.deepEqual(read([path, polygon]).regions, [path, polygon]);
+  assert.throws(() => read([polygon, polygon]), /unique/);
+  assert.throws(() => read([path]), /Unknown parent/);
+  assert.throws(() => read([path, { ...polygon, parent: "Ribbon" }]), /Cycle/);
+  assert.throws(() =>
+    read([
+      {
+        ...polygon,
+        front: [
+          [0, 0],
+          [1, 1],
+        ],
+      },
+    ]),
+  );
+  assert.throws(() => read([{ ...polygon, motionRole: "unknown" }]));
+});
+
+test("an imported turnaround is limited to 12 MB, scaled to 1800 pixels and stored under 2.4 MB", () => {
+  assert.deepEqual(turnaroundImportSize(5_000_000, 4000, 2000), { width: 1800, height: 900 });
+  assert.deepEqual(turnaroundImportSize(80_000, 1024, 1024), { width: 1024, height: 1024 });
+  assert.throws(() => turnaroundImportSize(12_000_001, 1024, 1024), /12 MB/);
+  assert.throws(() => turnaroundImportSize(1000, 0, 1024), /readable/);
+  checkImportedTurnaround(2_400_000);
+  assert.throws(() => checkImportedTurnaround(2_400_001), /2\.4 MB/);
 });

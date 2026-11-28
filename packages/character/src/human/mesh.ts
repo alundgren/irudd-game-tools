@@ -1,3 +1,11 @@
+import { applyFacePlanes } from "./face-planes.js";
+import { fittedHeadwear } from "./dress/headwear.js";
+import { correctedSurface } from "./brush.js";
+import { applyHeadLayer } from "./fine-head.js";
+import type { FineHeadLayer, SkinCorrections } from "@irudd/document";
+import { skinMeshData } from "./brush-preview.js";
+import { finishStudioSkin } from "./studio-skin.js";
+import { studioFit, studioAccessoryFit } from "./studio-fit.js";
 import { studioMeshes, studioCollar } from "./studio.js";
 import * as T from "three";
 import {
@@ -16,7 +24,7 @@ import {
   type ComplexionLook,
   type HumanPaintSources,
 } from "./complexion.js";
-import { defaultEyeColor, eyeRoughnessTexture, eyeTexture } from "./eye-paint.js";
+import { irisSwatch, defaultEyeColor, eyeRoughnessTexture, eyeTexture } from "./eye-paint.js";
 import { eyeBalls, humanEyes } from "./eyes.js";
 import { followGaze } from "./gaze.js";
 import { armInkBones, armInkChart, inkedSkin, type ArmInkChart } from "./arm-ink.js";
@@ -26,6 +34,7 @@ import { mouthInterior, mouthLining } from "./mouth.js";
 import { skinShade } from "./skin-tone.js";
 import { browsAndLashes, strandColours } from "./strands.js";
 import { finishCloth } from "./dress/cloth-finish.js";
+import { fitHairUnderHat } from "./dress/hat-fit.js";
 import { fittedAccessories, type AccessoryStyle } from "./dress/accessories.js";
 import { fittedEyewear } from "./dress/eyewear.js";
 import { bakeGameFolds } from "./dress/fold-bake.js";
@@ -33,6 +42,7 @@ import { fittedHair, type HairStyle } from "./dress/hair.js";
 import { fittedNecklace } from "./dress/necklace.js";
 import { tailorHuman, type Tailor } from "./dress/tailor.js";
 import type { OutfitPattern } from "./dress/outfit-names.js";
+import { fieldClothes } from "./dress/field-clothes.js";
 import { dressPreset, type OutfitTones } from "./dress/outfits.js";
 import { isGrownHairStyle, strandGroom } from "./dress/strand-groom.js";
 import { gameTriangleTarget } from "../game/optimize.js";
@@ -40,7 +50,7 @@ import type { BrowName } from "./body.js";
 import type { CastFigureName } from "./cast-data.js";
 import { castMeshes, type CastStyle } from "./cast-figure.js";
 import type { ClothJoints } from "./cloth-joints.js";
-import { smoothHumanSurface, type SmoothSurface } from "./smooth.js";
+import { smoothHumanSurface, skinBoneCorners, type SmoothSurface } from "./smooth.js";
 import {
   evaluateHuman,
   expressionDisplacements,
@@ -157,6 +167,9 @@ export interface HumanRegions {
 }
 
 export interface HumanRegionOptions {
+  readonly planes?: string | undefined;
+  readonly fineHead?: FineHeadLayer | undefined;
+  readonly corrections?: SkinCorrections | undefined;
   readonly studio?: { hair: string; familyHair: boolean } | undefined;
   readonly material: (color: string) => T.Material;
   readonly dressMaterial?: (color: string, type: string) => T.Material;
@@ -183,6 +196,7 @@ export interface WornCast {
 }
 
 export interface HumanDress {
+  readonly fieldClothes?: OutfitTones | undefined;
   readonly accessories?: AccessoryStyle | undefined;
   readonly tailor?: Tailor | undefined;
   readonly outfit?: { readonly name: OutfitPattern; readonly tones: OutfitTones } | undefined;
@@ -218,7 +232,11 @@ function dressed(
   const finish =
     options.plain || !options.paint
       ? undefined
-      : { raster: options.paint.sources.raster, style: dress };
+      : {
+          raster: options.paint.sources.raster,
+          style: { ...dress, brocade: body.brocade },
+          devices: body.devices,
+        };
   const tailored = dress.tailor ? tailorHuman(cage, dress.tailor, material, finish) : null;
   const preset =
     !tailored && dress.outfit
@@ -235,27 +253,41 @@ function dressed(
                     finish.raster,
                     mesh,
                     dress.outfit?.name ?? "",
-                    { ...dress, ...dress.outfit?.tones },
+                    { ...dress, ...dress.outfit?.tones, brocade: body.brocade },
                     m,
                   ),
               }
             : undefined,
         )
       : null;
-  const hair = dress.hair
-    ? fittedHair(
-        cage,
-        dress.hair,
-        body.grooms,
-        body.arrays.f32("base"),
-        material,
-        options.plain,
-        options.game === true,
-        options.paint
-          ? { raster: options.paint.sources.raster, maps: options.paint.sources.grooms }
-          : undefined,
-      )
-    : null;
+  const field = dress.fieldClothes
+    ? fieldClothes(body, cage, dress.fieldClothes, material, options.plain)
+    : undefined;
+  const packedHair = fittedHeadwear(
+    body,
+    cage,
+    dress.hair?.hair === "Ribbon ponytail" ? undefined : dress.hair?.hair,
+    dress.hair?.hairColor ?? "#51433b",
+    "hair",
+    material,
+    options.plain,
+    dress.hair?.fringe,
+  );
+  const hair =
+    dress.hair && dress.hair.hair !== "Ribbon ponytail" && !packedHair.length
+      ? fittedHair(
+          cage,
+          dress.hair,
+          body.grooms,
+          body.arrays.f32("base"),
+          material,
+          options.plain,
+          options.game === true,
+          options.paint
+            ? { raster: options.paint.sources.raster, maps: options.paint.sources.grooms }
+            : undefined,
+        )
+      : null;
   const grownName = dress.hair?.hair;
   const grown =
     dress.hair && isGrownHairStyle(grownName)
@@ -282,7 +314,7 @@ function dressed(
           bakeGameFolds(raster, piece),
         )
       : [...(tailored?.meshes ?? []), ...(preset?.meshes ?? [])];
-  const clothes = garments.map((m) => m.mesh);
+  const clothes = [...garments.map((m) => m.mesh), ...(field?.meshes.map((m) => m.mesh) ?? [])];
   const skinned = (m: {
     readonly mesh: T.Mesh;
     readonly region: string;
@@ -294,9 +326,16 @@ function dressed(
     region: m.region,
     skin: { boneIndices: m.boneIndices, weights: m.weights, clothJoints: m.clothJoints },
   });
+  fitHairUnderHat(cage, dress.accessories?.hat, dress.hair?.hair, [
+    ...packedHair.map((p) => p.mesh),
+    ...(hair ? [hair.cards, hair.roots.mesh] : []),
+    ...grown.map((p) => p.mesh),
+  ]);
   const worn: Worn[] = [
-    ...fittedAccessories(cage, dress.accessories, material),
+    ...packedHair,
+    ...fittedAccessories(body, cage, dress.accessories, material, options.plain, clothes, raster),
     ...garments.map(skinned),
+    ...(field?.meshes ?? []),
     ...(hair ? [{ mesh: hair.cards, region: "head" }, skinned(hair.roots)] : []),
     ...grown.map(skinned),
     ...fittedEyewear(cage, dress.eyewear, material, options.plain).map((mesh) => ({
@@ -305,7 +344,11 @@ function dressed(
     })),
     ...fittedNecklace(cage, dress, clothes, material, options.plain).map(skinned),
   ];
-  const hidden = new Set([...(tailored?.hidden ?? []), ...(preset?.hidden ?? [])]);
+  const hidden = new Set([
+    ...(tailored?.hidden ?? []),
+    ...(preset?.hidden ?? []),
+    ...(field?.hidden ?? []),
+  ]);
   for (const v of hair?.hide ?? []) hidden.add(v);
   return { worn, hidden };
 }
@@ -333,7 +376,12 @@ export function humanRegions(
   color: (bone: BoneName) => string,
   options: HumanRegionOptions,
 ): HumanRegions {
-  const cage = evaluateHuman(body, measurements);
+  const bare = evaluateHuman(body, measurements);
+  const cage = applyHeadLayer(
+    body,
+    correctedSurface(body, bare, options.corrections),
+    options.fineHead,
+  );
   const s = refineFaceForm(body, smoothHumanSurface(body, cage));
   const member = options.cast;
   if (member)
@@ -367,33 +415,22 @@ export function humanRegions(
         return group;
       },
     };
-  const bins = boneNames.map((): number[] => []);
   const full = new T.BufferGeometry();
   full.setAttribute("position", new T.BufferAttribute(s.positions, 3));
   full.setIndex(new T.BufferAttribute(s.indices, 1));
   full.computeVertexNormals();
   const normals = full.getAttribute("normal").array;
-  const totals = new Float32Array(boneNames.length);
+  const ribbon = options.dress?.hair?.hair === "Ribbon ponytail";
+  const studio = options.studio || ribbon ? studioFit(body, s) : undefined;
+  const adjustAccessory =
+    studio && options.studio && !options.studio.familyHair ? studioAccessoryFit(studio) : undefined;
   const { worn, hidden } = dressed(body, cage, options.dress, options);
   const skip = new Set<number>();
   if (hidden.size)
     for (let j = 0; j < s.quadIds.length; j += 4)
       if ([0, 1, 2, 3].every((k) => hidden.has(cage.ids[s.quadIds[j + k] ?? 0] ?? -1)))
         skip.add(j / 4);
-  for (let c = 0; c < s.bodyTriangles * 3; c += 3) {
-    if (skip.has(s.parentFaces[c / 3] ?? -1)) continue;
-    totals.fill(0);
-    for (let i = 0; i < 3; i++) {
-      const v = s.indices[c + i] ?? 0;
-      for (let j = v * 4; j < v * 4 + 4; j++) {
-        const b = s.boneIndices[j] ?? 0;
-        totals[b] = (totals[b] ?? 0) + (s.weights[j] ?? 0);
-      }
-    }
-    let best = 0;
-    for (let i = 1; i < totals.length; i++) if ((totals[i] ?? 0) > (totals[best] ?? 0)) best = i;
-    bins[best]?.push(c, c + 1, c + 2);
-  }
+  const bins = skinBoneCorners(s, skip);
   const headBin = boneNames.indexOf("head"),
     joined = new Uint8Array(s.positions.length / 3),
     onHead = new Uint8Array(joined.length);
@@ -427,15 +464,20 @@ export function humanRegions(
         group = new T.Group(),
         origin = triple(s.joints, k * 3);
       const corners = bins[k] ?? [];
-      if (bone === "head" && options.studio) {
+      if (bone === "head" && options.studio && studio) {
         for (const mesh of studioMeshes(
           body,
-          cage,
+          studio,
           origin,
           color(bone),
           options.studio.hair,
-          options.studio.familyHair,
+          options.studio.familyHair || ribbon,
           options.plain,
+          paint &&
+            irisSwatch(
+              paint.sources.paint,
+              paint.eyeColor ?? defaultEyeColor(color(bone), paint.seed),
+            ),
         )) {
           const n = mesh.geometry.getAttribute("position").count;
           humanWeightsOf.set(mesh, {
@@ -445,16 +487,19 @@ export function humanRegions(
           });
           group.add(mesh);
           if (mesh.userData["faceSurface"]) {
-            const collar = studioCollar(
-              body,
-              s,
-              corners,
-              origin,
+            humanWeightsOf.set(
               mesh,
-              k,
-              color(bone),
-              options.plain,
+              finishStudioSkin(
+                body,
+                studio,
+                s,
+                mesh.geometry,
+                normals,
+                paint ? shadeOf(color(bone), paint.sources) : undefined,
+              ),
             );
+            mesh.updateMorphTargets();
+            const collar = studioCollar(body, s, corners, origin, mesh, k, normals);
             if (collar) {
               humanWeightsOf.set(collar.mesh, {
                 boneIndices: collar.bones,
@@ -512,6 +557,8 @@ export function humanRegions(
             : null,
           chartKey ? (inkCharts.get(chartKey) ?? null) : null,
         );
+        if (bone === "head" && options.planes)
+          applyFacePlanes(piece.geometry, cage, origin, options.planes, !options.plain);
         if (bone === "head" && paint) {
           const colour = piece.geometry.getAttribute("color");
           for (let i = 0; i < piece.vertexIds.length; i++) {
@@ -526,6 +573,16 @@ export function humanRegions(
           }
         }
         const mesh = new T.Mesh(piece.geometry, skin);
+        skinMeshData.set(mesh, {
+          body,
+          bare,
+          fineHead: options.fineHead,
+          cage,
+          surface: s,
+          origin,
+          corners,
+          vertices: piece.vertexIds,
+        });
         if (paint) skin.vertexColors = true;
         humanWeightsOf.set(mesh, piece.humanWeights);
         if (bone === "head") {
@@ -552,10 +609,25 @@ export function humanRegions(
         group.add(mesh);
       }
       if (bone === "head" && !options.studio) headPieces(body, group, s, origin, options);
+      if (bone === "head" && studio && ribbon && !options.studio)
+        for (const mesh of studioMeshes(
+          body,
+          studio,
+          origin,
+          color(bone),
+          options.dress?.hair?.hairColor ?? "#51433b",
+          true,
+          options.plain,
+          null,
+          true,
+        )) {
+          group.add(mesh);
+        }
       for (const piece of worn) {
         if (piece.region !== bone) continue;
         const mesh = piece.mesh.clone();
         mesh.geometry = piece.mesh.geometry.clone();
+        if (bone === "head" && adjustAccessory) adjustAccessory(mesh.geometry);
         mesh.geometry.translate(-origin[0], -origin[1], -origin[2]);
         if (piece.skin)
           humanWeightsOf.set(mesh, {
@@ -604,7 +676,9 @@ function headPieces(
       plain,
       brows: plain || !photoBrow,
       parted: face.parted,
-      colours: paint ? strandColours(paint.look.hair, new T.Color(face.skin), face.age) : null,
+      colours: paint
+        ? strandColours(paint.look.hair, new T.Color(face.skin), face.age, paint.look.makeup)
+        : null,
     },
     material,
   );
