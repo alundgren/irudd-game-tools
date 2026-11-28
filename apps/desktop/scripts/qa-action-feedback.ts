@@ -165,6 +165,13 @@ try {
     const bounds = await cancel.boundingBox();
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 1024);
     assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 700);
+    const viewport = await page.locator(".shell-viewport").boundingBox();
+    const strip = await page.locator(".shell-viewport > .shell-operation-progress").boundingBox();
+    assert.ok(viewport && strip);
+    assert.ok(
+      Math.abs(viewport.x + viewport.width / 2 - (strip.x + strip.width / 2)) <= 1,
+      "The progress strip should be centered inside the visible viewport.",
+    );
     await page.screenshot({ path: join(shots, "export-progress-1024.png"), scale: "css" });
     await cancel.click();
     await page.getByText("Export cancelled", { exact: true }).waitFor();

@@ -159,14 +159,6 @@
 }
 
 @media (width < 1280px) {
-  .shell-workspace[data-inspector="open"]:not([data-show-outliner])
-    .shell-viewport
-    > .shell-operation-progress {
-    --visible-width: max(0px, calc(100% - var(--inspector-width)));
-    inset-inline-start: calc(var(--visible-width) / 2);
-    max-inline-size: max(12rem, calc(var(--visible-width) - 1rem));
-  }
-
   .shell-operation-progress [data-slot="progress"] {
     min-inline-size: 0;
     flex: 1;
