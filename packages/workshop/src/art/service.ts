@@ -1,5 +1,7 @@
 import { Effect } from "effect";
 import { createHash } from "node:crypto";
+import { actions } from "../actions/catalog.js";
+import { steeringCli, steeringMcp, type SteeringPromptTransport } from "../actions/guide.js";
 import {
   assetCreditsNamespace,
   AssetCredit,
@@ -710,7 +712,7 @@ export class Art {
   private summary(artId: string, brief: ArtBrief, files: ReadonlyArray<StoredFile>): string {
     const lines = [
       brief.fromSteer
-        ? `Steering references and direction: use art_brief for ${artId}.`
+        ? `Steering references and direction: use ${actions.artBrief.name} for ${artId}.`
         : `Art request ${artId}: ${brief.kind}, an ${artBriefFormat} v1 brief for ${brief.documentId} at revision ${brief.revision}.`,
       "",
       brief.direction,
@@ -754,11 +756,10 @@ export class Art {
 
   instructions(
     message: SteeringMessage,
-    cli: { readonly irudd: string; readonly cred: string },
+    transport: SteeringPromptTransport,
   ): ReadonlyArray<string> | undefined {
     const request = this.options.store.byMessage(message.messageId);
     if (!request || request.brief.fromSteer) return undefined;
-    const { irudd, cred } = cli;
     const id = request.artId;
     const kind = request.brief.kind;
     const at = briefRoute(request.brief);
@@ -772,13 +773,32 @@ export class Art {
         : kind === "trace"
           ? `--trace-map <trace-map.json>`
           : `--image <file.png>${kind === "turnaround" ? " [--height <m>]" + sheetOptions : ""}`;
+    const mcpReply =
+      kind === "variation"
+        ? { operations: "<document operations array>" }
+        : kind === "trace"
+          ? { traceMap: "<trace map object>" }
+          : {
+              imageFile: "<image path>",
+              ...(request.brief.paintAction ? { traceMap: "<trace map object>" } : {}),
+              ...(request.brief.paintAction === "wear" ? { coverage: "<open or closed>" } : {}),
+            };
+    const commands =
+      transport.kind === "cli"
+        ? [
+            `Read the brief and save its attached views: ${steeringCli(transport, actions.artBrief, `${id} --out <folder>`)}`,
+            `Answer here with your own tools: ${steeringCli(transport, actions.artSubmit, `${id} ${reply} --summary "<what you made>"`)}`,
+          ]
+        : [
+            `Read the brief and its attached views: ${steeringMcp(actions.artBrief, { artId: id })}`,
+            `Answer here with your own artwork, replacing the placeholders: ${steeringMcp(actions.artSubmit, { artId: id, summary: "<what you made>", ...mcpReply })}`,
+          ];
     return [
       ...kindInstructions[at],
       ...(this.translators.get(at)?.guidance ?? []),
-      `Read the brief and save its attached views: ${irudd} art show ${id} --out <folder> ${cred}`,
-      `Answer here, in this conversation, with your own tools: ${irudd} art submit ${id} ${reply} --summary "<what you made>" ${cred}`,
+      ...commands,
       "The host checks the reply and drafts it as a proposal on the brief's revision; the person reviews, accepts, discards or undoes it. You need no propose or applied step for it.",
-      `If you cannot make this kind of artwork in this session, say so plainly here and submit nothing; the person can import a file instead. Over the irudd MCP server the same steps are art_brief and art_submit.`,
+      "If you cannot make this kind of artwork in this session, say so here. The person can import a file.",
     ];
   }
 

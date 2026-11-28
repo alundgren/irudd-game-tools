@@ -293,10 +293,14 @@ test("a brief with attachments reaches the bound conversation and the reply is t
     );
     assert.equal(fake.sent.length, 1);
     const prompt = fake.sent[0]?.prompt ?? "";
-    assert.match(prompt, new RegExp(`art show ${requested.artId} --out`));
-    assert.match(prompt, new RegExp(`art submit ${requested.artId} --ops`));
+    assert.ok(prompt.includes(`art_brief ${JSON.stringify({ artId: requested.artId })}`));
+    assert.ok(
+      prompt.includes(
+        `art_submit ${JSON.stringify({ artId: requested.artId, summary: "<what you made>", operations: "<document operations array>" })}`,
+      ),
+    );
     assert.match(prompt, new RegExp(front.digest));
-    assert.doesNotMatch(prompt, /irudd propose /);
+    assert.doesNotMatch(prompt, /--credential|irudd art|propose_change/);
 
     const listed = await agent.call("art.list", {});
     assert.deepEqual(

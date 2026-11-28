@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { decodeWith, isJsonArray, type Json } from "@irudd/document";
+import { actions } from "@irudd/workshop/actions";
 import {
   artExtension,
   newRequestId,
@@ -21,6 +22,7 @@ import {
   type AttachmentRole,
 } from "@irudd/workshop/wire";
 import {
+  actionVerb,
   exit,
   integer,
   list,
@@ -34,7 +36,11 @@ import {
   type Verb,
 } from "./commands.js";
 
-const subcommands = ["capabilities", "request", "list", "show", "submit", "cancel"] as const;
+const capabilities = actions.artCapabilities.cli.slice("art ".length);
+const listBriefs = actions.artList.cli.slice("art ".length);
+const showBrief = actions.artBrief.cli.slice("art ".length);
+const submitReply = actions.artSubmit.cli.slice("art ".length);
+const subcommands = [capabilities, "request", listBriefs, showBrief, submitReply, "cancel"];
 
 function kind(context: Context): ArtKind {
   const value = text(context, "kind");
@@ -263,6 +269,12 @@ export const artVerbs: ReadonlyArray<Verb> = [
     name: "art",
     args: `<${subcommands.join("|")}> [<document|art-id>]`,
     summary: "Ask the paired agent for artwork with a typed brief, and review or answer it",
+    subcommands: [
+      actions.artCapabilities,
+      actions.artList,
+      actions.artBrief,
+      actions.artSubmit,
+    ].map(actionVerb),
     details: [
       "art request <doc> sends an irudd.art-brief to the agent's bound conversation, with pictures from --attach role=file (roles: " +
         attachmentRoles.join(", ") +
@@ -344,7 +356,7 @@ export const artVerbs: ReadonlyArray<Verb> = [
       withClient(context, async (c) => {
         const sub = positional(context, 0, subcommands.join("|"));
         switch (sub) {
-          case "capabilities": {
+          case capabilities: {
             const caps = await c.call("art.capabilities", {});
             show(context, caps, () =>
               [
@@ -362,7 +374,7 @@ export const artVerbs: ReadonlyArray<Verb> = [
           }
           case "request":
             return request(context, c);
-          case "list": {
+          case listBriefs: {
             const doc = text(context, "doc");
             const listed = await c.call("art.list", {
               ...(doc === undefined ? {} : { documentId: doc }),
@@ -375,7 +387,7 @@ export const artVerbs: ReadonlyArray<Verb> = [
             );
             return exit.ok;
           }
-          case "show": {
+          case showBrief: {
             const view = await c.call("art.get", { artId: positional(context, 1, "art-id") });
             const out = text(context, "out");
             const written = out === undefined ? [] : await save(c, view, path.resolve(out));
@@ -387,7 +399,7 @@ export const artVerbs: ReadonlyArray<Verb> = [
             );
             return exit.ok;
           }
-          case "submit":
+          case submitReply:
             return submit(context, c);
           case "cancel": {
             const view = await c.call("art.cancel", { artId: positional(context, 1, "art-id") });

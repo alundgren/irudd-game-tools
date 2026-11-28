@@ -47,8 +47,8 @@ export const artLimits = {
 
 const Text = (max: number) => Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(max));
 const Label = Schema.String.check(Schema.isMaxLength(120));
-const Unit = Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 }));
-const Height = Schema.Number.check(Schema.isBetween({ minimum: 0.15, maximum: 6 }));
+const Unit = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }));
+const Height = Schema.Finite.check(Schema.isBetween({ minimum: 0.15, maximum: 6 }));
 const Revision = Schema.Int.check(
   Schema.isBetween({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
 );
@@ -162,8 +162,8 @@ const SpinePoint = Schema.Tuple([
   Unit,
   Unit,
   Unit,
-  Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 0.5 })),
-  Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 0.5 })),
+  Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 0.5 })),
+  Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 0.5 })),
 ]);
 const RegionId = Schema.String.check(
   Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9 _.-]{0,63}$/, {
@@ -187,7 +187,7 @@ export const TraceRegion = Schema.Struct({
   ),
   correspondence: Schema.optionalKey(Schema.Literals(["same", "opposite"])),
   thickness: Schema.optionalKey(
-    Schema.Number.check(Schema.isBetween({ minimum: 0.006, maximum: 0.04 })),
+    Schema.Finite.check(Schema.isBetween({ minimum: 0.006, maximum: 0.04 })),
   ),
   outfitRole: Schema.optionalKey(Label),
   motionRole: Schema.optionalKey(Label),
@@ -201,7 +201,7 @@ export const TraceRegion = Schema.Struct({
         Unit,
         Unit,
         Unit,
-        Schema.Number.check(Schema.isBetween({ minimum: 0.06, maximum: 0.25 })),
+        Schema.Finite.check(Schema.isBetween({ minimum: 0.06, maximum: 0.25 })),
       ]),
     ).check(Schema.isMaxLength(8)),
   ),

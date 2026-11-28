@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { commandFormat, commandVersion, isJson, type Json } from "@irudd/document";
+import { commandFormat, commandVersion, isJson, type Json, type Operation } from "@irudd/document";
+import type { CurrentView } from "../contract/project.js";
 
 export function newRequestId(prefix = "req"): string {
   return `${prefix}-${randomBytes(12).toString("hex")}`;
@@ -32,6 +33,14 @@ export function mergePatch(target: Json, patch: Json): Json {
     else result[key] = mergePatch(result[key] ?? null, value);
   }
   return result;
+}
+
+export function steerOperation(
+  head: CurrentView,
+  patch: Json,
+): Extract<Operation, { op: "generation.steer" }> | undefined {
+  const generation = head.document?.generation;
+  return generation && { op: "generation.steer", params: mergePatch(generation.params, patch) };
 }
 
 export function assignmentsPatch(assignments: ReadonlyArray<string>): Json {

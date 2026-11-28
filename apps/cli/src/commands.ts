@@ -1,3 +1,4 @@
+import { actions, type ActionDefinition } from "@irudd/workshop/actions";
 import fs from "node:fs";
 import { isJson, isJsonArray, type Json } from "@irudd/document";
 import {
@@ -7,6 +8,7 @@ import {
   mergePatch,
   newRequestId,
   readEndpoint,
+  steerOperation,
   type WorkshopClient,
 } from "@irudd/workshop/client";
 import type { ApplyResult } from "@irudd/workshop/contract";
@@ -37,10 +39,23 @@ export interface Verb {
   readonly args: string;
   readonly summary: string;
   readonly details?: string;
+  readonly action?: ActionDefinition;
+  readonly subcommands?: ReadonlyArray<CliActionVerb>;
   readonly options: Readonly<
     Record<string, OptionSpec & { readonly help: string; readonly value?: string }>
   >;
   readonly run: (context: Context) => Promise<number>;
+}
+
+type CliActionVerb = Pick<Verb, "name" | "args" | "summary" | "details"> & {
+  readonly action: ActionDefinition;
+};
+
+export function actionVerb(
+  action: ActionDefinition & { readonly cli: string; readonly cliArgs: string },
+): CliActionVerb {
+  if (action.pending) throw new Error(`${action.cli} is unavailable on the CLI.`);
+  return { action, name: action.cli, args: action.cliArgs, summary: action.summary };
 }
 
 export const requestOption = {
@@ -186,9 +201,7 @@ async function proposalVersion(
 
 export const verbs: ReadonlyArray<Verb> = [
   {
-    name: "status",
-    args: "",
-    summary: "Show the host that owns the project and who you are",
+    ...actionVerb(actions.status),
     options: {},
     run: async (context) => {
       const endpoint = readEndpoint(
@@ -214,9 +227,7 @@ export const verbs: ReadonlyArray<Verb> = [
     },
   },
   {
-    name: "starters",
-    args: "",
-    summary: "List the starting forms this host's registry provides",
+    ...actionVerb(actions.starters),
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -226,9 +237,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "list",
-    args: "",
-    summary: "List documents in the project",
+    ...actionVerb(actions.documents),
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -238,9 +247,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "new",
-    args: "<doc-id>",
-    summary: "Create a document from a starter (preset or seed) or a prepared form",
+    ...actionVerb(actions.create),
     details:
       "Document IDs look like doc-marsh01. Without options this uses the frame-creature starter's default preset.",
     options: {
@@ -309,9 +316,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "show",
-    args: "<doc-id>",
-    summary: "Show a document's head: revision, digest, access, policy and parts",
+    ...actionVerb(actions.document),
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -321,9 +326,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "history",
-    args: "<doc-id>",
-    summary: "Show revisions (who, what kind, undo state) and proposals",
+    ...actionVerb(actions.history),
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -333,9 +336,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "changes",
-    args: "<doc-id>",
-    summary: "Field changes after a revision, optionally only a person's or agents' edits",
+    ...actionVerb(actions.changes),
     options: {
       since: { type: "string", value: "rev", help: "Revisions after this one (default 0)." },
       by: { type: "string", value: "human|agent", help: "Only revisions by this kind of actor." },
@@ -355,9 +356,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "diff",
-    args: "<doc-id> <from> <to>",
-    summary: "Net field changes between two revisions",
+    ...actionVerb(actions.diff),
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -375,9 +374,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "edit",
-    args: "<doc-id>",
-    summary: "Commit a direct edit: one or more document operations",
+    ...actionVerb(actions.edit),
     details:
       'Example: irudd edit doc-marsh01 --base 1 --op \'{"op":"part.rename","part":"p-head","label":"Skull"}\'',
     options: {
@@ -413,9 +410,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "rename",
-    args: "<doc-id> <part-id> <label>",
-    summary: "Rename a part (a direct edit)",
+    ...actionVerb(actions.rename),
     options: { ...baseOption, ...requestOption },
     run: (context) =>
       withClient(context, async (c) => {
@@ -433,9 +428,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "steer",
-    args: "<doc-id>",
-    summary: "Re-run the generator with some parameters changed, keeping manual edits",
+    ...actionVerb(actions.steer),
     details:
       "Example: irudd steer doc-marsh01 --base head --set tail.length=1.2 --set legs.pairs=3",
     options: {
@@ -455,25 +448,23 @@ export const verbs: ReadonlyArray<Verb> = [
         if (sets.length === 0) throw new UsageError("Give at least one --set key.path=value.");
         const expected = await base(context, c, documentId);
         const head = await c.call("current", { documentId });
-        const generation = head.document?.generation;
-        if (!generation) throw new UsageError(`${documentId} was not built by a generator.`);
         let patch: Json;
         try {
           patch = assignmentsPatch(sets);
         } catch (error) {
           throw new UsageError(error instanceof Error ? error.message : String(error));
         }
+        const op = steerOperation(head, patch);
+        if (!op) throw new UsageError(`${documentId} was not built by a generator.`);
         return submit(context, c, documentId, expected, {
           type: "edit",
-          ops: [{ op: "generation.steer", params: mergePatch(generation.params, patch) }],
+          ops: [op],
           summary: `Steer ${sets.join(", ")}`.slice(0, 500),
         });
       }),
   },
   {
-    name: "upgrade",
-    args: "<doc-id>",
-    summary: "Upgrade an older character to this build's feature versions in one revision",
+    ...actionVerb(actions.upgrade),
     options: { ...baseOption, ...requestOption },
     run: (context) =>
       withClient(context, async (c) => {
@@ -498,9 +489,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "proposals",
-    args: "<doc-id>",
-    summary: "List proposals and their status",
+    ...actionVerb(actions.proposals),
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -510,9 +499,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "preview",
-    args: "<doc-id> <proposal-id>",
-    summary: "Preview a proposal: its changes, whether it is stale, and how it rebases",
+    ...actionVerb(actions.preview),
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -556,9 +543,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "reject",
-    args: "<doc-id> <proposal-id>",
-    summary: "Discard a proposal; the document does not change",
+    ...actionVerb(actions.reject),
     options: { ...baseOption, ...requestOption },
     run: (context) =>
       withClient(context, async (c) => {
@@ -599,9 +584,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "receipt",
-    args: "<doc-id> <request-id>",
-    summary: "Check whether a request committed, without sending it again",
+    ...actionVerb(actions.receipt),
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -673,9 +656,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "watch",
-    args: "[doc-id]",
-    summary: "Print commits and steering changes as they happen, until Ctrl+C",
+    ...actionVerb(actions.watch),
     options: {},
     run: async (context) => {
       const c = await client(context);
