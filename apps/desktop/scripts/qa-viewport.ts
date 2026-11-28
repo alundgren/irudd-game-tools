@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { decodeWith, isJson, isJsonObject, type Json } from "@irudd/document";
-import { ActResult, SessionState } from "@irudd/workshop/wire";
+import { ActResult, sessionCaptureLongEdge, SessionState } from "@irudd/workshop/wire";
 import { callEditor, launchEditor } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
 
@@ -58,13 +58,15 @@ function openMcp(credential: string, env: Record<string, string>) {
 
   return {
     async start() {
-      await request("initialize", {
+      const result = await request("initialize", {
         protocolVersion: "2025-11-25",
         capabilities: {},
         clientInfo: { name: "workshop-viewport-qa", version: "1" },
       });
       child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
+      return result;
     },
+    tools: () => request("tools/list", {}),
     async call(name: string, args: object = {}) {
       const result = await request("tools/call", { name, arguments: args });
       assert.ok(!result["isError"], JSON.stringify(result));
@@ -83,6 +85,18 @@ function openMcp(credential: string, env: Record<string, string>) {
   };
 }
 
+function inlineCapture(response: Record<string, Json>): Buffer {
+  const content = response["content"];
+  assert.ok(isList(content));
+  const image = content.find((item) => isJsonObject(item) && item["type"] === "image");
+  assert.ok(isJsonObject(image) && typeof image["data"] === "string");
+  assert.equal(image["mimeType"], "image/png");
+  const bytes = Buffer.from(image["data"], "base64");
+  assert.ok(bytes.length <= 3_750_000);
+  assert.ok(Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20)) <= sessionCaptureLongEdge);
+  return bytes;
+}
+
 const [executable, output] = process.argv.slice(2).filter((arg) => arg !== "--");
 if (!executable || !output)
   throw new Error("Pass the packaged executable and screenshot directory.");
@@ -99,7 +113,7 @@ let mcp: ReturnType<typeof openMcp> | undefined;
 try {
   const app = (running = await launchEditor(
     resolve(executable),
-    ["--project", join(root, "project"), "--create"],
+    ["--project", join(root, "project"), "--create", "--force-device-scale-factor=1"],
     join(root, "profile"),
     env,
     problems,
@@ -124,7 +138,7 @@ try {
   const pair = await callEditor(page, "pair.agent", { agent: "viewport-qa", name: "Viewport QA" });
   assert.ok(isJson(pair) && isJsonObject(pair) && typeof pair["credentialFile"] === "string");
   const agent = (mcp = openMcp(pair["credentialFile"], env));
-  await agent.start();
+  const initialization = await agent.start();
   const read = async () => {
     const value = (await agent.call("session_read"))["structuredContent"];
     assert.ok(isJsonObject(value));
@@ -167,11 +181,7 @@ try {
     await page.getByRole("button", { name: label + " camera", exact: true }).click();
   };
   const outline = async () => {
-    const readImage = await agent.call("session_read", { capture: true });
-    const content = readImage["content"];
-    assert.ok(isList(content));
-    const image = content.find((item) => isJsonObject(item) && item["type"] === "image");
-    assert.ok(isJsonObject(image) && typeof image["data"] === "string");
+    const image = inlineCapture(await agent.call("session_read", { capture: true }));
     return page.evaluate(async (data) => {
       const image = new Image();
       image.src = "data:image/png;base64," + data;
@@ -180,6 +190,14 @@ try {
       if (!context) throw new Error("Cannot sample the viewport capture.");
       context.drawImage(image, 0, 0);
       const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
+      const viewport = document.querySelector("#viewport")?.getBoundingClientRect();
+      if (!viewport) throw new Error("The viewport bounds are missing.");
+      const overlayBounds = Array.from(
+        document.querySelectorAll(
+          ".shell-hud, .shell-deck, .shell-outliner, .shell-handoff, .viewport-anchors > *",
+        ),
+        (element) => element.getBoundingClientRect(),
+      ).filter((box) => box.width > 0 && box.height > 0);
       let cyan = 0;
       let amber = 0;
       let magenta = 0;
@@ -197,18 +215,31 @@ try {
         const r = pixels[i] ?? 0;
         const g = pixels[i + 1] ?? 0;
         const b = pixels[i + 2] ?? 0;
-        if (r < 75 && g > 199 && b > 220) {
+        const cyanEdge = r < 75 && g > 199 && b > 220;
+        const magentaEdge = r > 220 && g < 145 && b > 177;
+        const hatch = r > 225 && g > 135 && g < 219 && b < 155;
+        if (!cyanEdge && !magentaEdge && !hatch) continue;
+        const x = viewport.left + ((i / 4) % image.width) * (viewport.width / image.width);
+        const y = viewport.top + Math.floor(i / 4 / image.width) * (viewport.height / image.height);
+        if (
+          overlayBounds.some(
+            (box) =>
+              x >= box.left - 4 && x < box.right + 4 && y >= box.top - 4 && y < box.bottom + 4,
+          )
+        )
+          continue;
+        if (cyanEdge) {
           cyan++;
           expand(cyanBounds, i);
         }
-        if (r > 225 && g > 135 && g < 219 && b < 155) amber++;
-        if (r > 220 && g < 145 && b > 177) {
+        if (hatch) amber++;
+        if (magentaEdge) {
           magenta++;
           expand(magentaBounds, i);
         }
       }
       return { cyan, amber, magenta, cyanBounds, magentaBounds };
-    }, image["data"]);
+    }, image.toString("base64"));
   };
   const selected = async () => {
     const chip = page.locator("[data-part-chip]");
@@ -548,6 +579,119 @@ try {
   console.log(
     "overlays",
     JSON.stringify({ hatchPixelsBefore: baseline, hatchPixelsAfter: amber, screenshots: shots }),
+  );
+
+  const liveStarted = performance.now();
+  await app.sizeWindow(size.width, size.height);
+  await page.getByRole("tab", { name: "Start", exact: true }).first().click();
+  await page.selectOption("#start", "feline-worker");
+  await page.locator('[data-stage="draft"]').waitFor();
+  const muzzleId = "p-muzzle";
+  await page.locator(`#outliner [data-part="${muzzleId}"]`).waitFor({ state: "attached" });
+  await quiet();
+  await completed([
+    ["setCameraPreset", "portrait"],
+    ["selectPart", muzzleId],
+  ]);
+  const feline = (await read()).state.stamp;
+  assert.ok(feline);
+  const proposalId = "prop-live-muzzle";
+  await agent.call("propose_change", {
+    documentId: feline.documentId,
+    baseRevision: feline.revision,
+    proposalId,
+    summary: "Show a wider muzzle",
+    requestId: "viewport-qa-live-muzzle",
+    ops: [{ op: "part.transform", part: muzzleId, scale: [1.9, 1.5, 1.4] }],
+  });
+  await page.locator("[data-workshop-draft-bar]").waitFor();
+  await completed([
+    ["showDraft", proposalId],
+    ["pin", muzzleId, [0, 0, 0], "Compare the muzzle against the draft."],
+  ]);
+  const viewport = page.locator("#viewport");
+  for (const selector of ["[data-viewport-pin]", "[data-part-chip]", "[data-agent-pointer]"])
+    await page.locator(selector).filter({ visible: true }).waitFor();
+  const [capture, reference] = await Promise.all([
+    agent.call("session_read", { capture: true }).then(inlineCapture),
+    viewport.screenshot({ scale: "css", timeout: 5_000 }),
+  ]);
+  await page.locator("[data-agent-pointer]").waitFor({ state: "visible", timeout: 500 });
+  writeFileSync(join(shots, "live-mcp.png"), capture);
+  writeFileSync(join(shots, "live-playwright.png"), reference);
+  const comparison = await page.evaluate(
+    async (pictures) => {
+      const pixels = await Promise.all(
+        pictures.map(async (picture) => {
+          const image = new Image();
+          image.src = "data:image/png;base64," + picture;
+          await image.decode();
+          const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+          if (!context) throw new Error("Cannot compare viewport captures.");
+          context.drawImage(image, 0, 0);
+          return context.getImageData(0, 0, image.width, image.height);
+        }),
+      );
+      const [actual, expected] = pixels;
+      if (
+        !actual ||
+        !expected ||
+        actual.width !== expected.width ||
+        actual.height !== expected.height
+      )
+        throw new Error("Viewport capture and screenshot dimensions differ.");
+      let changed = 0;
+      for (let i = 0; i < actual.data.length; i += 4) {
+        if (
+          [0, 1, 2].some(
+            (c) => Math.abs((actual.data[i + c] ?? 0) - (expected.data[i + c] ?? 0)) > 16,
+          )
+        )
+          changed++;
+      }
+      return {
+        width: actual.width,
+        height: actual.height,
+        changed: changed / (actual.width * actual.height),
+      };
+    },
+    [capture.toString("base64"), reference.toString("base64")],
+  );
+  assert.ok(comparison.changed < 0.01, JSON.stringify(comparison));
+  const packageDirectory = dirname(resolve(executable));
+  const resources = process.platform === "win32" ? "resources" : "../Resources";
+  const client = join(packageDirectory, resources, "app/dist/clients/irudd.mjs");
+  const cliImage = join(shots, "live-cli.png");
+  const cli = execFileSync(
+    process.execPath,
+    [
+      client,
+      "session",
+      "read",
+      "--capture",
+      "--capture-file",
+      cliImage,
+      "--credential",
+      pair["credentialFile"],
+    ],
+    { env, encoding: "utf8", timeout: 15_000, windowsHide: true },
+  );
+  const png = readFileSync(cliImage);
+  assert.deepEqual(png.subarray(0, 24), capture.subarray(0, 24));
+  assert.match(cli, /live-cli\.png/);
+  const tools = await agent.tools();
+  assert.doesNotMatch(
+    JSON.stringify([initialization["instructions"], tools]),
+    /never capture|captures a screen/i,
+  );
+  console.log(
+    "live-view",
+    JSON.stringify({
+      ...comparison,
+      mcpBytes: capture.length,
+      cliBytes: png.length,
+      milliseconds: Math.round(performance.now() - liveStarted),
+    }),
   );
 
   const gpu = await page.locator("#viewport canvas").evaluate((canvas) => {

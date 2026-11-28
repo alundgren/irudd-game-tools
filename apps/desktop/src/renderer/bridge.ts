@@ -30,6 +30,7 @@ function isPreload(value: unknown): value is PreloadApi {
     "sessionReady",
     "sessionPublish",
     "sessionRespond",
+    "captureViewport",
     "onSessionEvent",
     "onSessionRequest",
   ].every((key) => typeof value[key] === "function");
@@ -120,6 +121,12 @@ export function bridge(): DesktopApi {
       check(await api.sessionPublish(update), isSessionState, "session state"),
     sessionRespond: async (response) =>
       check(await api.sessionRespond(response), isBoolean, "session response acknowledgment"),
+    captureViewport: async (bounds) =>
+      check(
+        await api.captureViewport(bounds),
+        (v): v is Uint8Array | null => v === null || v instanceof Uint8Array,
+        "viewport capture",
+      ),
     onSessionEvent: (listener) => api.onSessionEvent(listener),
     onSessionRequest: (listener) => api.onSessionRequest(listener),
     onTorsoStudy: (listener) => api.onTorsoStudy(listener),

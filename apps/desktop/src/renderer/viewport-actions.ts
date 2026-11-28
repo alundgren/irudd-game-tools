@@ -42,7 +42,7 @@ export function performViewportAction(
 ) {
   const { editor, registry, session, store } = context;
   return session.runViewportAction(
-    async ({ actor, signal, captureLongEdge, cue, setHighlight, setImage }) => {
+    async ({ actor, signal, cue, setHighlight, captureViewportImage }) => {
       const state = store.read();
       const document = state.document;
       if (!editor || !document || state.stage === "start" || state.libraryOpen)
@@ -169,8 +169,7 @@ export function performViewportAction(
           return rendered(id ? "Showed the draft ghost" : "Cleared the draft ghost");
         }
         case "capture":
-          await viewport.afterFrame(signal);
-          setImage(await viewport.captureLive(captureLongEdge));
+          await captureViewportImage();
           return "Captured the viewport";
       }
     },

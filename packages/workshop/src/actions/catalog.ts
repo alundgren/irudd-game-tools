@@ -571,7 +571,7 @@ export const actions = {
     cliArgs: "",
     title: "Read the live session",
     description:
-      "Read live controls and the session cursor, optionally with a viewport PNG. In a live collaboration, call session_wait when ready for the person's next instruction.",
+      "Read live controls and the session cursor. Request a viewport PNG to see the person's current view, including overlays and any visible draft. In a live collaboration, call session_wait when ready for the person's next instruction.",
     input: methodParams["session.read"].mapFields(({ capture }) => ({
       capture: capture.annotateKey({ description: "Include a PNG of the live viewport." }),
     })),

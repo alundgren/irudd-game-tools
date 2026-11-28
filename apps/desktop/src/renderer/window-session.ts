@@ -112,7 +112,7 @@ export function createWindowSession(
   let lateActivity: string | undefined;
   let quietTimer: ReturnType<typeof setTimeout> | undefined;
   let cueTimer: ReturnType<typeof setTimeout> | undefined;
-  let capture: ((longEdge: number) => Promise<Uint8Array>) | undefined;
+  let capture: ((longEdge: number, signal: AbortSignal) => Promise<Uint8Array>) | undefined;
   let personCommit: DocumentCommit | undefined;
   let readCamera: (() => Json) | undefined;
   let publishedCamera: Json = null;
@@ -601,7 +601,10 @@ export function createWindowSession(
           const { stage, libraryOpen } = store.read();
           const image =
             job.capture && stage !== "start" && !libraryOpen && capture
-              ? await untilAborted(capture(job.captureLongEdge), controller.signal)
+              ? await untilAborted(
+                  capture(job.captureLongEdge, controller.signal),
+                  controller.signal,
+                )
               : null;
           await reply(job, {
             kind: "read",
@@ -683,10 +686,9 @@ export function createWindowSession(
       action: (context: {
         actor: Extract<SessionJob, { kind: "act" }>["actor"];
         signal: AbortSignal;
-        captureLongEdge: number;
         cue: (text: string, partId?: string) => void;
         setHighlight: (partId: string | null) => void;
-        setImage: (bytes: Uint8Array) => void;
+        captureViewportImage: () => Promise<void>;
       }) => string | Promise<string>,
     ) {
       const act = acting;
@@ -698,7 +700,6 @@ export function createWindowSession(
           const label = await action({
             actor: act.job.actor,
             signal: act.signal,
-            captureLongEdge: act.job.captureLongEdge,
             cue: (text, partId) =>
               store.set({
                 agentCue: { actor: act.job.actor, text, ...(partId ? { partId } : {}) },
@@ -711,7 +712,9 @@ export function createWindowSession(
                   : null,
               });
             },
-            setImage: (bytes) => {
+            captureViewportImage: async () => {
+              if (!capture) throw new Error("The viewport is unavailable.");
+              const bytes = await capture(act.job.captureLongEdge, act.signal);
               if (!act.signal.aborted) act.image = bytes;
             },
           });

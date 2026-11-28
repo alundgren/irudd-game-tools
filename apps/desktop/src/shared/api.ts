@@ -177,6 +177,13 @@ export type CharacterFileOutcome =
       readonly problems: ReadonlyArray<CharacterProblem>;
     };
 
+export interface ViewportBounds {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+}
+
 interface SessionApi {
   sessionReady(): Promise<SessionState | null>;
   sessionPublish(update: SessionUpdate): Promise<SessionState>;
@@ -186,6 +193,7 @@ interface SessionApi {
 }
 
 export interface DesktopApi extends SessionApi {
+  captureViewport(bounds: ViewportBounds): Promise<Uint8Array | null>;
   copyDirection(code: string): Promise<void>;
   app(): Promise<AppInfo>;
   projectState(): Promise<ProjectState>;
@@ -237,6 +245,7 @@ export const channels = {
   sessionReady: "workshop:session-ready",
   sessionPublish: "workshop:session-publish",
   sessionRespond: "workshop:session-respond",
+  captureViewport: "workshop:capture-viewport",
   sessionEvent: "workshop:session-event",
   sessionRequest: "workshop:session-request",
   library: "workshop:library",

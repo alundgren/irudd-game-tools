@@ -4,6 +4,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  nativeImage,
   session,
   shell,
   type IpcMainInvokeEvent,
@@ -18,7 +19,7 @@ import { Schema } from "effect";
 import { bundledAssets } from "@irudd/character/assets";
 import { WorkshopError } from "@irudd/workshop/client";
 import { packageExtension } from "@irudd/workshop/contract";
-import { SessionResponse, SessionUpdate } from "@irudd/workshop/wire";
+import { sessionCaptureLongEdge, SessionResponse, SessionUpdate } from "@irudd/workshop/wire";
 import {
   channels,
   type AppInfo,
@@ -328,6 +329,64 @@ function handle(channel: string, run: (...args: unknown[]) => unknown): void {
   });
 }
 
+async function captureViewport(bounds: unknown): Promise<Uint8Array | null> {
+  const active = window;
+  if (!active || active.isDestroyed()) throw new Error("The workshop window closed.");
+  const hidden = () => !active.isDestroyed() && (!active.isVisible() || active.isMinimized());
+  if (hidden()) return null;
+  if (!isRecord(bounds)) throw new Error("Invalid viewport bounds.");
+  const { left, top, right, bottom } = bounds;
+  if (
+    typeof left !== "number" ||
+    typeof top !== "number" ||
+    typeof right !== "number" ||
+    typeof bottom !== "number" ||
+    ![left, top, right, bottom].every(Number.isFinite)
+  )
+    throw new Error("Invalid viewport bounds.");
+  const [contentWidth = 0, contentHeight = 0] = active.getContentSize();
+  const zoom = active.webContents.getZoomFactor();
+  const x = Math.max(0, Math.ceil(left * zoom));
+  const y = Math.max(0, Math.ceil(top * zoom));
+  const width = Math.min(contentWidth, Math.floor(right * zoom)) - x;
+  const height = Math.min(contentHeight, Math.floor(bottom * zoom)) - y;
+  if (width <= 0 || height <= 0) throw new Error("The viewport has no visible area.");
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const image = await Promise.race([
+      active.webContents.capturePage({ x, y, width, height }, { stayHidden: true }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("The viewport capture timed out.")), 3_000);
+      }),
+    ]);
+    if (hidden()) return null;
+    if (image.isEmpty()) throw new Error("The viewport has no rendered frame.");
+    const scaleFactor = Math.max(...image.getScaleFactors());
+    const png = image.toPNG({ scaleFactor });
+    if (png.length < 24) throw new Error("The viewport PNG could not be encoded.");
+    const pixelWidth = png.readUInt32BE(16);
+    const pixelHeight = png.readUInt32BE(20);
+    const longEdge = Math.max(pixelWidth, pixelHeight);
+    if (longEdge <= sessionCaptureLongEdge) return new Uint8Array(png);
+    const scale = sessionCaptureLongEdge / longEdge;
+    const pixels = nativeImage.createFromBuffer(png, { scaleFactor: 1 });
+    return new Uint8Array(
+      pixels
+        .resize({
+          width: Math.max(1, Math.round(pixelWidth * scale)),
+          height: Math.max(1, Math.round(pixelHeight * scale)),
+        })
+        .toPNG(),
+    );
+  } catch (error) {
+    if (hidden()) return null;
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function pickDirectory(title: string): Promise<string | undefined> {
   const options = { title, properties: ["openDirectory" as const, "createDirectory" as const] };
   const result = window
@@ -531,6 +590,7 @@ function registerBridge(build: string): void {
       await qaSession?.progress?.(response.completedSteps);
     return accepted;
   });
+  handle(channels.captureViewport, captureViewport);
   handle(channels.library, (): LibraryEntry[] => library.list());
   handle(channels.bundledImage, async (digest) => {
     const asset = bundledAssets.find((item) => item.digest === digest);

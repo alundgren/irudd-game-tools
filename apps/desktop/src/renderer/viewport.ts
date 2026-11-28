@@ -2,6 +2,7 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import type { DesktopApi } from "../shared/api.js";
 import {
   buildCharacter,
   clayMaterials,
@@ -1404,8 +1405,16 @@ export class EditorViewport {
     };
   }
 
-  captureLive(longEdge: number) {
-    return this.capture("current", false, { includeOverlays: true, longEdge });
+  async captureLive(
+    longEdge: number,
+    signal: AbortSignal,
+    captureViewport: DesktopApi["captureViewport"],
+  ) {
+    await this.afterFrame(signal);
+    const { left, top, right, bottom } = this.host.getBoundingClientRect();
+    const composed = await captureViewport({ left, top, right, bottom });
+    signal.throwIfAborted();
+    return composed ?? this.capture("current", false, { includeOverlays: true, longEdge });
   }
 
   async capture(

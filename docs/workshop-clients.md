@@ -101,7 +101,7 @@ controls. Agents in Claude Code and Codex use the following MCP tools.
 
 | MCP tool | What it does |
 | --- | --- |
-| `session_read` | Read the live state and control snapshot. Pass `capture: true` to see the viewport PNG. |
+| `session_read` | Read the live state and control snapshot. Pass `capture: true` to see the viewport PNG, including overlays and any displayed draft. |
 | `session_query` | Find controls by label or context. |
 | `session_act` | Run steps from the snapshot with the document stamp. Use `look` for the view and camera, `point` for pointing and pins, and `draft` for character edits. |
 | `session_wait` | Wait for a steering message or another session event after the cursor from your latest result. |
@@ -133,6 +133,10 @@ Use the actual document stamp and control references from your read. Read and
 act captures are saved to a temporary PNG unless you give `--capture-file`
 with a new path. The JSON result gives the path, dimensions and byte length.
 Open that path with Claude Code's Read tool to see the image.
+Captures are available to connected agents whenever the character viewport is
+open. If the window is minimized or hidden, the PNG shows the rendered scene
+with its outlines and draft ghost. Pins, the part chip and the pointer are
+available in captures of the visible window.
 When MCP omits a PNG above 3.75 MB, fetch the capture ID with `irudd session
 image` using the same pairing.
 
