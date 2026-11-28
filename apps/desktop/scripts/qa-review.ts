@@ -19,11 +19,17 @@ import { parseArgs } from "node:util";
 import { inflateSync } from "node:zlib";
 import { chromium, type Browser, type Page } from "@playwright/test";
 import { documentDigest } from "@irudd/document";
-import { connect, envelope, WorkshopError, type WorkshopClient } from "@irudd/workshop/client";
+import {
+  connect,
+  envelope,
+  readSessionImage,
+  WorkshopError,
+  type WorkshopClient,
+} from "@irudd/workshop/client";
 import { appDir, appEnvironment, electronExecutable } from "./electron.js";
 
 const { values } = parseArgs({
-  options: { keep: { type: "boolean" }, scale: { type: "string" } },
+  options: { keep: { type: "boolean" }, scale: { type: "string" }, packaged: { type: "string" } },
   args: process.argv.slice(2).filter((arg) => arg !== "--"),
 });
 const keep = values.keep === true;
@@ -53,10 +59,17 @@ const stateDir = join(scratch, "state");
 const userData = join(scratch, "user-data");
 const projectA = join(scratch, "owned");
 const projectB = join(scratch, "attached");
-const distribution = join(scratch, "Workshop App");
-mkdirSync(distribution);
-copyFileSync(join(appDir, "package.json"), join(distribution, "package.json"));
-cpSync(join(appDir, "dist"), join(distribution, "dist"), { recursive: true });
+const distribution = values.packaged
+  ? resolve(values.packaged, "resources", "app")
+  : join(scratch, "Workshop App");
+const executable = values.packaged
+  ? resolve(values.packaged, "Irudd Workshop.exe")
+  : electronExecutable();
+if (!values.packaged) {
+  mkdirSync(distribution);
+  copyFileSync(join(appDir, "package.json"), join(distribution, "package.json"));
+  cpSync(join(appDir, "dist"), join(distribution, "dist"), { recursive: true });
+}
 
 const results: { step: string; ms: number; detail?: string }[] = [];
 const problems: string[] = [];
@@ -170,10 +183,9 @@ interface App {
 async function launch(project: string, create: boolean): Promise<App> {
   const started = performance.now();
   const child = spawn(
-    electronExecutable(),
+    executable,
     [
-      distribution,
-      "--hidden",
+      ...(values.packaged ? [] : [distribution]),
       "--remote-debugging-port=0",
       `--force-device-scale-factor=${scale}`,
       "--user-data",
@@ -544,41 +556,18 @@ async function countDraws(page: Page): Promise<void> {
 const draws = (page: Page): Promise<number> =>
   page.evaluate(() => Number(Reflect.get(globalThis, "__reviewQaDraws") ?? 0));
 
-async function viewportHash(page: Page): Promise<string> {
-  const frame = await page.evaluate(async () => {
-    const canvas = document.querySelector("#viewport canvas");
-    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("No viewport canvas.");
-    const button = document.getElementById("tool-select");
-    if (!(button instanceof HTMLButtonElement)) throw new Error("No #tool-select.");
-    const bitmap = await new Promise<ImageBitmap>((done, fail) => {
-      button.click();
-      requestAnimationFrame(() => createImageBitmap(canvas).then(done, fail));
-    });
-    const c = new OffscreenCanvas(bitmap.width, bitmap.height);
-    const g = c.getContext("2d");
-    if (!g) throw new Error("No 2D context.");
-    g.drawImage(bitmap, 0, 0);
-    const pixels = g.getImageData(0, 0, bitmap.width, bitmap.height).data;
-    let drawn = 0;
-    for (let i = 0; i < pixels.length; i += 4)
-      if (
-        Math.abs((pixels[i] ?? 0) - (pixels[0] ?? 0)) +
-          Math.abs((pixels[i + 1] ?? 0) - (pixels[1] ?? 0)) +
-          Math.abs((pixels[i + 2] ?? 0) - (pixels[2] ?? 0)) >
-        24
-      )
-        drawn += 1;
-    const digest = await crypto.subtle.digest("SHA-256", pixels);
-    return {
-      hash: [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join(""),
-      share: drawn / (bitmap.width * bitmap.height),
-    };
-  });
-  assert.ok(
-    frame.share > 0.01,
-    `the viewport frame shows the character (${frame.share.toFixed(3)})`,
+async function viewportHash(page: Page, client: WorkshopClient): Promise<string> {
+  const { image } = await client.call("session.read", { capture: true });
+  assert.ok(image);
+  assert.ok(image.byteLength > 20_000, "the captured viewport contains the character");
+  const { bytes } = await readSessionImage(client, image.id);
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      }),
   );
-  return frame.hash;
+  return sha256(bytes);
 }
 
 async function orbit(page: Page): Promise<void> {
@@ -684,6 +673,7 @@ try {
 
   const starts = await step("start the painted and unpainted forms", async () => {
     await page.selectOption("#start", "feline-worker");
+    await page.keyboard.press("Alt+3");
     await page.waitForSelector("#outliner [data-part]");
     await revisionShown(page, 1);
     const shown = await page.inputValue("#document");
@@ -777,15 +767,15 @@ try {
   });
 
   await step("a review draws nothing in the person's viewport and leaves its view", async () => {
-    const before = await viewportHash(page);
-    assert.equal(await viewportHash(page), before, "the viewport hash is stable at rest");
+    const before = await viewportHash(page, ownerA);
+    assert.equal(await viewportHash(page, ownerA), before, "the viewport hash is stable at rest");
     const count = await draws(page);
     const reviewed = await ownerA.call("review.inspect", {
       documentId: felineId,
       preset: "clay",
     });
     assert.equal(await draws(page), count, "no WebGL draw in the person's page during a review");
-    assert.equal(await viewportHash(page), before, "the person's view is unchanged");
+    assert.equal(await viewportHash(page, ownerA), before, "the person's view is unchanged");
     const clay = inspections.get("feline-clay");
     assert.ok(clay);
     for (const image of reviewed.images)
@@ -793,7 +783,7 @@ try {
   });
 
   await step("the person orbits during a review; neither affects the other", async () => {
-    const before = await viewportHash(page);
+    const before = await viewportHash(page, ownerA);
     const at = (await ownerA.call("current", { documentId: felineId })).revision;
     const started = performance.now();
     let finished = 0;
@@ -804,7 +794,7 @@ try {
     const orbited = Math.round(performance.now() - started);
     const reviewed = await pending;
     const done = Math.round(performance.now() - started);
-    const after = await viewportHash(page);
+    const after = await viewportHash(page, ownerA);
     note("orbit", `input done at ${orbited} ms; review done at ${finished || done} ms`);
     assert.notEqual(after, before, "the orbit moved the person's view");
     const clay = inspections.get("feline-clay");
@@ -892,7 +882,9 @@ try {
   const wardrobe = await step(
     "the person exports every saved outfit of field-wardrobe from the editor",
     async () => {
+      await page.keyboard.press("Alt+1");
       await page.selectOption("#start", "field-wardrobe");
+      await page.keyboard.press("Alt+3");
       await page.waitForSelector("#outliner [data-part]");
       await revisionShown(page, 1);
       const expect = {
@@ -903,10 +895,11 @@ try {
         str(look, "name"),
       );
       assert.ok(looks.length >= 2, `field-wardrobe has saved outfits (${looks.join(", ")})`);
-      await page.waitForSelector("#export-outfits:not([disabled])");
-      await page.selectOption("#export-preset", "game");
-      await page.check("#export-outfits");
-      await page.click("#export");
+      await page.keyboard.press("Alt+5");
+      await page.getByRole("combobox", { name: "Export preset" }).click();
+      await page.getByRole("option", { name: "Game", exact: true }).click();
+      await page.getByRole("switch", { name: "All saved outfits as scenes" }).click();
+      await page.getByRole("button", { name: "Export GLB", exact: true }).click();
       await page.waitForSelector("#status:has-text('with outfits')", {
         timeout: budgets.wardrobeExportMs,
       });
@@ -922,6 +915,14 @@ try {
       assert.equal(str(stamp, "preset"), "game");
       assert.deepEqual(field(stamp, "wardrobe", "looks"), looks, "the stamp names the outfits");
       await page.waitForSelector(`.pl-status:has-text('${saved[0] ?? ""}')`);
+      await page.getByRole("combobox", { name: "Scene", exact: true }).click();
+      const second = looks[1];
+      assert.ok(second);
+      await page.getByRole("option", { name: second, exact: true }).click();
+      assert.equal(
+        (await page.getByRole("combobox", { name: "Scene", exact: true }).textContent())?.trim(),
+        looks[1],
+      );
       note("wardrobe", `${saved[0] ?? ""}: ${looks.join(", ")}; sha ${sha256(bytes)}`);
       return { expect, looks, sha: sha256(bytes) };
     },

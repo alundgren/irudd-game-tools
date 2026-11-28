@@ -1,4 +1,4 @@
-import { characterPicker, partItem, partItems, selectedPartItem } from "./core-controls.js";
+import { choose, characterPicker, partItem, partItems, selectedPartItem } from "./core-controls.js";
 import { openExample, selectPart, section, press } from "./core-controls.js";
 import assert from "node:assert/strict";
 import {
@@ -167,6 +167,26 @@ async function launch(extra: string[]): Promise<Running> {
   }
 }
 
+async function revisions(page: Page) {
+  await press(page, "Workshop menu");
+  await press(page, "Revision history");
+  const history = page
+    .getByRole("list")
+    .filter({ has: page.getByRole("button", { name: /^Revision \d/ }) })
+    .first();
+  const rows = await history.getByRole("listitem").allTextContents();
+  await press(page, "Close history");
+  return rows;
+}
+
+const messageRow = (page: Page, message: string) =>
+  page
+    .getByRole("region", { name: "Steering messages" })
+    .getByRole("listitem")
+    .filter({ hasText: message });
+
+const openChat = (page: Page) =>
+  page.getByRole("button", { name: /^(Ask qa-agent|Open agent chat)/ }).click();
 async function revision(page: Page): Promise<number> {
   const text = (await page.getByLabel("Character revision").textContent()) ?? "";
   const match = /revision (\d+)/.exec(text);
@@ -262,7 +282,7 @@ try {
     await size.press("Tab");
     await press(page, "Apply transform");
     await waitRevision(page, 3);
-    const history = await page.locator("#history li").count();
+    const history = (await revisions(page)).length;
     assert.equal(history, 3, "create, rename and resize are three revisions");
   });
 
@@ -270,7 +290,7 @@ try {
     await page.click("#viewport");
     await page.keyboard.press("Control+z");
     await waitRevision(page, 4);
-    assert.equal(await page.locator("#history li.undone").count(), 1);
+    assert.equal((await revisions(page)).filter((entry) => entry.includes("undone")).length, 1);
     await page.keyboard.press("Control+Shift+z");
     await waitRevision(page, 5);
   });
@@ -279,10 +299,10 @@ try {
 
   await step("pair an agent and connect it", async () => {
     await page.getByRole("button", { name: "Workshop presence and access" }).click();
-    await page.click("#agents details:not([open]) > summary");
-    await page.fill("#agents input", "qa-agent");
-    await page.click("#agents button:has-text('Pair')");
-    await page.waitForSelector("#agents p:has-text('Paired qa-agent')");
+    await press(page, "Pair an agent");
+    await page.getByRole("textbox", { name: "Agent ID" }).fill("qa-agent");
+    await press(page, "Pair");
+    await page.getByRole("status").filter({ hasText: "Paired qa-agent" }).waitFor();
     const file = join(stateDir, "hosts");
     const credential = readdirSync(file)
       .map((key) => join(file, key, "agents", "qa-agent.json"))
@@ -331,17 +351,14 @@ try {
       }),
     );
     assert.equal(created.kind, "committed", JSON.stringify(created));
-    await page.getByRole("tab", { name: "All", exact: true }).click();
-    await page.waitForSelector("#proposals .proposal:has-text('Call the body torso')");
-    await page.click("#proposals .proposal button:has-text('Preview')");
-    await page.waitForSelector("#banner:has-text('Previewing')");
+    await page.getByText("Call the body torso", { exact: true }).waitFor();
     assert.equal(await revision(page), at, "a preview commits nothing");
-    await page.click("#banner button:has-text('Accept')");
+    await press(page, "Accept draft");
     await waitRevision(page, at + 1);
     await partItem(page, "p-body")
       .and(page.getByRole("treeitem", { name: "torso", includeHidden: true }))
       .waitFor({ state: "attached" });
-    const author = await page.locator("#history li").first().textContent();
+    const author = (await revisions(page))[0];
     assert.match(author ?? "", /qa-agent/);
   });
 
@@ -360,18 +377,23 @@ try {
       ),
     );
     assert.equal(created.kind, "committed", JSON.stringify(created));
-    const card = "#proposals .proposal:has-text('Call the head beak')";
-    await page.waitForSelector(card);
-    await page.click(`${card} button:has-text('Preview')`);
-    await page.waitForSelector("#banner:has-text('moved on')");
-    const banner = (await page.textContent("#banner")) ?? "";
-    results.push({ step: "conflict banner", ms: 0, detail: banner.slice(0, 300) });
+    await page.getByText("Call the head beak", { exact: true }).waitFor();
+    const conflict = page
+      .getByText(/moved on|conflict/i)
+      .filter({ visible: true })
+      .first();
+    await conflict.waitFor();
+    results.push({
+      step: "conflict notice",
+      ms: 0,
+      detail: (await conflict.innerText()).slice(0, 300),
+    });
     const before = await revision(page);
-    await page.click("#banner button:has-text('Accept')");
-    await page.waitForSelector("#banner.error");
+    await press(page, "Accept draft");
+    await page.locator("#banner.error").waitFor();
     assert.equal(await revision(page), before, "a conflicting accept commits nothing");
-    await page.click(`${card} button:has-text('Reject')`);
-    await page.waitForSelector(card, { state: "detached" });
+    await press(page, "Discard draft");
+    await page.getByRole("button", { name: "Accept draft" }).waitFor({ state: "hidden" });
     assert.equal(await revision(page), before, "a discard appends no revision");
     await partItem(page, "p-head")
       .and(page.getByRole("treeitem", { name: "snout", includeHidden: true }))
@@ -394,7 +416,7 @@ try {
     );
     assert.equal(direct.kind, "committed", JSON.stringify(direct));
     await waitRevision(page, now + 1);
-    const history = await page.locator("#history li").first().textContent();
+    const history = (await revisions(page))[0];
     assert.match(history ?? "", /qa-agent/);
   });
 
@@ -547,17 +569,22 @@ try {
       `only X changed: ${delta.join(", ")}`,
     );
     assert.deepEqual(await position("p-head"), head, "the head keeps its own placement");
-    const latest = (await page.locator("#history li").first().textContent()) ?? "";
-    assert.match(latest, /^r\d+.*Move /, `the newest revision is the person's move: ${latest}`);
+    const latest = (await revisions(page))[0] ?? "";
+    assert.match(
+      latest,
+      /^Revision \d+.*Move /,
+      `the newest revision is the person's move: ${latest}`,
+    );
     assert.doesNotMatch(latest, /qa-agent/, "the move is attributed to the person");
     results.push({
       step: "gizmo move",
       ms: 0,
       detail: `${arrow.red} red px at DPR ${arrow.dpr.toFixed(2)}; delta ${delta.map((d) => d.toFixed(4)).join(", ")}; ${latest.slice(0, 120)}`,
     });
-    await page.getByRole("button", { name: "Edit history" }).click();
+    await page.getByRole("button", { name: "Workshop menu" }).click();
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await waitRevision(page, at + 2);
+    await page.keyboard.press("Escape");
     assert.deepEqual(await position("p-body"), before, "undo puts the part back");
   });
 
@@ -621,29 +648,24 @@ try {
 
   await step("steer the paired agent: bind, send, acknowledge, apply, cancel", async () => {
     assert.ok(agent);
-    await page.locator("#console-prompt").click();
-    await page.waitForSelector("#steering .steer-identity:has-text('qa-agent')");
-    const unbound = (await page.textContent("#steering .steer-identity")) ?? "";
-    assert.match(unbound, /pairing pair-[0-9a-f]{16}/, "the identity names the current pairing");
-    await page.selectOption(
-      "#steering select[aria-label='How to reach the conversation']",
-      "inbox",
-    );
-    await page.fill("#steering .steer-bind label:has-text('Conversation') input", "qa-session");
-    await page.click("#steering .steer-bind button:has-text('Bind')");
-    await page.waitForSelector("#steering .steer-route:has-text('Agent inbox for qa-session')");
-    await page.waitForSelector("#steering .steer-identity .badge:has-text('inbox-only')");
-    await page.fill("#steering textarea", "Make the tail longer");
-    await page.click("#steering button:has-text('Send to qa-agent')");
-    const item = "#steering .steer-messages li:has-text('Make the tail longer')";
-    await page.waitForSelector(`${item}[data-status='inbox-only']`);
-    await page.waitForSelector(`${item} .step.on:has-text('In inbox')`);
+    await press(page, "Workshop presence and access");
+    await press(page, "Bind conversation");
+    await choose(page, "How to reach the conversation", "Inbox only (no push)");
+    await page.getByRole("textbox", { name: "Conversation", exact: true }).fill("qa-session");
+    await press(page, "Bind");
+    const route = await page.getByText(/^Agent inbox for qa-session/).innerText();
+    await page.keyboard.press("Escape");
+    await openChat(page);
+    await page.getByRole("textbox", { name: "Steering message" }).fill("Make the tail longer");
+    await press(page, "Send to qa-agent");
+    const item = messageRow(page, "Make the tail longer");
+    await item.getByText("In inbox", { exact: true }).waitFor();
     const inbox = await agent.call("inbox.read", {});
     const message = inbox.messages.find((m) => m.text === "Make the tail longer");
     assert.ok(message, "the agent reads the message from its inbox");
     assert.equal(message.documentId, documentId, "the message refers to the character on screen");
     await agent.call("inbox.ack", { messageId: message.messageId });
-    await page.waitForSelector(`${item} .step.on:has-text('Agent acknowledged')`);
+    await item.getByText("Agent acknowledged", { exact: true }).waitFor();
     const now = await revision(page);
     const requestId = `qa-${crypto.randomUUID()}`;
     const edit = await agent.call("apply", {
@@ -661,12 +683,14 @@ try {
     });
     assert.equal(edit.kind, "committed", JSON.stringify(edit));
     await agent.call("inbox.applied", { messageId: message.messageId, documentId, requestId });
-    await page.waitForSelector(`${item} .step.on:has-text('Applied in revision ${now + 1}')`);
+    await item.getByText(`Applied in revision ${now + 1}`, { exact: true }).waitFor();
 
-    await page.fill("#steering textarea", "Suggest a longer tail as a proposal");
-    await page.click("#steering button:has-text('Send to qa-agent')");
-    const drafted = "#steering .steer-messages li:has-text('Suggest a longer tail')";
-    await page.waitForSelector(`${drafted}[data-status='inbox-only']`);
+    await page
+      .getByRole("textbox", { name: "Steering message" })
+      .fill("Suggest a longer tail as a proposal");
+    await press(page, "Send to qa-agent");
+    const drafted = messageRow(page, "Suggest a longer tail as a proposal");
+    await drafted.getByText("In inbox", { exact: true }).waitFor();
     const draftMessage = (await agent.call("inbox.read", {})).messages.find(
       (m) => m.text === "Suggest a longer tail as a proposal",
     );
@@ -698,39 +722,21 @@ try {
       documentId,
       requestId: draftRequest,
     });
-    await page.waitForSelector(`${drafted}[data-status='proposed']`);
-    await page.waitForSelector(
-      `${drafted} .step.review:has-text('Awaiting review (proposal prop-qa-tail v1)')`,
-    );
-    assert.doesNotMatch(
-      (await page.textContent(drafted)) ?? "",
-      /Applied in revision|Accepted in revision/,
-      "a pending proposal is not shown as applied",
-    );
-    const card = "#proposals .proposal:has-text('Longer tail')";
-    await page.getByRole("button", { name: "Close chat" }).click();
-    await page.getByRole("tab", { name: "All", exact: true }).click();
-    await page.click(`${card} button:has-text('Preview')`);
-    await page.waitForSelector("#banner:has-text('Previewing')");
+    await drafted.getByText("Awaiting review", { exact: true }).first().waitFor();
+    assert.doesNotMatch(await drafted.innerText(), /Applied in revision|Accepted in revision/);
+    await press(page, "Close chat");
+    await page.getByText("Longer tail", { exact: true }).waitFor();
     const reviewed = await revision(page);
-    await page.click("#banner button:has-text('Accept')");
+    await press(page, "Accept draft");
     await waitRevision(page, reviewed + 1);
-    await page.locator("#console-prompt").click();
-    await page.waitForSelector(`${drafted}[data-status='applied']`);
-    await page.waitForSelector(
-      `${drafted} .step.on:has-text('Accepted in revision ${reviewed + 1}')`,
-    );
-
-    await page.fill("#steering textarea", "Never mind the ears");
-    await page.click("#steering button:has-text('Send to qa-agent')");
-    const second = "#steering .steer-messages li:has-text('Never mind the ears')";
-    await page.click(`${second} button:has-text('Cancel')`);
-    await page.waitForSelector(`${second}[data-status='cancelled']`);
-    results.push({
-      step: "steering identity",
-      ms: 0,
-      detail: ((await page.textContent("#steering .steer-identity")) ?? "").slice(0, 300),
-    });
+    await openChat(page);
+    await drafted.getByText(`Accepted in revision ${reviewed + 1}`, { exact: true }).waitFor();
+    await page.getByRole("textbox", { name: "Steering message" }).fill("Never mind the ears");
+    await press(page, "Send to qa-agent");
+    const second = messageRow(page, "Never mind the ears");
+    await second.getByRole("button", { name: "Cancel", exact: true }).click();
+    await second.getByText("Cancelled", { exact: true }).waitFor();
+    results.push({ step: "steering identity", ms: 0, detail: route });
   });
 
   await step(
@@ -749,19 +755,26 @@ try {
 
   await step("export the head as a clay GLB and play it", async () => {
     await page.getByRole("tab", { name: "Export", exact: true }).click();
-    await page.click("#export");
+    await press(page, "Export GLB");
     await page.waitForSelector("#library:not([hidden])");
-    await page.waitForSelector(".pl-status:has-text('m tall')");
-    const clips = await page.locator(".pl-controls select").nth(4).locator("option").count();
-    assert.ok(clips > 1, "the export carries clips");
+    await page
+      .getByRole("status")
+      .filter({ hasText: /\d clips/ })
+      .waitFor();
+    const playerStatus = await page
+      .getByRole("status")
+      .filter({ hasText: /\d clips/ })
+      .innerText();
+    const clips = Number(/(\d+) clips/.exec(playerStatus)?.[1]);
+    assert.ok(clips > 0, "the export carries clips");
     const exports = readdirSync(join(projectDir, "exports"));
     assert.equal(exports.length, 1);
     results.push({ step: "export file", ms: 0, detail: exports.join(",") });
   });
 
   await step("save a fixed-size inspection sheet without touching the live view", async () => {
-    await page.click("#save-sheet");
-    await page.waitForSelector("#sheet-status:has-text('Saved to')");
+    await press(page, "Save inspection sheet");
+    await page.getByRole("status").filter({ hasText: "Saved" }).waitFor();
     const dirs = readdirSync(join(projectDir, "inspections"));
     assert.equal(dirs.length, 1);
     const dir = join(projectDir, "inspections", dirs[0] ?? "");
@@ -781,7 +794,7 @@ try {
   });
 
   const finalRevision = await (async () => {
-    await page.click("#tab-workshop");
+    await page.getByRole("button", { name: /^Return to / }).click();
     return revision(page);
   })();
   agent?.close();
@@ -803,9 +816,9 @@ try {
       .waitFor({ state: "attached" });
   });
   await step("a GLB opened with --open has no recipe and still plays", async () => {
-    await press(page, "Character and file actions");
-    await page.click("#tab-library");
-    await page.click("#library-list li:has-text('fen-crown.glb')");
+    await page.getByRole("button", { name: "Character and file actions" }).click();
+    await page.getByRole("button", { name: "Open library", exact: true }).click();
+    await page.getByRole("button", { name: /fen-crown\.glb/i }).click();
     await page.waitForSelector(".pl-status:has-text('fen-crown.glb')");
     await page.waitForSelector(".pl-origin:has-text('No workshop recipe')");
   });

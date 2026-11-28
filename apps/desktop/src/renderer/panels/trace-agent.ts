@@ -1,6 +1,5 @@
 import { stagePicture } from "../art-files.js";
 import type { PanelContext } from "./context.js";
-import type { SteerNotice } from "../../shared/api.js";
 
 export async function agentTraceMap(
   ctx: PanelContext,
@@ -10,8 +9,6 @@ export async function agentTraceMap(
   views: readonly HTMLCanvasElement[],
   sheet: string,
   signal: AbortSignal,
-  subscribe: (listener: (notice: SteerNotice) => void) => () => void = (listener) =>
-    ctx.api.onSteer(listener),
 ) {
   const view = ctx.view;
   if (!view || !agent) throw new Error("Choose a connected workshop agent.");
@@ -70,8 +67,8 @@ export async function agentTraceMap(
             }
           });
       }
-      stop = subscribe((notice) => {
-        if (notice.messageId === request.messageId) refresh();
+      stop = ctx.api.onArt((notice) => {
+        if (notice.artId === request.artId) refresh();
       });
       refresh();
     });

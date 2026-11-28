@@ -1,4 +1,5 @@
 import { useCoreEdit } from "./core-edit.js";
+import { useActInput } from "../act-field.js";
 import { useEffect, useRef, useState } from "react";
 import { bundledAsset, bundledAssets, bundledEntry } from "@irudd/character";
 import { traceFitOperations } from "@irudd/character/art-fit";
@@ -109,18 +110,25 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
   const [assetId, setAssetId] = useState<string>(
     mode === "reuse" ? "" : (part?.paint?.atlas ?? ""),
   );
-  const [name, setName] = useState(mode === "add" ? "Traced region" : "Traced figure");
-  const [destination, setDestination] = useState<"new" | "add">(mode === "add" ? "add" : "new");
+  const [name, setName, nameDraft] = useActInput(
+    session,
+    mode === "add" ? "Traced region" : "Traced figure",
+  );
+  const [destination, setDestination, destinationDraft] = useActInput<"new" | "add">(
+    session,
+    mode === "add" ? "add" : "new",
+  );
   const [technique, setTechnique] = useState<Technique>("loft");
-  const [height, setHeight] = useState(
+  const [height, setHeight, heightDraft] = useActInput(
+    session,
     paint?.height ?? (part && figureHull.read(part.features)?.height) ?? 1.75,
   );
-  const [radius, setRadius] = useState(4);
-  const [influence, setInfluence] = useState(15);
-  const [edges, setEdges] = useState<"same" | "opposite">("same");
+  const [radius, setRadius, radiusDraft] = useActInput(session, 4);
+  const [influence, setInfluence, influenceDraft] = useActInput(session, 15);
+  const [edges, setEdges, edgesDraft] = useActInput<"same" | "opposite">(session, "same");
   const [agents, setAgents] = useState<{ value: string; label: string }[]>([]);
   const [agent, setAgent] = useState("");
-  const [brief, setBrief] = useState("");
+  const [brief, setBrief, briefDraft] = useActInput(session, "");
   const [partMap, setPartMap] = useState<Recipe>();
   const [targets, setTargets] = useState<PartId[]>(firstPainted ? [firstPainted.id] : []);
   const [upload, setUpload] = useState<{ name: string; bytes: Uint8Array }>();
@@ -449,14 +457,21 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
         </>
       ) : (
         <>
-          <TextField label="Region name" value={name} maxLength={48} onValueChange={setName} />
+          <TextField
+            label="Region name"
+            value={name}
+            data-state={nameDraft}
+            maxLength={48}
+            onValueChange={setName}
+          />
           <NumberField
             label="Subject height (m)"
+            draft={heightDraft}
             min={0.15}
             max={6}
             step={0.01}
             value={height}
-            onValueChange={(value) => value !== null && setHeight(value)}
+            onValueChange={(value, source) => value !== null && setHeight(value, source)}
           />
           <ChoiceField
             label="Region shape"
@@ -473,6 +488,7 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
           {!active && !["face", "depth"].includes(technique) && doc && (
             <ChoiceField
               label="Destination"
+              draft={destinationDraft}
               items={[
                 { value: "new", label: "New character" },
                 { value: "add", label: "Add to current character" },
@@ -484,26 +500,29 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
           {technique === "path" && (
             <NumberField
               label="Root radius as % of height"
+              draft={radiusDraft}
               min={0.3}
               max={35}
               step={0.1}
               value={radius}
-              onValueChange={(value) => value !== null && setRadius(value)}
+              onValueChange={(value, source) => value !== null && setRadius(value, source)}
             />
           )}
           {technique === "depth" && (
             <NumberField
               label="Depth influence as % of height"
+              draft={influenceDraft}
               min={3.5}
               max={35}
               step={0.5}
               value={influence}
-              onValueChange={(value) => value !== null && setInfluence(value)}
+              onValueChange={(value, source) => value !== null && setInfluence(value, source)}
             />
           )}
           {technique === "membrane" && (
             <ChoiceField
               label="Matching edges"
+              draft={edgesDraft}
               items={[
                 { value: "same", label: "Same direction" },
                 { value: "opposite", label: "Opposite direction" },
@@ -542,6 +561,7 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
               />
               <TextField
                 label="Agent steering"
+                data-state={briefDraft}
                 value={brief}
                 maxLength={4000}
                 onValueChange={setBrief}

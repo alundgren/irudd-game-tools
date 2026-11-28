@@ -353,7 +353,7 @@ export function SelectionActions({
             protectedPart={entry.id === "part-protect" && locked}
           />
         ))}
-      <Menu open={open} onOpenChange={onMenuOpenChange ?? setOpen}>
+      <Menu modal={false} open={open} onOpenChange={onMenuOpenChange ?? setOpen}>
         <MenuTrigger
           aria-label={outliner ? "Outliner branch actions" : "Selected part actions"}
           aria-keyshortcuts={outliner ? undefined : "Shift+F10"}
@@ -363,7 +363,11 @@ export function SelectionActions({
         </MenuTrigger>
         <MenuContent className="shell-menu core-part-menu" aria-label="Part actions">
           {available
-            .filter((entry) => outliner || entry.chip === "menu" || entry.shortcut)
+            .filter(
+              (entry) =>
+                (outliner || entry.chip === "menu" || entry.shortcut) &&
+                !(entry.id === "part-protect" && locked),
+            )
             .map((entry) => (
               <MenuItem
                 key={entry.id}
@@ -372,14 +376,10 @@ export function SelectionActions({
                 aria-keyshortcuts={entry.shortcut?.replace("Mod+", "Control+")}
                 data-shortcut={entry.shortcut?.replace("Mod+", "Ctrl+")}
                 data-danger={entry.id === "part-remove" || undefined}
-                data-agent-hidden={
-                  entry.exposure === "person" ||
-                  (entry.id === "part-protect" && locked) ||
-                  undefined
-                }
+                data-agent-hidden={entry.exposure === "person" || undefined}
                 onSelect={(event) => void runCommand(entry, context, session, { event })}
               >
-                {entry.id === "part-protect" && locked ? "Release shape protection" : entry.label}
+                {entry.label}
               </MenuItem>
             ))}
         </MenuContent>
@@ -391,7 +391,11 @@ export function SelectionActions({
 export function Outliner() {
   const { editor, session, state } = useWorkshopWindow();
   const [menuOpen, setMenuOpen] = useState(false);
-  const [expanded, setExpanded] = useState<string[]>([]);
+  const [tree, setTree] = useState<{
+    documentId: string | undefined;
+    selection: string | null;
+    expanded: string[];
+  }>({ documentId: state.documentId, selection: null, expanded: [] });
   const branches = useMemo(() => {
     const children = new Map<string | null, Part[]>();
     for (const part of state.document?.parts ?? []) {
@@ -402,7 +406,7 @@ export function Outliner() {
     return children;
   }, [state.document]);
   const parts = state.document?.parts;
-  useEffect(() => {
+  if (tree.documentId !== state.documentId || tree.selection !== state.selection) {
     const ancestors: string[] = [];
     let ancestor = parts?.find(({ id }) => id === state.selection)?.parent;
     while (ancestor) {
@@ -410,8 +414,13 @@ export function Outliner() {
       const parent = ancestor;
       ancestor = parts?.find(({ id }) => id === parent)?.parent;
     }
-    if (ancestors.length) setExpanded((current) => [...new Set([...current, ...ancestors])]);
-  }, [parts, state.selection]);
+    const previous = tree.documentId === state.documentId ? tree.expanded : [];
+    setTree({
+      documentId: state.documentId,
+      selection: state.selection,
+      expanded: [...new Set([...previous, ...ancestors])],
+    });
+  }
   function openMenu(part: Part, event: Event) {
     if (!session.isTrusted(event)) return;
     event.preventDefault();
@@ -437,7 +446,6 @@ export function Outliner() {
           <TreeItemLabel
             className="core-outliner-row"
             data-part={part.id}
-            data-selected={state.selection === part.id}
             data-indent={Math.min(depth, 3)}
             title={part.label}
           >
@@ -477,8 +485,8 @@ export function Outliner() {
         aria-label="Parts"
         keepMounted
         value={state.selection}
-        expanded={expanded}
-        onExpandedChange={setExpanded}
+        expanded={tree.expanded}
+        onExpandedChange={(expanded) => setTree({ ...tree, expanded })}
         onValueChange={(part, details) => {
           if (session.isTrusted(details.event)) editor?.selectPart(part);
           else if (details.source === "agent" && session.isAgentExecuting())

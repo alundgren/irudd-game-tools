@@ -258,7 +258,7 @@ const panels: readonly PanelRegistration[] = [
   },
 ];
 
-const commands: readonly SelectionCommand[] = [
+export const corePanelCommands: readonly SelectionCommand[] = [
   {
     id: "show-joints",
     label: "Toggle joint guides",
@@ -339,7 +339,7 @@ const commands: readonly SelectionCommand[] = [
 export function CorePanels() {
   const { panels: registry, registry: commandRegistry, editor, state } = useWorkshopWindow();
   useWorkshopPanels(registry, panels);
-  useWorkshopCommands(commandRegistry, commands);
+  useWorkshopCommands(commandRegistry, corePanelCommands);
   useCorePartCommands();
   useEffect(() => {
     editor?.shape.render();

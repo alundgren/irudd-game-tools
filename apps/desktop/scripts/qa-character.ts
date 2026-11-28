@@ -223,7 +223,7 @@ try {
     assert.ok(app);
     await app.answerDialogs({ save: humanFile });
     await filesMenu(page);
-    await press(page, "Save character…");
+    await press(page, "Save character");
     await waitStatus(page, /Saved /);
     assert.ok(existsSync(humanFile));
   });
@@ -240,7 +240,7 @@ try {
     );
     await app?.answerDialogs({ save: file });
     await filesMenu(page);
-    await press(page, "Save character…");
+    await press(page, "Save character");
     await waitStatus(page, new RegExp("as " + name));
     studies.push({ id, file, revision, document });
   }
@@ -398,7 +398,7 @@ try {
     const savedText = await step("click Save character… and write the file", async () => {
       await app?.answerDialogs({ save: saved });
       await filesMenu(page);
-      await press(page, "Save character…");
+      await press(page, "Save character");
       const text = await waitStatus(page, /^Saved /);
       assert.ok(existsSync(saved));
       const f = entries(saved);
@@ -448,7 +448,7 @@ try {
         async () => {
           await app?.answerDialogs({ open: file });
           await filesMenu(page);
-          await press(page, "Open character…");
+          await press(page, "Open character");
           await page.waitForSelector("#banner:not([hidden]) .problems li", { timeout: 20_000 });
           const banner = (await page.textContent("#banner")) ?? "";
           assert.match(banner, /nothing was written/);
@@ -462,7 +462,7 @@ try {
     await step("Open character… opens the saved file with its history and pictures", async () => {
       await app?.answerDialogs({ open: saved });
       await filesMenu(page);
-      await press(page, "Open character…");
+      await press(page, "Open character");
       const text = await waitStatus(page, /^Opened /);
       assert.equal(await characterPicker(page).inputValue(), documentId);
       await waitRevision(page, 9);
@@ -517,7 +517,7 @@ try {
         for (const study of studies) {
           await app?.answerDialogs({ open: study.file });
           await filesMenu(page);
-          await press(page, "Open character…");
+          await press(page, "Open character");
           await page.waitForFunction(
             (id) =>
               document.querySelector<HTMLSelectElement>('select[aria-label="Character"]')?.value ===

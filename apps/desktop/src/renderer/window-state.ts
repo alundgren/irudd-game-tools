@@ -35,16 +35,34 @@ export interface WindowState {
   tool: Tool;
   shapeMode: ShapeMode;
   libraryOpen: boolean;
+  libraryVisited: boolean;
+  characterMenuOpen: boolean;
+  historyFocus: { revision?: number; activity?: string } | null;
+  comparingCurrent: boolean;
+  draftComparison: readonly [Uint8Array, Uint8Array] | null;
+  libraryFile: import("../shared/api.js").LibraryFile | null;
+  exportOptions: {
+    preset: import("@irudd/workshop/wire").ReviewPreset;
+    includeMotion: boolean;
+    allOutfits: boolean;
+  };
+  exporting: boolean;
   outlinerOpen: boolean;
   inspectorOpen: boolean;
   inspectorSection: { id: string } | null;
   chatOpen: boolean;
+  artworkOpen: boolean;
+  artworkKind: import("@irudd/workshop/wire").ArtKind | null;
   session: SessionState | null;
   viewportPins: SessionView["pins"];
   viewportHighlight: SessionView["highlight"];
   draftGhost: { proposalId: string; version: number } | null;
   agentCue: { actor: Actor; text: string; partId?: string } | null;
   steer: SteerNotice | null;
+  artVersion: number;
+  refinement: { id: string; version: number; offline: boolean } | null;
+  refinementJob: { pending: boolean; error?: string } | null;
+  proposalReviewOpen: boolean;
   agentStage: Stage | null;
   control: SessionView["control"];
   status: string;
@@ -64,16 +82,30 @@ export function createWindowStore() {
     tool: "select",
     shapeMode: "Select",
     libraryOpen: false,
+    libraryVisited: false,
+    characterMenuOpen: false,
+    historyFocus: null,
+    comparingCurrent: false,
+    draftComparison: null,
+    libraryFile: null,
+    exportOptions: { preset: "clay", includeMotion: true, allOutfits: false },
+    exporting: false,
     outlinerOpen: false,
     inspectorOpen: true,
     inspectorSection: null,
     chatOpen: false,
+    artworkOpen: false,
+    artworkKind: null,
     session: null,
     viewportPins: [],
     viewportHighlight: null,
     draftGhost: null,
     agentCue: null,
     steer: null,
+    artVersion: 0,
+    refinement: null,
+    refinementJob: null,
+    proposalReviewOpen: false,
     agentStage: null,
     control: "idle",
     status: "Starting workshop…",
@@ -84,20 +116,34 @@ export function createWindowStore() {
     const next = { ...state, ...update };
     if (Object.entries(update).every(([key, value]) => Object.is(Reflect.get(state, key), value)))
       return;
+    if (next.project !== state.project) {
+      next.libraryFile = null;
+      next.libraryOpen = false;
+    }
+    if (next.stage !== state.stage || next.libraryOpen !== state.libraryOpen)
+      next.characterMenuOpen = false;
+    if (next.libraryOpen) next.libraryVisited = true;
     if (next.documentId !== state.documentId) {
+      next.draftComparison = null;
+      next.refinement = null;
+      next.refinementJob = null;
+      next.exportOptions = { ...next.exportOptions, allOutfits: false };
       next.viewportPins = [];
       next.viewportHighlight = null;
       next.selectionAuthor = null;
     }
     if (next.inspect !== state.inspect || next.documentId !== state.documentId) {
-      const previous = state.inspect?.proposals.find(({ status }) => status === "draft");
-      const pending = next.inspect?.proposals.find(({ status }) => status === "draft");
+      const previous = latestDraft(state);
+      const pending = latestDraft(next);
       if (
         next.documentId !== state.documentId ||
         pending?.id !== previous?.id ||
         pending?.version !== previous?.version
-      )
+      ) {
         next.draftGhost = pending ? { proposalId: pending.id, version: pending.version } : null;
+        next.characterMenuOpen = false;
+        next.proposalReviewOpen = false;
+      }
       if (!pending && previous) next.viewportHighlight = null;
     }
     state = next;
@@ -147,3 +193,15 @@ export function createWindowStore() {
 }
 
 export type WindowStore = ReturnType<typeof createWindowStore>;
+
+export function activeDraft(state: WindowState) {
+  return (
+    state.inspect?.proposals.find(
+      ({ id, status }) => id === state.draftGhost?.proposalId && status === "draft",
+    ) ?? latestDraft(state)
+  );
+}
+
+function latestDraft(state: WindowState) {
+  return [...(state.inspect?.proposals ?? [])].reverse().find(({ status }) => status === "draft");
+}

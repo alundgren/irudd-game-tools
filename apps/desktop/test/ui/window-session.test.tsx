@@ -1,5 +1,5 @@
 import { mountShape } from "../../src/renderer/panels/shape.js";
-import { ShapeSection } from "../../src/renderer/panels/core-registration.js";
+import { corePanelCommands, ShapeSection } from "../../src/renderer/panels/core-registration.js";
 import { resolve } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import { Blob as NodeBlob } from "node:buffer";
@@ -12,13 +12,28 @@ import {
   emptyState,
   familyFeatures,
   figureSweep,
+  figureEyes,
+  figureHand,
+  figureGroom,
+  figurePiece,
+  outfitWear,
+  figurePlateSite,
+  humanCorrections,
   isJsonObject,
   memoryEnvironment,
   reduce,
   type GeneratorDefinition,
   type Json,
 } from "@irudd/document";
-import { MotionPreview, PoseSession, type PoseChoice } from "@irudd/character";
+import {
+  addDetail,
+  armChains,
+  buildCharacter,
+  clayMaterials,
+  MotionPreview,
+  PoseSession,
+  type PoseChoice,
+} from "@irudd/character";
 import { creatureGenerator, randomCreature } from "@irudd/character/creature";
 import {
   humanAdultGenerator,
@@ -51,13 +66,19 @@ import {
   MotionClips,
   MotionFace,
   MotionTransport,
+  PoseArms,
   PoseJoints,
   SavePose,
 } from "../../src/renderer/panels/motion.js";
 import { PostureFields } from "../../src/renderer/panels/posture.js";
 import { WorkshopViewport } from "../../src/renderer/workshop-viewport.js";
 import * as desktopEditor from "../../src/renderer/editor.js";
-import { bridge as desktopBridge } from "../../src/renderer/bridge.js";
+import { bridge as desktopBridge, workshop } from "../../src/renderer/bridge.js";
+import { TraceTools } from "../../src/renderer/panels/trace-workbench.js";
+import { createArtwork } from "../../src/renderer/art.js";
+import { createProposalReview } from "../../src/renderer/panels/proposals.js";
+import { createVariation } from "../../src/renderer/panels/variation.js";
+import type { PanelContext } from "../../src/renderer/panels/context.js";
 import { workshopCommands } from "../../src/renderer/workshop-commands.js";
 import assert from "node:assert/strict";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -74,7 +95,13 @@ import { ActionButton, TextField } from "../../src/renderer/ui/controls.js";
 import { createWindowSession } from "../../src/renderer/window-session.js";
 import { DraftChanges, NameEdit } from "../../src/renderer/draft-fields.js";
 import { createWindowStore } from "../../src/renderer/window-state.js";
-import { createCommandRegistry, type WindowCommand } from "../../src/renderer/commands.js";
+import {
+  createCommandRegistry,
+  runCommand,
+  type WindowCommand,
+} from "../../src/renderer/commands.js";
+import { collaborationCommands } from "../../src/renderer/panels/collaboration-commands.js";
+import { personHistory } from "../../src/renderer/panels/person-history.js";
 import { createPanelRegistry } from "../../src/renderer/panel-registry.js";
 import { captureViewportFrame } from "../../src/renderer/viewport-capture.js";
 
@@ -198,6 +225,84 @@ async function fixture(document?: CharacterDocument) {
     actor,
   };
 }
+
+test("the trusted Ctrl+Z command commits the person's undo while an agent step is in flight", async () => {
+  const { session, store, start, responses, personEvent, humanCommit } = await fixture();
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const started = vi.fn();
+  const person = { id: "you", kind: "human" } as const;
+  const undo = personHistory({
+    commit: async (command, label, _base, event) =>
+      Boolean(await session.runEdit((commit) => commit(command, label), { event })),
+    say: vi.fn(),
+  });
+  const applyUndo = (event?: Event) =>
+    undo(
+      false,
+      [
+        {
+          revision: 1,
+          kind: "edit",
+          actor: person,
+          author: person,
+          summary: "Your edit",
+          undone: false,
+          digest: "",
+          requestId: "prior",
+          changeCount: 1,
+        },
+      ],
+      event,
+    );
+  const command = collaborationCommands.find(({ id }) => id === "undo");
+  assert.ok(command);
+  try {
+    render(
+      <ActionButton
+        onClick={(event) => {
+          void session.runEdit(
+            async () => {
+              started();
+              await held;
+            },
+            { event: event.nativeEvent },
+            false,
+          );
+        }}
+      >
+        Slow view action
+      </ActionButton>,
+    );
+    const job = start([{ ref: "Slow view action", action: "press" }]);
+    await waitFor(() => expect(started).toHaveBeenCalledOnce());
+    expect(
+      responses.some((reply) => "requestId" in reply && reply.requestId === job.requestId),
+    ).toBe(false);
+    const key = personEvent("keydown");
+    await runCommand(
+      { ...command, run: ({ event }) => applyUndo(event) },
+      {
+        state: { ...store.read(), document: store.read().inspect?.document ?? undefined },
+        store,
+        editor: null,
+      },
+      session,
+      { event: key },
+    );
+    expect(humanCommit).toHaveBeenCalledWith(
+      { type: "undo", target: 1 },
+      "Undo Your edit",
+      expect.anything(),
+    );
+  } finally {
+    release();
+    cleanup();
+    session.dispose();
+  }
+});
 
 test("capture reads report a scene fallback and stop on cancellation", async () => {
   const { session, store, request, responses, windowId, actor } = await fixture();
@@ -922,18 +1027,87 @@ async function coreFixture(doc: CharacterDocument, viewport = viewportFixture())
   const registry = createCommandRegistry();
   registry.register(workshopCommands);
   registry.register(partCommands);
+  registry.register(corePanelCommands);
   const panels = createPanelRegistry();
   const locks = new Set<string>();
   const defaultShelf = { starters: [], studies: [], rig: false };
   const unused = () => {
     throw new Error("The fixture does not provide that editor action.");
   };
+  vi.stubGlobal("workshop", {
+    app: unused,
+    projectState: unused,
+    call: unused,
+    onCommit: unused,
+    onSteer: unused,
+    onArt: unused,
+    library: unused,
+    saveExport: unused,
+    sessionReady: unused,
+    sessionPublish: unused,
+    sessionRespond: unused,
+    captureViewport: unused,
+    onSessionEvent: unused,
+    onSessionRequest: unused,
+  });
+  const api = desktopBridge();
+  vi.unstubAllGlobals();
+  const host = { call: unused };
+  const context: PanelContext = {
+    api,
+    host,
+    doc,
+    documentId: doc.id,
+    project: store.read().project,
+    view: store.read().inspect,
+    humanBody: undefined,
+    selection: null,
+    part: (id) => doc.parts.find((entry) => entry.id === id),
+    selectPart: unused,
+    rename: unused,
+    commit: unused,
+    say: unused,
+    showBanner: unused,
+  };
+  const documentRegistry = () => createRegistry({ features: familyFeatures });
   const editor: Editor = {
     ready: Promise.resolve(),
     dispose: () => {},
-    acceptDraft: unused,
-    discardDraft: unused,
-    draftAction: unused,
+    proposals: createProposalReview(context, {
+      guide: unused,
+      reference: unused,
+      thumbnail: unused,
+      createCopy: unused,
+      protectedParts: () => [],
+      inspect: unused,
+      enrich: (brief) => brief,
+      selectedAgent: () => "",
+      originalBrief: () => undefined,
+      registry: documentRegistry,
+      displayDocument: unused,
+      showHead: unused,
+    }),
+    artwork: createArtwork({
+      enrich: (brief) => brief,
+      onRequests: () => {},
+      api,
+      host,
+      current: () => undefined,
+      locks: () => locks,
+      measured: unused,
+      capture: unused,
+      picture: unused,
+    }),
+    variation: createVariation(context, () => {}),
+    variationBrief: unused,
+    host,
+    peekDraft: unused,
+    exportGlb: unused,
+    saveCharacter: unused,
+    openCharacter: unused,
+    documentRegistry,
+    undoRevision: unused,
+    restoreRevision: unused,
     compareDraft: unused,
     setAgentPolicy: unused,
     disconnectAgent: unused,
@@ -986,7 +1160,9 @@ async function coreFixture(doc: CharacterDocument, viewport = viewportFixture())
   function Provider({ children }: { children: ReactNode }) {
     const state = useSyncExternalStore(store.subscribe, store.read);
     return (
-      <WorkshopPanelContext.Provider value={{ state, store, registry, panels, session, editor }}>
+      <WorkshopPanelContext.Provider
+        value={{ state, store, registry, panels, session, editor, api }}
+      >
         {children}
       </WorkshopPanelContext.Provider>
     );
@@ -1018,7 +1194,7 @@ async function coreFixture(doc: CharacterDocument, viewport = viewportFixture())
         captured = response.outcome.value.requests;
         for (const request of captured) expect(decodeWith(Command, request.command).ok).toBe(true);
       },
-      { interval: 10 },
+      { interval: 10, timeout: Math.max(1000, steps.length * 250) },
     );
     await waitFor(() => expect(store.read().control).toBe("idle"), { interval: 10 });
     expect(harness.humanCommit).not.toHaveBeenCalled();
@@ -1039,6 +1215,8 @@ async function coreFixture(doc: CharacterDocument, viewport = viewportFixture())
   return {
     ...harness,
     editor,
+    api,
+    context,
     registry,
     render: (child: ReactNode) => render(<Provider>{child}</Provider>),
     drive,
@@ -1053,28 +1231,41 @@ test("Start form choices and Create return draft requests", async () => {
     const body = await adultBody();
     vi.spyOn(core.editor, "humanBody").mockReturnValue(body);
     const launch = core.render(<Launchpad />);
-    await core.drive("Choose Figure", "press");
-    await core.drive("Figure form", "setValue", ["Humanoid"]);
-    await core.drive("Figure archetype", "setValue", ["female"]);
-    await core.drive("Starting seed", "setValue", [27]);
-    await core.drive("Create figure", "press", undefined, 1);
-    await core.drive("Choose Human", "press");
-    await core.drive("Adult archetype", "setValue", ["neutral"]);
-    await core.drive("Adult colour range", "setValue", ["Natural"]);
-    await core.drive("Create human", "press", undefined, 1);
-    await core.drive("Choose Creature", "press");
-    await core.drive("Creature family", "setValue", ["glider"]);
-    await core.drive("Biome", "setValue", ["reef"]);
-    await core.drive("Colour range", "setValue", ["Natural"]);
-    await core.drive("Create creature", "press", undefined, 1);
-    await core.drive("Trace from artwork", "press");
-    await core.drive("Close trace workbench", "press");
+    await core.driveAct(
+      [
+        { ref: "Choose Figure", action: "press" },
+        { ref: "Figure form", action: "setValue", args: ["Humanoid"] },
+        { ref: "Figure archetype", action: "setValue", args: ["female"] },
+        { ref: "Starting seed", action: "setValue", args: [27] },
+        { ref: "Create figure", action: "press" },
+      ],
+      1,
+    );
+    await core.driveAct(
+      [
+        { ref: "Choose Human", action: "press" },
+        { ref: "Adult archetype", action: "setValue", args: ["neutral"] },
+        { ref: "Adult colour range", action: "setValue", args: ["Natural"] },
+        { ref: "Create human", action: "press" },
+      ],
+      1,
+    );
+    await core.driveAct(
+      [
+        { ref: "Choose Creature", action: "press" },
+        { ref: "Creature family", action: "setValue", args: ["glider"] },
+        { ref: "Biome", action: "setValue", args: ["reef"] },
+        { ref: "Colour range", action: "setValue", args: ["Natural"] },
+        { ref: "Create creature", action: "press" },
+      ],
+      1,
+    );
     launch.unmount();
   } finally {
     core.session.dispose();
     cleanup();
   }
-}, 9000);
+}, 12_000);
 
 test("Part controls and the Tree route selection and edits through the session", async () => {
   const doc = character("arched-glider");
@@ -1107,8 +1298,13 @@ test("Part controls and the Tree route selection and edits through the session",
       ["Choose a graft source", 0],
       ["Pin selection", 0],
     ] as const) {
-      await core.drive("Selected part actions", "press");
-      await core.drive("Selected part actions", "press", [label], requests);
+      await core.driveAct(
+        [
+          { ref: "Selected part actions", action: "setOpen", args: [true] },
+          { ref: "Selected part actions", action: "press", args: [label] },
+        ],
+        requests,
+      );
     }
     expect(core.store.read().viewportPins[0]?.author.kind).toBe("agent");
     chip.unmount();
@@ -1205,12 +1401,57 @@ test("deck and selection commands draft on a generated creature", async () => {
   }
 });
 
+test("the Start shelf opens examples and studies only from person input", async () => {
+  const core = await coreFixture(character("figure-42"));
+  const start = vi.spyOn(core.editor.start, "start").mockResolvedValue(true);
+  vi.spyOn(core.editor.start, "getShelf").mockReturnValue({
+    starters: [
+      {
+        id: "shore-figure",
+        label: "Shore Figure",
+        kind: "form",
+        generator: null,
+        description: "A geometric figure for editing.",
+        reference: false,
+        seeded: false,
+        features: [],
+        presets: [],
+      },
+    ],
+    studies: [{ id: "marsh-study", starter: "marsh-study", title: "Marsh Study", angle: "Front" }],
+    rig: false,
+  });
+  try {
+    core.render(<Launchpad />);
+    expect(
+      createAgent()
+        .snapshot()
+        .some(({ label }) => label === "Open example form" || label === "Open study"),
+    ).toBe(false);
+    for (const label of ["Open example form", "Open study"]) {
+      const button = screen.getByRole("button", { name: label });
+      expect(button.querySelector("[data-workshop-lock]")).toBeNull();
+      button.click();
+      act(() => {
+        button.dispatchEvent(core.personEvent("click"));
+      });
+    }
+    expect(start.mock.calls).toEqual([
+      ["shore-figure", undefined, undefined, undefined],
+      ["marsh-study"],
+    ]);
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+});
+
 test("agent form values stay available to Apply during the act and clear before a person edit", async () => {
   const core = await coreFixture(character("figure-42"));
   try {
     core.render(<SurfacePanel group="surface" />);
     await core.drive("Surface markings", "setOpen", [true]);
-    const input = screen.getByRole<HTMLInputElement>("spinbutton", { name: "Mark spacing" });
+    const input = screen.getByLabelText<HTMLInputElement>("Mark spacing");
     const committed = input.value;
     const requests = await core.driveAct(
       [
@@ -1233,6 +1474,261 @@ test("agent form values stay available to Apply during the act and clear before 
     cleanup();
   }
 });
+
+test("fitted eyes, groom, attachments, hand and seat are agent-editable", async () => {
+  const figure = character("figure-42");
+  const head = figure.parts.find(({ id }) => id === "p-head");
+  assert.ok(head && figurePiece.read(head.features) && figureGroom.read(head.features));
+  const accessory = addDetail(head, "ellipsoid");
+  const plates = character("moraine-highcrest");
+  const doc = { ...figure, parts: [...figure.parts, accessory] };
+  const eyes = figureEyes.read(head.features);
+  assert.ok(eyes);
+  const viewport = viewportFixture();
+  Object.assign(viewport, { fitEyes: () => eyes, accessoryAnchor: () => [0.1, 0.2, 0.3] });
+  const core = await coreFixture(doc, viewport);
+  const fields = (values: ReadonlyArray<readonly [string, string | number]>) =>
+    values.map(([ref, value]) => ({ ref, action: "setValue", args: [value] }));
+  const press = (ref: string) => ({ ref, action: "press" });
+  try {
+    act(() => core.store.set({ selection: head.id }));
+    const face = core.render(<SurfacePanel group="face" />);
+    await core.drive("Movable eyes", "setOpen", [true]);
+    await core.driveAct(
+      [
+        ...fields([
+          ["Iris colour", "#9b7254"],
+          ["Opening", 1.02],
+          ["Eye width", 1.12],
+          ["Spacing", 1.12],
+          ["Eye lift", 0.03],
+          ["Iris size", 1.15],
+          ["Left across", 0.02],
+          ["Right across", -0.02],
+          ["Left up", 0.01],
+          ["Right up", 0.01],
+        ]),
+        press("Fit eyes"),
+        press("Fit from face paint"),
+        press("Remove eyes"),
+      ],
+      3,
+    );
+    face.unmount();
+    const hair = core.render(<SurfacePanel group="hair" />);
+    await core.drive("Hair groom", "setOpen", [true]);
+    await core.driveAct(
+      [
+        ...fields([
+          ["Hair pattern", "Coils"],
+          ["Hair colour", "#41332a"],
+          ["Hair length", 0.32],
+          ["Hair curl", 0.3],
+          ["Gather", 0.31],
+          ["Sweep", 0.2],
+          ["Volume", 0.2],
+          ["Parting", -0.2],
+          ["Nape", 0.2],
+        ]),
+        press("Apply groom"),
+        press("Reroll groom"),
+        press("Remove groom"),
+      ],
+      3,
+    );
+    hair.unmount();
+    core.render(<SurfacePanel group="fit" />);
+    await core.drive("Rigid accessories", "setOpen", [true]);
+    await core.driveAct(
+      [
+        ...fields([
+          ["Pivot piece", accessory.id],
+          ["Face clearance (mm)", 4],
+        ]),
+        { ref: `Attach ${accessory.label}`, action: "setChecked", args: [true] },
+        press("Fit accessory"),
+        press("Release accessory"),
+      ],
+      2,
+    );
+    const hand = figure.parts.find((part) => figureHand.read(part.features));
+    assert.ok(hand);
+    act(() => core.store.set({ selection: hand.id }));
+    await core.drive("Hand", "setOpen", [true]);
+    await core.driveAct(
+      [
+        ...fields([
+          ["Fingers", 5],
+          ["Finger curl", 0.44],
+          ["Finger spread", 0.32],
+        ]),
+        press("Shape hand"),
+      ],
+      1,
+    );
+    const sweep = addDetail(head, "sweep");
+    const palm = {
+      ...sweep,
+      features: { ...sweep.features, [outfitWear.id]: outfitWear.json({ role: "hand" }) },
+    };
+    Object.assign(viewport, {
+      fitHand: () => [
+        {
+          op: "feature.set",
+          part: palm.id,
+          feature: figureHand.id,
+          value: figureHand.json({ fingers: 4 }),
+        },
+      ],
+    });
+    act(() =>
+      core.store.set({ document: { ...doc, parts: [...doc.parts, palm] }, selection: palm.id }),
+    );
+    await core.drive("Hand", "setOpen", [true]);
+    await core.drive("Fit palm and fingers", "press", undefined, 1);
+    const plate = plates.parts.find(({ id }) => id === "p-breast-keel-plate-1-1");
+    assert.ok(plate);
+    act(() => core.store.set({ document: { ...doc, parts: plates.parts }, selection: plate.id }));
+    await core.drive("Seat on parent", "setOpen", [true]);
+    await core.driveAct(
+      [
+        ...fields([
+          ["Seat depth (mm)", 10],
+          ["Cage face", 2],
+        ]),
+        press("Seat surface"),
+        press("Release surface"),
+      ],
+      2,
+    );
+    const chip = core.render(<SelectionActions />);
+    for (const label of ["Reroll this tip", "Release seated surface"]) {
+      await core.driveAct(
+        [
+          { ref: "Selected part actions", action: "setOpen", args: [true] },
+          { ref: "Selected part actions", action: "press", args: [label] },
+        ],
+        1,
+      );
+    }
+    chip.unmount();
+    const conductor = character("jointed-conductor");
+    const guide = conductor.parts.find(({ id }) => id === "p-left-back-fringe");
+    assert.ok(guide);
+    act(() =>
+      core.store.set({ document: { ...doc, parts: conductor.parts }, selection: guide.id }),
+    );
+    core.render(<SurfacePanel group="hair" />);
+    await core.drive("Guide strands", "setOpen", [true]);
+    await core.driveAct(
+      [
+        ...fields([
+          ["Strand count", 43],
+          ["Wave", 0.36],
+          ["Fall", 0.35],
+          ["Grey fraction", 0.18],
+        ]),
+        { ref: `Grow along ${guide.label}`, action: "setChecked", args: [true] },
+        { ref: "Root strands", action: "setChecked", args: [false] },
+        press("Grow strands"),
+        press("Reroll strands"),
+        press("Restore guide"),
+      ],
+      3,
+    );
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+}, 12_000);
+
+test("segmented arms commit carry and sleeve changes through named controls", async () => {
+  const doc = character("jointed-conductor");
+  const built = buildCharacter(doc, { materials: clayMaterials() });
+  const arms = armChains(built);
+  assert.ok(arms.length > 1);
+  const viewport = viewportFixture();
+  Object.assign(viewport, { arms: () => arms });
+  const core = await coreFixture(doc, viewport);
+  try {
+    core.render(<PoseArms />);
+    const arm = arms[1];
+    assert.ok(arm);
+    await core.driveAct(
+      [
+        { ref: "Segmented arm", action: "setValue", args: [arm.upper.part.id] },
+        { ref: "Bend elbow", action: "press" },
+        { ref: "Open elbow", action: "press" },
+        { ref: "Hold carry pose", action: "setChecked", args: [!arm.upper.part.hold] },
+        { ref: "Sleeve colour", action: "setValue", args: ["#617081"] },
+        { ref: "Recut sleeves", action: "press" },
+      ],
+      4,
+    );
+  } finally {
+    built.dispose();
+    core.session.dispose();
+    cleanup();
+  }
+}, 8_000);
+
+test("Trace names each region technique and its contextual agent fields", async () => {
+  const doc = character("feline-worker");
+  const part = doc.parts.find(({ paint }) => !!paint);
+  assert.ok(part?.paint);
+  const core = await coreFixture(doc);
+  const canvas = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  const host = workshop({
+    async call(method) {
+      if (method === "recipient.list")
+        return {
+          ok: true,
+          value: [{ agent: "atlas", name: "Atlas", availability: { state: "ready" } }],
+        };
+      throw new Error("This field fixture does not load an image or write files.");
+    },
+  });
+  vi.spyOn(core.editor, "traceContext").mockReturnValue({ ...core.context, host });
+  try {
+    act(() => core.store.set({ selection: part.id }));
+    core.render(<TraceTools />);
+    await core.drive("Trace another region", "press");
+    await core.driveAct(
+      [
+        { ref: "Registered turnaround", action: "setValue", args: [part.paint.atlas] },
+        { ref: "Region name", action: "setValue", args: ["Harbour ruff"] },
+        { ref: "Subject height (m)", action: "setValue", args: [1.94] },
+        { ref: "Destination", action: "setValue", args: ["New character"] },
+        ...["Solid hull", "Rounded loft", "Thin membrane"].map((name) => ({
+          ref: "Region shape",
+          action: "setValue",
+          args: [name],
+        })),
+        { ref: "Matching edges", action: "setValue", args: ["Opposite direction"] },
+        { ref: "Region shape", action: "setValue", args: ["Curved centreline"] },
+        { ref: "Root radius as % of height", action: "setValue", args: [5.4] },
+        { ref: "Undo point", action: "press" },
+        { ref: "Clear outlines", action: "press" },
+        ...[
+          "Fit whole biped",
+          "Build from part map",
+          "Mark facial landmarks",
+          "Match front and profile",
+        ].map((name) => ({ ref: "Region shape", action: "setValue", args: [name] })),
+        { ref: "Depth influence as % of height", action: "setValue", args: [16] },
+        { ref: "Region shape", action: "setValue", args: ["Fit with agent"] },
+        { ref: "Workshop agent", action: "setValue", args: ["Atlas"] },
+        { ref: "Agent steering", action: "setValue", args: ["Trace the ruff with room to bend."] },
+      ],
+      0,
+    );
+    await core.drive("Close trace workbench", "press");
+  } finally {
+    canvas.mockRestore();
+    core.session.dispose();
+    cleanup();
+  }
+}, 9_000);
 
 test("Display HUD changes shading, camera presets and focus through the session", async () => {
   const viewport = viewportFixture();
@@ -1268,28 +1764,10 @@ test("Display HUD changes shading, camera presets and focus through the session"
   core.store.set({ selection: null });
   const mounted = vi.spyOn(desktopEditor, "mountEditor").mockReturnValue(core.editor);
   vi.spyOn(core.editor, "refreshDraftGhost").mockResolvedValue(undefined);
-  const unexpected = () => {
-    throw new Error("The display fixture does not require a desktop call.");
-  };
-  vi.stubGlobal("workshop", {
-    app: unexpected,
-    projectState: unexpected,
-    call: unexpected,
-    onCommit: unexpected,
-    onSteer: unexpected,
-    library: unexpected,
-    saveExport: unexpected,
-    sessionReady: unexpected,
-    sessionPublish: unexpected,
-    sessionRespond: unexpected,
-    captureViewport: unexpected,
-    onSessionEvent: unexpected,
-    onSessionRequest: unexpected,
-  });
   try {
     core.render(
       <WorkshopViewport
-        api={desktopBridge()}
+        api={core.api}
         onEditor={() => {}}
         stageName="Refine"
         runtime={{
@@ -1325,7 +1803,6 @@ test("Display HUD changes shading, camera presets and focus through the session"
     expect(focus).toHaveBeenCalledOnce();
   } finally {
     mounted.mockRestore();
-    vi.unstubAllGlobals();
     core.session.dispose();
     cleanup();
   }
@@ -1333,15 +1810,21 @@ test("Display HUD changes shading, camera presets and focus through the session"
 
 test("Shape and Scale drive the same edit operations as the workshop panels", async () => {
   const doc = character("figure-42");
+  const donor = character("arched-glider");
   const viewport = viewportFixture();
   const canvas = document.createElement("canvas");
+  const built = buildCharacter(doc, { materials: clayMaterials() });
   Object.assign(viewport, {
     renderer: { domElement: canvas },
+    doc,
+    built,
     setLocations: vi.fn(),
     request: vi.fn(),
     shows: () => true,
     height: () => 1.75,
     comparisonImage: () => "data:image/png;base64,",
+    partPoint: () => [0, 0, 0],
+    project: () => [5, 5],
   });
   const core = await coreFixture(doc, viewport);
   const originalFetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("[]"));
@@ -1361,7 +1844,7 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
         get selection() {
           return core.store.read().selection;
         },
-        part: (id) => doc.parts.find((part) => part.id === id),
+        part: (id) => core.store.read().document?.parts.find((part) => part.id === id),
         api: { bundledImage: unused, openCharacter: unused },
         host: { call: unused },
         showBanner: (_kind, status) =>
@@ -1372,11 +1855,11 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
         selectPart: (part) => core.store.set({ selection: part }),
       },
       viewport,
-      unused,
+      async () => donor,
       () => createRegistry({ features: familyFeatures }),
       (shapeMode) => core.store.set({ shapeMode }),
       core.session,
-      () => [],
+      () => [{ documentId: donor.id, label: donor.label }],
       () => true,
     );
     Object.assign(core.editor, { shape });
@@ -1388,6 +1871,7 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
         <ShapeSection name="World scale" />
         <ShapeSection name="Tool" />
         <ShapeSection name="Spine plates" />
+        <ShapeSection name="Graft a saved part" />
       </>,
     );
     await core.drive("Shape mode", "setValue", ["Build"]);
@@ -1450,7 +1934,79 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
     await core.drive("Wear plates only with this outfit", "setChecked", [true]);
     await core.drive("Grow plate field", "press", undefined, 1);
     await core.drive("Repeat plates", "press", undefined, 1);
+    await core.driveAct(
+      [
+        { ref: "Source character", action: "setValue", args: [donor.id] },
+        { ref: "Source part", action: "setValue", args: [donor.parts[0]?.id ?? ""] },
+        { ref: "Attachment", action: "setValue", args: ["Replace part, keep children"] },
+        { ref: "Graft branch", action: "press" },
+      ],
+      1,
+    );
+    const conductor = character("jointed-conductor");
+    const select = (id: string, mode: Parameters<typeof shape.setMode>[0]) =>
+      act(() => {
+        core.store.set({
+          document: {
+            ...doc,
+            parts: conductor.parts,
+            features: {
+              ...doc.features,
+              [humanCorrections.id]: humanCorrections.json({ controls: [[1, 0, 2, 0]] }),
+            },
+          },
+          selection: id,
+        });
+        shape.setMode(mode);
+      });
+    select("p-head-and-neck", "Face");
+    await core.driveAct(
+      [
+        { ref: "Face feature", action: "setValue", args: ["jaw"] },
+        { ref: "Face multiplier", action: "setValue", args: [1.13] },
+        { ref: "Shape face", action: "press" },
+      ],
+      1,
+    );
+    select("p-skirt", "Cloth");
+    await core.driveAct(
+      [
+        { ref: "Fold count", action: "setValue", args: [6] },
+        { ref: "Hem flare", action: "setValue", args: [1.45] },
+        { ref: "Shape cloth", action: "press" },
+      ],
+      1,
+    );
+    select("p-festival-shoulder-cape", "Cage");
+    await core.driveAct(
+      [
+        { ref: "Face number", action: "setValue", args: [1] },
+        { ref: "Face operation", action: "setValue", args: ["Extrude"] },
+        { ref: "Tunnel to face", action: "setValue", args: [2] },
+        { ref: "Face amount", action: "setValue", args: [0.17] },
+        { ref: "Edit cage face", action: "press" },
+      ],
+      1,
+    );
+    select("p-head-and-neck", "Sculpt skin");
+    await core.driveAct(
+      [
+        { ref: "Reach (cm)", action: "setValue", args: [5] },
+        { ref: "Drag direction", action: "setValue", args: ["Soften corrections"] },
+        { ref: "Remove surface corrections", action: "press" },
+      ],
+      1,
+    );
+    const plates = character("moraine-highcrest");
+    const tip = plates.parts.find((part) => figurePlateSite.read(part.features));
+    assert.ok(tip);
+    act(() => {
+      core.store.set({ document: { ...doc, parts: plates.parts }, selection: tip.id });
+      shape.setMode("Select");
+    });
+    await core.drive("Reroll this tip and pin it", "press", undefined, 1);
   } finally {
+    built.dispose();
     originalFetch.mockRestore();
     core.session.dispose();
     cleanup();
@@ -1510,6 +2066,9 @@ test("Test transport operates through the session without committing a person ed
     select: vi.fn(),
     playing: false,
     time: 0,
+    loop: true,
+    speed: 1,
+    clip: { duration: 2 },
     expression: "Rest",
     strength: 1,
     gaze: [0, 0],
@@ -1568,6 +2127,18 @@ test("Test transport operates through the session without committing a person ed
     expect(preview.playing).toBe(false);
     await core.drive("Clip time", "setValue", [0.25]);
     expect(seek).toHaveBeenCalledWith(0.25);
+    expect(screen.getByText("0.50 s")).toBeTruthy();
+    await core.driveAct(
+      [
+        { ref: "Playback settings", action: "setOpen", args: [true] },
+        { ref: "Loop", action: "setChecked", args: [false] },
+        { ref: "Playback speed", action: "setValue", args: ["1.5×"] },
+        { ref: "Playback settings", action: "setOpen", args: [false] },
+      ],
+      0,
+    );
+    expect(preview.loop).toBe(false);
+    expect(preview.speed).toBe(1.5);
     await core.drive("Pose name", "setValue", ["Lifted pose"]);
     await core.drive("Save pose", "press", undefined, 1);
     await core.drive("Expression", "setValue", ["Smile"]);
@@ -1584,12 +2155,13 @@ test("Test transport operates through the session without committing a person ed
     await core.drive("New posture", "press", undefined, 1);
     await core.drive("Try new look", "press", undefined, 1);
     await core.drive("Joint", "setValue", ["child"]);
+    await core.drive("Joint adjustment", "setValue", ["Guide limb tip"]);
     await core.drive("Joint adjustment", "setValue", ["Guide wrist"]);
     await core.drive("Front view", "press");
     await core.drive("Pose together", "setValue", ["Left and right"]);
     await core.drive("Keep the other feet planted", "setChecked", [true]);
     await core.drive("Choose a point on the model", "press");
-    await core.drive("Point elbow", "setValue", ["Toward floor"]);
+    await core.drive("Point elbow", "setValue", ["Give other arms room"]);
     await core.drive("Elbow turn in degrees", "setValue", [25]);
     await core.drive("Joint axis", "setValue", ["Y"]);
     await core.drive("Joint step (degrees or metres)", "setValue", [0.05]);

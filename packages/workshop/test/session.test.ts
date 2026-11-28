@@ -31,7 +31,8 @@ const chat = "Try the side view before drafting.";
 const steps = [{ ref: viewportLabel, action: "point", args: ["p-trunk"] }];
 
 test("a document refusal returns a failed act and publishes the reason to the window", async (t) => {
-  const { host, person, agent } = await sessionRig(t);
+  const { host, agent } = await sessionRig(t);
+  let refusal: string | undefined;
   const local = host.registerWindow({
     request(job) {
       return (
@@ -45,7 +46,10 @@ test("a document refusal returns a failed act and publishes the reason to the wi
         )
       );
     },
-    event() {},
+    event({ change }) {
+      if (change.kind === "state" && change.state.activity.at(-1)?.kind === "refused")
+        refusal = change.state.activity.at(-1)?.label;
+    },
   });
   local.publish({ windowId: local.windowId, view: makeView("refusal") });
   const result = await agent.call("session.act", { stamp, steps, intent: "draft" });
@@ -53,9 +57,7 @@ test("a document refusal returns a failed act and publishes the reason to the wi
   assert.equal(result.reason?._tag, "SessionEditRefused");
   assert.match(result.reason?.message ?? "", /missing/i);
   assert.equal(Reflect.get(Object(result.result), "ok"), false);
-  const latest = (await person.call("session.read", {})).state.activity.at(-1);
-  assert.equal(latest?.kind, "refused");
-  assert.match(latest?.label ?? "", /^Rename part was refused: /);
+  assert.match(refusal ?? "", /^Rename part was refused: /);
 });
 
 function sqliteDump(file: string): string {

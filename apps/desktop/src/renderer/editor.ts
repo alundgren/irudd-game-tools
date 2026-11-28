@@ -29,19 +29,16 @@ import type { ApplyResult, InspectView } from "@irudd/workshop/contract";
 import type { AppInfo, DesktopApi, ProjectState } from "../shared/api.js";
 import { workshop } from "./bridge.js";
 import { byId, button } from "./dom.js";
-import { mountArt } from "./art.js";
-import { readImageChunks } from "./art-files.js";
+import { createArtwork } from "./art.js";
+import { readImageChunks, type BriefDraft } from "./art-files.js";
 import { ViewportPaint } from "./viewport-paint.js";
-import { mountSteering } from "./steering.js";
-import { mountUpdates } from "./update.js";
 import { createMotionControls } from "./panels/motion-controls.js";
 import { createCoreChoices } from "./panels/core-choices.js";
 import { EditorViewport, type Tool, type Transform } from "./viewport.js";
 
-import { mountProposals } from "./panels/proposals.js";
-import { mountHistory } from "./panels/history.js";
-import { mountAgents } from "./panels/agents.js";
-import { mountVariation } from "./panels/variation.js";
+import { createProposalReview } from "./panels/proposals.js";
+import { personHistory } from "./panels/person-history.js";
+import { createVariation } from "./panels/variation.js";
 import { mountPortrait } from "./panels/portrait.js";
 import { mountShape } from "./panels/shape.js";
 import { mountWardrobe } from "./panels/wardrobe.js";
@@ -49,7 +46,7 @@ import { mountCreature } from "./panels/creature.js";
 import { planHandles } from "./panels/creature-handles.js";
 import { mountHuman } from "./panels/human.js";
 import { mountStart } from "./panels/start.js";
-import { mountLibrary } from "./panels/library.js";
+import { exportGlb } from "./panels/export-files.js";
 import { describe, failure, type PanelContext } from "./panels/context.js";
 import type { WindowSession } from "./window-session.js";
 import type { WindowStore } from "./window-state.js";
@@ -78,6 +75,7 @@ export function mountEditor(
   const api: DesktopApi = {
     ...sourceApi,
     onCommit: (listener) => listen((notify) => sourceApi.onCommit(notify), listener),
+    onArt: (listener) => listen((notify) => sourceApi.onArt(notify), listener),
     onSteer: (listener) => listen((notify) => sourceApi.onSteer(notify), listener),
     onUpdate: (listener) => listen((notify) => sourceApi.onUpdate(notify), listener),
     onTorsoStudy: (listener) =>
@@ -150,8 +148,6 @@ export function mountEditor(
     wardrobe.render();
     shape.render();
     portrait.render();
-    variation.render();
-    art.redraw();
   }
 
   function requestId(): string {
@@ -312,8 +308,10 @@ export function mountEditor(
   const coreChoices = createCoreChoices();
   const syncMotion = (character = doc) =>
     motion.sync(character, store.read().stage === "test" && !store.read().libraryOpen);
-  const variation = mountVariation(panels, () => proposals.render());
-  const proposals = mountProposals(panels, {
+  const variation = createVariation(panels, () =>
+    store.set({ artVersion: store.read().artVersion + 1 }),
+  );
+  const proposals = createProposalReview(panels, {
     protectedParts: (id: string): readonly string[] => [
       ...(variation.current()?.protected ?? []),
       ...art.protectedParts(id),
@@ -345,7 +343,6 @@ export function mountEditor(
     registry: () => registry,
     displayDocument,
     showHead,
-    hideBanner,
   });
   async function createCopy(source: CharacterDocument, label: string, resumeOriginal = false) {
     const original = documentId;
@@ -374,7 +371,7 @@ export function mountEditor(
     return id;
   }
   const portrait = mountPortrait(panels, viewport);
-  const history = mountHistory(panels);
+  const editHistory = personHistory(panels);
   const shape = mountShape(
     panels,
     viewport,
@@ -479,10 +476,6 @@ export function mountEditor(
     }
   });
   const human = mountHuman(panels, () => variation.current()?.direction);
-  const library = mountLibrary(panels, () => viewport.request(), proposals.inspectVisible, {
-    viewChanged: (libraryOpen) => store.set({ libraryOpen }),
-    exported: (id) => store.markExported(id),
-  });
   const start = mountStart(
     panels,
     async (id) => {
@@ -497,33 +490,28 @@ export function mountEditor(
     },
   );
 
-  const steering = mountSteering(byId("steering", HTMLDivElement), {
-    host,
-    documentId: () => documentId,
-    variationBrief: (text) => {
-      const settings = variation.current();
-      if (
-        !documentId ||
-        !view ||
-        !settings ||
-        !(settings.direction || settings.protected.size || settings.references.length)
-      )
-        return undefined;
-      return variation.enrich({
-        format: "irudd.art-brief",
-        version: 1,
-        kind: "variation",
-        fromSteer: true,
-        documentId,
-        revision: view.revision,
-        direction: text,
-        attachments: [],
-      });
-    },
-    failure,
-  });
+  function variationBrief(text: string): BriefDraft | undefined {
+    const settings = variation.current();
+    if (
+      !documentId ||
+      !view ||
+      !settings ||
+      !(settings.direction || settings.protected.size || settings.references.length)
+    )
+      return undefined;
+    return variation.enrich({
+      format: "irudd.art-brief",
+      version: 1,
+      kind: "variation",
+      fromSteer: true,
+      documentId,
+      revision: view.revision,
+      direction: text,
+      attachments: [],
+    });
+  }
 
-  const art = mountArt(byId("art", HTMLDivElement), {
+  const art = createArtwork({
     host,
     api,
     current: () =>
@@ -532,8 +520,7 @@ export function mountEditor(
         : undefined,
     enrich: variation.enrich,
     locks: () => variation.current()?.protected ?? new Set(),
-    onRequests: () => proposals.render(),
-    selection: () => viewport.selection,
+    onRequests: () => store.set({ artVersion: store.read().artVersion + 1 }),
     measured: async (target, rear, nudge) => {
       if (busy || proposals.active || viewport.dragging || !doc || !viewport.shows(doc))
         throw new Error("Finish the edit before capturing the character.");
@@ -549,27 +536,48 @@ export function mountEditor(
       }
     },
     capture: async (side, frameHead) => {
-      if (busy || proposals.active || viewport.dragging || !doc || !viewport.shows(doc))
+      if (
+        busy ||
+        proposals.active ||
+        store.read().draftGhost ||
+        viewport.dragging ||
+        !doc ||
+        !viewport.shows(doc)
+      )
         throw new Error(
           "Finish the edit or leave the proposal preview before capturing the committed character.",
         );
-      return viewport.capture(side, frameHead);
+      return side === "current" && !frameHead
+        ? viewport.captureLive(Number.MAX_SAFE_INTEGER)
+        : viewport.capture(side, frameHead);
     },
     picture: (digest) =>
       readImageChunks(digest, (offset) => host.call("project.image", { digest, offset })),
-    failure,
+  });
+  api.onArt((notice) => {
+    if (!documentId || notice.documentId === documentId) void art.refresh();
   });
   api.onSteer((notice) => {
     store.set({ steer: notice });
-    steering.notice(notice);
     art.notice(notice);
   });
-  const agents = mountAgents(panels, () => Promise.all([steering.refresh(), art.refresh()]));
+  let connectedAgents = "";
+  const stopAgentList = store.subscribe(() => {
+    const connected = store
+      .read()
+      .session?.participants.filter(
+        ({ actor, status }) => actor.kind === "agent" && status !== "offline",
+      )
+      .map(({ actor }) => actor.id)
+      .sort()
+      .join(",");
+    if (!project || (connected ?? "") === connectedAgents) return;
+    connectedAgents = connected ?? "";
+    void art.refresh();
+  });
 
   const onFocus = () => {
     if (!project) return;
-    void agents.render();
-    void steering.refresh();
     void art.refresh();
   };
   window.addEventListener("focus", onFocus);
@@ -579,12 +587,6 @@ export function mountEditor(
 
   const projectLabel = byId("project-label", HTMLSpanElement);
   const documentSelect = byId("document", HTMLSelectElement);
-  function syncCharacterFiles(): void {
-    const save = document.getElementById("character-save");
-    const open = document.getElementById("character-open");
-    if (save instanceof HTMLButtonElement) save.disabled = !project || !documentId || !view;
-    if (open instanceof HTMLButtonElement) open.disabled = !project;
-  }
 
   function renderAll(): void {
     store.set({ documentId, document: doc, inspect: view, selection: viewport.selection });
@@ -593,12 +595,6 @@ export function mountEditor(
     wardrobe.render();
     shape.render();
     portrait.render();
-    library.render();
-    syncCharacterFiles();
-    variation.render();
-    proposals.render();
-    history.render();
-    art.redraw();
     const res = viewport.resolution;
     statusRight.textContent = [
       view ? `revision ${view.revision}` : "",
@@ -823,7 +819,6 @@ export function mountEditor(
     hideBanner();
     viewport.select(null);
     void loadDocument().then(() => (project ? art.refresh() : undefined));
-    if (project) void steering.refresh();
   };
 
   async function adopt(state: ProjectState): Promise<void> {
@@ -860,24 +855,18 @@ export function mountEditor(
     if (state.error) showBanner("error", state.error);
     await start.loadStarters();
     await loadDocuments();
-    await agents.render();
-    steering.reset();
-    if (project) await steering.refresh();
     art.reset();
     if (project) await art.refresh();
-    await library.refresh();
   }
-
-  const characterSave = byId("character-save", HTMLButtonElement);
-  const characterOpen = byId("character-open", HTMLButtonElement);
 
   function where(path: ReadonlyArray<string | number>): string {
     return path.map((p, i) => (typeof p === "number" ? `[${p}]` : i === 0 ? p : `.${p}`)).join("");
   }
 
-  characterSave.onclick = async () => {
-    if (!documentId) return;
-    characterSave.disabled = true;
+  let characterFileBusy = false;
+  async function saveCharacter() {
+    if (!documentId || !project || characterFileBusy) return;
+    characterFileBusy = true;
     try {
       const saved = await api.saveCharacter(documentId);
       if (saved.ok)
@@ -888,13 +877,13 @@ export function mountEditor(
     } catch (error) {
       showBanner("error", `Save failed: ${failure(error)}`);
     } finally {
-      characterSave.disabled = !documentId;
+      characterFileBusy = false;
     }
-  };
+  }
 
-  characterOpen.onclick = async () => {
-    if (!project) return;
-    characterOpen.disabled = true;
+  async function openCharacter() {
+    if (!project || characterFileBusy) return;
+    characterFileBusy = true;
     try {
       const opened = await api.openCharacter();
       if (opened.ok) {
@@ -927,9 +916,9 @@ export function mountEditor(
     } catch (error) {
       showBanner("error", `Open failed: ${failure(error)}`);
     } finally {
-      characterOpen.disabled = !project;
+      characterFileBusy = false;
     }
-  };
+  }
 
   byId("project-open", HTMLButtonElement).onclick = async () => adopt(await api.openProject());
   byId("project-new", HTMLButtonElement).onclick = async () => adopt(await api.createProject());
@@ -959,7 +948,6 @@ export function mountEditor(
 
   async function initialize() {
     app = await api.app();
-    mountUpdates(api);
     try {
       const body = await loadHumanPacks((file) => api.humanPack(file));
       registry = createRegistry({
@@ -977,48 +965,41 @@ export function mountEditor(
     document.body.dataset["ready"] = "true";
   }
 
-  async function draftAction(
+  async function compareDraft(
     id: string,
     version: number,
-    action: "alternate" | "inspect" | "earlier" | "export" | "import",
-  ) {
-    if (action === "export" || action === "import") {
-      const card = document.querySelector(`[data-proposal-id="${CSS.escape(id)}"]`);
-      const label = action === "export" ? "Export refinement" : "Load refinement";
-      [...(card?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
-        .find((item) => item.textContent === label)
-        ?.click();
-      return;
-    }
-    await proposals.showPreview(id, action === "earlier" ? version - 1 : version);
-    if (!proposals.active) return;
-    if (action === "inspect") await proposals.inspectVisible();
-    if (action === "alternate")
-      [...banner.querySelectorAll("button")]
-        .find((item) => item.textContent === "Keep alternate")
-        ?.click();
-  }
-
-  async function compareDraft(id: string): Promise<readonly [Uint8Array, Uint8Array] | undefined> {
+  ): Promise<readonly [Uint8Array, Uint8Array] | undefined> {
     const original = doc;
     if (!original || !documentId || busy) return;
     try {
-      if (!viewport.shows(original)) await showHead();
-      const before = await viewport.capture("current", false);
-      const result = await host.call("draft", { documentId, proposalId: id });
-      if (doc !== original || !result.ok || !(await displayDocument(result.preview))) return;
+      if (!viewport.shows(original)) return;
+      peekDraft("comparison", true);
+      let before: Uint8Array;
       try {
-        return [before, await viewport.capture("current", false)];
+        before = await viewport.capture("current", false);
       } finally {
-        if (doc === original) await showHead();
+        peekDraft("comparison", false);
       }
+      const draft = await proposals.read(id, version);
+      if (doc !== original) return;
+      return await proposals.withPreview(
+        draft.preview,
+        async () => [before, await viewport.capture("current", false)] as const,
+      );
     } catch (error) {
-      showBanner("error", failure(error));
+      proposals.showError(error);
       return undefined;
     }
   }
 
-  return {
+  const draftHolders = new Set<"keyboard" | "comparison">();
+  function peekDraft(holder: "keyboard" | "comparison", held: boolean) {
+    if (held) draftHolders.add(holder);
+    else draftHolders.delete(holder);
+    viewport.peekBeforeDraft(draftHolders.size > 0);
+  }
+
+  const editor = {
     dispose() {
       disposed = true;
       headRequest++;
@@ -1033,28 +1014,39 @@ export function mountEditor(
       session.setCamera(undefined);
       stopHandles();
       start.stop();
+      stopAgentList();
       handles.show();
-      library.dispose();
       viewport.dispose();
       viewportElement.replaceChildren();
     },
     ready: initialize(),
-    acceptDraft: proposals.accept,
-    discardDraft: proposals.discard,
-    draftAction,
+    proposals,
+    artwork: art,
+    variationBrief,
+    host,
     compareDraft,
+    peekDraft,
+    variation,
+    exportGlb: (): Promise<void> => exportGlb({ api, store, host }),
+    saveCharacter,
+    openCharacter,
+    documentRegistry: () => registry,
     setAgentPolicy: (agentDirectEdit: boolean, event: Event) =>
       commit({ type: "policy.set", agentDirectEdit }, "Agent policy", undefined, event),
     async disconnectAgent(id: string) {
       try {
         await host.call("pair.revoke", { agent: id });
-        await Promise.all([agents.render(), steering.refresh(), art.refresh()]);
+        await art.refresh();
       } catch (error) {
         say(failure(error));
       }
     },
-    undo: history.undoLast,
-    redo: history.redoLast,
+    undo: (event?: Event) => editHistory(false, view?.history, event),
+    redo: (event?: Event) => editHistory(true, view?.history, event),
+    undoRevision: (target: number, event: Event) =>
+      commit({ type: "undo", target }, `Undo revision ${target}`, undefined, event),
+    restoreRevision: (revision: number, event: Event) =>
+      commit({ type: "restore", revision }, `Restore revision ${revision}`, undefined, event),
     viewport,
     toggleHandles() {
       toggleHandles();
@@ -1082,10 +1074,7 @@ export function mountEditor(
         say("Choose up to 32 protected parts.");
         return;
       }
-      if (locked) protectedParts.add(part);
-      else protectedParts.delete(part);
-      variation.render();
-      proposals.render();
+      variation.protect(part, locked);
       const label = doc?.parts.find(({ id }) => id === part)?.label ?? "this part";
       say(locked ? `Protecting ${label} during AI edits` : `Released protection for ${label}`);
     },
@@ -1104,6 +1093,7 @@ export function mountEditor(
     },
     say,
   };
+  return editor;
 }
 
 export type Editor = ReturnType<typeof mountEditor>;

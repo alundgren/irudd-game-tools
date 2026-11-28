@@ -130,11 +130,8 @@ try {
   await openExample(page, "marsh-draw-3");
   await page.locator('[data-stage="draft"]').waitFor();
   await page.getByRole("tab", { name: "Refine", exact: true }).first().click();
-  const tail = page
-    .locator("#outliner [data-part]")
-    .filter({ hasText: /^Tail\b/i })
-    .first();
-  const tailId = await tail.getAttribute("data-part");
+  const tail = page.getByRole("treeitem", { name: /^Tail\b/i, includeHidden: true }).first();
+  const tailId = await tail.getAttribute("data-part-id");
   assert.ok(tailId, await page.locator("#outliner").innerText());
   const pair = await callEditor(page, "pair.agent", { agent: "viewport-qa", name: "Viewport QA" });
   assert.ok(isJson(pair) && isJsonObject(pair) && typeof pair["credentialFile"] === "string");
@@ -257,7 +254,7 @@ try {
     return {
       camera: state.camera,
       selection: isJsonObject(state.selection) ? state.selection["partId"] : null,
-      outliner: await page.locator("#outliner [data-selected=true]").getAttribute("data-part"),
+      outliner: await page.getByRole("treeitem", { selected: true }).getAttribute("data-part-id"),
       inspector: {
         tab: state.tab,
         partName: await page
@@ -352,7 +349,11 @@ try {
     [`Turned camera to Side · Selected ${agentView.inspector.partName}`],
   );
   await page
-    .locator('.shell-lane span[title^="Viewport QA · Turned camera to Side · Selected"]')
+    .locator(".shell-lane")
+    .getByRole("button", {
+      name: `Viewport QA turned camera to Side · Selected ${agentView.inspector.partName}`,
+      exact: true,
+    })
     .waitFor();
   await page.locator("#viewport").focus();
   await page.keyboard.press("Escape");

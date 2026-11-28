@@ -102,6 +102,8 @@ export interface CommitNotice {
   readonly actor: { readonly kind: "human" | "agent"; readonly id: string; readonly name?: string };
 }
 
+export type ArtNotice = import("@irudd/workshop/wire").ArtEvent;
+
 export interface SteerNotice {
   readonly messageId: string;
   readonly agent: string;
@@ -215,6 +217,7 @@ export interface DesktopApi extends SessionApi {
   call(method: WindowMethod, params: unknown): Promise<CallOutcome>;
   onTorsoStudy(listener: () => void): () => void;
   onCommit(listener: (notice: CommitNotice) => void): () => void;
+  onArt(listener: (notice: ArtNotice) => void): () => void;
   onSteer(listener: (notice: SteerNotice) => void): () => void;
   library(): Promise<ReadonlyArray<LibraryEntry>>;
   bundledImage(digest: string): Promise<Uint8Array>;
@@ -235,12 +238,19 @@ export type PreloadApi = {
   readonly [
     K in Exclude<
       keyof DesktopApi,
-      "onSessionEvent" | "onSessionRequest" | "onCommit" | "onSteer" | "onUpdate" | "onTorsoStudy"
+      | "onSessionEvent"
+      | "onSessionRequest"
+      | "onCommit"
+      | "onSteer"
+      | "onArt"
+      | "onUpdate"
+      | "onTorsoStudy"
     >
   ]: (...args: Parameters<DesktopApi[K]>) => Promise<unknown>;
 } & Pick<SessionApi, "onSessionEvent" | "onSessionRequest"> & {
     readonly onTorsoStudy: (listener: () => void) => () => void;
     readonly onCommit: (listener: (notice: unknown) => void) => () => void;
+    readonly onArt: (listener: (notice: unknown) => void) => () => void;
     readonly onSteer: (listener: (notice: unknown) => void) => () => void;
     readonly onUpdate: (listener: (status: unknown) => void) => () => void;
   };
@@ -255,6 +265,7 @@ export const channels = {
   torsoStudy: "workshop:torso-study",
   commit: "workshop:commit",
   steer: "workshop:steer",
+  art: "workshop:art",
   sessionReady: "workshop:session-ready",
   sessionPublish: "workshop:session-publish",
   sessionRespond: "workshop:session-respond",

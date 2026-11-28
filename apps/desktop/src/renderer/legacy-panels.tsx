@@ -13,106 +13,12 @@ export const LegacyProject = memo(function LegacyProject() {
   );
 });
 
-export const LegacyCharacter = memo(function LegacyCharacter() {
-  return (
-    <>
-      <div className="doc-picker">
-        <button
-          id="character-save"
-          title="Save this character with its artwork, history and undo as an .irudd-character file"
-          disabled
-        >
-          Save character…
-        </button>
-        <button
-          id="character-open"
-          title="Open a saved .irudd-character file into this project"
-          disabled
-        >
-          Open character…
-        </button>
-      </div>
-    </>
-  );
-});
-
-export const LegacyExportControls = memo(function LegacyExportControls() {
-  return (
-    <>
-      <select id="export-preset" title="Export preset" aria-label="Export preset">
-        <option value="clay">Clay</option>
-        <option value="full">Full</option>
-        <option value="game">Game</option>
-        <option value="portrait">Portrait</option>
-      </select>
-      <label
-        className="export-outfits"
-        title="Export every saved outfit as its own scene, with its own rig and clips"
-      >
-        <input type="checkbox" id="export-outfits" disabled />
-        All outfits
-      </label>
-      <button
-        id="export"
-        title="Export this revision at the chosen preset with the review worker and open it in the library"
-      >
-        Export GLB
-      </button>
-    </>
-  );
-});
-
-export const LegacyDialog = memo(function LegacyDialog() {
-  return (
-    <>
-      <dialog id="game-report">
-        <h2>Game export inspection</h2>
-        <div id="game-results"></div>
-        <button id="inspection-close">Close</button>
-      </dialog>
-    </>
-  );
-});
-
-export const LegacyLibrary = memo(function LegacyLibrary() {
-  return (
-    <>
-      <main id="library" className="workspace library" hidden>
-        <aside className="panel">
-          <h2>Library</h2>
-          <button id="library-open">Open GLB…</button>
-          <ul id="library-list" className="entries"></ul>
-        </aside>
-        <section className="viewport-wrap">
-          <div id="player" className="viewport" aria-label="GLB player"></div>
-        </section>
-        <aside className="panel side">
-          <h2>Player</h2>
-          <div id="player-controls"></div>
-          <button id="save-sheet" disabled>
-            Save inspection sheet
-          </button>
-          <p id="sheet-status" className="muted"></p>
-        </aside>
-      </main>
-    </>
-  );
-});
-
 export const LegacyPanels = memo(function LegacyPanels() {
   return (
     <>
       <details id="portrait-editor" data-legacy-tab="refs">
         <summary>Portraits and references</summary>
         <div id="portrait-actions"></div>
-      </details>
-      <details id="export-options" data-legacy-tab="export">
-        <summary>Game export</summary>
-        <button id="inspect-game">Inspect game export</button>
-        <label>
-          <input type="checkbox" id="export-motion" defaultChecked />
-          Include skeleton and motion in exports
-        </label>
       </details>
       <dialog id="portrait-dialog" data-legacy-tab="refs">
         <h2 id="portrait-title"></h2>
@@ -121,62 +27,6 @@ export const LegacyPanels = memo(function LegacyPanels() {
         <button id="portrait-apply">Apply</button>
         <button id="portrait-close">Close</button>
       </dialog>
-      <details id="variation" data-legacy-tab="variation">
-        <summary>Variation</summary>
-        <div className="variation-controls">
-          <label>
-            Variation range
-            <select id="variation-strength" defaultValue="exploratory">
-              <option value="subtle">Subtle</option>
-              <option value="exploratory">Exploratory</option>
-              <option value="radical">Radical</option>
-            </select>
-          </label>
-          <label>
-            Your random choices
-            <textarea
-              id="variation-decks"
-              rows={3}
-              maxLength={3200}
-              placeholder="mood = calm | wary | fierce"
-            ></textarea>
-          </label>
-          <button id="variation-draw">Draw direction</button>
-          <div id="variation-results"></div>
-          <label>
-            Direction code <input id="variation-code" spellCheck={false} />
-          </label>
-          <div className="row-actions">
-            <button id="variation-copy">Copy code</button>
-            <button id="variation-replay">Replay</button>
-            <button id="variation-clear">Clear direction</button>
-          </div>
-          <label>
-            Use reference for
-            <select id="variation-reference-role">
-              <option>Face</option>
-              <option>Body silhouette</option>
-              <option>Garment</option>
-              <option>Color and surface</option>
-            </select>{" "}
-          </label>
-          <label>
-            Visual references
-            <input
-              id="variation-files"
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              multiple
-            />
-          </label>
-          <div id="variation-references"></div>
-          <label>
-            <input id="variation-protect" type="checkbox" /> Keep shape in AI edits
-            <span id="variation-part"></span>
-          </label>
-          <p id="variation-note" className="muted" role="status"></p>
-        </div>
-      </details>
       <details id="creature-editor" data-legacy-tab="body scale surface" hidden>
         <summary>Creature workshop</summary>
         <div></div>
@@ -215,68 +65,6 @@ export const LegacyPanels = memo(function LegacyPanels() {
             <div id="saved-outfits"></div>
           </details>
         </details>
-      </section>
-    </>
-  );
-});
-
-export const LegacyProposals = memo(function LegacyProposals() {
-  return (
-    <>
-      <section>
-        <h2>Proposals</h2>
-        <div id="proposals"></div>
-        <label>
-          Variation name
-          <input id="variation-name" maxLength={120} />
-        </label>
-        <button id="save-variation">Keep current variation</button>
-        <div id="alternate-shelf"></div>
-      </section>
-    </>
-  );
-});
-
-export const LegacyHistory = memo(function LegacyHistory() {
-  return (
-    <>
-      <section>
-        <h2>History</h2>
-        <div className="filter">
-          <select id="history-filter" aria-label="Show revisions by">
-            <option value="all">Everyone</option>
-            <option value="human">People (manual edits)</option>
-            <option value="agent">Agents</option>
-          </select>
-        </div>
-        <ol id="history" className="history"></ol>
-        <p id="attribution" className="muted"></p>
-      </section>
-    </>
-  );
-});
-
-export const LegacyAgents = memo(function LegacyAgents() {
-  return (
-    <>
-      <section>
-        <h2>Agents</h2>
-        <div id="agents"></div>
-      </section>
-    </>
-  );
-});
-
-export const LegacyChat = memo(function LegacyChat() {
-  return (
-    <>
-      <section>
-        <h2>Steer</h2>
-        <div id="steering" className="steering"></div>
-      </section>
-      <section>
-        <h2>Artwork</h2>
-        <div id="art" className="steering art"></div>
       </section>
     </>
   );

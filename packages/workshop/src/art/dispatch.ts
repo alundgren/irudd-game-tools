@@ -1,6 +1,6 @@
 import { decodeWith } from "@irudd/document";
 import { toWireError, type DecodedParams, type MethodName } from "../wire/protocol.js";
-import { artParams } from "../wire/art.js";
+import { artParams, type ArtEvent, type ArtRequestView } from "../wire/art.js";
 import { ArtError, type Art, type ArtCaller } from "./service.js";
 
 type Outcome =
@@ -29,8 +29,19 @@ const person = (caller: ArtCaller, method: string) => {
 
 export class ArtRoutes {
   private readonly art: Art;
-  constructor(art: Art) {
+  private readonly emit: (event: ArtEvent) => void;
+  constructor(art: Art, emit: (event: ArtEvent) => void) {
     this.art = art;
+    this.emit = emit;
+  }
+
+  private changed(request: ArtRequestView): void {
+    this.emit({
+      t: "event",
+      event: "art.changed",
+      artId: request.artId,
+      documentId: request.brief.documentId,
+    });
   }
 
   connectionClosed(key: string): void {
@@ -61,7 +72,9 @@ export class ArtRoutes {
         return this.art.put(caller, typed("art.put", decoded));
       case "art.request": {
         person(caller, method);
-        return this.art.request(caller.actor, typed("art.request", decoded));
+        const request = await this.art.request(caller.actor, typed("art.request", decoded));
+        this.changed(request);
+        return request;
       }
       case "art.list":
         return this.art.list(caller, typed("art.list", decoded));
@@ -69,11 +82,16 @@ export class ArtRoutes {
         return this.art.get(caller, typed("art.get", decoded).artId);
       case "art.read":
         return this.art.read(caller, typed("art.read", decoded));
-      case "art.submit":
-        return this.art.submit(caller, typed("art.submit", decoded));
+      case "art.submit": {
+        const result = await this.art.submit(caller, typed("art.submit", decoded));
+        this.changed(result.request);
+        return result;
+      }
       case "art.cancel": {
         person(caller, method);
-        return this.art.cancel(typed("art.cancel", decoded).artId);
+        const request = await this.art.cancel(typed("art.cancel", decoded).artId);
+        this.changed(request);
+        return request;
       }
       default:
         throw new ArtError("UnknownMethod", `The host has no method ${method}.`);

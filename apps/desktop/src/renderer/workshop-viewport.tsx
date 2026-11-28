@@ -232,10 +232,6 @@ export function WorkshopViewport({
       shading.current = viewport.sessionCamera().shading;
       viewport.setDisplay("silhouette");
     }
-    if (key === "b" && pending) {
-      event.preventDefault();
-      viewport.peekBeforeDraft(true);
-    }
   }
 
   return (
@@ -257,7 +253,6 @@ export function WorkshopViewport({
         onKeyUp={({ key, nativeEvent }) => {
           if (!session.isTrusted(nativeEvent)) return;
           if (key.toLowerCase() === "v") restoreShading();
-          if (key.toLowerCase() === "b") viewport?.peekBeforeDraft(false);
         }}
         onBlur={(event) => {
           if (
@@ -266,7 +261,6 @@ export function WorkshopViewport({
           )
             return;
           restoreShading();
-          viewport?.peekBeforeDraft(false);
         }}
       />
       {showing && <div className="shell-view-finish" key={state.stage} aria-hidden="true" />}
@@ -326,14 +320,22 @@ export function WorkshopViewport({
                 hud.preset === angle,
               ),
             )}
+            {pending &&
+              commandButton(
+                "focus-selection",
+                <>
+                  Focus view <kbd>F</kbd>
+                </>,
+              )}
           </ShellMenu>
-          {commandButton(
-            "focus-selection",
-            <>
-              <ViewIcon kind="focus" />
-              Focus <kbd>F</kbd>
-            </>,
-          )}
+          {!pending &&
+            commandButton(
+              "focus-selection",
+              <>
+                <ViewIcon kind="focus" />
+                Focus <kbd>F</kbd>
+              </>,
+            )}
           {toolbar}
         </div>
       </div>

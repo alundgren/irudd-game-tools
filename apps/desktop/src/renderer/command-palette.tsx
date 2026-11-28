@@ -153,9 +153,9 @@ export function CommandPalette({
       id: "ask",
       label: `Ask ${participant.actor.name ?? participant.actor.id}`,
       home: query.trim(),
-      run: () => {
+      run: (event) => {
         store.set({ chatOpen: true });
-        fillSteering(query.trim(), true);
+        fillSteering(query.trim(), event);
       },
     });
   }

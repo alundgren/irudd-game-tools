@@ -16,11 +16,14 @@ export type DraftBarProps = {
   title: string;
   author: string;
   summary: ReactNode;
+  acceptDisabled?: boolean;
   onAccept: NonNullable<ActionButtonProps["onClick"]>;
   onAdjust: NonNullable<ActionButtonProps["onClick"]>;
-  onDiscard: NonNullable<ActionButtonProps["onClick"]>;
+  onDiscard?: NonNullable<ActionButtonProps["onClick"]>;
   discardYoursOnly?: boolean;
   discardAgentHidden?: boolean;
+  discardDisabled?: boolean;
+  compareHint?: ReactNode;
   menu?: ReactNode;
   conflict?: ReactNode;
   reveal?: boolean;
@@ -30,11 +33,14 @@ export function DraftBar({
   title,
   author,
   summary,
+  acceptDisabled,
   onAccept,
   onAdjust,
   onDiscard,
   discardYoursOnly,
   discardAgentHidden,
+  discardDisabled,
+  compareHint,
   menu,
   conflict,
   reveal,
@@ -56,21 +62,32 @@ export function DraftBar({
         </h2>
         <div>{summary}</div>
         {conflict && <div data-workshop-conflict>{conflict}</div>}
+        {compareHint && <small className="collab-compare-hint">{compareHint}</small>}
       </div>
       <div data-workshop-draft-actions>
-        <ActionButton tier={1} tone="primary" size="compact" yoursOnly onClick={onAccept}>
+        <ActionButton
+          tier={1}
+          tone="primary"
+          size="compact"
+          yoursOnly
+          disabled={acceptDisabled ?? false}
+          onClick={onAccept}
+        >
           Accept draft
         </ActionButton>
         <ActionButton onClick={onAdjust}>Adjust draft</ActionButton>
-        <ActionButton
-          tier={3}
-          tone="danger"
-          yoursOnly={discardYoursOnly ?? false}
-          {...(discardAgentHidden ? { "data-agent-hidden": "" } : {})}
-          onClick={onDiscard}
-        >
-          Discard draft
-        </ActionButton>
+        {onDiscard && (
+          <ActionButton
+            tier={3}
+            tone="danger"
+            disabled={discardDisabled ?? false}
+            yoursOnly={discardYoursOnly ?? false}
+            {...(discardAgentHidden ? { "data-agent-hidden": "" } : {})}
+            onClick={onDiscard}
+          >
+            Discard draft
+          </ActionButton>
+        )}
         {menu}
       </div>
     </section>

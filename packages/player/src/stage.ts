@@ -180,6 +180,11 @@ export class Stage {
     this.scene.add(this.floor, this.grid);
   }
 
+  useWorkshopFloor(): void {
+    this.scene.background = new T.Color(0x101a16);
+    this.grid.material.color.set(0x3e5047);
+  }
+
   prepare(renderer: T.WebGLRenderer): void {
     let texture = this.environments.get(renderer);
     if (!texture) {

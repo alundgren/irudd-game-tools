@@ -1,11 +1,17 @@
-import { createHuman, openExample, partItems, selectPart } from "./core-controls.js";
+import {
+  createHuman,
+  openExample,
+  partItems,
+  selectPart,
+  selectedPartItem,
+} from "./core-controls.js";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, readSessionImage, type WorkshopClient } from "@irudd/workshop/client";
 import { sessionCaptureLongEdge } from "@irudd/workshop/wire";
-import { isJsonObject } from "@irudd/document";
+import { isJsonArray, isJsonObject } from "@irudd/document";
 import { openWorkshop } from "../src/main/workshop.js";
 import { callEditor, launchEditor, type Running } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
@@ -180,6 +186,18 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       .evaluate((canvas) => Reflect.set(window, "qaWorkshopCanvas", canvas));
     if (mode === "host") {
       await picture(running, "start-empty-1440", 1440, 900);
+      if (visible) {
+        await page.keyboard.press("H");
+        await page.getByRole("button", { name: "Create human" }).waitFor();
+        await page.getByLabel("Starting seed").fill("4242");
+        assert.equal(await page.getByLabel("Starting seed").inputValue(), "4242");
+        await picture(running, "start-form-1440", 1440, 900);
+        await page.getByLabel("Starting seed").blur();
+        await page.keyboard.press("F");
+        await page.getByRole("button", { name: "Create figure" }).waitFor();
+        await page.keyboard.press("C");
+        await page.getByRole("button", { name: "Create creature" }).waitFor();
+      }
       console.log(`Start empty 1440×900 ${JSON.stringify(await countControls(page))}`);
       await openExample(page, "marsh-draw-3");
       await page.locator('[data-stage="draft"]').waitFor();
@@ -227,10 +245,12 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
             await page.keyboard.press("Escape");
             await menu.waitFor({ state: "hidden" });
           }
-          const highlight = await page.locator("#outliner [data-selected=true]").evaluate((row) => {
-            const { outlineColor, backgroundColor } = getComputedStyle(row);
-            return { outlineColor, backgroundColor };
-          });
+          const highlight = await selectedPartItem(page)
+            .locator(":scope > [data-slot=tree-label]")
+            .evaluate((row) => {
+              const { outlineColor, backgroundColor } = getComputedStyle(row);
+              return { outlineColor, backgroundColor };
+            });
           assert.equal(highlight.outlineColor, "rgb(56, 226, 255)");
           assert.notEqual(highlight.backgroundColor, "rgb(75, 58, 29)");
           await page.getByRole("button", { name: "Sculpt tools" }).click();
@@ -254,6 +274,29 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       }
       console.log(`${mode} ${width}×${height} counts ${JSON.stringify(counts)}`);
     }
+    if (mode === "host") {
+      await page.keyboard.press("Alt+2");
+      await page.locator('[data-stage="draft"]').waitFor();
+      await quiet(agent);
+      const collaboration = await agent.call("session.read", {});
+      assert.ok(collaboration.state.stamp);
+      const opened = await agent.call("session.act", {
+        stamp: collaboration.state.stamp,
+        steps: [{ ref: "Open agent chat", action: "press" }],
+      });
+      assert.equal(opened.completedSteps, 1, JSON.stringify(opened));
+      assert.deepEqual(opened.requests, []);
+      const closeChat = page.getByRole("button", { name: "Close chat", exact: true });
+      await closeChat.click();
+      await quiet(agent);
+      const variation = await agent.call("session.act", {
+        stamp: collaboration.state.stamp,
+        steps: [{ ref: "Draw variation", action: "press" }],
+      });
+      assert.equal(variation.completedSteps, 1, JSON.stringify(variation));
+      assert.deepEqual(variation.requests, []);
+      await page.getByRole("region", { name: "Drawn direction" }).waitFor();
+    }
     await page.keyboard.press("Alt+3");
     await page.locator('[data-stage="refine"]').waitFor();
     const clipping = await page.evaluate(() => {
@@ -275,19 +318,63 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       });
     });
     assert.deepEqual(clipping, []);
-    const historyMenu = page.getByRole("button", { name: "Edit history", exact: true });
-    const characterMenu = page.getByRole("button", {
-      name: "Character and file actions",
-      exact: true,
-    });
-    await (mode === "host" ? historyMenu : characterMenu).click();
-    await page.getByRole("button", { name: "Redo", exact: true }).waitFor();
-    if (mode === "host") await page.keyboard.press("Escape");
-    else await characterMenu.click();
+    const workshopMenu = page.getByRole("button", { name: "Workshop menu", exact: true });
+    if (mode === "host") {
+      for (const status of [
+        { phase: "ready", message: "Restart to apply the update." },
+        { phase: "error", message: "The update could not be installed." },
+      ] as const) {
+        await running.notifyUpdate(status);
+        await page.locator(`.shell-brand[data-update="${status.phase}"]`).waitFor();
+        await page.getByText(status.message, { exact: true }).filter({ visible: true }).waitFor();
+      }
+      await running.notifyUpdate({ phase: "unmanaged", message: "Local build" });
+    }
+    await workshopMenu.click();
+    const redo = page.getByRole("button", { name: "Redo", exact: true });
+    await redo.waitFor();
+    assert.equal(await redo.getAttribute("data-agent-hidden"), "");
+    await page.getByRole("button", { name: "Revision history", exact: true }).click();
+    await page.getByRole("button", { name: "Close history", exact: true }).waitFor();
+    await page.getByRole("button", { name: "Close history", exact: true }).click();
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Draft review", exact: true }).click();
     await page.getByRole("button", { name: "Disconnect Shell QA", exact: true }).waitFor();
     await page.getByText("The lock marks actions reserved for you", { exact: false }).waitFor();
+    const accessView = (await agent.call("session.read", {})).snapshot;
+    assert.ok(Array.isArray(accessView));
+    assert.ok(
+      accessView
+        .filter(isJsonObject)
+        .every(({ label }) => label !== "Allow direct agent edits" && label !== "Pair an agent"),
+    );
     await page.keyboard.press("Escape");
+    const fileMenu = page.getByRole("button", { name: "Character and file actions", exact: true });
+    const saved = page.getByRole("button", { name: "Save character", exact: true });
+    const open = page.getByRole("button", { name: "Open character", exact: true });
+    await fileMenu.click();
+    await saved.waitFor();
+    assert.equal(await saved.getAttribute("data-agent-hidden"), "");
+    assert.equal(await open.getAttribute("data-agent-hidden"), "");
+    const fileView = (await agent.call("session.read", {})).snapshot;
+    assert.ok(Array.isArray(fileView));
+    assert.ok(
+      fileView
+        .filter(isJsonObject)
+        .every(({ label }) => label !== "Save character" && label !== "Open character"),
+    );
+    await page.keyboard.press("Escape");
+    await saved.waitFor({ state: "hidden" });
+    assert.ok(await fileMenu.evaluate((button) => button === document.activeElement));
+    await fileMenu.click();
+    await saved.waitFor();
+    await page.locator("#status").click();
+    await saved.waitFor({ state: "hidden" });
+    await fileMenu.click();
+    await saved.waitFor();
+    await page.keyboard.press("Alt+2");
+    await saved.waitFor({ state: "hidden" });
+    await page.keyboard.press("Alt+3");
     await page.getByRole("button", { name: "Command palette", exact: true }).click();
     await page.getByRole("combobox", { name: "Search workshop commands" }).fill("export");
     assert.match(
@@ -363,6 +450,21 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.deepEqual(camera.requests, []);
 
     if (mode === "host") {
+      await page.locator('#outliner [data-part="p-body"]').click();
+      await page.getByRole("button", { name: "Request artwork", exact: true }).click();
+      const direction = page.getByRole("textbox", { name: "Direction", exact: true });
+      await direction.waitFor();
+      assert.ok(await direction.evaluate((element) => element === document.activeElement));
+      await page.getByRole("button", { name: "Parts (1)", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Add editor view" }).click();
+      await page.getByText(/^Whole · \d+×\d+$/).waitFor();
+      await picture(running, "review-artwork-1024", 1024, 700);
+      await running.sizeWindow(1440, 900);
+      await picture(running, "review-artwork-1440", 1440, 900);
+      await running.sizeWindow(1024, 700);
+      await page.getByRole("button", { name: "Close chat" }).click();
+      await page.locator("#viewport").click({ position: { x: 5, y: 100 } });
+      await quiet(agent);
       const title = "Shell draft name";
       const act = await agent.call("session.act", {
         stamp: session.state.stamp,
@@ -388,7 +490,50 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       );
       assert.equal(await page.getByRole("button", { name: "Apply name" }).isDisabled(), true);
       await page.locator(".shell-draft-changes output").getByText(title).waitFor();
-      assert.ok((await countControls(page)).frame <= 19);
+      const cameraToast = page.getByRole("button", { name: "Dismiss You have the camera" });
+      if (await cameraToast.isVisible()) await cameraToast.click();
+      const withDraft = await countControls(page);
+      assert.ok(withDraft.frame <= 19, JSON.stringify(withDraft));
+      const compareHint = page.getByText("B compare", { exact: true });
+      await compareHint.waitFor();
+      await page.getByRole("button", { name: "Discard draft" }).waitFor();
+      await picture(running, "review-draft-bar-1024", 1024, 700);
+      await page.getByRole("button", { name: "Adjust draft", exact: true }).click();
+      const notes = page.getByRole("textbox", { name: "Refinement notes" });
+      await notes.fill("Keep the crest.");
+      await notes.press("b");
+      assert.equal(await page.getByText("Showing current", { exact: true }).count(), 0);
+      const beforeTyping = (
+        await agent.call("current", { documentId: session.state.stamp.documentId })
+      ).revision;
+      await notes.press("Control+z");
+      assert.equal(
+        (await agent.call("current", { documentId: session.state.stamp.documentId })).revision,
+        beforeTyping,
+      );
+      for (const [width, height] of [
+        [1024, 700],
+        [1440, 900],
+      ] as const) {
+        await running.sizeWindow(width, height);
+        await page.waitForFunction(() => {
+          const drawer = document.querySelector(".shell-chat")?.getBoundingClientRect();
+          const bar = document.querySelector("[data-workshop-draft-bar]")?.getBoundingClientRect();
+          return !!drawer && !!bar && drawer.height > 0 && drawer.bottom <= bar.top;
+        });
+        for (const label of ["Accept draft", "Draft options"])
+          await page.getByRole("button", { name: label, exact: true }).click({ trial: true });
+        await picture(running, `review-draft-with-chat-${width}`, width, height);
+      }
+      await page.getByRole("button", { name: "Close chat" }).click();
+      await page.getByRole("button", { name: "Adjust draft", exact: true }).focus();
+      await page.keyboard.down("b");
+      await page.getByText("Showing current", { exact: true }).waitFor();
+      await picture(running, "review-showing-current-1440", 1440, 900);
+      await page.keyboard.up("b");
+      await compareHint.waitFor();
+      await picture(running, "review-draft-bar-1440", 1440, 900);
+      await running.sizeWindow(1024, 700);
       await page.getByRole("button", { name: "Draft options" }).click();
       await page.getByRole("button", { name: "Keep as alternate", exact: true }).waitFor();
       await page.getByRole("button", { name: "Export refinement", exact: true }).waitFor();
@@ -401,6 +546,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await running.sizeWindow(1440, 900);
       await picture(running, "draft-pending-1440", 1440, 900);
       await page.getByRole("button", { name: "Draft options" }).click();
+      await picture(running, "collaboration-draft-menu", 1440, 900);
       await page.getByRole("button", { name: "Compare side by side", exact: true }).click();
       const compare = page.getByRole("dialog", { name: "Compare draft" });
       await compare.waitFor();
@@ -413,6 +559,16 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         );
       await page.keyboard.press("Escape");
       await compare.waitFor({ state: "hidden" });
+      const mark = page
+        .locator(".shell-timeline")
+        .getByRole("button", { name: /drafted: Rename → Shell draft name/i });
+      await mark.focus();
+      await picture(running, "review-agent-lane-1440", 1440, 900);
+      await mark.press("Enter");
+      await page.getByRole("button", { name: "Close history", exact: true }).waitFor();
+      await picture(running, "collaboration-timeline", 1440, 900);
+      await page.getByRole("button", { name: "Close history", exact: true }).click();
+      await page.keyboard.press("Escape");
     }
 
     const fonts = await page.evaluate(async () => {
@@ -464,12 +620,12 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       assert.equal(await partItems(page).count(), 52);
       await quiet(agent);
       const { state, snapshot } = await agent.call("session.read", {});
-      assert.ok(Array.isArray(snapshot) && snapshot.length < 100);
+      assert.ok(isJsonArray(snapshot) && snapshot.length < 100);
       const tree = snapshot.find(
         (entry) =>
           isJsonObject(entry) && entry["component"] === "tree" && entry["label"] === "Parts",
       );
-      assert.ok(isJsonObject(tree) && Array.isArray(tree["items"]) && tree["items"].length === 52);
+      assert.ok(isJsonObject(tree) && isJsonArray(tree["items"]) && tree["items"].length === 52);
       const expanded = await agent.call("session.act", {
         stamp: state.stamp,
         intent: "look",
@@ -477,7 +633,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       });
       assert.equal(expanded.completedSteps, 1, JSON.stringify(expanded));
       const open = (await agent.call("session.read", {})).snapshot;
-      assert.ok(Array.isArray(open) && open.length < 100);
+      assert.ok(isJsonArray(open) && open.length < 100);
       console.log(
         `52-part human Refine snapshot ${snapshot.length} entries collapsed, ${open.length} expanded`,
       );
@@ -498,7 +654,7 @@ try {
   try {
     running = await launchEditor(
       resolve(executable),
-      ["--project", directory, "--create"],
+      ["--project", directory, "--create", "--force-device-scale-factor=1"],
       userData,
       env,
       problems,
@@ -515,7 +671,7 @@ try {
   try {
     running = await launchEditor(
       resolve(executable),
-      ["--project", directory],
+      ["--project", directory, "--force-device-scale-factor=1"],
       userData,
       env,
       problems,

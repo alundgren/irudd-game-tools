@@ -50,7 +50,7 @@ export function makeFields(
     name: string,
     options: readonly Choice<T>[],
     initial: T,
-    changed?: (next: T) => void,
+    changed?: (next: T, source: ActionSource) => void,
   ) {
     const read = () => {
       const value = readValue(name);
@@ -69,7 +69,7 @@ export function makeFields(
         draft={draft(name)}
         onChange={(value, source) => {
           save(name, value, source);
-          changed?.(value);
+          changed?.(value, source);
           refresh();
         }}
       />,

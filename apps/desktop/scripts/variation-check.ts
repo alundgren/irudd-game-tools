@@ -1,4 +1,4 @@
-import { press, section, selectPart, tab } from "./core-controls.js";
+import { choose, press, section, selectPart, tab } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -46,7 +46,10 @@ export async function verifyVariation(
   await reroll.click();
   await nudge.getByRole("button", { name: "Apply nudge" }).click();
   await page.waitForFunction(
-    (n) => document.querySelector("#status-right")?.textContent?.includes("revision " + n + " ·"),
+    (n) =>
+      document
+        .querySelector('[aria-label="Character revision"]')
+        ?.textContent?.includes("revision " + n + " ·"),
     before.revision + 1,
   );
   const after = await agent.call("inspect", { documentId });
@@ -58,9 +61,10 @@ export async function verifyVariation(
   await press(page, "Keep shape");
   await tab(page, "Draft");
   await tab(page, "Variation");
-  await page.click("#variation summary");
-  await page.fill("#variation-decks", "mood = calm | wary | fierce\nfabric = silk | wool");
-  await page.selectOption("#variation-strength", "radical");
+  await page
+    .getByRole("textbox", { name: "Random choices" })
+    .fill("mood = calm | wary | fierce\nfabric = silk | wool");
+  await choose(page, "Variation range", "radical");
   await page.evaluate(() => {
     const original = crypto.getRandomValues.bind(crypto);
     const seeds = [1, 2];
@@ -73,37 +77,38 @@ export async function verifyVariation(
       return original(buffer);
     };
   });
-  await page.click("#variation-draw");
-  const rows = page.locator("#variation-results label");
+  await page.getByRole("button", { name: /^(Draw|Redraw) direction$/ }).click();
+  const rows = page
+    .getByRole("region", { name: "Drawn direction" })
+    .locator("[data-workshop-switch-label]");
   assert.match(await rows.nth(2).innerText(), /mood = wary/);
   const pinned = await rows.first().innerText();
-  await rows.first().locator("input").check();
-  await page.click("#variation-draw");
+  await rows.first().getByRole("switch").click();
+  await page.getByRole("button", { name: /^(Draw|Redraw) direction$/ }).click();
   assert.match(await rows.nth(2).innerText(), /mood = fierce/);
   assert.equal(await rows.first().innerText(), pinned);
   const expected = await rows.allInnerTexts();
-  const code = await page.inputValue("#variation-code");
-  await page.click("#variation-copy");
-  await page.waitForSelector("#variation-note:has-text('copied')");
-  await page.click("#variation-clear");
-  const input = page.locator("#variation-code");
+  const input = page.getByRole("textbox", { name: "Direction code" });
+  const code = await input.inputValue();
+  await press(page, "Copy code");
+  await page.getByRole("status").filter({ hasText: "Direction code copied" }).waitFor();
+  await press(page, "Clear direction");
   await input.focus();
   await input.press("ControlOrMeta+v");
   assert.equal(await input.inputValue(), code);
-  await page.click("#variation-replay");
+  await press(page, "Replay direction");
   assert.deepEqual(await rows.allInnerTexts(), expected);
-  assert.ok(await rows.first().locator("input").isChecked());
-  await page.selectOption("#variation-reference-role", "Body silhouette");
+  assert.equal(await rows.first().getByRole("switch").getAttribute("aria-checked"), "true");
+  await choose(page, "Reference role", "Body silhouette");
   const picture = await viewportScreenshot(page);
   await page
-    .locator("#variation-files")
+    .locator("#variation input[type=file]")
     .setInputFiles({ name: "guide.png", mimeType: "image/png", buffer: picture });
-  await page.waitForSelector("#variation-references button");
+  await page.getByRole("button", { name: /Remove.*guide\.png/ }).waitFor();
   await page.locator("#variation").scrollIntoViewIfNeeded();
   await captureWindow(page, join(out, "direction.png"));
   const items = expected.map((s) => s.trim().replace(/^Pin /, ""));
   async function briefFor(text: string) {
-    await page.waitForSelector("#steering .steer-messages li:has-text('" + text + "')");
     const message = (await agent.call("inbox.read", {})).messages.find((m) =>
       m.text.includes(text),
     );
@@ -128,13 +133,15 @@ export async function verifyVariation(
     assert.deepEqual(Buffer.from(read.base64, "base64"), picture);
     return request;
   }
-  await page.locator("#console-prompt").click();
-  await page.locator("#art select[aria-label='Kind of artwork']").selectOption("variation");
-  await page.locator("#art textarea").fill("Try the artwork direction");
-  await page.locator("#art").getByRole("button", { name: "Send brief" }).click();
+  await page.getByRole("button", { name: /^(Ask qa-agent|Open agent chat)/ }).click();
+  await choose(page, "Kind of artwork", "Variation (geometry proposal)");
+  await page
+    .getByRole("textbox", { name: "Direction", exact: true })
+    .fill("Try the artwork direction");
+  await press(page, "Send brief");
   await briefFor("Try the artwork direction");
-  await page.fill("#steering textarea", "Try the steering direction");
-  await page.click("#steering button:has-text('Send to qa-agent')");
+  await page.getByRole("textbox", { name: "Steering message" }).fill("Try the steering direction");
+  await press(page, "Send to qa-agent");
   const request = await briefFor("Try the steering direction");
   await page.getByRole("button", { name: "Close chat" }).click();
   await press(page, "Keep shape");
@@ -161,12 +168,9 @@ export async function verifyVariation(
   });
   assert.equal(changed.kind, "committed");
   await agent.call("inbox.applied", { messageId: request.messageId, requestId, documentId });
-  const card = page.locator("#proposals .proposal").filter({ hasText: "Stretch protected body" });
-  await card.locator(".protected-warning").waitFor();
-  assert.match(await card.innerText(), /protected geometry:.*p-body/);
-  await card.getByRole("button", { name: "Preview" }).click();
-  await page.waitForSelector("#banner .protected-warning");
+  await page.getByText("Stretch protected body", { exact: true }).waitFor();
+  await page.getByText(/Changes protected parts:.*p-body/).waitFor();
   await captureWindow(page, join(out, "protected-proposal.png"));
-  await page.locator("#banner").getByRole("button", { name: "Reject" }).click();
-  await card.waitFor({ state: "detached" });
+  await press(page, "Discard draft");
+  await page.getByRole("button", { name: "Accept draft" }).waitFor({ state: "hidden" });
 }

@@ -8,6 +8,7 @@ export interface CommandContext {
   state: WindowState;
   store: WindowStore;
   editor: Editor | null;
+  event?: Event;
   viewAction?: { signal?: AbortSignal; display?: DisplayMode };
   offerStage?: (label: string, stage: Stage) => void;
 }
@@ -111,6 +112,7 @@ export function runCommand(
       const signal = agent && text ? session.beginCameraCommand(text) : undefined;
       const result = command.run({
         ...context,
+        ...(source?.event ? { event: source.event } : {}),
         ...(signal ? { viewAction: { ...context.viewAction, signal } } : {}),
         commit,
       });

@@ -13,6 +13,7 @@ export type WorkshopSlot =
   | "draft"
   | "timeline"
   | "chat"
+  | "library"
   | "presenceMenu"
   | "characterMenu";
 

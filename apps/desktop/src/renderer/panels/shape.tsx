@@ -78,6 +78,7 @@ export function mountShape(
   const listeners = new Set<() => void>();
   let sections: readonly { name: string; fields: ReactNode[] }[] = [];
   const values: FormValues = new Map();
+  let draftGraft = false;
   let actionEvent: Event | undefined;
   let valueDocument = "";
 
@@ -835,7 +836,31 @@ export function mountShape(
         key="graft-source"
         value={sourceValue}
         items={sources}
-        onValueChange={(value) => {
+        onValueChange={(value, details) => {
+          const drafting = details.source === "agent";
+          if (drafting && !session.isAgentExecuting()) return;
+          if (drafting && !draftGraft) {
+            draftGraft = true;
+            const previous = {
+              donor,
+              sourcePart,
+              shelfKey,
+              fields: ["Graft a saved partSource character", "Graft a saved partSource part"].map(
+                (key) => [key, values.get(key)] as const,
+              ),
+            };
+            session.resetFieldAfterAct(() => {
+              draftGraft = false;
+              if (ctx.doc?.id !== doc.id) return;
+              request++;
+              ({ donor, sourcePart, shelfKey } = previous);
+              for (const [key, value] of previous.fields) {
+                if (value === undefined) values.delete(key);
+                else values.set(key, value);
+              }
+              render();
+            });
+          }
           const seq = ++request;
           donor = undefined;
           sourcePart = "";
@@ -846,7 +871,7 @@ export function mountShape(
           render();
           if (!value) return;
           const load = entry ? Promise.resolve(entry.doc) : read(value);
-          void load
+          const work = load
             .then((result) => {
               if (seq !== request) return;
               donor = result;
@@ -854,10 +879,11 @@ export function mountShape(
               render();
             })
             .catch((error: unknown) => ctx.showBanner("error", failure(error)));
+          if (drafting) void session.runEdit(async () => work, details, false);
         }}
       >
         <ComboboxLabel>Source character</ComboboxLabel>
-        <div className="core-graft-source">
+        <div className="core-graft-source" data-state={draftGraft ? "draft" : undefined}>
           <ComboboxInput placeholder="Search graft sources" />
           <ComboboxTrigger aria-label="Show graft sources">▾</ComboboxTrigger>
         </div>
@@ -907,11 +933,11 @@ export function mountShape(
             })),
             sourcePart || selected.parts[0]?.id || "",
           );
-      graft.choose("Attachment", graftModes, graftMode, (value) => {
-        graftMode = value;
+      const attachment = graft.choose("Attachment", graftModes, graftMode, (value, source) => {
+        if (source.source !== "agent") graftMode = value;
       });
       const fit =
-        graftMode === "Recut garment pattern"
+        attachment() === "Recut garment pattern"
           ? undefined
           : graft.check("Match destination height", matchHeight);
       graft.action("Graft branch", () => {
@@ -921,10 +947,10 @@ export function mountShape(
           async () => {
             const root = selected.parts.find((q) => q.id === list());
             if (!root) throw new Error("Choose a source part.");
-            matchHeight = fit?.() ?? matchHeight;
+            const match = fit?.() ?? matchHeight;
+            if (!session.isAgentExecuting()) matchHeight = match;
             const shelfDonor = shelf.get(shelfKey);
-            const mode = graftMode;
-            const match = matchHeight;
+            const mode = attachment();
             if (shelfDonor)
               await Promise.all(
                 shelfDonor.doc.assets.map(async (asset) =>

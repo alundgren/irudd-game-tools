@@ -1,0 +1,469 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  Player,
+  Inspector,
+  clampAngle,
+  isPortrait,
+  isSurface,
+  isView,
+  reviewShots,
+  views,
+  viewLabels,
+  type InspectionSheet,
+  type PlayerState,
+  type Surface,
+} from "@irudd/player";
+import type { LibraryEntry } from "../../shared/api.js";
+import { useWorkshopWindow } from "../workshop-context.js";
+import { ActionButton, SwitchField, ValueSlider } from "../ui/controls.js";
+import { Choice } from "./choice.js";
+import { toBase64 } from "../art-files.js";
+import { failure } from "./context.js";
+
+function useEntries() {
+  const { api, state } = useWorkshopWindow();
+  const [entries, setEntries] = useState<readonly LibraryEntry[]>([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    void api
+      .library()
+      .then((next) => {
+        if (active) setEntries(next);
+      })
+      .catch((error: unknown) => {
+        if (active) setError(failure(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [api, state.project, state.libraryFile]);
+  return { entries, error };
+}
+
+function Entries({ recent = false }: { recent?: boolean }) {
+  const { api, state, session, store } = useWorkshopWindow();
+  const { entries, error } = useEntries();
+
+  function choose(entry: LibraryEntry, event: Event) {
+    void session
+      .runEdit(
+        async () => {
+          const result = await api.readLibrary(entry.id);
+          if (result && state.project === store.read().project)
+            store.set({ libraryOpen: true, libraryFile: result });
+        },
+        { event },
+        false,
+      )
+      .catch((error: unknown) => store.set({ status: failure(error) }));
+  }
+
+  return (
+    <ul id={recent ? undefined : "library-list"} className="entries">
+      {error && <li>{error}</li>}
+      {!entries.length && <li>No GLBs yet.</li>}
+      {(recent ? entries.slice(0, 5) : entries).map((entry) => (
+        <li key={entry.id} className={entry.id === state.libraryFile?.entry.id ? "selected" : ""}>
+          <ActionButton
+            tier={3}
+            className="library-file-name"
+            title={entry.name}
+            onClick={(event) => choose(entry, event.nativeEvent)}
+          >
+            {entry.name}
+          </ActionButton>
+          <span className="muted">
+            {entry.origin} · {(entry.byteLength / 1024).toFixed(0)} KiB
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function RecentGlbs() {
+  const { store, state, session } = useWorkshopWindow();
+  return (
+    <>
+      <ActionButton
+        onClick={(event) =>
+          void session.runEdit(
+            () => store.set({ libraryOpen: true }),
+            { event: event.nativeEvent },
+            false,
+          )
+        }
+      >
+        Open library
+      </ActionButton>
+      <Entries key={state.project?.directory} recent />
+    </>
+  );
+}
+
+export function Library() {
+  const { state, editor } = useWorkshopWindow();
+  useEffect(() => {
+    if (!state.libraryOpen) editor?.viewport.request();
+  }, [editor, state.libraryOpen]);
+  return (
+    <main id="library" className="workspace library" aria-label="GLB library" data-panel-interior>
+      {state.libraryVisited && <LibraryControls />}
+    </main>
+  );
+}
+
+function LibraryControls() {
+  const { api, state, session, store } = useWorkshopWindow();
+  const [player, setPlayer] = useState<Player>();
+  const [model, setModel] = useState<PlayerState>();
+  const [surface, setSurface] = useState<Surface>("source");
+  const [note, setNote] = useState("");
+  const [report, setReport] = useState("");
+  const [sheet, setSheet] = useState<InspectionSheet>();
+  const [working, setWorking] = useState(false);
+  const file = state.libraryFile;
+  const info = model?.info;
+
+  const canvas = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    const next = new Player(element, "workshop");
+    next.setPlaying(!matchMedia("(prefers-reduced-motion: reduce)").matches);
+    const unsubscribe = next.subscribe(setModel);
+    setPlayer(next);
+    return () => {
+      unsubscribe();
+      next.dispose();
+    };
+  }, []);
+
+  useEffect(() => player?.setVisible(state.libraryOpen), [player, state.libraryOpen]);
+
+  useEffect(() => {
+    if (!player) return;
+    if (!file) {
+      player.clear();
+      return;
+    }
+    let active = true;
+    void player
+      .load(file.bytes, file.entry.name)
+      .then(() => {
+        if (!active) return;
+        setNote("");
+        setSheet(undefined);
+        setReport("");
+      })
+      .catch((error: unknown) => {
+        if (active) setNote(failure(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [file, player]);
+
+  useEffect(() => player?.setSurface(surface), [player, surface, info]);
+
+  async function pickFile() {
+    const result = await api.openGlb();
+    if (result && state.project === store.read().project) store.set({ libraryFile: result });
+  }
+
+  async function examine(kind: "motion" | "sheet" | "save") {
+    if (!file || !model || !info || info.name !== file.entry.name || working) return;
+    setWorking(true);
+    const workersize = kind === "motion" ? 64 : 512;
+    const inspector = new Inspector(workersize, workersize);
+    try {
+      if (kind === "motion") {
+        await inspector.load(file.bytes, file.entry.name, info.scene);
+        setReport(
+          inspector
+            .measure()
+            .map(
+              (m) =>
+                `${m.clip} · movement ${m.movement.toFixed(3)} m · lowest vertex ${m.lowest.toFixed(3)} m`,
+            )
+            .join("\n") || "No clips.",
+        );
+        return;
+      }
+      const taken = await inspector.sheet(file.bytes, file.entry.name, {
+        scene: info.scene,
+        shots: reviewShots(info, {
+          clip: model.clip,
+          time: model.time,
+          surface,
+          morph: model.morph,
+          gaze: model.gaze,
+          angle: model.angle,
+        }),
+      });
+      if (store.read().libraryFile !== file) return;
+      setSheet(taken);
+      if (kind === "save") {
+        const directory = await api.saveInspection({
+          model: taken.model,
+          metadata: {
+            format: "irudd.inspection-sheet",
+            version: 1,
+            model: taken.model,
+            width: taken.width,
+            height: taken.height,
+            gpu: taken.gpu,
+            info,
+            shots: taken.shots.map(({ png, ...shot }) => ({ ...shot, bytes: png.byteLength })),
+          },
+          images: taken.shots.map(({ view, png }) => ({ view, png })),
+        });
+        setNote(`Saved to ${directory}`);
+      }
+    } catch (error) {
+      setReport(failure(error));
+    } finally {
+      inspector.dispose();
+      setWorking(false);
+    }
+  }
+
+  const surfaces = [
+    { value: "source", label: "File materials" },
+    { value: "clay", label: "Clay" },
+    { value: "ink", label: "Silhouette" },
+  ] as const;
+  const provenance = info?.summary.provenance;
+
+  return (
+    <>
+      <aside className="panel">
+        <h2>Library</h2>
+        <ActionButton
+          id="library-open"
+          yoursOnly
+          onClick={(event) => {
+            if (session.isTrusted(event.nativeEvent))
+              void pickFile().catch((error: unknown) => setNote(failure(error)));
+          }}
+        >
+          Open GLB…
+        </ActionButton>
+        <Entries />
+      </aside>
+      <section className="viewport-wrap">
+        <div id="player" ref={canvas} className="viewport" aria-label="GLB player" />
+      </section>
+      <aside className="panel side">
+        <h2>Player</h2>
+        <div id="player-controls" className="collab-fields">
+          <p className="pl-status" role="status">
+            {(file && note) ||
+              (info
+                ? `${info.name} · ${info.heightMetres.toFixed(3)} m · ${info.skeletons} skeletons · ${info.clips.length} clips`
+                : "Open a GLB file.")}
+          </p>
+          {info && model && player && (
+            <>
+              <p>
+                {info.triangles.toLocaleString()} triangles · {info.meshes} meshes ·{" "}
+                {info.drawnMaterials} materials · {(info.summary.byteLength / 1024).toFixed(0)} KiB
+              </p>
+              <p className="pl-origin">
+                {provenance
+                  ? `Workshop export: ${provenance.document} revision ${provenance.revision}, ${provenance.preset} preset, build ${provenance.build.slice(0, 12)}`
+                  : `No workshop recipe in this file${info.summary.generator ? ` (made by ${info.summary.generator})` : ""}.`}
+              </p>
+              {info.summary.scenes.length > 1 && (
+                <Choice
+                  label="Scene"
+                  value={String(info.scene)}
+                  onChange={(value) => player.showScene(Number(value))}
+                  items={info.summary.scenes.map((label, index) => ({
+                    value: String(index),
+                    label,
+                  }))}
+                />
+              )}
+              <Choice
+                label="Camera"
+                value={model.view ?? "free"}
+                onChange={(value) => {
+                  if (isView(value)) player.view(value);
+                }}
+                items={[
+                  ...views.map((value) => ({
+                    value,
+                    label: viewLabels[value],
+                    disabled: !info.face && isPortrait(value),
+                  })),
+                  { value: "free", label: "Free orbit", disabled: true },
+                ]}
+              />
+              {model.view === "portrait-angle" && (
+                <div className="collab-fields">
+                  <ValueSlider
+                    label="Camera turn (°)"
+                    min={-180}
+                    max={180}
+                    step={1}
+                    value={model.angle.yaw}
+                    onValueChange={(yaw) =>
+                      player.view("portrait-angle", clampAngle({ ...model.angle, yaw }))
+                    }
+                  />
+                  <ValueSlider
+                    label="Camera elevation (°)"
+                    min={-80}
+                    max={80}
+                    step={1}
+                    value={model.angle.pitch}
+                    onValueChange={(pitch) =>
+                      player.view("portrait-angle", clampAngle({ ...model.angle, pitch }))
+                    }
+                  />
+                </div>
+              )}
+              <Choice
+                label="Surface"
+                value={surface}
+                items={surfaces}
+                onChange={(value) => {
+                  if (isSurface(value)) setSurface(value);
+                }}
+              />
+              {info.gaze && (
+                <div className="collab-fields">
+                  <ValueSlider
+                    label="Look across"
+                    min={-100}
+                    max={100}
+                    value={model.gaze.x * 100}
+                    onValueChange={(x) => player.setGaze(x / 100, model.gaze.y)}
+                  />
+                  <ValueSlider
+                    label="Look up or down"
+                    min={-100}
+                    max={100}
+                    value={model.gaze.y * 100}
+                    onValueChange={(y) => player.setGaze(model.gaze.x, y / 100)}
+                  />
+                </div>
+              )}
+              {info.expressions.length > 0 && (
+                <Choice
+                  label="Facial expression"
+                  value={model.morph ?? "rest"}
+                  onChange={(value) => player.setMorph(value === "rest" ? null : value)}
+                  items={[
+                    { value: "rest", label: "Rest" },
+                    ...info.expressions.map((value) => ({
+                      value,
+                      label: value === "BrowLift" ? "Raise brows" : value,
+                    })),
+                  ]}
+                />
+              )}
+              {info.clips.length > 0 && (
+                <>
+                  <Choice
+                    label="Clip"
+                    value={model.clip ?? "rest"}
+                    onChange={(value) => player.setClip(value === "rest" ? null : value)}
+                    items={[
+                      { value: "rest", label: "Rest pose" },
+                      ...info.clips.map(({ name, duration }) => ({
+                        value: name,
+                        label: `${name} (${duration.toFixed(2)} s)`,
+                      })),
+                    ]}
+                  />
+                  <SwitchField
+                    label="Play"
+                    checked={model.playing}
+                    onCheckedChange={(value) => player.setPlaying(value)}
+                  />
+                  <ValueSlider
+                    label="Clip time"
+                    min={0}
+                    max={1}
+                    step={0.001}
+                    value={model.time}
+                    onValueChange={(value) => player.setTime(value)}
+                  />
+                </>
+              )}
+              <div className="row-actions">
+                <ActionButton
+                  disabled={working || !info.clips.length}
+                  onClick={(event) =>
+                    void session.runEdit(
+                      () => examine("motion"),
+                      { event: event.nativeEvent },
+                      false,
+                    )
+                  }
+                >
+                  Check motion
+                </ActionButton>
+                <ActionButton
+                  disabled={working}
+                  onClick={(event) =>
+                    void session.runEdit(
+                      () => examine("sheet"),
+                      { event: event.nativeEvent },
+                      false,
+                    )
+                  }
+                >
+                  Inspection sheet
+                </ActionButton>
+                <ActionButton
+                  id="save-sheet"
+                  yoursOnly
+                  disabled={working || !state.project}
+                  onClick={(event) => {
+                    if (session.isTrusted(event.nativeEvent)) void examine("save");
+                  }}
+                >
+                  Save inspection sheet
+                </ActionButton>
+              </div>
+            </>
+          )}
+          {working && <p role="status">Inspecting {file?.entry.name}…</p>}
+          {file && report && <pre className="pl-report">{report}</pre>}
+          {file && sheet && <PlayerSheet sheet={sheet} />}
+        </div>
+      </aside>
+    </>
+  );
+}
+
+function PlayerSheet({ sheet }: { sheet: InspectionSheet }) {
+  const images = useMemo(
+    () =>
+      sheet.shots.map((shot, index) => ({
+        key: `${shot.requested}:${index}`,
+        url: "data:image/png;base64," + toBase64(shot.png),
+        label:
+          viewLabels[shot.view] +
+          (shot.angle ? ` ${shot.angle.yaw}°/${shot.angle.pitch}°` : "") +
+          (shot.view === shot.requested ? "" : ` (no face for ${viewLabels[shot.requested]})`),
+      })),
+    [sheet],
+  );
+  return (
+    <div className="pl-shots">
+      {images.map(({ key, url, label }) => (
+        <figure key={key}>
+          <img src={url} alt={`${label} view`} />
+          <figcaption>{label}</figcaption>
+        </figure>
+      ))}
+      <p>
+        {sheet.width}×{sheet.height} px · {sheet.gpu.renderer}
+        {sheet.gpu.software ? " (software fallback)" : ""}
+      </p>
+    </div>
+  );
+}

@@ -1292,13 +1292,18 @@ export class EditorViewport {
   proposalGuide() {
     const built = this.built;
     if (!built) throw new Error("Open the proposal before requesting a refinement.");
-    const regions: { id: string; pivot: number[]; bounds: number[][] | null }[] = [];
-    const surfaceMarks: { name: string; region: string; world: number[] }[] = [];
+    type Point = [number, number, number];
+    const regions: { id: string; pivot: Point; bounds: [Point, Point] | null }[] = [];
+    const surfaceMarks: { name: string; region: string; world: Point }[] = [];
     const roots = new Map([...built.parts].map(([id, p]) => [p.object, id]));
     built.group.updateWorldMatrix(true, true);
     for (const [id, part] of built.parts) {
       const box = new T.Box3(),
-        round = (v: T.Vector3) => v.toArray().map((n) => Number(n.toFixed(3)));
+        round = (v: T.Vector3): Point => [
+          Number(v.x.toFixed(3)),
+          Number(v.y.toFixed(3)),
+          Number(v.z.toFixed(3)),
+        ];
       function visit(node: T.Object3D) {
         if (!node.visible || (node !== part.object && roots.has(node))) return;
         if (isMesh(node)) {
