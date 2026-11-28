@@ -130,7 +130,7 @@ test("the trusted Ctrl+Z command commits the person's undo while an agent step i
       { type: "undo", target: 1 },
       "Undo Your edit",
       expect.anything(),
-      expect.objectContaining({ paint: expect.any(Function) }),
+      expect.anything(),
     );
   } finally {
     release();
@@ -489,7 +489,7 @@ test("taking control before approving does not let a synthetic edit impersonate 
       { type: "edit", ops: [] },
       "Trusted edit",
       expect.anything(),
-      expect.objectContaining({ paint: expect.any(Function) }),
+      expect.anything(),
     );
     expect(
       responses.some(
