@@ -14,7 +14,7 @@ import { SurfacePanel } from "../../src/renderer/panels/core-surface.js";
 import { ActionButton } from "../../src/renderer/ui/controls.js";
 import assert from "node:assert/strict";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { character, generatedCharacter, viewportFixture, coreFixture } from "./core-fixture.js";
 
 function isMesh(object: Object3D | undefined): object is Mesh {
@@ -75,16 +75,31 @@ test("the default detail origin lies on the rendered parent surface", () => {
   }
 });
 
+test("the agent Add part control attaches at the viewport's default contact", async () => {
+  const doc = character("arched-glider");
+  const parent = doc.parts.find((part) => part.parent === null);
+  assert.ok(parent);
+  const viewport = viewportFixture();
+  const detailAtViewCentre = vi.fn(addDetail);
+  Object.assign(viewport, { detailAtViewCentre });
+  const core = await coreFixture(doc, viewport);
+  try {
+    core.store.switchStage("refine");
+    core.store.set({ selection: parent.id });
+    core.render(<PartBuild />);
+    await core.drive("New part shape", "setValue", ["sweep"]);
+    await core.drive("Add part", "press", undefined, 1);
+    expect(detailAtViewCentre).toHaveBeenCalledOnce();
+    expect(detailAtViewCentre).toHaveBeenCalledWith(parent, "sweep");
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+});
+
 test("Part controls and the Tree route selection and edits through the session", async () => {
   const doc = character("arched-glider");
-  const viewport = viewportFixture();
-  Object.assign(viewport, {
-    detailAtViewCentre: (
-      part: Parameters<typeof addDetail>[0],
-      shape: Parameters<typeof addDetail>[1],
-    ) => addDetail(part, shape),
-  });
-  const core = await coreFixture(doc, viewport);
+  const core = await coreFixture(doc);
   try {
     const part = doc.parts.find(({ parent }) => parent !== null);
     assert.ok(part);
@@ -126,8 +141,7 @@ test("Part controls and the Tree route selection and edits through the session",
     chip.unmount();
 
     const panels = core.render(<PartBuild />);
-    await core.drive("New part shape", "setValue", ["sweep"]);
-    for (const action of ["Add part", "Mirror branch", "Duplicate branch", "Remove branch"])
+    for (const action of ["Mirror branch", "Duplicate branch", "Remove branch"])
       await core.drive(action, "press", undefined, 1);
     panels.unmount();
 
