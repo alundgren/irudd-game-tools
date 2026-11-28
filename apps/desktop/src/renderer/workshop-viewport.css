@@ -107,6 +107,11 @@
   white-space: nowrap;
 }
 
+.hudbar .viewport-hud-button[aria-pressed="true"] {
+  border-color: var(--you);
+  color: var(--you);
+}
+
 .viewport-hud-icon {
   flex: 0 0 auto;
   width: 15px;
