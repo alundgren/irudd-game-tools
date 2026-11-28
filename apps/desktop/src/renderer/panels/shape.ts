@@ -58,13 +58,14 @@ const modes = [
   "Draw",
   "Mark",
 ] as const;
-type Mode = (typeof modes)[number];
+export type ShapeMode = (typeof modes)[number];
 
 export function mountShape(
   ctx: PanelContext,
   viewport: EditorViewport,
   read: (id: string) => Promise<CharacterDocument>,
   registry: () => Registry,
+  changed: (mode: ShapeMode) => void,
 ) {
   const panel = byId("shape-editor", HTMLDetailsElement),
     body = panel.querySelector("div");
@@ -73,7 +74,7 @@ export function mountShape(
   const overlay = el("div", { className: "shape-overlay" });
   host.append(overlay);
   const opened = new Set(["Edit mode"]);
-  let mode: Mode = "Select",
+  let mode: ShapeMode = "Select",
     donor: CharacterDocument | undefined,
     request = 0,
     pending = false;
@@ -225,6 +226,12 @@ export function mountShape(
     true,
   );
   let lastId: string | undefined;
+  function setMode(next: ShapeMode) {
+    pin = undefined;
+    mode = next;
+    render();
+  }
+
   function render() {
     stop();
     if (placementDown) placementDown = undefined;
@@ -248,6 +255,7 @@ export function mountShape(
     }
     panel.hidden = !doc || Boolean(viewport.motion);
     viewport.setLocations(panel.open && !viewport.motion);
+    changed(mode);
     if (!doc || !body || !view || viewport.motion || !viewport.shows(doc)) return;
     const p = ctx.part(ctx.selection ?? ""),
       base = { documentId: doc.id, revision: view.revision };
@@ -338,11 +346,7 @@ export function mountShape(
         mode,
       );
     f.rows.append(field("Shape mode", m.input));
-    m.input.onchange = () => {
-      pin = undefined;
-      mode = m.read();
-      render();
-    };
+    m.input.onchange = () => setMode(m.read());
     function hint(text: string) {
       f.rows.append(el("p", { className: "muted", text }));
     }
@@ -886,6 +890,10 @@ export function mountShape(
   panel.ontoggle = render;
   return {
     render,
+    setMode: (next: ShapeMode) => {
+      if (next !== "Select") panel.open = true;
+      setMode(next);
+    },
     place: () => {
       for (const f of projectHandle) f();
     },

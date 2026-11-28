@@ -1,0 +1,943 @@
+import { paintNudge } from "@irudd/character/paint-nudge";
+import { formGenerator, creatureGenerator } from "@irudd/character/creature";
+import "@irudd/player/player.css";
+import {
+  commandFormat,
+  commandVersion,
+  createRegistry,
+  familyFeatures,
+  frameCreature,
+  readDocument,
+  type CharacterDocument,
+  type Part,
+} from "@irudd/document";
+import { inspectProposalExport } from "@irudd/character/proposal-export";
+import { domRaster } from "@irudd/character";
+import { humanAdultGenerator, humanAdultId, loadHumanPacks } from "@irudd/character/human";
+import {
+  loadHumanPaint,
+  prepareHumanPaint,
+  type HumanPaintSources,
+} from "@irudd/character/human/paint";
+import type { ApplyResult, InspectView } from "@irudd/workshop/contract";
+import type { AppInfo, DesktopApi, ProjectState } from "../shared/api.js";
+import { workshop } from "./bridge.js";
+import { byId, button } from "./dom.js";
+import { mountArt } from "./art.js";
+import { readImageChunks } from "./art-files.js";
+import { ViewportPaint } from "./viewport-paint.js";
+import { mountSteering } from "./steering.js";
+import { mountUpdates } from "./update.js";
+import { mountMotion } from "./panels/motion.js";
+import { EditorViewport, type Tool, type Transform } from "./viewport.js";
+
+import { mountDisplay } from "./panels/display.js";
+import { mountOutliner } from "./panels/outliner.js";
+import { mountProperties } from "./panels/properties.js";
+import { mountProposals } from "./panels/proposals.js";
+import { mountHistory } from "./panels/history.js";
+import { mountAgents } from "./panels/agents.js";
+import { mountVariation } from "./panels/variation.js";
+import { mountPortrait } from "./panels/portrait.js";
+import { mountShape } from "./panels/shape.js";
+import { mountSurface } from "./panels/surface.js";
+import { mountWardrobe } from "./panels/wardrobe.js";
+import { mountCreature } from "./panels/creature.js";
+import { mountHuman } from "./panels/human.js";
+import { mountStart } from "./panels/start.js";
+import { mountLibrary } from "./panels/library.js";
+import { describe, failure, type PanelContext } from "./panels/context.js";
+import type { WindowSession } from "./window-session.js";
+import type { WindowStore } from "./window-state.js";
+
+export function mountEditor(
+  sourceApi: DesktopApi,
+  viewportElement: HTMLDivElement,
+  store: WindowStore,
+  session: WindowSession,
+) {
+  const listeners = new Set<() => void>();
+  let disposed = false;
+  function listen<T>(
+    start: (listener: (value: T) => void) => () => void,
+    callback: (value: T) => void,
+  ) {
+    const stop = start((value) => {
+      if (!disposed) callback(value);
+    });
+    listeners.add(stop);
+    return () => {
+      listeners.delete(stop);
+      stop();
+    };
+  }
+  const api: DesktopApi = {
+    ...sourceApi,
+    onCommit: (listener) => listen((notify) => sourceApi.onCommit(notify), listener),
+    onSteer: (listener) => listen((notify) => sourceApi.onSteer(notify), listener),
+    onUpdate: (listener) => listen((notify) => sourceApi.onUpdate(notify), listener),
+    onTorsoStudy: (listener) =>
+      listen<void>((notify) => sourceApi.onTorsoStudy(() => notify(undefined)), listener),
+  };
+  const host = workshop(api);
+  const viewportPaint = new ViewportPaint((digest) => api.bundledImage(digest));
+  let displaySequence = 0;
+  let headRequest = 0;
+  let listRequest = 0;
+  let registry = createRegistry({ features: familyFeatures, generators: [frameCreature] });
+
+  let app: AppInfo | undefined;
+  let project: ProjectState["project"] = null;
+  let documentId: string | undefined;
+  let view: InspectView | undefined;
+  let doc: CharacterDocument | undefined;
+  let dragBase: { documentId: string; revision: number; part: string } | undefined;
+  let busy = false;
+
+  const statusRight = byId("status-right", HTMLSpanElement);
+  const banner = byId("banner", HTMLDivElement);
+
+  function say(text: string): void {
+    store.set({ status: text });
+  }
+
+  function showBanner(kind: "info" | "error", ...content: (Node | string)[]): void {
+    banner.className = kind === "error" ? "banner error" : "banner";
+    banner.replaceChildren(...content, button("Dismiss", hideBanner));
+    banner.hidden = false;
+  }
+
+  function hideBanner(): void {
+    banner.hidden = true;
+    banner.replaceChildren();
+  }
+
+  const viewport = new EditorViewport(viewportElement, {
+    onPick: (part) => selectPart(part),
+    onDragStart: (part) => {
+      dragBase = view && documentId ? { documentId, revision: view.revision, part } : undefined;
+    },
+    onDragEnd: (part, transform) => {
+      const base = dragBase;
+      dragBase = undefined;
+      if (transform && base && base.part === part) void gesture(part, transform, base);
+    },
+  });
+
+  function setTool(tool: Tool): void {
+    if (store.read().shapeMode !== "Select") shape.setMode("Select");
+    viewport.setTool(tool);
+    store.set({ tool });
+  }
+
+  function selectPart(part: string | null): void {
+    viewport.select(part);
+    store.set({
+      selection: viewport.selection,
+      ...(part && store.read().stage === "refine" && store.read().tab !== "all"
+        ? { tab: "part" }
+        : {}),
+    });
+    outliner.select(part);
+    wardrobe.render();
+    surface.render();
+    shape.render();
+    portrait.render();
+    properties.render();
+    variation.render();
+    art.redraw();
+  }
+
+  function requestId(): string {
+    return `desk-${crypto.randomUUID()}`;
+  }
+
+  async function commit(
+    command: Record<string, unknown>,
+    what: string,
+    base?: { readonly documentId: string; readonly revision: number },
+  ): Promise<boolean> {
+    if (session.isAgentExecuting()) {
+      say("Character edits from an agent step must go through the shared session.");
+      return false;
+    }
+    return commitPerson(command, what, base);
+  }
+
+  async function commitPerson(
+    command: Record<string, unknown>,
+    what: string,
+    base?: { readonly documentId: string; readonly revision: number },
+  ): Promise<boolean> {
+    if (disposed || !view || !documentId || busy) return false;
+    if (base && (base.documentId !== documentId || base.revision !== view.revision)) {
+      showBanner("error", `${what} was not applied: the character changed while you worked.`);
+      await loadDocument();
+      return false;
+    }
+    if (
+      proposals.active &&
+      command["type"] !== "proposal.accept" &&
+      command["type"] !== "proposal.refine" &&
+      command["type"] !== "proposal.discard"
+    ) {
+      showBanner("error", "Leave the proposal preview before editing.");
+      void showHead();
+      return false;
+    }
+    busy = true;
+    const request = {
+      format: commandFormat,
+      version: commandVersion,
+      requestId: requestId(),
+      documentId: base?.documentId ?? documentId,
+      expectedRevision:
+        command["type"] === "proposal.refine"
+          ? (view.proposals.find((p) => p.id === command["proposal"])?.baseRevision ??
+            view.revision)
+          : (base?.revision ?? view.revision),
+      command,
+    };
+    let result: ApplyResult;
+    try {
+      result = await host.call("apply", { request });
+    } catch (error) {
+      busy = false;
+      showBanner("error", `${what} failed: ${failure(error)}`);
+      void showHead();
+      return false;
+    }
+    busy = false;
+    if (result.kind === "rejected") {
+      const stale = result.diagnostics.some((d) => d.code === "stale-revision");
+      showBanner(
+        "error",
+        stale
+          ? `${what} was not applied: the document changed while you worked. It now shows the latest revision.`
+          : `${what} was refused: ${describe(result.diagnostics)}`,
+      );
+      await loadDocument();
+      return false;
+    }
+    say(`${what} · revision ${result.receipt.revision}`);
+    await loadDocument(command["type"] === "edit");
+    return true;
+  }
+
+  session.setPersonCommit(commitPerson);
+  session.setCapture((longEdge) =>
+    viewport.capture("current", false, { includeOverlays: true, longEdge }),
+  );
+  session.setCamera(() => viewport.sessionCamera());
+
+  function part(id: string): Part | undefined {
+    return doc?.parts.find((p) => p.id === id);
+  }
+
+  async function gesture(
+    id: string,
+    transform: Transform,
+    base: { readonly documentId: string; readonly revision: number },
+  ): Promise<void> {
+    const label = part(id)?.label ?? id;
+    const verb =
+      transform.kind === "translate" ? "Move" : transform.kind === "rotate" ? "Rotate" : "Resize";
+    const op =
+      transform.kind === "translate"
+        ? { op: "part.transform", part: id, translate: transform.translate }
+        : transform.kind === "rotate"
+          ? { op: "part.transform", part: id, rotate: transform.rotate }
+          : { op: "part.transform", part: id, scale: transform.scale };
+    await commit(
+      { type: "edit", ops: [op], summary: `${verb} ${label}` },
+      `${verb} ${label}`,
+      base,
+    );
+  }
+
+  async function rename(id: string, label: string): Promise<void> {
+    const trimmed = label.trim();
+    if (!trimmed || trimmed === part(id)?.label) return;
+    await commit(
+      {
+        type: "edit",
+        ops: [{ op: "part.rename", part: id, label: trimmed }],
+        summary: `Rename to ${trimmed}`,
+      },
+      `Rename to ${trimmed}`,
+    );
+  }
+
+  const panels: PanelContext = {
+    api,
+    host,
+    get doc() {
+      return doc;
+    },
+    get humanBody() {
+      return viewport.human;
+    },
+    get project() {
+      return project;
+    },
+    get view() {
+      return view;
+    },
+    get documentId() {
+      return documentId;
+    },
+    get selection() {
+      return viewport.selection;
+    },
+    part,
+    selectPart,
+    rename,
+    commit,
+    say,
+    showBanner,
+  };
+
+  mountDisplay(viewport);
+  const motion = mountMotion(panels, viewport);
+  const outliner = mountOutliner(panels);
+  const properties = mountProperties(panels);
+  const variation = mountVariation(panels, () => proposals.render());
+  const proposals = mountProposals(panels, {
+    protectedParts: (id: string): readonly string[] => [
+      ...(variation.current()?.protected ?? []),
+      ...art.protectedParts(id),
+    ],
+    thumbnail: () => viewport.comparisonImage(),
+    guide: () => viewport.proposalGuide(),
+    reference: (rear) => viewport.measuredView(null, rear),
+    createCopy: (source, label) => createCopy(source, label, true),
+    enrich: variation.enrich,
+    originalBrief: (id) => art.originalBrief(id),
+    selectedAgent: () => art.selectedAgent(),
+    async inspect(doc, revision, previous) {
+      const { textures } = await viewportPaint.prepare(host, doc);
+      const human = viewport.human;
+      const humanPaint = await adultPaint;
+      return inspectProposalExport(
+        doc,
+        {
+          preset: "game",
+          revision,
+          build: "desktop",
+          textures,
+          ...(human ? { human } : {}),
+          ...(humanPaint ? { humanPaint } : {}),
+        },
+        previous,
+      );
+    },
+    registry: () => registry,
+    displayDocument,
+    showHead,
+    hideBanner,
+  });
+  async function createCopy(source: CharacterDocument, label: string, resumeOriginal = false) {
+    const original = documentId;
+    const id = "doc-" + crypto.randomUUID().slice(0, 12),
+      projectAtStart = project;
+    const result = await host.call("apply", {
+      request: {
+        format: commandFormat,
+        version: commandVersion,
+        requestId: requestId(),
+        documentId: id,
+        expectedRevision: 0,
+        command: {
+          type: "document.create",
+          document: { ...source, id, label: label.trim().slice(0, 120) },
+        },
+      },
+    });
+    if (result.kind === "rejected") throw new Error(describe(result.diagnostics));
+    if (project !== projectAtStart) return undefined;
+    proposals.reset();
+    hideBanner();
+    viewport.select(null);
+    await loadDocuments(resumeOriginal ? original : id);
+    viewport.frame();
+    return id;
+  }
+  const portrait = mountPortrait(
+    panels,
+    viewport,
+    async (source, label) => !!(await createCopy(source, label)),
+  );
+  const history = mountHistory(panels);
+  const shape = mountShape(
+    panels,
+    viewport,
+    async (id) => {
+      const view = await host.call("inspect", { documentId: id });
+      const result = readDocument(view.document, { registry });
+      if (!result.ok) throw new Error(describe(result.diagnostics));
+      return result.value;
+    },
+    () => registry,
+    (shapeMode) => store.set({ shapeMode }),
+  );
+  const surface = mountSurface(
+    panels,
+    (face, pivot) => viewport.accessoryAnchor(face, pivot),
+    (id) => viewport.fitEyes(id),
+    (p) => viewport.fitHand(p),
+  );
+  const wardrobe = mountWardrobe(panels, (host, kind, color) => viewport.cut(host, kind, color));
+  const creature = mountCreature(
+    panels,
+    () => variation.current()?.direction,
+    viewport,
+    (p, label) => start.fromPlan(p, label),
+  );
+  viewport.onFrame = () => {
+    creature.place();
+    shape.place();
+    session.notifyCamera();
+  };
+  const human = mountHuman(panels, () => variation.current()?.direction);
+  const library = mountLibrary(panels, () => viewport.request(), proposals.inspectVisible, {
+    viewChanged: (libraryOpen) => store.set({ libraryOpen }),
+    exported: (id) => store.markExported(id),
+  });
+  const start = mountStart(
+    panels,
+    async (id) => {
+      viewport.select(null);
+      await loadDocuments(id);
+      if (store.read().stage === "start") store.switchStage("draft");
+      viewport.frame();
+    },
+    (angle) => viewport.setAngle(angle),
+  );
+
+  const steering = mountSteering(byId("steering", HTMLDivElement), {
+    host,
+    documentId: () => documentId,
+    variationBrief: (text) => {
+      const settings = variation.current();
+      if (
+        !documentId ||
+        !view ||
+        !settings ||
+        !(settings.direction || settings.protected.size || settings.references.length)
+      )
+        return undefined;
+      return variation.enrich({
+        format: "irudd.art-brief",
+        version: 1,
+        kind: "variation",
+        fromSteer: true,
+        documentId,
+        revision: view.revision,
+        direction: text,
+        attachments: [],
+      });
+    },
+    failure,
+  });
+
+  const art = mountArt(byId("art", HTMLDivElement), {
+    host,
+    api,
+    current: () =>
+      documentId && view?.documentId === documentId && doc
+        ? { documentId, revision: view.revision, doc }
+        : undefined,
+    enrich: variation.enrich,
+    locks: () => variation.current()?.protected ?? new Set(),
+    onRequests: () => proposals.render(),
+    selection: () => viewport.selection,
+    measured: async (target, rear, nudge) => {
+      if (busy || proposals.active || viewport.dragging || !doc || !viewport.shows(doc))
+        throw new Error("Finish the edit before capturing the character.");
+      if (!nudge) return viewport.measuredView(target, rear);
+      const original = doc;
+      const nudged = paintNudge(original, nudge.target, nudge.amounts).document;
+      if (!(await displayDocument(nudged)))
+        throw new Error("The character changed during capture.");
+      try {
+        return await viewport.measuredView(target, rear);
+      } finally {
+        if (doc === original && viewport.shows(nudged)) await displayDocument(original);
+      }
+    },
+    capture: async (side, frameHead) => {
+      if (busy || proposals.active || viewport.dragging || !doc || !viewport.shows(doc))
+        throw new Error(
+          "Finish the edit or leave the proposal preview before capturing the committed character.",
+        );
+      return viewport.capture(side, frameHead);
+    },
+    picture: (digest) =>
+      readImageChunks(digest, (offset) => host.call("project.image", { digest, offset })),
+    failure,
+  });
+  api.onSteer((notice) => {
+    store.set({ steer: notice });
+    steering.notice(notice);
+    art.notice(notice);
+  });
+  const agents = mountAgents(panels, () => Promise.all([steering.refresh(), art.refresh()]));
+
+  const onFocus = () => {
+    if (!project) return;
+    void agents.render();
+    void steering.refresh();
+    void art.refresh();
+  };
+  window.addEventListener("focus", onFocus);
+  api.onCommit((notice) => {
+    if (notice.documentId === documentId) void art.refresh();
+  });
+
+  const projectLabel = byId("project-label", HTMLSpanElement);
+  const documentSelect = byId("document", HTMLSelectElement);
+  function syncCharacterFiles(): void {
+    const save = document.getElementById("character-save");
+    const open = document.getElementById("character-open");
+    if (save instanceof HTMLButtonElement) save.disabled = !project || !documentId || !view;
+    if (open instanceof HTMLButtonElement) open.disabled = !project;
+  }
+
+  function renderAll(): void {
+    store.set({ documentId, document: doc, inspect: view, selection: viewport.selection });
+    start.render();
+    human.render();
+    creature.render();
+    wardrobe.render();
+    surface.render();
+    shape.render();
+    portrait.render();
+    library.render();
+    syncCharacterFiles();
+    outliner.render();
+    properties.render();
+    variation.render();
+    proposals.render();
+    history.render();
+    art.redraw();
+    const res = viewport.resolution;
+    statusRight.textContent = [
+      view ? `revision ${view.revision}` : "",
+      view ? `access ${view.access.mode}` : "",
+      project
+        ? project.mode === "host"
+          ? "this window hosts the project"
+          : "attached to the project's host"
+        : "",
+      `viewport ${res.width}×${res.height} px`,
+      app ? `Electron ${app.versions.electron}` : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    renderUpgrade();
+  }
+
+  function renderUpgrade(): void {
+    if (!view || !documentId || view.access.mode !== "upgrade-required" || proposals.active) return;
+    const base = { documentId, revision: view.revision };
+    statusRight.prepend(
+      button(
+        "Upgrade to edit",
+        () => void commit({ type: "document.upgrade" }, "Upgrade", base),
+        "Save the updated character as one new revision. Earlier revisions stay in history.",
+      ),
+      " ",
+    );
+  }
+
+  let adultPaint: Promise<HumanPaintSources> | undefined;
+
+  async function displayDocument(character: CharacterDocument | undefined): Promise<boolean> {
+    const seq = ++displaySequence;
+    const element = viewportElement;
+    element.inert = true;
+    try {
+      const preparing = character && viewportPaint.prepare(host, character);
+      const finish = preparing ? await preparing : undefined;
+      const body = viewport.human;
+      const paint =
+        body &&
+        (character?.generation?.generator === humanAdultId ||
+          character?.parts.some((p) => p.features["human.region-copy"]))
+          ? await (adultPaint ??= loadHumanPaint((file) => api.humanPack(file))
+              .then((pack) => prepareHumanPaint(domRaster(), pack, body))
+              .catch((error: unknown) => {
+                adultPaint = undefined;
+                throw error;
+              }))
+          : undefined;
+      if (seq !== displaySequence) return false;
+      viewport.show(character, registry, finish, paint);
+      motion.render();
+      return true;
+    } catch (error) {
+      if (seq !== displaySequence) return false;
+      throw error;
+    } finally {
+      if (seq === displaySequence) element.inert = false;
+    }
+  }
+
+  async function showHead(): Promise<void> {
+    try {
+      await displayDocument(doc);
+    } catch (error) {
+      viewport.show(undefined, registry);
+      motion.render();
+      showBanner("error", `Cannot render this character: ${failure(error)}`);
+    }
+  }
+
+  let restoreStageOnLoad = false;
+
+  async function readHead(
+    id: string,
+    previous: InspectView | undefined,
+    incremental: boolean,
+  ): Promise<InspectView> {
+    if (incremental && previous?.documentId === id && previous.journal) {
+      const [current, changes] = await Promise.all([
+        host.call("current", { documentId: id }),
+        host.call("changes", { documentId: id, since: previous.revision }),
+      ]);
+      if (
+        current.journal &&
+        current.revision === changes.revision &&
+        current.journal.sequence - previous.journal.sequence === changes.deltas.length &&
+        current.revision - previous.revision === changes.deltas.length &&
+        changes.deltas.every(({ kind }) => kind === "edit")
+      ) {
+        const history = changes.deltas.map(({ changes: _changes, ...item }) => item);
+        return {
+          ...current,
+          history: [...previous.history, ...history],
+          proposals: previous.proposals,
+        };
+      }
+    }
+    return host.call("inspect", { documentId: id });
+  }
+
+  async function loadDocument(incremental = false): Promise<void> {
+    const seq = ++headRequest;
+    if (store.read().documentId !== documentId || restoreStageOnLoad) {
+      store.restoreStage(documentId);
+      store.set({ documentId, inspect: undefined, document: undefined, selection: null });
+      restoreStageOnLoad = false;
+    }
+    if (disposed) return;
+    if (!documentId) {
+      view = undefined;
+      doc = undefined;
+      await displayDocument(undefined);
+      renderAll();
+      return;
+    }
+    const previous = view;
+    const previousDoc = doc;
+    try {
+      const inspected = await readHead(documentId, previous, incremental);
+      if (seq !== headRequest || inspected.documentId !== documentId) return;
+      view = inspected;
+    } catch (error) {
+      showBanner("error", `Cannot read the document: ${failure(error)}`);
+      return;
+    }
+    doc =
+      previous?.documentId === view.documentId &&
+      view.documentDigest !== null &&
+      previous.documentDigest === view.documentDigest
+        ? previousDoc
+        : undefined;
+    if (view.document && !doc) {
+      const read = readDocument(view.document, { registry });
+      if (read.ok) {
+        doc = read.value;
+        const option = documentSelect.selectedOptions[0];
+        if (option?.value === documentId) option.text = `${doc.label} · r${view.revision}`;
+      } else
+        showBanner("error", `This build cannot show the document: ${describe(read.diagnostics)}`);
+    }
+    if (!proposals.active && (!doc || !viewport.shows(doc))) await showHead();
+    renderAll();
+  }
+
+  async function loadDocuments(select?: string): Promise<void> {
+    const seq = ++listRequest;
+    if (!project) {
+      store.set({ characters: [] });
+      documentSelect.replaceChildren(new Option("No project", ""));
+      documentId = undefined;
+      await loadDocument();
+      return;
+    }
+    const list = await host.call("documents", {});
+    if (seq !== listRequest) return;
+    store.set({ characters: list });
+    documentSelect.replaceChildren(
+      ...(list.length ? [] : [new Option("No characters yet", "")]),
+      ...list.map((d) => new Option(`${d.label ?? d.documentId} · r${d.revision}`, d.documentId)),
+    );
+    const keep = select ?? documentId;
+    documentId = list.some((d) => d.documentId === keep) ? keep : list[0]?.documentId;
+    documentSelect.value = documentId ?? "";
+    await loadDocument();
+  }
+
+  documentSelect.onchange = () => {
+    documentId = documentSelect.value || undefined;
+    proposals.reset();
+    hideBanner();
+    viewport.select(null);
+    void loadDocument().then(() => (project ? art.refresh() : undefined));
+    if (project) void steering.refresh();
+  };
+
+  async function adopt(state: ProjectState): Promise<void> {
+    if (disposed) return;
+    headRequest++;
+    listRequest++;
+    displaySequence++;
+    proposals.reset();
+    viewportPaint.reset();
+    variation.reset();
+    if (project?.directory !== state.project?.directory) {
+      session.disconnect();
+      restoreStageOnLoad = true;
+      store.set({
+        documentId: undefined,
+        document: undefined,
+        inspect: undefined,
+        selection: null,
+      });
+    }
+    project = state.project;
+    try {
+      store.set({ project, steer: null });
+    } finally {
+      await session
+        .connect()
+        .catch((error: unknown) => say(`Shared session unavailable: ${failure(error)}`));
+    }
+    if (disposed) return;
+    projectLabel.textContent = project?.label ?? "No project";
+    projectLabel.title = project?.untitled
+      ? "Characters stay in memory until you save them."
+      : (project?.directory ?? "");
+    if (state.error) showBanner("error", state.error);
+    await start.loadStarters();
+    await loadDocuments();
+    await agents.render();
+    steering.reset();
+    if (project) await steering.refresh();
+    art.reset();
+    if (project) await art.refresh();
+    await library.refresh();
+  }
+
+  const characterSave = byId("character-save", HTMLButtonElement);
+  const characterOpen = byId("character-open", HTMLButtonElement);
+
+  function where(path: ReadonlyArray<string | number>): string {
+    return path.map((p, i) => (typeof p === "number" ? `[${p}]` : i === 0 ? p : `.${p}`)).join("");
+  }
+
+  characterSave.onclick = async () => {
+    if (!documentId) return;
+    characterSave.disabled = true;
+    try {
+      const saved = await api.saveCharacter(documentId);
+      if (saved.ok)
+        say(
+          `Saved ${saved.label} (revision ${saved.revision}) as ${saved.name}: ${saved.entries} history entries, ${saved.assets} picture(s).`,
+        );
+      else if (!saved.canceled) showBanner("error", `Save failed: ${saved.error.message}`);
+    } catch (error) {
+      showBanner("error", `Save failed: ${failure(error)}`);
+    } finally {
+      characterSave.disabled = !documentId;
+    }
+  };
+
+  characterOpen.onclick = async () => {
+    if (!project) return;
+    characterOpen.disabled = true;
+    try {
+      const opened = await api.openCharacter();
+      if (opened.ok) {
+        hideBanner();
+        await loadDocuments(opened.documentId);
+        say(
+          `Opened ${opened.label} from ${opened.name} at revision ${opened.revision}, with ${opened.entries} history entries and ${opened.assets} picture(s).`,
+        );
+      } else if (!opened.canceled) {
+        const list = document.createElement("ul");
+        list.className = "problems";
+        for (const problem of opened.problems.slice(0, 8)) {
+          const item = document.createElement("li");
+          item.textContent = `${problem.path.length ? `${where(problem.path)}: ` : ""}${problem.message} (${problem.code})`;
+          list.append(item);
+        }
+        if (opened.problems.length > 8) {
+          const item = document.createElement("li");
+          item.textContent = `${opened.problems.length - 8} more.`;
+          list.append(item);
+        }
+        showBanner(
+          "error",
+          opened.error._tag === "ArchiveRejected"
+            ? "The character was not opened and nothing was written:"
+            : `The character was not opened: ${opened.error.message}`,
+          ...(opened.problems.length ? [list] : []),
+        );
+      }
+    } catch (error) {
+      showBanner("error", `Open failed: ${failure(error)}`);
+    } finally {
+      characterOpen.disabled = !project;
+    }
+  };
+
+  byId("project-open", HTMLButtonElement).onclick = async () => adopt(await api.openProject());
+  byId("project-new", HTMLButtonElement).onclick = async () => adopt(await api.createProject());
+  byId("project-untitled", HTMLButtonElement).onclick = async () =>
+    adopt(await api.createProject("untitled"));
+
+  api.onCommit((notice) => {
+    if (dragBase && notice.documentId === dragBase.documentId && viewport.cancelDrag()) {
+      dragBase = undefined;
+      const who =
+        notice.actor.kind === "human" ? "Another edit" : (notice.actor.name ?? notice.actor.id);
+      showBanner(
+        "error",
+        `Move cancelled: ${who} changed this character (revision ${notice.revision}) while you were dragging. It now shows that revision.`,
+      );
+    }
+    if (notice.documentId === documentId) {
+      if (notice.actor.kind === "agent")
+        say(
+          `${notice.actor.name ?? notice.actor.id}: ${notice.command} (revision ${notice.revision})`,
+        );
+      if (!busy) void loadDocument(notice.command === "edit");
+    }
+    if (notice.command === "document.create" || notice.command === "document.open")
+      void loadDocuments();
+  });
+
+  async function initialize() {
+    app = await api.app();
+    mountUpdates(api);
+    try {
+      const body = await loadHumanPacks((file) => api.humanPack(file));
+      registry = createRegistry({
+        features: familyFeatures,
+        generators: [frameCreature, formGenerator, creatureGenerator, humanAdultGenerator(body)],
+      });
+      viewport.human = body;
+    } catch (error) {
+      showBanner("error", `The adult cannot be shown in this build: ${failure(error)}`);
+    }
+    const opened = await api.projectState();
+    await adopt(opened);
+    if (disposed) return;
+    say(opened.project ? `Opened ${opened.project.label}` : "Open or create a project to begin.");
+    document.body.dataset["ready"] = "true";
+  }
+
+  async function draftAction(
+    id: string,
+    version: number,
+    action: "alternate" | "inspect" | "earlier" | "export" | "import",
+  ) {
+    if (action === "export" || action === "import") {
+      const card = document.querySelector(`[data-proposal-id="${CSS.escape(id)}"]`);
+      const label = action === "export" ? "Export refinement" : "Load refinement";
+      [...(card?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
+        .find((item) => item.textContent === label)
+        ?.click();
+      return;
+    }
+    await proposals.showPreview(id, action === "earlier" ? version - 1 : version);
+    if (!proposals.active) return;
+    if (action === "inspect") await proposals.inspectVisible();
+    if (action === "alternate")
+      [...banner.querySelectorAll("button")]
+        .find((item) => item.textContent === "Keep alternate")
+        ?.click();
+  }
+
+  async function compareDraft(id: string): Promise<readonly [Uint8Array, Uint8Array] | undefined> {
+    const original = doc;
+    if (!original || !documentId || busy) return;
+    try {
+      if (!viewport.shows(original)) await showHead();
+      const before = await viewport.capture("current", false);
+      const result = await host.call("draft", { documentId, proposalId: id });
+      if (doc !== original || !result.ok || !(await displayDocument(result.preview))) return;
+      try {
+        return [before, await viewport.capture("current", false)];
+      } finally {
+        if (doc === original) await showHead();
+      }
+    } catch (error) {
+      showBanner("error", failure(error));
+      return undefined;
+    }
+  }
+
+  return {
+    dispose() {
+      disposed = true;
+      headRequest++;
+      listRequest++;
+      displaySequence++;
+      window.removeEventListener("focus", onFocus);
+      listeners.forEach((stop) => stop());
+      listeners.clear();
+      session.disconnect();
+      session.setPersonCommit(undefined);
+      session.setCapture(undefined);
+      session.setCamera(undefined);
+      library.dispose();
+      viewport.dispose();
+      viewportElement.replaceChildren();
+    },
+    ready: initialize(),
+    acceptDraft: proposals.accept,
+    discardDraft: proposals.discard,
+    draftAction,
+    compareDraft,
+    setAgentPolicy: (agentDirectEdit: boolean) =>
+      commit({ type: "policy.set", agentDirectEdit }, "Agent policy"),
+    async disconnectAgent(id: string) {
+      try {
+        await host.call("pair.revoke", { agent: id });
+        await Promise.all([agents.render(), steering.refresh(), art.refresh()]);
+      } catch (error) {
+        say(failure(error));
+      }
+    },
+    undo: history.undoLast,
+    redo: history.redoLast,
+    viewport,
+    setTool,
+    setShapeMode: shape.setMode,
+    selectPart,
+    closePreview: () => {
+      if (proposals.active) proposals.endPreview();
+      else selectPart(null);
+    },
+    chooseCharacter: (id: string) => {
+      documentSelect.value = id;
+      documentSelect.dispatchEvent(new Event("change"));
+    },
+    say,
+  };
+}
+
+export type Editor = ReturnType<typeof mountEditor>;

@@ -611,7 +611,7 @@ function createWindow(): BrowserWindow {
     minHeight: 600,
     show: false,
     paintWhenInitiallyHidden: true,
-    backgroundColor: "#1d2321",
+    backgroundColor: "#080c0b",
     title: "Irudd Workshop",
     webPreferences: {
       preload,

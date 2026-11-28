@@ -18,7 +18,11 @@ import { describe, failure } from "./context.js";
 import { byId } from "../dom.js";
 import type { PanelContext } from "./context.js";
 
-export function mountStart(ctx: PanelContext, onStarted: (id: string) => Promise<void>) {
+export function mountStart(
+  ctx: PanelContext,
+  onStarted: (id: string) => Promise<void>,
+  setAngle: (angle: import("../viewport.js").CameraAngle) => void,
+) {
   const { host, showBanner, say } = ctx;
   const startSelect = byId("start", HTMLSelectElement);
   const randomHuman = byId("random-human", HTMLButtonElement);
@@ -260,9 +264,10 @@ export function mountStart(ctx: PanelContext, onStarted: (id: string) => Promise
           display.dispatchEvent(new Event("change"));
         }
         const angle =
-          { Front: "front", Portrait: "portrait", Side: "side", Back: "back" }[study.angle] ??
-          "threequarter";
-        byId("camera-" + angle, HTMLButtonElement).click();
+          ({ Front: "front", Portrait: "portrait", Side: "side", Back: "back" } as const)[
+            study.angle
+          ] ?? "threequarter";
+        setAngle(angle);
         if (compare && study.referenceRigs) {
           for (let i = 0; i < 300 && !document.getElementById("fit-study-reference"); i++)
             await new Promise((done) => setTimeout(done, 100));
@@ -280,10 +285,8 @@ export function mountStart(ctx: PanelContext, onStarted: (id: string) => Promise
   }
 
   function render(): void {
-    randomBeast.hidden =
-      !!ctx.documentId || !startSelect.querySelector('option[value="creature-plan/seed"]');
-    randomHuman.hidden =
-      !!ctx.documentId || !startSelect.querySelector('option[value="human-adult/seed"]');
+    randomBeast.hidden = !startSelect.querySelector('option[value="creature-plan/seed"]');
+    randomHuman.hidden = !startSelect.querySelector('option[value="human-adult/seed"]');
   }
   return {
     render,

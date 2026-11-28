@@ -107,8 +107,6 @@ export function mountHistory(ctx: PanelContext) {
     else say("Nothing to redo.");
   }
 
-  byId("undo", HTMLButtonElement).onclick = () => void undoLast();
-  byId("redo", HTMLButtonElement).onclick = () => void redoLast();
   return {
     render() {
       renderHistory();

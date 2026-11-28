@@ -149,7 +149,7 @@ export function mountProposals(
               )
                 await showPreview(proposalId);
             })
-          : button("Accept", () => void accept(proposalId, draft.proposal.version)),
+          : acceptButton(proposalId, draft.proposal.version),
         button(
           "Inspect proposal game export",
           () =>
@@ -205,11 +205,27 @@ export function mountProposals(
   }
 
   async function accept(proposal: string, version: number): Promise<void> {
+    const pending = ctx.view?.proposals.find(({ id }) => id === proposal);
+    if (
+      pending &&
+      warning(pending) &&
+      !window.confirm("This draft changes protected parts. Accept it anyway?")
+    )
+      return;
     preview = true;
     const done = await commit({ type: "proposal.accept", proposal, version }, "Accept proposal");
     preview = false;
     if (done) hideBanner();
     void showHead();
+  }
+
+  function acceptButton(id: string, version: number) {
+    const acceptDraft = el("button", { text: "Accept" });
+    acceptDraft.type = "button";
+    acceptDraft.onclick = (event) => {
+      if (event.isTrusted) void accept(id, version);
+    };
+    return acceptDraft;
   }
 
   async function discard(proposal: string): Promise<void> {
@@ -401,28 +417,29 @@ export function mountProposals(
     const open = (ctx.view?.proposals ?? []).filter((p) => p.status === "draft");
     const closed = (ctx.view?.proposals ?? []).filter((p) => p.status !== "draft");
     if (!open.length) proposals.append(el("p", { className: "muted", text: "No open proposals." }));
-    for (const p of open)
-      proposals.append(
+    for (const p of open) {
+      const card = el(
+        "div",
+        { className: "proposal" },
+        el("strong", { text: p.summary }),
+        el("span", {
+          className: p.author.kind === "agent" ? "actor-agent" : "actor-human",
+          text: `${p.author.name ?? p.author.id} · version ${p.version} · base revision ${p.baseRevision}`,
+        }),
+        warning(p),
+        changeLines(p.changes),
+        refinement(p.id, p.version, p.author.kind === "agent" ? p.author.id : undefined),
         el(
           "div",
-          { className: "proposal" },
-          el("strong", { text: p.summary }),
-          el("span", {
-            className: p.author.kind === "agent" ? "actor-agent" : "actor-human",
-            text: `${p.author.name ?? p.author.id} · version ${p.version} · base revision ${p.baseRevision}`,
-          }),
-          warning(p),
-          changeLines(p.changes),
-          refinement(p.id, p.version, p.author.kind === "agent" ? p.author.id : undefined),
-          el(
-            "div",
-            { className: "actions" },
-            button("Preview", () => void showPreview(p.id)),
-            button("Accept", () => void accept(p.id, p.version)),
-            button("Reject", () => void discard(p.id)),
-          ),
+          { className: "actions" },
+          button("Preview", () => void showPreview(p.id)),
+          acceptButton(p.id, p.version),
+          button("Reject", () => void discard(p.id)),
         ),
       );
+      card.dataset["proposalId"] = p.id;
+      proposals.append(card);
+    }
     if (closed.length)
       proposals.append(
         el(
@@ -449,5 +466,8 @@ export function mountProposals(
       preview = false;
     },
     endPreview,
+    accept,
+    discard,
+    showPreview,
   };
 }

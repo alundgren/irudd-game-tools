@@ -10,6 +10,7 @@ export function mountLibrary(
   ctx: PanelContext,
   redrawViewport: () => void,
   inspectVisible: () => Promise<void> | undefined,
+  events: { viewChanged: (open: boolean) => void; exported: (documentId: string) => void },
 ) {
   const { api, host, say, showBanner } = ctx;
   const workshopPane = byId("workshop", HTMLElement);
@@ -24,6 +25,7 @@ export function mountLibrary(
   let showing: string | undefined;
 
   function tab(which: "workshop" | "library"): void {
+    events.viewChanged(which === "library");
     workshopPane.hidden = which !== "workshop";
     libraryPane.hidden = which !== "library";
     tabWorkshop.setAttribute("aria-selected", String(which === "workshop"));
@@ -176,6 +178,7 @@ export function mountLibrary(
         ...(staticMesh ? { staticMesh: true } : {}),
         bytes,
       });
+      events.exported(documentId);
       say(
         `Exported ${entry.name}${exported.wardrobe ? ` with outfits ${exported.wardrobe.looks.join(", ")}` : ""} (sha256 ${exported.glb.sha256.slice(0, 12)}…, ${exported.gpu.renderer}${exported.gpu.software ? ", software fallback" : ""})`,
       );
@@ -248,5 +251,5 @@ export function mountLibrary(
       inspect.disabled = false;
     }
   };
-  return { refresh: refreshLibrary, render: syncOutfits };
+  return { refresh: refreshLibrary, render: syncOutfits, dispose: () => player?.dispose() };
 }

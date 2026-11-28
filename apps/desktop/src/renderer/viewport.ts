@@ -154,8 +154,11 @@ export class EditorViewport {
   }
   private readonly orbit: OrbitControls;
   private readonly gizmo: TransformControls;
-  private readonly highlight = new T.BoxHelper(new T.Object3D(), 0xe2a447);
+  private readonly highlight = new T.BoxHelper(new T.Object3D(), 0x38e2ff);
   private readonly observer: ResizeObserver;
+  private readonly environment: T.WebGLRenderTarget;
+  private needsResize = true;
+  private disposed = false;
   private mode: DisplayMode = "studio";
   private readonly clay = new T.MeshStandardMaterial({
     color: "#adb4ad",
@@ -193,10 +196,11 @@ export class EditorViewport {
     canvas.style.height = "100%";
     host.append(canvas);
 
-    this.scene.background = new T.Color(0x30383a);
+    this.scene.background = new T.Color(0x151d1a);
     const room = new RoomEnvironment();
     const pmrem = new T.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(room, 0.04).texture;
+    this.environment = pmrem.fromScene(room, 0.04);
+    this.scene.environment = this.environment.texture;
     this.scene.environmentIntensity = 0.45;
     room.dispose();
     pmrem.dispose();
@@ -226,7 +230,7 @@ export class EditorViewport {
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
-    this.scene.add(floor, new T.GridHelper(20, 40, 0x6b7b75, 0x434d4a));
+    this.scene.add(floor, new T.GridHelper(20, 40, 0x657a71, 0x26332e));
     this.highlight.visible = false;
     this.scene.add(this.highlight);
 
@@ -292,9 +296,12 @@ export class EditorViewport {
       this.events.onPick(this.pick(e.clientX, e.clientY));
     });
 
-    this.observer = new ResizeObserver(() => this.resize());
+    this.observer = new ResizeObserver(() => {
+      this.needsResize = true;
+      this.request();
+    });
     this.observer.observe(host);
-    this.resize();
+    this.request();
   }
 
   cut(host: string, kind: Parameters<typeof cutGarment>[2], color: string) {
@@ -935,13 +942,15 @@ export class EditorViewport {
 
   private resize(): void {
     const rect = this.host.getBoundingClientRect();
-    const width = Math.max(1, Math.round(rect.width));
-    const height = Math.max(1, Math.round(rect.height));
-    this.renderer.setPixelRatio(globalThis.devicePixelRatio || 1);
-    this.renderer.setSize(width, height, false);
+    const width = Math.round(rect.width);
+    const height = Math.round(rect.height);
+    if (!width || !height) return;
+    const ratio = globalThis.devicePixelRatio || 1;
+    const size = this.renderer.getSize(new T.Vector2());
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+    if (size.x !== width || size.y !== height) this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.request();
   }
 
   get resolution(): { width: number; height: number; cssWidth: number; cssHeight: number } {
@@ -1114,7 +1123,20 @@ export class EditorViewport {
     return { bytes: new Uint8Array(await blob.arrayBuffer()), height: size.y };
   }
 
-  capture(view: "current" | "front" | "side" | "back", frameHead: boolean): Promise<Uint8Array> {
+  sessionCamera() {
+    const round = (value: number) => Math.round(value * 1000) / 1000;
+    return {
+      position: this.camera.position.toArray().map(round),
+      target: this.orbit.target.toArray().map(round),
+      shading: this.mode,
+    };
+  }
+
+  async capture(
+    view: "current" | "front" | "side" | "back",
+    frameHead: boolean,
+    { includeOverlays = false, longEdge }: { includeOverlays?: boolean; longEdge?: number } = {},
+  ): Promise<Uint8Array> {
     let camera: T.Camera = this.camera;
     const target = this.orbit.target.clone();
     if (view !== "current") {
@@ -1159,20 +1181,38 @@ export class EditorViewport {
     }
     const helper = this.gizmo.getHelper();
     const shown = [this.highlight.visible, helper.visible] as const;
-    this.highlight.visible = false;
-    helper.visible = false;
-    this.fitShadow(camera, target);
-    this.renderer.render(this.scene, camera);
-    const canvas = this.renderer.domElement;
-    const done = new Promise<Uint8Array>((resolve, reject) => {
-      canvas.toBlob((blob) => {
-        if (!blob) reject(new Error("The view could not be captured."));
-        else blob.arrayBuffer().then((b) => resolve(new Uint8Array(b)), reject);
-      }, "image/png");
-    });
-    [this.highlight.visible, helper.visible] = shown;
-    this.request();
-    return done;
+    if (!includeOverlays) {
+      this.highlight.visible = false;
+      helper.visible = false;
+    }
+    let image: Promise<Blob>;
+    try {
+      this.fitShadow(camera, target);
+      this.renderer.render(this.scene, camera);
+      const canvas = this.renderer.domElement;
+      const size = Math.max(canvas.width, canvas.height);
+      if (longEdge && size > longEdge) {
+        const scale = longEdge / size;
+        const width = Math.max(1, Math.round(canvas.width * scale));
+        const height = Math.max(1, Math.round(canvas.height * scale));
+        const output = new OffscreenCanvas(width, height);
+        const context = output.getContext("2d");
+        if (!context) throw new Error("The view could not be resized.");
+        context.drawImage(canvas, 0, 0, width, height);
+        image = output.convertToBlob({ type: "image/png" });
+      } else {
+        image = new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error("The view could not be captured."));
+          }, "image/png");
+        });
+      }
+    } finally {
+      [this.highlight.visible, helper.visible] = shown;
+      this.request();
+    }
+    return new Uint8Array(await (await image).arrayBuffer());
   }
 
   onFrame: (() => void) | undefined;
@@ -1182,11 +1222,41 @@ export class EditorViewport {
   }
 
   request(): void {
-    if (this.pending === null) this.pending = requestAnimationFrame(() => this.draw());
+    if (!this.disposed && this.pending === null)
+      this.pending = requestAnimationFrame(() => this.draw());
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.observer.disconnect();
+    if (this.pending !== null) cancelAnimationFrame(this.pending);
+    if (this.registry) this.show(undefined, this.registry);
+    this.orbit.dispose();
+    this.gizmo.getHelper().removeFromParent();
+    this.gizmo.dispose();
+    this.environment.dispose();
+    this.key.shadow.dispose();
+    this.scene.traverse((node) => {
+      if (!(node instanceof T.Mesh || node instanceof T.LineSegments)) return;
+      const geometry: unknown = node.geometry;
+      if (geometry instanceof T.BufferGeometry) geometry.dispose();
+      const material: unknown = node.material;
+      const materials: readonly unknown[] = Array.isArray(material) ? material : [material];
+      for (const item of materials) if (item instanceof T.Material) item.dispose();
+    });
+    this.clay.dispose();
+    this.silhouette.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
   }
 
   private draw(): void {
     this.pending = null;
+    if (this.needsResize) {
+      this.needsResize = false;
+      this.resize();
+    }
     const now = performance.now();
     if (this.motion?.playing) {
       this.motion.advance(Math.min(0.08, (now - this.lastFrame) / 1000));

@@ -1,6 +1,21 @@
 import { failure } from "./context.js";
-import { byId, button, el } from "../dom.js";
+import { byId, el } from "../dom.js";
 import type { PanelContext } from "./context.js";
+
+function reservedButton(label: string, action: () => void, hint?: string) {
+  const lock = el("span");
+  lock.dataset["workshopLock"] = "";
+  lock.setAttribute("aria-hidden", "true");
+  const content = el("span", {}, lock, label);
+  content.dataset["workshopLabel"] = "";
+  const button = el("button", hint ? { title: hint } : {}, content);
+  button.type = "button";
+  button.setAttribute("aria-description", "Only you");
+  button.onclick = (event) => {
+    if (event.isTrusted) action();
+  };
+  return button;
+}
 
 export function mountAgents(ctx: PanelContext, refreshRecipients: () => Promise<unknown>) {
   const { host } = ctx;
@@ -28,7 +43,7 @@ export function mountAgents(ctx: PanelContext, refreshRecipients: () => Promise<
                   "li",
                   {},
                   el("span", { text: p.name ?? p.agent }),
-                  button(
+                  reservedButton(
                     "Disconnect",
                     () => {
                       void host
@@ -52,7 +67,7 @@ export function mountAgents(ctx: PanelContext, refreshRecipients: () => Promise<
           "div",
           { className: "props" },
           id,
-          button("Pair", () => {
+          reservedButton("Pair", () => {
             void host
               .call("pair.agent", { agent: id.value.trim() })
               .then((pair) => {
