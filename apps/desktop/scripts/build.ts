@@ -1,16 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { builtinModules, createRequire } from "node:module";
+import { createRequire } from "node:module";
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { build } from "vite-plus";
 import { bundledAssets, codeNotices } from "@irudd/character";
 import { humanPackFiles, humanPaintFile, rocketboxLicense } from "@irudd/character/human";
 import { bundleReport, repository } from "../../../tools/build/bundle-report.js";
+import { buildElectron } from "./electron-build.js";
+import { appDir, devDist } from "./electron.js";
 import { stageForms } from "./forms.js";
 
-const root = fileURLToPath(new URL("../", import.meta.url));
-const dist = join(root, "dist");
+const root = appDir;
+const development = process.argv.includes("--dev");
+const dist = development ? devDist : join(root, "dist");
 const fontNotices = ["bungee", "barlow", "barlowcondensed", "jetbrainsmono"].map((name) => ({
   name,
   license: "OFL-1.1",
@@ -52,12 +54,6 @@ const desktopCodeNotices = [
     use: "React bindings for workshop controls.",
   },
 ];
-
-const builtins = new Set(
-  builtinModules.flatMap((name) => [name, `node:${name}`, name.replace(/^node:/, "")]),
-);
-const nodeExternal = (id: string): boolean =>
-  id === "electron" || builtins.has(id) || builtins.has(id.replace(/\/.*$/, ""));
 
 function commit(): string {
   try {
@@ -101,41 +97,7 @@ await build({
   plugins: [bundleReport("renderer", join(dist, "renderer"))],
 });
 
-await build({
-  configFile: false,
-  root,
-  logLevel: "warn",
-  ssr: { noExternal: true, external: ["electron"] },
-  build: {
-    ssr: join(root, "src", "preload", "preload.ts"),
-    outDir: join(dist, "preload"),
-    emptyOutDir: true,
-    target: "node26",
-    rolldownOptions: {
-      external: ["electron"],
-      output: { format: "cjs", entryFileNames: "preload.cjs", codeSplitting: false },
-    },
-  },
-  plugins: [bundleReport("preload", join(dist, "preload"))],
-});
-
-await build({
-  configFile: false,
-  root,
-  logLevel: "warn",
-  ssr: { noExternal: true, external: ["electron"] },
-  build: {
-    ssr: join(root, "src", "main", "main.ts"),
-    outDir: join(dist, "main"),
-    emptyOutDir: true,
-    target: "node26",
-    rolldownOptions: {
-      external: nodeExternal,
-      output: { format: "esm", entryFileNames: "main.js", codeSplitting: false },
-    },
-  },
-  plugins: [bundleReport("main", join(dist, "main"))],
-});
+await buildElectron(dist);
 
 const { forms: verified } = stageForms(repository, join(dist, "forms"));
 
@@ -227,4 +189,9 @@ writeFileSync(
   join(dist, "build.json"),
   JSON.stringify({ build: commit(), builtAt: new Date().toISOString(), forms }, null, 2) + "\n",
 );
+if (development)
+  writeFileSync(
+    join(dist, "package.json"),
+    JSON.stringify({ name: "irudd-workshop-dev", type: "module", main: "main/main.js" }) + "\n",
+  );
 console.log(`Built ${dist} in ${Math.round(performance.now() - started)} ms`);

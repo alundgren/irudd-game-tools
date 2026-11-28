@@ -596,7 +596,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.match(fonts.rail, /^Bungee\b/);
     assert.match(fonts.inspector, /Barlow Condensed/);
     assert.match(fonts.console, /JetBrains Mono/);
-    assert.equal(fonts.selected, "rgb(77, 255, 154)");
+    assert.equal(fonts.selected, "rgb(87, 157, 119)");
     for (const family of ["Barlow", "Bungee", "Barlow Condensed", "JetBrains Mono"])
       assert.ok(fonts.loaded.includes(family), JSON.stringify(fonts));
     assert.equal(fonts.canvasCount, 1);

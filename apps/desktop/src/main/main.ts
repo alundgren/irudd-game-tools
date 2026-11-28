@@ -50,7 +50,6 @@ import { Updater } from "./update/updates.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(here, "..");
 const rendererPage = path.join(dist, "renderer", "index.html");
-const rendererUrl = pathToFileURL(rendererPage).href;
 const preload = path.join(dist, "preload", "preload.cjs");
 const formsDir = path.join(dist, "forms");
 
@@ -65,6 +64,7 @@ const { values: args } = parseArgs({
     create: { type: "boolean", default: false },
     hidden: { type: "boolean", default: false },
     "user-data": { type: "string" },
+    "dev-server": { type: "string" },
     open: { type: "string", multiple: true },
   },
   strict: false,
@@ -72,6 +72,24 @@ const { values: args } = parseArgs({
 });
 const hidden = args.hidden === true;
 if (typeof args["user-data"] === "string") app.setPath("userData", path.resolve(args["user-data"]));
+
+const devPage =
+  !app.isPackaged && typeof args["dev-server"] === "string"
+    ? new URL(args["dev-server"])
+    : undefined;
+if (devPage && !/^http:\/\/127\.0\.0\.1(?::\d+)?\/index\.html$/.test(devPage.href))
+  throw new Error("The workshop development renderer must use a local Vite URL.");
+const rendererUrl = devPage?.href ?? pathToFileURL(rendererPage).href;
+if (devPage) {
+  const devProcess = process.ppid;
+  setInterval(() => {
+    try {
+      process.kill(devProcess, 0);
+    } catch {
+      app.exit(0);
+    }
+  }, 1000).unref();
+}
 
 function readBuild(): string {
   try {
@@ -778,14 +796,22 @@ function createWindow(): BrowserWindow {
     }
     return { action: "deny" };
   });
-  win.webContents.on("will-navigate", (event) => event.preventDefault());
+  win.webContents.on("will-navigate", (event) => {
+    if (!devPage || event.url.split("#")[0] !== rendererUrl) event.preventDefault();
+  });
   win.once("ready-to-show", () => {
     if (!hidden) win.show();
   });
   const hash = new URLSearchParams();
   if (typeof args.study === "string") hash.set("study", args.study);
   if (args.compare === "3d") hash.set("compare", "3d");
-  void win.loadFile(rendererPage, hash.size ? { hash: hash.toString() } : {});
+  if (devPage) {
+    const location = new URL(devPage);
+    location.hash = hash.toString();
+    void win.loadURL(location.href);
+  } else {
+    void win.loadFile(rendererPage, hash.size ? { hash: hash.toString() } : {});
+  }
   win.on("close", (event) => {
     if (!quitting && !canLeaveProject()) event.preventDefault();
   });

@@ -1,24 +1,24 @@
 # Workshop agent benchmark
 
-Run this benchmark before changing the workshop MCP tools and after the shared session tools are ready. It catches increases in tool calls or tokens and drops in task completion across the real desktop and MCP server. Run it locally at those gates. `pnpm check` never runs the benchmark.
+Run this benchmark before changing the workshop MCP tools and after the shared session tools are ready. It catches increases in tool calls or tokens and drops in task completion across the real desktop and MCP server. Run it locally at those gates. `vp run check` never runs the benchmark.
 
 `--run` starts nine Claude Code sessions. The baseline used 747,913 task input tokens, including cache reads and writes, and 12,769 task output tokens. Claude Code reported about $1.08 at list prices across the task and auxiliary models. Runs consume API or subscription quota. The default setup check and offline revalidation use zero model tokens.
 
 Run these commands from the repository root with the Node major in `package.json` and pnpm.
 
 ```powershell
-pnpm install --frozen-lockfile
-pnpm --filter @irudd/desktop exec install-electron
-pnpm --filter @irudd/desktop build
-node scripts/workshop-benchmark/run.mjs --setup-only
+vp install --frozen-lockfile
+vp -C apps/desktop exec install-electron
+vp run @irudd/desktop#build
+vp node scripts/workshop-benchmark/run.mjs --setup-only
 ```
 
-Setup runs two rounds over all three fixtures and makes one real MCP status call per fixture per round. When ready to measure with a signed-in Claude Code installation, run `node scripts/workshop-benchmark/run.mjs --run`. Set `--claude PATH` to an executable or the Windows npm `claude.cmd` shim when using a specific installation.
+Setup runs two rounds over all three fixtures and makes one real MCP status call per fixture per round. When ready to measure with a signed-in Claude Code installation, run `vp node scripts/workshop-benchmark/run.mjs --run`. Set `--claude PATH` to an executable or the Windows npm `claude.cmd` shim when using a specific installation.
 
 The runner prints its evidence directory in the OS temporary folder. Keep the raw streams and the capture summary local. Use that directory to audit a completed capture and regenerate the committed report.
 
 ```powershell
-node scripts/workshop-benchmark/run.mjs --revalidate "PATH-TO-CAPTURE" --out scripts/workshop-benchmark/baseline-results.json
+vp node scripts/workshop-benchmark/run.mjs --revalidate "PATH-TO-CAPTURE" --out scripts/workshop-benchmark/baseline-results.json
 ```
 
 Revalidation checks all nine transcript hashes and re-runs the token accounting, scoring and aggregation offline. It uses recorded host and live-window observations for actions outside the transcript. For the original baseline it reconstructs the tail edit and steering outcome from tool receipts and checks them against the capture summary. The output records the capture and scorer fingerprints. The original capture predates harness hashes.
@@ -55,7 +55,7 @@ The separate drafted-for-review count requires a correct draft shown in the live
 
 [Shared-session comparison](shared-session.md) records the comparison against the baseline above.
 
-Build the comparison desktop and run `node scripts/workshop-benchmark/run.mjs --setup-only --adapter PATH`. Use `--run --adapter PATH` for the nine measured trials. The harness pins the model, effort, turn budget, task prompts and render settings. It requires the baseline Claude Code version for an adapter run. Use `--allow-version-drift` to record an explicit version difference.
+Build the comparison desktop and run `vp node scripts/workshop-benchmark/run.mjs --setup-only --adapter PATH`. Use `--run --adapter PATH` for the nine measured trials. The harness pins the model, effort, turn budget, task prompts and render settings. It requires the baseline Claude Code version for an adapter run. Use `--allow-version-drift` to record an explicit version difference.
 
 The baseline used `--window hidden`, the default. The comparison must use the same visibility. For a visible-window comparison, rerun both toolsets with `--window visible` and supply the new baseline report with `--baseline FILE`.
 

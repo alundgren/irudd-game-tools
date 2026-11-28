@@ -1052,7 +1052,7 @@ async function graph(root: string, active: readonly ActiveProject[]): Promise<St
     `${modules.length} modules, ${violations.length} raw violations, ${used.size} scoped exceptions used`,
   );
   notes.push(
-    `pnpm check:bundles checks ${bundleProbes.length} outputs after the desktop and offline player builds.`,
+    `vp run check:bundles checks ${bundleProbes.length} outputs after the desktop and offline player builds.`,
   );
   return { step: "graph", ms: elapsed(start), findings, notes };
 }

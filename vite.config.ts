@@ -1,4 +1,4 @@
-import { defineConfig } from "vite-plus";
+import { defineConfig, type ViteUserConfig } from "vite-plus";
 
 const legacy = ["character-view/**", "scripts/**", "examples/**", "docs/**", "dist/**"];
 
@@ -7,12 +7,23 @@ const generated = [
   "**/node_modules/**",
   "apps/player/dist/**",
   "apps/desktop/dist/**",
+  "apps/desktop/dist-dev/**",
   "apps/desktop/qa/dist/**",
 ];
 
 const prose = ["README.md", "AGENTS.md", "LICENSE"];
 
-export default defineConfig({
+const configuration = {
+  run: {
+    tasks: {
+      start: {
+        command:
+          "node --import ./packages/document/test/support/register.ts apps/desktop/scripts/launch.ts",
+        dependsOn: ["@irudd/desktop#build"],
+        cache: false,
+      },
+    },
+  },
   test: {
     projects: [
       {
@@ -100,4 +111,11 @@ export default defineConfig({
       "no-implied-eval": "error",
     },
   },
-});
+} satisfies ViteUserConfig;
+
+export default defineConfig(async ({ command, mode }) => ({
+  ...configuration,
+  ...(command === "serve" && mode !== "test"
+    ? (await import("./apps/desktop/scripts/dev.ts")).desktopDevelopment()
+    : {}),
+}));

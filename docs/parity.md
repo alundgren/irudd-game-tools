@@ -144,8 +144,8 @@ are absent.
 ## Run the gates locally
 
 Package the desktop into an OS temporary directory with
-`pnpm --filter @irudd/desktop package --out <directory>`. In the commands below,
-use `pnpm --filter @irudd/desktop` before the script name. Use a visible
+`vp run @irudd/desktop#package --out <directory>`. Run the tasks below with
+`vp run @irudd/desktop#<task>`. Use a visible
 workshop window, a usable hardware GPU and an isolated state directory for
 measurements. Each QA runner launches its own project and state.
 
@@ -167,7 +167,7 @@ measurements. Each QA runner launches its own project and state.
 
 ## Control counts and contrast
 
-Run `pnpm --filter @irudd/desktop qa:clutter <main-exe> <branch-exe>`
+Run `vp run @irudd/desktop#qa:clutter <main-exe> <branch-exe>`
 at 1440 × 900. Both packages use the shared Playwright query in
 [window-controls.ts](../apps/desktop/scripts/window-controls.ts). It counts
 visible, enabled controls by their clipped and hit-tested boxes. Native
@@ -206,9 +206,10 @@ It captures the Glider body plan at seed 4242, revision 1, in Colour at
 Three-quarter and 1440 × 900. Quill’s amber wings show the pending length edit
 beside the person’s request in chat. The capture took 50.44 seconds and exited 0.
 
-Before integration, run `pnpm check`, `pnpm check:comments` and `pnpm test:port`
-at the root. Also run desktop `typecheck`, `test` and `test:ui`, the workshop,
-MCP and CLI package tests, and the MCP gates `gate:clients`, `gate:steering`,
+Before integration, run `vp check`, `vp run check`, `vp run check:comments`,
+`vp run test` and `vp run -r test` at the root. Also run
+`vp run @irudd/desktop#typecheck`, `vp run @irudd/desktop#test:ui`, and the MCP
+gates `gate:clients`, `gate:steering`,
 `gate:session`, `gate:native`, `gate:auto` and `gate:art`. Native exercises
 use signed-in Claude Code and Codex clients.
 

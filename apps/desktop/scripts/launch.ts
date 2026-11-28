@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { appDir, appEnvironment, electronExecutable } from "./electron.js";
 
 if (!existsSync(join(appDir, "dist", "main", "main.js"))) {
-  console.error("Build the app first: pnpm --filter @irudd/desktop build");
+  console.error("Build the app first with vp run @irudd/desktop#build.");
   process.exit(1);
 }
 

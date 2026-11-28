@@ -258,6 +258,7 @@ export const projects: readonly ProjectPolicy[] = [
       "axe-core",
       "jsdom",
       "vite-plus",
+      "@vitejs/plugin-react",
     ],
   },
   {
@@ -301,7 +302,7 @@ export const projects: readonly ProjectPolicy[] = [
 
 export const privilegedAdapters: readonly { readonly path: string; readonly reason: string }[] = [
   {
-    path: "^apps/desktop/scripts/(launch|qa|qa-design-system|qa-player|qa-review|package|rehearse)\\.ts$",
+    path: "^apps/desktop/scripts/(dev|launch|qa|qa-design-system|qa-player|qa-review|package|rehearse)\\.ts$",
     reason: "Build, launch and verify the desktop distribution and its installer.",
   },
   { path: "^tools/", reason: "Local tooling starts compilers and linters." },

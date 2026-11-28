@@ -12,6 +12,8 @@
     --s3: #1e2925;
     --line: #26332e;
     --phosphor: #4dff9a;
+    --accent-fill: #579d77;
+    --accent-title: #83bf9c;
     --you: #38e2ff;
     --agent: #ff5cdb;
     --draft: #ffc53d;
@@ -166,14 +168,14 @@
 
       &[data-tone="primary"] {
         border-color: var(--ink);
-        background-color: var(--phosphor);
+        background-color: var(--accent-fill);
         color: var(--on-bright);
         box-shadow:
           5px 5px 0 var(--ink),
-          0 0 18px rgb(77 255 154 / 35%);
+          0 0 18px color-mix(in srgb, var(--accent-fill) 35%, transparent);
 
         &:hover:not([data-disabled], [disabled]) {
-          background-color: color-mix(in srgb, var(--phosphor) 86%, white);
+          background-color: color-mix(in srgb, var(--accent-fill) 86%, white);
         }
       }
 

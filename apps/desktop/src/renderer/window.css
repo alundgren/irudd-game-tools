@@ -561,7 +561,7 @@ html[data-workshop-theme] body {
 }
 
 .shell-stage-rail [data-slot="tabs-tab"][aria-selected="true"]::before {
-  background: var(--phosphor);
+  background: var(--accent-fill);
 }
 .shell-stage-rail [data-slot="tabs-tab"][aria-selected="true"] small {
   color: var(--on-bright);
@@ -795,7 +795,7 @@ html[data-workshop-theme] body {
 
 .shell-launchpad h1 {
   margin: 0;
-  color: var(--phosphor);
+  color: var(--accent-title);
   font: 400 clamp(22px, 4vw, 48px)/1.1 var(--f-display);
   text-transform: uppercase;
 }
@@ -1432,7 +1432,7 @@ html[data-workshop-theme] body {
 
 .shell-inspector [aria-selected="true"][data-slot="tabs-tab"] {
   color: var(--on-bright);
-  background: var(--phosphor);
+  background: var(--accent-fill);
 }
 
 .shell-name-edit {
