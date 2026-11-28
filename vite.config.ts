@@ -22,6 +22,7 @@ export default defineConfig({
           environment: "jsdom",
           include: ["test/ui/**/*.test.{ts,tsx}"],
           setupFiles: ["test/ui/setup.ts"],
+          css: { include: [/workshop\.css$/] },
         },
       },
     ],

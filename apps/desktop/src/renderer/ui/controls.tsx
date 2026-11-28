@@ -9,17 +9,45 @@ import {
   SliderThumb,
   SliderTrack,
   SliderValue,
+  type SliderOptions,
 } from "@ui-sdk/react/slider";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 
-type ActionButtonProps = ComponentProps<typeof Button> & {
-  tier?: 1 | 2 | 3;
-  tone?: "primary" | "danger";
-  size?: "compact" | "hud";
-};
+export type ActionButtonProps = ComponentProps<typeof Button> & { yoursOnly?: boolean } & (
+    | { tier: 1; tone?: "primary" | "danger"; size?: "compact" }
+    | { tier?: 2; tone?: "danger"; size?: "hud" }
+    | { tier: 3; tone?: "danger"; size?: never }
+  );
 
-export function ActionButton({ tier = 2, tone, size, ...props }: ActionButtonProps) {
-  return <Button {...props} data-tier={tier} data-tone={tone} data-size={size} />;
+export function ActionButton({
+  tier = 2,
+  tone,
+  size,
+  yoursOnly,
+  children,
+  "aria-description": description,
+  ...props
+}: ActionButtonProps) {
+  const label = (content: ReactNode) => (
+    <span data-workshop-label>
+      {yoursOnly && <span data-workshop-lock aria-hidden="true" />}
+      {content}
+    </span>
+  );
+  return (
+    <Button
+      {...props}
+      {...(yoursOnly ? { "data-agent-hidden": "" } : {})}
+      aria-description={
+        yoursOnly ? [description, "Only you"].filter(Boolean).join(". ") : description
+      }
+      data-tier={tier}
+      data-tone={tone}
+      data-size={size}
+    >
+      {typeof children === "function" ? (state) => label(children(state)) : label(children)}
+    </Button>
+  );
 }
 
 type TextFieldProps = Omit<ComponentProps<typeof Input>, "children"> & {
@@ -39,19 +67,15 @@ export function TextField({ label, hint, error, ...props }: TextFieldProps) {
   );
 }
 
-type ValueSliderProps = Omit<
-  ComponentProps<typeof Slider>,
-  "children" | "value" | "defaultValue"
-> & {
-  label: string;
-  value?: number;
-  defaultValue?: number;
-};
+type ValueSliderProps = SliderOptions<number> &
+  Omit<ComponentProps<typeof Slider<number>>, keyof SliderOptions<number> | "children"> & {
+    label: string;
+  };
 
 export function ValueSlider({ label, ...props }: ValueSliderProps) {
   const labelId = useId();
   return (
-    <Slider {...props} aria-labelledby={labelId}>
+    <Slider<number> {...props} aria-labelledby={labelId}>
       <div data-workshop-slider-label>
         <span id={labelId}>{label}</span>
         <SliderValue aria-label={`${label} value`} />

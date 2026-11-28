@@ -4,13 +4,14 @@ declare global {
 
 globalThis.__UI_SDK_STRICT__ = true;
 
-const emptyRects = document.createElement("div").getClientRects();
+const layout: { checkVisibility?: () => boolean; getClientRects?: () => DOMRectList } =
+  Element.prototype;
 HTMLElement.prototype.showPopover = () => {};
 HTMLElement.prototype.hidePopover = () => {};
 Element.prototype.getAnimations = () => [];
 Element.prototype.scrollIntoView = () => {};
-Element.prototype.checkVisibility = () => true;
-Element.prototype.getClientRects = () => emptyRects;
+layout.checkVisibility ??= () => true;
+layout.getClientRects ??= () => Object.assign([], { item: () => null });
 document.elementFromPoint = () => null;
 document.elementsFromPoint = () => [];
 HTMLCanvasElement.prototype.getContext = () => null;

@@ -46,5 +46,5 @@ allowBuilds:
   esbuild: true
   "@swc/core": false
 permissions:
-  '@ui-sdk/core':
+  "@ui-sdk/core":
     skills: false

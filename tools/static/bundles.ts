@@ -14,10 +14,37 @@ function strings(value: unknown): value is string[] {
 
 type BundleProbe = (typeof bundleProbes)[number] | (typeof packagedBundleProbes)[number];
 
+function attribute(tag: string, name: string): string | undefined {
+  return new RegExp(`\\s${name}\\s*=\\s*(["'])(.*?)\\1`, "is").exec(tag)?.[2];
+}
+
+function checkRendererCsp(html: string): void {
+  const metas = html.match(/<meta\b[^>]*>/gi) ?? [];
+  const markers = metas.filter((meta) => attribute(meta, "property") === "csp-nonce");
+  const marker = markers[0];
+  if (markers.length !== 1 || marker === undefined || /\snonce(?=\s|=|\/?>)/i.test(marker))
+    throw new Error('expected one <meta property="csp-nonce"> without a nonce attribute');
+
+  const policies = metas.filter(
+    (meta) => attribute(meta, "http-equiv")?.toLowerCase() === "content-security-policy",
+  );
+  const policy = policies[0];
+  const style =
+    policy === undefined
+      ? []
+      : (attribute(policy, "content") ?? "")
+          .split(";")
+          .map((directive) => directive.trim().split(/\s+/))
+          .filter(([name]) => /^style-src(?:-elem|-attr)?$/i.test(name ?? ""));
+  if (policies.length !== 1 || style.length !== 1 || style[0]?.join(" ") !== "style-src 'self'")
+    throw new Error("expected renderer CSP style-src 'self' without style overrides");
+}
+
 function check(probe: BundleProbe): void {
   const output = resolve(root, probe.output);
   const file = statSync(output);
   if (!file.isFile() || file.size === 0) throw new Error(`empty artifact ${basename(output)}`);
+  if (probe.name === "renderer") checkRendererCsp(readFileSync(output, "utf8"));
   const inventory: unknown = JSON.parse(
     readFileSync(resolve(dirname(output), `${probe.name}.inputs.json`), "utf8"),
   );

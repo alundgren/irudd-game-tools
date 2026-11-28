@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["node", "vite-plus/test"]
   },
-  "include": ["test/ui"]
+  "include": ["test/ui", "src/renderer/styles.d.ts"]
 }

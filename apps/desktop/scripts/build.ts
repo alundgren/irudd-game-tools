@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { builtinModules } from "node:module";
+import { builtinModules, createRequire } from "node:module";
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "vite-plus";
 import { bundledAssets, codeNotices } from "@irudd/character";
@@ -16,11 +16,41 @@ const fontNotices = ["bungee", "barlow", "barlowcondensed", "jetbrainsmono"].map
   license: "OFL-1.1",
   licenseFile: `${name}-ofl.txt`,
 }));
+const reactCopyright = "Copyright (c) Meta Platforms, Inc. and affiliates.";
 const desktopCodeNotices = [
-  { name: "react", license: "MIT", licenseFile: "react.txt" },
-  { name: "react-dom", license: "MIT", licenseFile: "react-dom.txt" },
-  { name: "@ui-sdk/core", license: "Apache-2.0", licenseFile: "ui-sdk-core.txt" },
-  { name: "@ui-sdk/react", license: "Apache-2.0", licenseFile: "ui-sdk-react.txt" },
+  {
+    name: "react",
+    license: "MIT",
+    licenseFile: "react.txt",
+    copyright: reactCopyright,
+    use: "Workshop components and state.",
+  },
+  {
+    name: "react-dom",
+    license: "MIT",
+    licenseFile: "react-dom.txt",
+    copyright: reactCopyright,
+    use: "Workshop DOM rendering.",
+  },
+  {
+    name: "scheduler",
+    license: "MIT",
+    licenseFile: "scheduler.txt",
+    copyright: reactCopyright,
+    use: "React DOM work scheduling.",
+  },
+  {
+    name: "@ui-sdk/core",
+    license: "Apache-2.0",
+    licenseFile: "ui-sdk-core.txt",
+    use: "Accessible controls and agent actions.",
+  },
+  {
+    name: "@ui-sdk/react",
+    license: "Apache-2.0",
+    licenseFile: "ui-sdk-react.txt",
+    use: "React bindings for workshop controls.",
+  },
 ];
 
 const builtins = new Set(
@@ -171,20 +201,19 @@ for (const notice of codeNotices)
     join(repository, "packages", "character", "node_modules", notice.name, notice.licenseFile),
     join(dist, "licenses", `${notice.name}.txt`),
   );
-for (const notice of desktopCodeNotices)
-  copyFileSync(
-    join(root, "node_modules", notice.name, "LICENSE"),
-    join(dist, "licenses", notice.licenseFile),
-  );
+const fromReactDom = createRequire(import.meta.resolve("react-dom"));
+for (const notice of desktopCodeNotices) {
+  const directory =
+    notice.name === "scheduler"
+      ? dirname(fromReactDom.resolve("scheduler/package.json"))
+      : join(root, "node_modules", notice.name);
+  copyFileSync(join(directory, "LICENSE"), join(dist, "licenses", notice.licenseFile));
+}
 writeFileSync(
   join(dist, "licenses", "notices.json"),
   JSON.stringify(
     {
-      code: [
-        ...codeNotices,
-        ...desktopCodeNotices,
-        { name: "scheduler", license: "MIT", licenseFile: "react-dom.txt" },
-      ],
+      code: [...codeNotices, ...desktopCodeNotices],
       fonts: fontNotices,
       humanPacks: [...humanPackFiles, humanPaintFile],
       artwork: bundledAssets.map((a) => ({ file: a.file, digest: a.digest, origin: a.origin })),

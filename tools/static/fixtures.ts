@@ -477,6 +477,11 @@ const scenarios: readonly Scenario[] = [
     },
   },
   {
+    name: "jsx outside the desktop UI",
+    files: { "packages/document/tsconfig.json": docTs({ jsx: "react-jsx" }) },
+    expect: { step: "types", pattern: /jsx is only allowed in desktop UI programs/ },
+  },
+  {
     name: "replacement standard libraries",
     files: { "packages/document/tsconfig.json": docTs({ libReplacement: true }) },
     expect: {
