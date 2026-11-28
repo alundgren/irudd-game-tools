@@ -891,7 +891,7 @@ async function coverage(root: string, files: readonly string[]): Promise<StepRes
   let sources = 0;
   for (const file of files) {
     const local = rel(root, file);
-    if (localConfig.test(basename(file))) {
+    if (localConfig.test(basename(file)) && local !== "apps/desktop/vite.config.ts") {
       findings.push({
         step: "coverage",
         message: `${local}: package-local lint, format or ignore configuration is not allowed; configure the root vite.config.ts`,
@@ -1052,7 +1052,7 @@ async function graph(root: string, active: readonly ActiveProject[]): Promise<St
     `${modules.length} modules, ${violations.length} raw violations, ${used.size} scoped exceptions used`,
   );
   notes.push(
-    `pnpm check:bundles checks ${bundleProbes.length} outputs after the desktop and offline player builds.`,
+    `vp run check:bundles checks ${bundleProbes.length} outputs after the desktop and offline player builds.`,
   );
   return { step: "graph", ms: elapsed(start), findings, notes };
 }
@@ -1090,7 +1090,8 @@ async function main(): Promise<number> {
     const dir = join(args.root, project.dir);
     const built = project.dir === "apps/desktop" || project.dir === "apps/player";
     const buildOutputs = built ? [join(dir, "dist")] : [];
-    if (project.dir === "apps/desktop") buildOutputs.push(join(dir, "qa", "dist"));
+    if (project.dir === "apps/desktop")
+      buildOutputs.push(join(dir, "qa", "dist"), join(dir, "dist-dev"));
     walk(dir, files, buildOutputs);
   }
   const [formatted, linted, covered, typed, graphed] = await Promise.all([

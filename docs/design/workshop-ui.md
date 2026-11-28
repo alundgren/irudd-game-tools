@@ -64,7 +64,7 @@ The Library (the GLB player) is a view, not a stage. Open it with Ctrl+L, from t
 
 | Tier | Purpose | Where | Size and style | Control types (ui-sdk) | Limit |
 | --- | --- | --- | --- | --- | --- |
-| **1 · Moves** | Start or finish a piece of work: create, shuffle, draw a variation, add limbs, generate a coat, request artwork, play, export, save, accept a draft | The action deck centred at the bottom of the viewport; launchpad cards; the draft bar's Accept | 56 px (44 px compact), Bungee display type, skewed cel buttons with a 3 px ink outline and a hard shadow. One filled phosphor button per deck; the rest are outlined | Button, split button (Button + Menu), Toolbar for the deck | At most three per stage; one primary |
+| **1 · Moves** | Start or finish a piece of work: create, shuffle, draw a variation, add limbs, generate a coat, request artwork, play, export, save, accept a draft | The action deck centred at the bottom of the viewport; launchpad cards; the draft bar's Accept | 56 px (44 px compact), Bungee display type, skewed cel buttons with a 3 px ink outline and a hard shadow. One button per deck uses the muted green fill | Button, split button (Button + Menu), Toolbar for the deck | At most three per stage; one primary |
 | **2 · Edits** | Change the current selection or stage subject | Inspector sections, selection chip, transport bar, view toolbar | 34 px controls (30 px in the HUD), Barlow 14 px, 2 px edge, small hard shadow on buttons | Button, Slider, NumberInput, Select, Combobox (family, clip), Segmented Control / Toggle Group, Switch, Checkbox, Color Picker, File Input, Listbox, Tabs | One open section per concern; up to about eight visible fields before a drill-in |
 | **3 · Detail** | Rarely used or deep parameters | Collapsed Accordion sections, drill-in pages with a back crumb, selection chip ⋯ Menu, right-click Menu, dialogs for multi-step workbenches, the Command palette | 28 px rows or text buttons, muted until focused | Accordion, Collapsible, Menu, Popover, Dialog, Command, Tooltip, Tree (outliner) | Unlimited, but each has a route from the palette |
 
@@ -73,7 +73,7 @@ Rules:
 1. **A control's tier follows the decision it represents, not how often it is used.** Undo is used constantly but is a tier 2 edit. Export is used rarely but is a tier 1 move.
 2. **Display type is for moves and stage names only.** It never appears on a control smaller than 40 px or in body copy.
 3. **A move that needs options keeps them beside it,** in a split-button menu or the launchpad drawer, not in a dialog.
-4. **Destructive edits** (remove branch, discard draft, clear markings) use the danger outline style, are never a phosphor fill and can be undone. Removing a saved outfit or variation needs an Alert Dialog confirmation.
+4. **Destructive edits** (remove branch, discard draft, clear markings) use the danger outline style and can be undone. Removing a saved outfit or variation needs an Alert Dialog confirmation.
 5. **Every tier 3 item has a palette entry** that shows its home breadcrumb, so the palette also teaches where things live.
 
 ## 4. What is visible when
@@ -380,7 +380,8 @@ Contrast ratios are measured against `--bg` (#080c0b) and the raised `--s2` (#15
 
 | Token | Hex | Meaning | vs bg | vs s2 |
 | --- | --- | --- | --- | --- |
-| `--phosphor` | #4dff9a | Go: active stage, primary move fill, on states, success | 15.07 | 13.16 |
+| `--phosphor` | #4dff9a | Small green accents, the launchpad heading rule, hover and focus edges, and success marks | 15.07 | 13.16 |
+| `--accent-fill` | #35b56f | Primary moves, selected tabs and cards, and pressed and checked states | 7.48 | 6.54 |
 | `--you` | #38e2ff | The person: your selection, your edits, focus ring, yours-only marks | 12.63 | 11.03 |
 | `--agent` | #ff5cdb | The agent: presence, pointer, pins, chat, activity | 7.31 | 6.38 |
 | `--draft` | #ffc53d | Pending: draft ghost (hatched), draft bar, changed values | 12.46 | 10.88 |
@@ -389,14 +390,14 @@ Contrast ratios are measured against `--bg` (#080c0b) and the raised `--s2` (#15
 | `--text-2` | #adbdb6 | Secondary text and labels | 10.05 | 8.78 |
 | `--text-3` | #8a9c95 | Tertiary text, hints, key labels (5.20 on s3) | 6.81 | 5.95 |
 | `--edge` | #657a71 | Borders of inputs, selects, sliders, switches (3.27 on s3) | 4.29 | 3.74 |
-| `--on-bright` | #04120a | Text on bright fills: 14.68 on phosphor, 12.31 on you, 7.12 on agent, 12.14 on draft, 6.40 on danger | n/a | n/a |
+| `--on-bright` | #04120a | Text on green fills (7.29 on accent fill, 14.68 on phosphor), you (12.31), agent (7.12), draft (12.14) and danger (6.40) | n/a | n/a |
 | `--ink` | #000000 | Comic ink outlines and hard shadows (16.09 against phosphor) | n/a | n/a |
 
 Neutrals: `--void` #040605 (page), `--bg` #080c0b (app), `--s1` #0e1412 (panels), `--s2` #151d1a (controls), `--s3` #1e2925 (hover, pressed), `--line` #26332e. `--line` is 1.42:1 and is decorative. It is used only for dividers and the resting borders of rows whose text already identifies them. It is never the only indicator of a control's boundary or state.
 
 Rules: each colour has one meaning, and no colour is the only signal. Agent items also use the diamond shape, drafts use hatching, yours-only items use a lock, and danger uses an outline style. Selected states change fill or weight at 3:1 or more, never by a faint tint alone. Character paint in the viewport is exempt, but the selection outline (cyan, dotted with glow) and agent highlight (magenta glow) must hold 3:1 against both the dark viewport and the typical skin, fur and cloth values. The silhouette turnaround uses #0b1310 on #d9e4df (14.45:1).
 
-ui-sdk mapping: `--ui-background` = `--s1`, `--ui-foreground` = `--text`, `--ui-muted` = `--s3`, `--ui-muted-foreground` = `--text-3`, `--ui-border` = `--line`, `--ui-input` = `--edge`, `--ui-primary` = `--phosphor`, `--ui-primary-foreground` = `--on-bright`, `--ui-destructive` = `--danger`, `--ui-ring` = `--you`, `--ui-ring-border` = `--you`, `--ui-radius` = 4px, `--ui-spacing` = 4px, `--ui-font-sans` = Barlow, `--ui-font-mono` = JetBrains Mono. Set `color-scheme: dark`. This concept is dark only.
+ui-sdk mapping: `--ui-background` = `--s1`, `--ui-foreground` = `--text`, `--ui-muted` = `--s3`, `--ui-muted-foreground` = `--text-3`, `--ui-border` = `--line`, `--ui-input` = `--edge`, `--ui-primary` = `--accent-fill`, `--ui-primary-foreground` = `--on-bright`, `--ui-destructive` = `--danger`, `--ui-ring` = `--you`, `--ui-ring-border` = `--you`, `--ui-radius` = 4px, `--ui-spacing` = 4px, `--ui-font-sans` = Barlow, `--ui-font-mono` = JetBrains Mono. Set `color-scheme: dark`. This concept is dark only.
 
 ### Type (Google Fonts)
 
@@ -415,7 +416,7 @@ Nothing is smaller than 11 px. Line height is 1.35 for controls and 1.5 for pros
 - **Control heights:** tier 1 56 px (44 compact), tier 2 34 px, HUD 30 px, tier 3 rows 28 px. Minimum target 28 × 28 px.
 - **Layout:** top bar 56, tool rail 56, inspector 364 (resizable 320–480), console 60. Below 1280 px of width, the inspector overlays the viewport instead of pushing it.
 - **Radii:** 2 px chips and value boxes, 4 px controls, 6 px HUD bars and tier 1 buttons, 8 px panels, cards and the draft bar, 10 px window-level drawers, 999 px presence chips and switches.
-- **Ink:** 2 px edges on tier 2, 3 px ink outline on tier 1. Hard black offset shadows of 2 px on tier 2, 5 px on tier 1, and 6 px on the draft bar and drawers. Tier 1 fills are cel-shaded, with the top 44% lighter by a hard stop. Primary moves get a phosphor glow of 18 px blur at 35%.
+- **Ink:** 2 px edges on tier 2, 3 px ink outline on tier 1. Hard black offset shadows of 2 px on tier 2, 5 px on tier 1, and 6 px on the draft bar and drawers. Tier 1 fills are cel-shaded, with the top 44% lighter by a hard stop. Primary moves use the accent fill for their 18 px glow at 35%.
 
 ### Motion
 
@@ -442,7 +443,7 @@ The renderer CSP is `style-src 'self'`, so markup carries no `style` attributes.
 
 ### Design-system checks
 
-Run `pnpm --filter @irudd/desktop test:ui` during control edits. It checks accessible names, agent actions and cancellation, and loads the theme through Vite. Before merging changes to shared styles, fonts or the renderer CSP, run `pnpm --filter @irudd/desktop build` and `pnpm --filter @irudd/desktop qa:design-system`. The Electron gate uses the built window's CSP to verify local fonts, keyboard interaction, reduced motion and a rendered frame. `pnpm check:bundles` also checks the built CSP. [Font sources and notices](../licenses/workshop-fonts.md).
+Run `vp test run --project desktop-ui` during control edits. It checks accessible names, agent actions and cancellation, and loads the theme through Vite. Before merging changes to shared styles, fonts or the renderer CSP, run `vp run @irudd/desktop#build` and `vp run @irudd/desktop#qa:design-system`. The Electron gate uses the built window's CSP to verify local fonts, keyboard interaction, reduced motion and a rendered frame. `vp run check:bundles` also checks the built CSP. [Font sources and notices](../licenses/workshop-fonts.md).
 
 ## 10. Integration decisions
 

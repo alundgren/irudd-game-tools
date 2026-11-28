@@ -96,6 +96,9 @@ app.whenReady().then(async () => {
   const grid = page.getByRole("switch", { name: "Show grid" });
   await grid.press("Space");
   assert.equal(await grid.getAttribute("aria-checked"), "true");
+  const wireframe = page.getByRole("button", { name: "Wireframe" });
+  await wireframe.press("Space");
+  assert.equal(await wireframe.getAttribute("aria-pressed"), "true");
   const span = page.getByRole("slider", { name: "Wingspan" });
   await span.press("ArrowRight");
   assert.equal(await span.inputValue(), "33");
@@ -131,6 +134,10 @@ app.whenReady().then(async () => {
         style(detail).height,
       ],
       outline: style(`${moves}:not([data-tone])`).borderTopColor,
+      secondaryText: style(`${moves}:not([data-tone])`).color,
+      primaryFill: style(`${moves}[data-tone="primary"]`).backgroundColor,
+      pressedFill: style('[data-slot="toggle"][data-pressed]').backgroundColor,
+      checkedFill: style('[data-slot="switch"][data-checked]').backgroundColor,
       detailBorder: style(detail).borderTopColor,
       draftInput: style('[data-slot="input"]').borderTopStyle,
       track: style('[data-slot="slider-track"]').height,
@@ -145,7 +152,11 @@ app.whenReady().then(async () => {
   });
   assert.deepEqual(visual, {
     heights: ["56px", "44px", "30px", "28px"],
-    outline: "rgb(77, 255, 154)",
+    outline: "rgb(101, 122, 113)",
+    secondaryText: "rgb(236, 244, 240)",
+    primaryFill: "rgb(53, 181, 111)",
+    pressedFill: "rgb(53, 181, 111)",
+    checkedFill: "rgb(53, 181, 111)",
     detailBorder: "rgba(0, 0, 0, 0)",
     draftInput: "dashed",
     track: "8px",
@@ -159,6 +170,43 @@ app.whenReady().then(async () => {
   });
 
   await page.emulateMedia({ reducedMotion: "reduce" });
+  const secondary = page.getByRole("button", { name: "Draw variation" });
+  await secondary.hover();
+  assert.equal(
+    await secondary.evaluate((element) => getComputedStyle(element).borderTopColor),
+    "rgb(77, 255, 154)",
+  );
+  await page.mouse.move(0, 0);
+  await secondary.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  assert.equal(
+    await secondary.evaluate(
+      (element) => element.matches(":focus-visible") && getComputedStyle(element).borderTopColor,
+    ),
+    "rgb(77, 255, 154)",
+  );
+  const largeNeonFills = await page.evaluate(() => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--phosphor)";
+    document.body.append(probe);
+    const phosphor = getComputedStyle(probe).color;
+    probe.remove();
+    const large = (width: number, height: number) => width * height > 2_000;
+    return [...document.querySelectorAll("*")].flatMap((element) => {
+      const { width, height } = element.getBoundingClientRect();
+      if (!width || !height) return [];
+      const label = element.getAttribute("data-slot") ?? element.tagName.toLowerCase();
+      return [null, "::before", "::after"].flatMap((pseudo) => {
+        const style = getComputedStyle(element, pseudo);
+        const hasLargeFill = pseudo
+          ? style.content !== "none" &&
+            large(Number.parseFloat(style.width), Number.parseFloat(style.height))
+          : large(width, height);
+        return hasLargeFill && style.backgroundColor === phosphor ? [label + (pseudo ?? "")] : [];
+      });
+    });
+  });
+  assert.deepEqual(largeNeonFills, [], "Phosphor backgrounds may cover up to 2,000 square pixels");
   assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
   const crossfade = await page.locator("#camera").evaluate((camera) => {
     camera.setAttribute("data-workshop-motion", "camera-crossfade");

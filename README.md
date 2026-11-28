@@ -20,7 +20,7 @@ With the Xcode Command Line Tools installed, run this in Terminal.
 curl -fsSL https://raw.githubusercontent.com/alundgren/irudd-game-tools/main/install.sh | bash
 ```
 
-Open **Irudd Workshop** in your home Applications folder. [Updates and installation paths](docs/desktop-install.md)
+Open **Irudd Workshop** in your home Applications folder. [Updates, installation paths and running from source](docs/desktop-install.md)
 
 ## Make a character
 

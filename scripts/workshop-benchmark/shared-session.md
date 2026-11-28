@@ -6,9 +6,9 @@ Use the installation and build steps in the [benchmark guide](README.md). From t
 
 ```powershell
 $sessionAdapter = 'scripts/workshop-benchmark/shared-session.mjs'
-node scripts/workshop-benchmark/run.mjs --setup-only --probe-pin --adapter $sessionAdapter
-node scripts/workshop-benchmark/run.mjs --run --adapter $sessionAdapter
-node scripts/workshop-benchmark/run.mjs --revalidate 'PATH-TO-CAPTURE' --adapter $sessionAdapter
+vp node scripts/workshop-benchmark/run.mjs --setup-only --probe-pin --adapter $sessionAdapter
+vp node scripts/workshop-benchmark/run.mjs --run --adapter $sessionAdapter
+vp node scripts/workshop-benchmark/run.mjs --revalidate 'PATH-TO-CAPTURE' --adapter $sessionAdapter
 ```
 
 The runner prints the OS temporary directory containing the transcripts and `results.json`. Revalidation reads those files offline and writes `revalidated-results.json` beside them. The setup check and revalidation consume zero model tokens.
