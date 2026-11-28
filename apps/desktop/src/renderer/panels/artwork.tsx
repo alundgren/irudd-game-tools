@@ -97,22 +97,25 @@ function ArtPanel({ controller }: { controller: ArtworkController }) {
         </CollapsibleTrigger>
         <CollapsiblePanel>
           {snapshot.error && <p role="status">{snapshot.error}</p>}
-          <ActionButton
-            onClick={(event) => {
-              void session.runEdit(
-                () => setSeed({ kind: "variation" }),
-                { event: event.nativeEvent },
-                false,
-              );
-            }}
-          >
-            Compose artwork brief
-          </ActionButton>
+          {!openedKind && (
+            <ActionButton
+              onClick={(event) => {
+                void session.runEdit(
+                  () => setSeed({ kind: "variation" }),
+                  { event: event.nativeEvent },
+                  false,
+                );
+              }}
+            >
+              Compose artwork brief
+            </ActionButton>
+          )}
           {seed && (
             <ArtComposer
               key={`${state.documentId}:${openedKind}:${composer?.index}`}
               seed={seed}
               controller={controller}
+              focus={!!openedKind && state.chatOpen}
             />
           )}
           {requests.map((request) => (
@@ -135,7 +138,15 @@ function ArtPanel({ controller }: { controller: ArtworkController }) {
   );
 }
 
-function ArtComposer({ seed, controller }: { seed: Seed; controller: ArtworkController }) {
+function ArtComposer({
+  seed,
+  controller,
+  focus,
+}: {
+  seed: Seed;
+  controller: ArtworkController;
+  focus: boolean;
+}) {
   const { session, state } = useWorkshopWindow();
   const source = seed.request?.brief;
   const revision = state.inspect?.revision ?? 0;
@@ -143,6 +154,10 @@ function ArtComposer({ seed, controller }: { seed: Seed; controller: ArtworkCont
   const [mode, setMode] = useState<PaintMode>(source?.paintAction ?? "repaint");
   const [intent, setIntent] = useState<TraceIntent>(source?.intent ?? "fit");
   const [direction, setDirection] = useState(source?.direction ?? "");
+  const directionField = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (focus) directionField.current?.focus();
+  }, [focus]);
   const [role, setRole] = useState<AttachmentRole>(
     seed.kind === "trace" || seed.kind === "depth" ? "front" : "whole",
   );
@@ -280,7 +295,7 @@ function ArtComposer({ seed, controller }: { seed: Seed; controller: ArtworkCont
         role: name,
         digest: stored.digest,
         url,
-        size: `${stored.width}×${stored.height}, ${stored.byteLength} bytes`,
+        size: `${stored.width}×${stored.height}`,
         ...(label ? { label } : {}),
       },
     ]);
@@ -349,6 +364,7 @@ function ArtComposer({ seed, controller }: { seed: Seed; controller: ArtworkCont
       <legend>Artwork brief</legend>
       <Choice
         label="Paired agent"
+        yoursOnly
         value={recipient?.agent ?? null}
         items={snapshot.paired.map((item) => ({
           value: item.agent,
@@ -368,11 +384,12 @@ function ArtComposer({ seed, controller }: { seed: Seed; controller: ArtworkCont
       {apply && (
         <p className="muted">
           {apply.available
-            ? `Replies become drafts (${apply.translator ?? "operations"}).`
-            : `Replies are kept with this request. ${apply.reason ?? ""}`}
+            ? "Replies become drafts you can review."
+            : "Replies are saved with this request."}
         </p>
       )}
       <Textarea
+        ref={directionField}
         aria-label="Direction"
         rows={3}
         maxLength={4000}
@@ -417,20 +434,25 @@ function ArtComposer({ seed, controller }: { seed: Seed; controller: ArtworkCont
               }}
             />
           ) : (
-            choices.map(({ id, label, paint: texture }) => (
-              <SwitchField
-                key={id}
-                label={label}
-                checked={chosen.includes(id)}
-                disabled={
-                  kind === "turnaround" &&
-                  (lockset.has(id) || (sheet !== undefined && sheet !== texture?.atlas))
-                }
-                onCheckedChange={(on) =>
-                  setParts(on ? [...chosen, id] : chosen.filter((part) => part !== id))
-                }
-              />
-            ))
+            <Collapsible>
+              <CollapsibleTrigger>Parts ({chosen.length})</CollapsibleTrigger>
+              <CollapsiblePanel className="collab-fields">
+                {choices.map(({ id, label, paint: texture }) => (
+                  <SwitchField
+                    key={id}
+                    label={label}
+                    checked={chosen.includes(id)}
+                    disabled={
+                      kind === "turnaround" &&
+                      (lockset.has(id) || (sheet !== undefined && sheet !== texture?.atlas))
+                    }
+                    onCheckedChange={(on) =>
+                      setParts(on ? [...chosen, id] : chosen.filter((part) => part !== id))
+                    }
+                  />
+                ))}
+              </CollapsiblePanel>
+            </Collapsible>
           )}
           {!choices.length && (
             <p className="muted">
@@ -581,8 +603,7 @@ function ArtComposer({ seed, controller }: { seed: Seed; controller: ArtworkCont
           <figure key={item.id} className="art-figure">
             <img className="art-thumb" src={item.url} alt={item.role} />
             <figcaption>
-              {item.role}
-              {item.label ? `: ${item.label}` : ""} · {item.size}
+              {item.label ?? item.role.charAt(0).toUpperCase() + item.role.slice(1)} · {item.size}
             </figcaption>
             <ActionButton
               tier={3}

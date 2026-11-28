@@ -739,6 +739,13 @@ export function reduce(state: DocumentState, input: unknown, env: Environment): 
           ["command", "proposal"],
           `Proposal ${c.proposal} is ${existing.status}.`,
         );
+      if (c.version !== undefined && c.version !== existing.version)
+        return rejectOne(
+          state,
+          "proposal-version",
+          ["command", "version"],
+          "The draft changed. Review the latest version before discarding it.",
+        );
       if (agent && !state.policy.agentDirectEdit && !sameActor(existing.author, envelope.actor))
         return rejectOne(
           state,

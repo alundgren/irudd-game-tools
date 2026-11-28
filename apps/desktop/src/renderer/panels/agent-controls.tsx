@@ -124,11 +124,12 @@ function Connection({
   return (
     <article className="steer-identity">
       <strong>{agent.name ?? agent.agent}</strong>
-      <p className="muted">
-        {agent.agent} · {agent.pairingId} · {new Date(agent.pairedAt).toLocaleString()}
-      </p>
       <p>
-        {availability.summary}
+        {availability.state === "unbound" || availability.state === "offline"
+          ? `Waiting for ${agent.name ?? agent.agent} to connect.`
+          : availability.state === "inbox-only"
+            ? "Replies arrive through the agent’s inbox."
+            : availability.summary}
         {facts.length ? ` · ${facts.join(", ")}` : ""}
         {availability.checkedAt ? ` · checked ${time(availability.checkedAt)}` : ""}
       </p>

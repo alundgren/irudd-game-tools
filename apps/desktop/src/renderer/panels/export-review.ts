@@ -4,7 +4,7 @@ import { stagePicture, fromBase64, type BriefDraft } from "../art-files.js";
 import type { PanelContext } from "./context.js";
 
 export function proposalReviews(
-  ctx: PanelContext,
+  ctx: Pick<PanelContext, "host" | "project" | "documentId">,
   inspect: (
     doc: CharacterDocument,
     revision: number,

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Textarea } from "@ui-sdk/react/textarea";
 import type { SteeringMessage } from "@irudd/workshop/wire";
-import { describeRoute, registerComposer, statusText, time } from "../steering.js";
+import { registerComposer, statusText, time } from "../steering.js";
 import { ActionButton, SwitchField } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import type { ArtworkController } from "../art.js";
@@ -11,6 +11,35 @@ import { failure } from "./context.js";
 export function SteeringChat() {
   const { editor, state } = useWorkshopWindow();
   return editor && <ChatMessages controller={editor.artwork} key={state.project?.directory} />;
+}
+
+export function newestMessage(previous: SteeringMessage, next: SteeringMessage) {
+  const rank = (m: SteeringMessage) =>
+    m.closed ? 4 : m.applied ? 3 : m.report ? 2 : m.acknowledged ? 1 : 0;
+  const timeOf = (m: SteeringMessage) =>
+    Math.max(
+      m.closed?.at ?? 0,
+      m.applied?.at ?? 0,
+      m.review?.decidedAt ?? 0,
+      m.report?.at ?? 0,
+      m.acknowledged?.at ?? 0,
+      m.delivery.receipt?.at ?? 0,
+      m.delivery.lastAttemptAt ?? 0,
+      m.createdAt,
+    );
+  return rank(next) > rank(previous) ||
+    (rank(next) === rank(previous) && timeOf(next) >= timeOf(previous))
+    ? next
+    : previous;
+}
+
+function mergeMessages(previous: readonly SteeringMessage[], incoming: readonly SteeringMessage[]) {
+  const byId = new Map(previous.map((message) => [message.messageId, message]));
+  for (const next of incoming) {
+    const known = byId.get(next.messageId);
+    byId.set(next.messageId, known ? newestMessage(known, next) : next);
+  }
+  return [...byId.values()].sort((a, b) => b.seq - a.seq).slice(0, 50);
 }
 
 function ChatMessages({ controller }: { controller: ArtworkController }) {
@@ -35,9 +64,7 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
         const list = previous?.agent === recipientId ? previous.messages : [];
         return {
           agent: recipientId,
-          messages: [message, ...list.filter(({ messageId }) => message.messageId !== messageId)]
-            .sort((a, b) => b.seq - a.seq)
-            .slice(0, 50),
+          messages: mergeMessages(list, [message]),
         };
       });
     },
@@ -64,12 +91,9 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
         if (!alive) return;
         setLog((previous) => {
           const known = previous?.agent === recipientId ? previous.messages : [];
-          const ids = new Set(known.map(({ messageId }) => messageId));
           return {
             agent: recipientId,
-            messages: [...known, ...list.messages.filter((item) => !ids.has(item.messageId))]
-              .sort((a, b) => b.seq - a.seq)
-              .slice(0, 50),
+            messages: mergeMessages(list.messages, known),
           };
         });
       })
@@ -137,12 +161,19 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
           {paired.length > 1 && (
             <Choice
               label="Agent to steer"
+              yoursOnly
               value={recipient?.agent ?? null}
               onChange={setActive}
               items={paired.map(({ agent, name }) => ({ value: agent, label: name ?? agent }))}
             />
           )}
-          {recipient && <p className="muted">{recipient.availability.summary}</p>}
+          {recipient && (
+            <p className="muted">
+              {canSend
+                ? `Messages go to ${recipient.name ?? recipient.agent}.`
+                : `Waiting for ${recipient.name ?? recipient.agent} to connect.`}
+            </p>
+          )}
           <div className="steer-compose collab-fields" data-agent-hidden>
             <Textarea
               ref={prompt}
@@ -179,21 +210,28 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
       )}
       {note && <p role="status">{note}</p>}
       <ol className="steer-messages">
-        {messages.map((message) => (
-          <Message
-            key={message.messageId}
-            message={message}
-            action={(kind, event) => {
-              if (!session.isTrusted(event)) return;
-              void host
-                .call(kind === "cancel" ? "steer.cancel" : "steer.retry", {
-                  messageId: message.messageId,
-                })
-                .then(accept)
-                .catch((error: unknown) => setNote(failure(error)));
-            }}
-          />
-        ))}
+        {messages
+          .filter(
+            ({ text }) =>
+              !/^(?:Steering references and direction: use art_brief for art-|Art request art-)/.test(
+                text,
+              ),
+          )
+          .map((message) => (
+            <Message
+              key={message.messageId}
+              message={message}
+              action={(kind, event) => {
+                if (!session.isTrusted(event)) return;
+                void host
+                  .call(kind === "cancel" ? "steer.cancel" : "steer.retry", {
+                    messageId: message.messageId,
+                  })
+                  .then(accept)
+                  .catch((error: unknown) => setNote(failure(error)));
+              }}
+            />
+          ))}
       </ol>
     </section>
   );
@@ -228,7 +266,6 @@ function Outcome({ message }: { message: SteeringMessage }) {
       />
     );
   if (!review) return <Step label="Applied" done={false} />;
-  const proposal = `proposal ${review.proposalId} v${review.version}`;
   const label = {
     pending: "Awaiting review",
     discarded: "Discarded",
@@ -237,7 +274,7 @@ function Outcome({ message }: { message: SteeringMessage }) {
   }[review.state];
   return (
     <Step
-      label={`${label} (${proposal})`}
+      label={label}
       done={review.state === "accepted"}
       review
       {...(review.decidedBy
@@ -267,13 +304,16 @@ function Message({
       <p className="steer-head">
         <span className={`badge status-${m.status}`}>{statusText[m.status]}</span>{" "}
         {time(m.createdAt)}
-        {m.documentId && ` · ${m.documentId}`} · {m.messageId}
       </p>
       <p className="steer-text">{m.text}</p>
-      <p className="muted">To {describeRoute(m.route)}</p>
+      <p className="muted">{inbox ? `Waiting in ${m.agent}’s inbox.` : `Sent to ${m.agent}.`}</p>
+      <details className="muted">
+        <summary>Message details</summary>
+        <p>{[m.messageId, m.documentId, m.review?.proposalId].filter(Boolean).join(" · ")}</p>
+      </details>
       <div className="steer-track">
         {inbox ? (
-          <Step label="In inbox (no push)" done title="The agent reads it in its conversation." />
+          <Step label="In inbox" done />
         ) : (
           <Step
             label="Host accepted"

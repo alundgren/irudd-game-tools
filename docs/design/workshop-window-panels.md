@@ -90,15 +90,23 @@ Use `api.onArt(listener)` from the renderer bridge. The listener receives an `ar
 
 The renderer sends a refinement with `art.request` and an `ArtBrief` whose `kind` is `variation`. The `ArtRefinement` schema in the workshop wire contract identifies the proposal and version and carries the earlier direction, spatial guide, surface marks and optional export metrics. When selected, export differences travel with paired renders in the brief attachments. The action catalog's `art_brief` and `art_submit` descriptions explain that refinement operations target that draft version.
 
+## Collaboration mounts
+
+Keep the shared provider in `workshop-context.ts`, including its `api` field. The shell controls the character and file Popover with `state.characterMenuOpen`. Its trigger has the accessible name **Character and file actions**, and the menu renders registered commands `character-save`, `character-open` and `tab-library` plus the `characterMenu` slot. The stage and draft transitions clear the open state. The remaining legacy project fields need `keepMounted` until project controls move to React.
+
+Register `collaborationCommands` and `collaborationPanels` once in the renderer entry. `SteeringChat`, `WorkshopUpdates`, `DraftControls`, `Timeline` and `RevisionHistory`, `Agents`, and `VariationSettings` replace the legacy mounts `mountSteering`, `mountUpdates`, `mountProposals`, `mountHistory`, `mountAgents`, and `mountVariation`. The editor owns `createArtwork`, `createProposalReview`, `createVariation`, and `personHistory` for its lifetime. Keep those controllers when removing legacy mounts. The Library player is scoped to the workshop window and pauses while its panel is hidden.
+
 ## Draft review
 
-The `draft` slot renders `DraftControls` for the pending proposal. Read `activeDraft(state)` for the proposal and `state.draftGhost` for the version shown. Call `editor.showDraftGhost(id, version)` to preview a version. Hold B in the viewport to compare with the head. `state.refinement` opens the composer for a stamped proposal. `state.proposalReviewOpen` keeps the export review in view above the draft bar. These are window state fields. The shared session publishes the preview through the existing session view. To add agent-shown or waiting states, pass the session preview through this slot without changing the trusted Accept handler or the editor's ghost renderer.
+The `draft` slot renders `DraftControls` for the pending proposal. Read `activeDraft(state)` for the proposal and `state.draftGhost` for the version shown. Call `editor.showDraftGhost(id, version)` to preview a version. Hold B anywhere outside editable controls to compare with the head. Use `editor.peekDraft(holder, held)` to manage independent keyboard and comparison holders. `state.refinement` opens the composer for a stamped proposal. `state.proposalReviewOpen` keeps the export review in view above the draft bar. The shared session publishes the preview through the existing session view. To add agent-shown or waiting states, pass the session preview through this slot without changing the trusted Accept handler or the editor's ghost renderer.
 
-Use the draft options menu to discard, compare side by side, inspect the game export, view an earlier version, keep an alternate, or move a refinement file. The menu keeps the default frame within the control-count budget.
+Discard is on the draft bar and checks the displayed proposal version at commit. Use the options menu to compare side by side, inspect the game export, view an earlier version, keep an alternate, or move a refinement file. Comparison images and refinement job status live in the window store across proposal replacement.
 
 ## Collaboration coverage
 
 Run `pnpm --filter @irudd/desktop test:ui` after changing a collaboration control or its keyboard path. The fixture runs named actions against the window session bridge with a revision history, paired agents, a draft and an artwork request. It checks that state changes reach the same handlers as a person and that Accept, restore, pairing, refinement files and other reserved controls stay out of the snapshot. The packaged shell gate also drives Open agent chat and Draw variation through `session.act` and checks the file and access menus while open.
+
+The UI suite uses the real artwork and proposal controllers with IPC fixtures and substitutes canvas rendering, capture and camera placement. It exercises the typed refinement through `ArtBrief`, person undo during an in-flight agent act, stale steering receipts, recipient permissions and Library selection. On Windows the first passing run took 8.67 seconds, and the warm rerun took 9.60 seconds with packaged GPU gates running concurrently.
 
 Use a visible packaged app with a fresh project and profile for the art, review and player gates.
 
@@ -108,13 +116,14 @@ pnpm --filter @irudd/desktop qa:review --packaged $packageDirectory --keep
 pnpm --filter @irudd/desktop qa:player --packaged $packagedExecutable --screenshots $screenshotDirectory
 ```
 
-Here `$packageDirectory` is the directory containing the Windows executable. Run the art gate for changes to artwork requests, previews, acceptance, refinement, files or undo. Run the review gate for exporter changes. It checks revision pinning, image repeatability, the isolated review worker, wardrobe scenes and recovery after a worker exits. Run the player gate for Library changes. It checks camera, surface, sheet rendering and return to the Export stage after playing a GLB produced by the real host. The standalone portion also tests portrait views, gaze and motion.
+Here `$packageDirectory` is the directory containing the Windows executable. Run the art gate for changes to artwork requests, previews, acceptance, refinement, files or undo. Run the review gate for exporter changes. It checks revision pinning, image repeatability, the isolated review worker, wardrobe scenes and recovery after a worker exits. Run the player gate for Library changes. It checks camera, surface, sheet rendering and twenty visits after loading a GLB produced by the real host. Both the editor and player canvases and their GPU contexts must survive. The standalone portion also tests portrait views, gaze and motion.
 
-The integrated Windows x64 runs used an RTX 5070 Ti with hardware rendering. Packaging took 26.16 seconds in the same validation batch. All packaged gates launched fresh profiles.
+The review reruns used Windows x64 with an RTX 5070 Ti and hardware rendering. Packaging took 15.31 seconds. All packaged gates launched fresh profiles. The Artwork gate compares scene-only samples through the live host so chat and inspector placement cannot change the pixel comparison.
 
 | Gate | Prepared package | Including packaging |
 | --- | ---: | ---: |
-| Artwork | 111.38 s | 137.54 s |
-| Review | 207.09 s | 233.25 s |
-| Library and standalone Player | 25.35 s | 51.51 s |
-| Window shell | 47.41 s | 73.57 s |
+| Artwork | 155.64 s | 170.95 s |
+| Review | 174.34 s | 189.65 s |
+| Library and standalone Player | 24.16 s | 39.47 s |
+| Window shell | 62.74 s | 78.05 s |
+| Viewport | 40.82 s | 56.13 s |

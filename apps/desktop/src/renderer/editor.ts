@@ -983,12 +983,12 @@ export function mountEditor(
     if (!original || !documentId || busy) return;
     try {
       if (!viewport.shows(original)) return;
-      viewport.peekBeforeDraft(true);
+      peekDraft("comparison", true);
       let before: Uint8Array;
       try {
         before = await viewport.capture("current", false);
       } finally {
-        viewport.peekBeforeDraft(false);
+        peekDraft("comparison", false);
       }
       const draft = await proposals.read(id, version);
       if (doc !== original) return;
@@ -1000,6 +1000,13 @@ export function mountEditor(
       proposals.showError(error);
       return undefined;
     }
+  }
+
+  const draftHolders = new Set<"keyboard" | "comparison">();
+  function peekDraft(holder: "keyboard" | "comparison", held: boolean) {
+    if (held) draftHolders.add(holder);
+    else draftHolders.delete(holder);
+    viewport.peekBeforeDraft(draftHolders.size > 0);
   }
 
   const editor = {
@@ -1027,6 +1034,7 @@ export function mountEditor(
     variationBrief,
     host,
     compareDraft,
+    peekDraft,
     variation,
     exportGlb: (): Promise<void> => exportGlb({ api, store, host }),
     saveCharacter,
@@ -1042,8 +1050,8 @@ export function mountEditor(
         say(failure(error));
       }
     },
-    undo: () => editHistory(false, view?.history),
-    redo: () => editHistory(true, view?.history),
+    undo: (event?: Event) => editHistory(false, view?.history, event),
+    redo: (event?: Event) => editHistory(true, view?.history, event),
     undoRevision: (target: number, event: Event) =>
       commit({ type: "undo", target }, `Undo revision ${target}`, undefined, event),
     restoreRevision: (revision: number, event: Event) =>

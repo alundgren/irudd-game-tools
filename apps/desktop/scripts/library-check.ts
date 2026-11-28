@@ -30,6 +30,12 @@ export async function checkLibrary(executable: string, output?: string): Promise
     await page.keyboard.press("Alt+5");
     await page.getByRole("button", { name: "Export GLB", exact: true }).click();
     await page.getByText("Workshop export:", { exact: false }).waitFor({ timeout: 30_000 });
+    const shellBounds = await page.locator(".shell-library-view").boundingBox();
+    const libraryBounds = await page.locator("#library").boundingBox();
+    assert.ok(shellBounds && libraryBounds);
+    assert.equal(libraryBounds.x, shellBounds.x, "the Library starts at the window's content edge");
+    assert.equal(libraryBounds.width, shellBounds.width, "the Library uses the available width");
+    assert.match(await page.locator("#status").innerText(), /^Exported .+\.glb\.$/);
     const player = page.locator("#player-controls");
     const paired = await callEditor(page, "pair.agent", {
       agent: "library-qa",
@@ -84,11 +90,33 @@ export async function checkLibrary(executable: string, output?: string): Promise
     }
     await page.getByRole("button", { name: "Return to Export", exact: true }).click();
     await page.locator("#viewport canvas").waitFor();
-    await page.keyboard.press("Control+l");
-    await page.getByText("Workshop export:", { exact: false }).waitFor({ timeout: 30_000 });
+    const editorCanvas = await page.locator("#viewport canvas").elementHandle();
+    const playerCanvas = await page.locator("#player canvas").elementHandle();
+    assert.ok(editorCanvas && playerCanvas);
+    for (let visit = 0; visit < 20; visit++) {
+      await page.keyboard.press("Control+l");
+      await page.getByRole("button", { name: "Return to Export" }).waitFor();
+      assert.ok(
+        await playerCanvas.evaluate(
+          (canvas) => canvas === document.querySelector("#player canvas"),
+        ),
+      );
+      await page.getByRole("button", { name: "Return to Export" }).click();
+      await page.locator("#viewport canvas").waitFor();
+      assert.ok(
+        await editorCanvas.evaluate(
+          (canvas) =>
+            canvas instanceof HTMLCanvasElement &&
+            canvas === document.querySelector("#viewport canvas") &&
+            canvas.getContext("webgl2")?.isContextLost() === false,
+        ),
+      );
+    }
+    const viewport = await agent.call("session.read", { capture: true });
+    assert.ok(viewport.image && viewport.image.byteLength > 1_000);
     assert.deepEqual(problems, []);
     console.log(
-      `Packaged Library, GLB provenance, Camera, Surface, inspection sheet and return passed. ${renderer}`,
+      `Packaged Library, GLB provenance, Camera, Surface, inspection sheet and 20 visits with both WebGL contexts alive passed. ${renderer}`,
     );
   } finally {
     agent?.close();

@@ -48,6 +48,7 @@ import {
   connect,
   readArtFile,
   readArtifact,
+  readSessionImage,
   uploadArt,
   type WorkshopClient,
 } from "@irudd/workshop/client";
@@ -327,16 +328,10 @@ async function panelEvidence(page: Page, name: string): Promise<void> {
 }
 
 async function editorPixels(page: Page): Promise<number[]> {
-  const box = await page.locator("#viewport canvas").boundingBox();
-  assert.ok(box);
-  const rendered = await page.screenshot({
-    clip: {
-      x: box.x + box.width * 0.27,
-      y: box.y + box.height * 0.15,
-      width: box.width * 0.48,
-      height: box.height * 0.6,
-    },
-  });
+  assert.ok(agent, "Pair an agent before sampling the editor scene.");
+  const { image } = await agent.call("session.read", { capture: "scene" });
+  assert.ok(image && image.overlays === "scene-only");
+  const { bytes } = await readSessionImage(agent, image.id);
   return page.evaluate(async (base64) => {
     const image = new Image();
     image.src = "data:image/png;base64," + base64;
@@ -344,10 +339,20 @@ async function editorPixels(page: Page): Promise<number[]> {
     const bitmap = await createImageBitmap(image);
     const context = new OffscreenCanvas(192, 192).getContext("2d");
     if (!context) throw new Error("Missing 2D context.");
-    context.drawImage(bitmap, 0, 0, 192, 192);
+    context.drawImage(
+      bitmap,
+      bitmap.width * 0.27,
+      bitmap.height * 0.15,
+      bitmap.width * 0.48,
+      bitmap.height * 0.6,
+      0,
+      0,
+      192,
+      192,
+    );
     bitmap.close();
     return Array.from(context.getImageData(0, 0, 192, 192).data);
-  }, rendered.toString("base64"));
+  }, Buffer.from(bytes).toString("base64"));
 }
 
 function changedPixels(a: number[], b: number[]): number {
@@ -390,7 +395,9 @@ async function waitRevision(page: Page, at: number): Promise<void> {
 async function choose(page: Page, label: string, value: string) {
   const select = page.getByRole("combobox", { name: label, exact: true });
   await select.click();
-  await page.locator(`[data-slot="select-item"][data-choice="${value}"]`).click();
+  const list = await select.getAttribute("aria-controls");
+  assert.ok(list);
+  await page.locator(`[id="${list}"] [data-choice="${value}"]`).click();
 }
 
 async function focusPart(page: Page, part: string) {
@@ -548,6 +555,7 @@ try {
     await page.locator('#outliner [data-part="p-body"]').click();
     await choose(page, "Kind of artwork", "turnaround");
     await page.getByRole("button", { name: "Select painted branch" }).click();
+    await page.getByRole("button", { name: /^Parts \(/ }).click();
     assert.ok((await page.locator("#art .art-parts [role=switch][aria-checked=true]").count()) > 1);
     await choose(page, "Kind of artwork", "variation");
     await sendBrief(page, {
@@ -770,13 +778,12 @@ try {
     assert.equal(repeat.submission.duplicateOf, "qa-stale-0001");
     assert.equal(await revision(page), 5, "the head stays the person's");
     await page.waitForSelector("#art .art-reply:has-text('the head was 5')");
-    await page.waitForSelector("#art .art-reply:has-text('same reply as qa-stale-0001')");
+    await page.getByText("same artwork as an earlier reply", { exact: false }).waitFor();
     await page.waitForSelector("#art button:has-text('Prepare updated brief')");
     await publishedDraft(page, "Teal jacket again");
     await page
       .getByText(/document has moved on|draft conflicts with the current revision/)
       .waitFor();
-    await page.getByRole("button", { name: "Draft options" }).click();
     await page.getByRole("button", { name: "Discard draft", exact: true }).click();
     assert.equal(await revision(page), 5);
     const head = (await paired.call("current", { documentId })).document;
@@ -1239,7 +1246,6 @@ try {
         /ArtClosed|closed|cancel/i,
       );
       await publishedDraft(page, "Imported depth-pass.png");
-      await page.getByRole("button", { name: "Draft options" }).click();
       await page.getByRole("button", { name: "Discard draft", exact: true }).click();
       await page.locator("#pending-draft").waitFor({ state: "hidden" });
     },
@@ -1607,6 +1613,14 @@ try {
       document.querySelector("#status")?.textContent?.includes("Requested refinement"),
     );
     assert.match(JSON.stringify(await paired.call("inbox.read", { all: true })), /teal dye/);
+    const refinement = page.locator(".art-request").filter({ hasText: /apply the teal dye/ });
+    await refinement
+      .getByText("Keep the red shirt and apply the teal dye to the existing jacket.", {
+        exact: true,
+      })
+      .waitFor();
+    await refinement.locator("img").first().waitFor();
+    assert.doesNotMatch(await refinement.innerText(), /sha256:|use art_brief|doc-/);
     assert.notEqual((await propose(true)).kind, "rejected");
     const refined = await publishedDraft(page, "Teal work jacket");
     await refined.getByText("Teal work jacket", { exact: true }).waitFor();
@@ -1671,9 +1685,8 @@ try {
     try {
       for (const entry of kept) {
         await replay.answerDialogs({ open: entry.file });
-        const menu = replay.page.locator(".shell-character-menu");
-        if ((await menu.getAttribute("open")) === null)
-          await replay.page.getByLabel("Character and file actions").click();
+        const menu = replay.page.getByRole("button", { name: "Character and file actions" });
+        if ((await menu.getAttribute("aria-expanded")) !== "true") await menu.click();
         await replay.page.getByRole("button", { name: "Open character", exact: true }).click();
         await replay.page.waitForFunction(
           (name) => document.querySelector("#status")?.textContent?.includes(`from ${name}`),

@@ -91,8 +91,88 @@
 }
 
 .shell-library .entries li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
-  overflow-wrap: anywhere;
+  row-gap: var(--space-1);
+}
+
+.library-file-name {
+  min-width: 0;
+  width: 100%;
+}
+
+.library-file-name > [data-workshop-label] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collab-compare-hint {
+  color: var(--text-2);
+}
+
+.shell-lane .timeline-mark[data-slot="button"] {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  position: relative;
+  flex: none;
+  color: var(--you);
+}
+
+.shell-lane .timeline-mark[data-author="agent"] {
+  color: var(--agent);
+}
+
+.timeline-mark::after {
+  content: "";
+  background: currentColor;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+}
+
+.timeline-mark[data-label]:is(:hover, :focus-visible)::before {
+  content: attr(data-label);
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 7;
+  width: max-content;
+  max-width: min(320px, 55vw);
+  padding: var(--space-2);
+  border: 1px solid var(--edge);
+  background: var(--s1);
+  color: var(--text);
+  font-family: var(--f-ui);
+  text-align: start;
+  text-transform: none;
+  letter-spacing: normal;
+  pointer-events: none;
+}
+
+.timeline-replay {
+  opacity: 0;
+}
+
+.collab-history li:is(:hover, :focus-within) .timeline-replay {
+  opacity: 1;
+}
+
+.shell-brand[data-update]::after {
+  content: "";
+  inline-size: 7px;
+  block-size: 7px;
+  margin-inline-start: var(--space-2);
+  display: inline-block;
+  border-radius: 50%;
+  background: var(--you);
+}
+
+.shell-brand[data-update="error"]::after {
+  background: var(--danger);
 }
 
 .shell-library .pl-shots img {

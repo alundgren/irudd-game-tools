@@ -13,6 +13,7 @@ export function Choice<Value extends string>({
   onChange,
   disabled,
   id,
+  yoursOnly,
 }: {
   label: string;
   value: Value | null;
@@ -20,20 +21,29 @@ export function Choice<Value extends string>({
   onChange: (value: Value) => void;
   disabled?: boolean;
   id?: string;
+  yoursOnly?: boolean;
 }) {
   return (
     <Select<Value>
       value={value}
       items={[...items]}
       disabled={disabled ?? false}
-      onValueChange={(next) => {
+      onValueChange={(next, details) => {
+        if (yoursOnly && (details.source === "agent" || !details.event?.isTrusted)) {
+          details.cancel();
+          return;
+        }
         if (next !== null) onChange(next);
       }}
     >
-      <SelectTrigger id={id} aria-label={label}>
+      <SelectTrigger
+        id={id}
+        aria-label={label}
+        {...(yoursOnly ? { "data-agent-hidden": "", "aria-description": "Only you" } : {})}
+      >
         <SelectValue placeholder={label} />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent {...(yoursOnly ? { "data-agent-hidden": "" } : {})}>
         {items.map((item) => (
           <SelectItem
             key={item.value}

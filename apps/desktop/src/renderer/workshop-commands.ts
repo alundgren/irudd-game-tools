@@ -323,7 +323,7 @@ const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCom
         case "58":
           return document.querySelector<HTMLElement>('[aria-label="Draft options"]')?.click();
         case "65":
-          return document.querySelector<HTMLElement>(".shell-character-menu > summary")?.click();
+          return context.store.set({ characterMenuOpen: true });
         case "60":
         case "61":
           return context.store.switchStage("start");

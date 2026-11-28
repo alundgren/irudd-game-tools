@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import {
   SegmentedControl,
@@ -21,12 +21,11 @@ type Review = { current: GameInspection; earlier?: GameInspection };
 export function DraftControls() {
   const { state } = useWorkshopWindow();
   const draft = activeDraft(state);
-  return draft ? <PendingDraft key={draft.id + ":" + draft.version} draft={draft} /> : null;
+  return <PendingDraft draft={draft} />;
 }
 
-function PendingDraft({ draft }: { draft: Proposal }) {
+function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
   const { editor, session, store, state } = useWorkshopWindow();
-  const [comparison, setComparison] = useState<readonly [string, string]>();
   const [review, setReview] = useState<Review>();
   const [preview, setPreview] = useState<{
     version: number;
@@ -34,23 +33,25 @@ function PendingDraft({ draft }: { draft: Proposal }) {
   }>();
   const file = useRef<HTMLInputElement>(null);
   const version =
-    state.draftGhost?.proposalId === draft.id ? state.draftGhost.version : draft.version;
-  const earlier = version < draft.version;
+    state.draftGhost && draft && state.draftGhost.proposalId === draft.id
+      ? state.draftGhost.version
+      : (draft?.version ?? 0);
+  const earlier = !!draft && version < draft.version;
   const details = preview?.version === version ? preview.details : undefined;
   const actions = editor?.proposals;
   useEffect(() => {
     let active = true;
-    void actions
-      ?.previewDetails(draft.id, version)
-      .then((next) => {
-        if (active) setPreview({ version, details: next });
-      })
-      .catch(() => {});
+    if (draft)
+      void actions
+        ?.previewDetails(draft.id, version)
+        .then((next) => {
+          if (active) setPreview({ version, details: next });
+        })
+        .catch(() => {});
     return () => {
       active = false;
     };
-  }, [actions, draft.id, version, state.inspect?.revision, state.artVersion]);
-  useEffect(() => () => comparison?.forEach((url) => URL.revokeObjectURL(url)), [comparison]);
+  }, [actions, draft, version, state.inspect?.revision, state.artVersion]);
 
   function run(event: Event, work: () => void | Promise<unknown>) {
     return session
@@ -58,19 +59,18 @@ function PendingDraft({ draft }: { draft: Proposal }) {
       .catch((error: unknown) => actions?.showError(error));
   }
 
-  function adjust(offline: boolean) {
+  function adjust(draft: Proposal, offline: boolean) {
     store.set({ chatOpen: true, refinement: { id: draft.id, version: draft.version, offline } });
   }
 
-  async function compare() {
+  async function compare(draft: Proposal) {
     const images = await editor?.compareDraft(draft.id, version);
     if (!images) return;
-    const url = (bytes: Uint8Array) =>
-      URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
-    setComparison([url(images[0]), url(images[1])]);
+    if (store.read().documentId === state.documentId && store.read().project === state.project)
+      store.set({ draftComparison: images });
   }
 
-  async function inspect() {
+  async function inspect(draft: Proposal) {
     setReview(undefined);
     store.set({ proposalReviewOpen: true });
     try {
@@ -82,218 +82,239 @@ function PendingDraft({ draft }: { draft: Proposal }) {
   }
 
   return (
-    <div id="pending-draft" className="collab-draft" data-proposal-id={draft.id}>
-      {state.proposalReviewOpen && (
-        <ProposalExportReview
-          report={review}
-          close={() => store.set({ proposalReviewOpen: false })}
-        />
-      )}
-      <DraftBar
-        title={earlier ? `Draft · version ${version}` : "Draft"}
-        author={draft.author.name ?? draft.author.id}
-        summary={draft.summary}
-        conflict={
-          <>
-            {details?.stale && <div>{details.stale}</div>}
-            {!!details?.protected.length && (
-              <div>Changes protected parts: {details.protected.join(", ")}</div>
-            )}
-            {!!details?.hidden.length && (
-              <div>Hidden in this outfit: {details.hidden.join(", ")}</div>
-            )}
-          </>
-        }
-        reveal
-        acceptDisabled={earlier}
-        onAccept={(event) => {
-          if (session.isTrusted(event.nativeEvent))
-            void actions?.accept(draft.id, draft.version, event.nativeEvent);
-        }}
-        onAdjust={(event) => {
-          void run(event.nativeEvent, () => adjust(false));
-        }}
-        menu={
-          <ShellMenu label="Draft options" text="⋯">
-            <ActionButton
-              tier={3}
-              onClick={(event) =>
-                void run(event.nativeEvent, () => editor?.showDraftGhost(draft.id, version))
-              }
-            >
-              Preview draft
-            </ActionButton>
-            <ActionButton tier={3} onClick={(event) => void run(event.nativeEvent, compare)}>
-              Compare side by side
-            </ActionButton>
-            <span className="muted">
-              Hold <kbd>B</kbd> to compare in the viewport
-            </span>
-            <ActionButton tier={3} onClick={(event) => void run(event.nativeEvent, inspect)}>
-              Inspect game export
-            </ActionButton>
-            {draft.version > 1 && <strong>Earlier proposals</strong>}
-            {version > Math.max(1, draft.version - 8) && (
+    draft && (
+      <div id="pending-draft" className="collab-draft" data-proposal-id={draft.id}>
+        {state.proposalReviewOpen && (
+          <ProposalExportReview
+            report={review}
+            close={() => store.set({ proposalReviewOpen: false })}
+          />
+        )}
+        <DraftBar
+          title={earlier ? `Draft · version ${version}` : "Draft"}
+          author={draft.author.name ?? draft.author.id}
+          summary={draft.summary}
+          conflict={
+            <>
+              {details?.stale && <div>{details.stale}</div>}
+              {!!details?.protected.length && (
+                <div>Changes protected parts: {details.protected.join(", ")}</div>
+              )}
+              {!!details?.hidden.length && (
+                <div>Hidden in this outfit: {details.hidden.join(", ")}</div>
+              )}
+            </>
+          }
+          reveal
+          acceptDisabled={earlier}
+          onAccept={(event) => {
+            if (session.isTrusted(event.nativeEvent))
+              void actions?.accept(draft.id, draft.version, event.nativeEvent);
+          }}
+          onAdjust={(event) => {
+            void run(event.nativeEvent, () => adjust(draft, false));
+          }}
+          onDiscard={(event) => {
+            if (!earlier && session.isTrusted(event.nativeEvent))
+              void actions?.discard(draft.id, draft.version, event.nativeEvent);
+          }}
+          discardDisabled={earlier}
+          discardYoursOnly
+          compareHint={
+            state.comparingCurrent ? (
+              <span role="status">Showing current</span>
+            ) : (
+              <span>
+                <kbd>B</kbd> compare
+              </span>
+            )
+          }
+          menu={
+            <ShellMenu label="Draft options" text="⋯">
               <ActionButton
                 tier={3}
-                onClick={(event) =>
-                  void run(event.nativeEvent, () => editor?.showDraftGhost(draft.id, version - 1))
-                }
+                onClick={(event) => void run(event.nativeEvent, () => compare(draft))}
               >
-                Show previous proposal
+                Compare side by side
               </ActionButton>
-            )}
-            {earlier && (
-              <>
+              <ActionButton
+                tier={3}
+                onClick={(event) => void run(event.nativeEvent, () => inspect(draft))}
+              >
+                Inspect game export
+              </ActionButton>
+              {draft.version > 1 && <strong>Earlier proposals</strong>}
+              {version > Math.max(1, draft.version - 8) && (
                 <ActionButton
                   tier={3}
                   onClick={(event) =>
-                    void run(event.nativeEvent, () =>
-                      editor?.showDraftGhost(draft.id, draft.version),
-                    )
+                    void run(event.nativeEvent, () => editor?.showDraftGhost(draft.id, version - 1))
                   }
                 >
-                  Show latest proposal
+                  Show previous proposal
                 </ActionButton>
-                <ActionButton
-                  tier={3}
-                  onClick={(event) => {
-                    if (!actions) return;
-                    void session
-                      .runEdit(
-                        async (commit) => {
-                          const choice = await actions.read(draft.id, version);
-                          return commit(
-                            {
-                              type: "proposal.refine",
-                              proposal: draft.id,
-                              version: draft.version,
-                              summary: choice.proposal.summary,
-                              content: { kind: "replace", document: choice.preview },
-                            },
-                            "Restore earlier proposal",
-                          );
-                        },
-                        { event: event.nativeEvent },
+              )}
+              {earlier && (
+                <>
+                  <ActionButton
+                    tier={3}
+                    onClick={(event) =>
+                      void run(event.nativeEvent, () =>
+                        editor?.showDraftGhost(draft.id, draft.version),
                       )
+                    }
+                  >
+                    Show latest proposal
+                  </ActionButton>
+                  <ActionButton
+                    tier={3}
+                    onClick={(event) => {
+                      if (!actions) return;
+                      void session
+                        .runEdit(
+                          async (commit) => {
+                            const choice = await actions.read(draft.id, version);
+                            return commit(
+                              {
+                                type: "proposal.refine",
+                                proposal: draft.id,
+                                version: draft.version,
+                                summary: choice.proposal.summary,
+                                content: { kind: "replace", document: choice.preview },
+                              },
+                              "Restore earlier proposal",
+                            );
+                          },
+                          { event: event.nativeEvent },
+                        )
+                        .catch(actions.showError);
+                    }}
+                  >
+                    Restore this proposal
+                  </ActionButton>
+                </>
+              )}
+              <ActionButton
+                tier={3}
+                onClick={(event) => {
+                  if (session.isTrusted(event.nativeEvent) && actions) {
+                    void actions
+                      .keepDraft(draft.id, version, event.nativeEvent)
                       .catch(actions.showError);
-                  }}
-                >
-                  Restore this proposal
-                </ActionButton>
-              </>
-            )}
-            <ActionButton
-              tier={3}
-              yoursOnly
-              onClick={(event) => {
-                if (session.isTrusted(event.nativeEvent) && actions)
-                  void actions
-                    .keepDraft(draft.id, version, event.nativeEvent)
-                    .catch(actions.showError);
-              }}
-            >
-              Keep as alternate
-            </ActionButton>
-            <ActionButton
-              tier={3}
-              yoursOnly
-              onClick={(event) => {
-                if (session.isTrusted(event.nativeEvent)) adjust(true);
-              }}
-            >
-              Export refinement
-            </ActionButton>
-            <ActionButton
-              tier={3}
-              yoursOnly
-              onClick={(event) => {
-                if (session.isTrusted(event.nativeEvent)) file.current?.click();
-              }}
-            >
-              Import refinement
-            </ActionButton>
-            <ActionButton
-              tier={3}
-              tone="danger"
-              yoursOnly
-              onClick={(event) => {
-                if (session.isTrusted(event.nativeEvent))
-                  void actions?.discard(draft.id, event.nativeEvent);
-              }}
-            >
-              Discard draft
-            </ActionButton>
-          </ShellMenu>
-        }
-      />
-      <input
-        ref={file}
-        type="file"
-        accept=".json"
-        hidden
-        data-agent-hidden
-        onChange={(event) => {
-          const input = event.currentTarget;
-          const picked = input.files?.[0];
-          input.value = "";
-          if (picked && actions && session.isTrusted(event.nativeEvent))
-            void actions
-              .importRefinement(draft.id, draft.version, picked, event.nativeEvent)
-              .catch(actions.showError);
-        }}
-      />
-      <Dialog
-        open={!!comparison}
-        onOpenChange={(open) => {
-          if (!open) setComparison(undefined);
-        }}
-      >
-        <DialogBackdrop className="shell-backdrop" />
-        <DialogContent className="shell-comparison">
-          <DialogTitle>Compare draft</DialogTitle>
-          {comparison && (
-            <div>
-              <figure>
-                <img src={comparison[0]} alt="Current character" />
-                <figcaption>Current</figcaption>
-              </figure>
-              <figure>
-                <img src={comparison[1]} alt="Draft character" />
-                <figcaption>Draft</figcaption>
-              </figure>
-            </div>
-          )}
-          <ActionButton onClick={() => setComparison(undefined)}>Close comparison</ActionButton>
-        </DialogContent>
-      </Dialog>
-    </div>
+                  } else {
+                    store.set({ status: "Choose Keep as alternate to save this draft." });
+                  }
+                }}
+              >
+                Keep as alternate
+              </ActionButton>
+              <ActionButton
+                tier={3}
+                yoursOnly
+                onClick={(event) => {
+                  if (session.isTrusted(event.nativeEvent)) adjust(draft, true);
+                }}
+              >
+                Export refinement
+              </ActionButton>
+              <ActionButton
+                tier={3}
+                yoursOnly
+                onClick={(event) => {
+                  if (session.isTrusted(event.nativeEvent)) file.current?.click();
+                }}
+              >
+                Import refinement
+              </ActionButton>
+            </ShellMenu>
+          }
+        />
+        <input
+          ref={file}
+          type="file"
+          accept=".json"
+          hidden
+          data-agent-hidden
+          onChange={(event) => {
+            const input = event.currentTarget;
+            const picked = input.files?.[0];
+            input.value = "";
+            if (picked && actions && session.isTrusted(event.nativeEvent))
+              void actions
+                .importRefinement(draft.id, draft.version, picked, event.nativeEvent)
+                .catch(actions.showError);
+          }}
+        />
+      </div>
+    )
   );
+}
+
+export function DraftComparison() {
+  const { state, store } = useWorkshopWindow();
+  const comparison = state.draftComparison;
+  const close = () => store.set({ draftComparison: null });
+  return (
+    <Dialog
+      open={!!state.draftComparison}
+      onOpenChange={(open) => {
+        if (!open) close();
+      }}
+    >
+      <DialogBackdrop className="shell-backdrop" />
+      <DialogContent className="shell-comparison">
+        <DialogTitle>Compare draft</DialogTitle>
+        {comparison && (
+          <div>
+            <figure>
+              <ComparisonPicture bytes={comparison[0]} label="Current character" />
+              <figcaption>Current</figcaption>
+            </figure>
+            <figure>
+              <ComparisonPicture bytes={comparison[1]} label="Draft character" />
+              <figcaption>Draft</figcaption>
+            </figure>
+          </div>
+        )}
+        <ActionButton onClick={close}>Close comparison</ActionButton>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function ComparisonPicture({ bytes, label }: { bytes: Uint8Array; label: string }) {
+  const show = useCallback(
+    (image: HTMLImageElement | null) => {
+      if (!image) return;
+      const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/png" }));
+      image.src = url;
+      return () => URL.revokeObjectURL(url);
+    },
+    [bytes],
+  );
+  return <img ref={show} alt={label} />;
 }
 
 export function RefinementComposer() {
   const { state } = useWorkshopWindow();
   const refinement = state.refinement;
-  return refinement ? (
-    <RefinementForm key={`${refinement.id}:${refinement.version}:${refinement.offline}`} />
-  ) : null;
+  return refinement ? <RefinementForm key={state.documentId} /> : null;
 }
 
 function RefinementForm() {
   const { state, store, session, editor } = useWorkshopWindow();
   const [notes, setNotes] = useState("");
   const [includeExport, setIncludeExport] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
   const refine = state.refinement;
   const draft = state.inspect?.proposals.find(({ id }) => id === refine?.id);
-  if (!refine || !draft) return null;
+  if (!refine) return null;
+  const busy = !!state.refinementJob?.pending;
+  const latest = activeDraft(state);
+  const replaced = latest?.id !== refine.id || latest?.version !== refine.version;
   const placeholder = "What should change?";
   return (
     <section data-agent-hidden aria-label="Refinement brief" className="collab-refinement">
-      <h3>
-        Adjust {draft.summary} · v{refine.version}
-      </h3>
+      <h3>{draft && !replaced ? `Adjust ${draft.summary}` : "Adjust draft"}</h3>
       <Textarea
         aria-label="Refinement notes"
         rows={3}
@@ -310,14 +331,13 @@ function RefinementForm() {
       <div className="row-actions">
         <ActionButton
           yoursOnly
-          disabled={busy || (!notes.trim() && !includeExport)}
+          disabled={busy || replaced || (!notes.trim() && !includeExport)}
           onClick={(event) => {
             if (!editor || !session.isTrusted(event.nativeEvent)) return;
             const direction =
               notes.trim() ||
               "Inspect the game export and correct one visible defect while preserving unrelated work.";
-            setBusy(true);
-            setError("");
+            store.set({ refinementJob: { pending: true } });
             void (async () => {
               if (includeExport) await editor.proposals.inspect(refine.id, refine.version);
               await editor.proposals.refine(
@@ -327,10 +347,27 @@ function RefinementForm() {
                 includeExport,
                 refine.offline,
               );
-              if (store.read().refinement === refine) store.set({ refinement: null });
-            })()
-              .catch((error: unknown) => setError(failure(error)))
-              .finally(() => setBusy(false));
+              if (store.read().refinement === refine)
+                store.set({ refinement: null, artworkOpen: true });
+            })().then(
+              () => {
+                if (
+                  store.read().project === state.project &&
+                  store.read().documentId === state.documentId
+                )
+                  store.set({ refinementJob: null });
+              },
+              (error: unknown) => {
+                if (
+                  store.read().project === state.project &&
+                  store.read().documentId === state.documentId
+                )
+                  store.set({
+                    refinementJob: { pending: false, error: failure(error) },
+                    status: failure(error),
+                  });
+              },
+            );
           }}
         >
           {refine.offline ? "Save refinement file" : "Request refinement"}
@@ -339,7 +376,19 @@ function RefinementForm() {
           Cancel refinement
         </ActionButton>
       </div>
-      {error && <p role="status">{error}</p>}
+      {replaced && <p>The draft changed. Your notes are still here.</p>}
+      {replaced && latest && (
+        <ActionButton
+          onClick={() =>
+            store.set({
+              refinement: { id: latest.id, version: latest.version, offline: refine.offline },
+            })
+          }
+        >
+          Use latest draft
+        </ActionButton>
+      )}
+      {state.refinementJob?.error && <p role="status">{state.refinementJob.error}</p>}
     </section>
   );
 }

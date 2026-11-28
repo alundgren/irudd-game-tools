@@ -39,14 +39,16 @@ export class Player {
   private pending: number | null = null;
   private previous: number | null = null;
   private playing = true;
+  private visible = true;
   private framed: View | null = "threequarter";
   private angle: Angle = defaultAngle;
   private listeners = new Set<(state: PlayerState) => void>();
 
   private readonly host: HTMLElement;
 
-  constructor(host: HTMLElement) {
+  constructor(host: HTMLElement, style?: "workshop") {
     this.host = host;
+    if (style === "workshop") this.stage.useWorkshopFloor();
     this.renderer = new T.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
     this.renderer.setPixelRatio(globalThis.devicePixelRatio || 1);
     this.renderer.toneMapping = T.NeutralToneMapping;
@@ -203,7 +205,17 @@ export class Player {
   }
 
   request(): void {
-    if (this.pending === null) this.pending = requestAnimationFrame((t) => this.draw(t));
+    if (this.visible && this.pending === null)
+      this.pending = requestAnimationFrame((t) => this.draw(t));
+  }
+
+  setVisible(visible: boolean): void {
+    this.visible = visible;
+    if (visible) this.resize();
+    else {
+      if (this.pending !== null) cancelAnimationFrame(this.pending);
+      this.pending = this.previous = null;
+    }
   }
 
   private draw(t: number): void {
@@ -227,6 +239,7 @@ export class Player {
     this.stage.forget(this.renderer);
     this.stage.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
     this.canvas.remove();
     this.listeners.clear();
   }

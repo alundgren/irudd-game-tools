@@ -71,7 +71,7 @@ export async function exportGlb({
     store.set({
       libraryOpen: true,
       libraryFile: { entry, bytes },
-      status: `Exported ${entry.name}${exported.wardrobe ? ` with outfits ${exported.wardrobe.looks.join(", ")}` : ""} · ${exported.gpu.renderer}${exported.gpu.software ? " (software fallback)" : ""}`,
+      status: `Exported ${entry.name}${exported.wardrobe ? ` with outfits ${exported.wardrobe.looks.join(", ")}` : ""}.`,
     });
   } catch (error) {
     store.set({ status: `Export failed: ${failure(error)}` });

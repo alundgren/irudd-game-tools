@@ -4,8 +4,7 @@ import { ActionButton } from "./ui/controls.js";
 import { useWorkshopWindow } from "./workshop-context.js";
 import { failure } from "./panels/context.js";
 
-export function WorkshopUpdates() {
-  const { api, session } = useWorkshopWindow();
+export function useWorkshopUpdates(api: import("../shared/api.js").DesktopApi) {
   const [status, setStatus] = useState<UpdateStatus>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -26,8 +25,8 @@ export function WorkshopUpdates() {
     };
   }, [api]);
 
-  function act(action: UpdateAction, event: Event) {
-    if (busy || !session.isTrusted(event)) return;
+  function act(action: UpdateAction) {
+    if (busy) return;
     if (
       action === "rollback" &&
       !window.confirm("Reopen on the previous version? The project stays open.")
@@ -41,6 +40,12 @@ export function WorkshopUpdates() {
       .catch((error: unknown) => setError(failure(error)))
       .finally(() => setBusy(false));
   }
+  return { status, busy, error, act };
+}
+
+export function WorkshopUpdates({ update }: { update: ReturnType<typeof useWorkshopUpdates> }) {
+  const { session } = useWorkshopWindow();
+  const { status, busy, error, act } = update;
 
   const building = status?.phase === "building" || status?.phase === "checking";
   const primary: { action: UpdateAction; label: string } = building
@@ -61,7 +66,9 @@ export function WorkshopUpdates() {
           tier={3}
           yoursOnly
           disabled={busy}
-          onClick={(event) => act(primary.action, event.nativeEvent)}
+          onClick={(event) => {
+            if (session.isTrusted(event.nativeEvent)) act(primary.action);
+          }}
         >
           {primary.label}
         </ActionButton>
@@ -71,7 +78,9 @@ export function WorkshopUpdates() {
           tier={3}
           yoursOnly
           disabled={busy}
-          onClick={(event) => act("rollback", event.nativeEvent)}
+          onClick={(event) => {
+            if (session.isTrusted(event.nativeEvent)) act("rollback");
+          }}
         >
           Previous version
         </ActionButton>

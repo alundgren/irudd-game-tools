@@ -43,8 +43,9 @@ export function ArtCard({
     void work().catch((error: unknown) => setNote(failure(error)));
   }
 
-  const label =
-    artKindsShown.find(({ kind }) => kind === request.brief.kind)?.label ?? request.brief.kind;
+  const label = request.brief.refinement
+    ? "Refinement"
+    : (artKindsShown.find(({ kind }) => kind === request.brief.kind)?.label ?? request.brief.kind);
   return (
     <article className={`art-request art-${request.state}`} data-art-id={request.artId}>
       <strong>
@@ -52,12 +53,27 @@ export function ArtCard({
         {request.brief.intent === "build" ? " · build" : ""} · {request.agent}
       </strong>
       <span className="muted">
-        {request.artId} · {request.state} · revision {request.brief.revision}
-        {stale && ` (head ${head})`}
-        {request.steering && ` · message ${request.steering.status}`}
+        {request.state} · revision {request.brief.revision}
+        {stale && " · character has changed"}
         {!request.apply.available && " · replies recorded only"}
       </span>
       <p>{request.brief.direction}</p>
+      <details className="muted">
+        <summary>Brief details</summary>
+        <p>
+          {[
+            request.artId,
+            request.messageId,
+            request.brief.documentId,
+            request.brief.refinement?.proposal,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        {request.attachments.map(({ digest, role }) => (
+          <p key={role + digest}>{digest}</p>
+        ))}
+      </details>
       {request.closed && <p>{request.closed.detail}</p>}
       {!!request.attachments.length && (
         <div className="art-figures">
@@ -67,7 +83,7 @@ export function ArtCard({
               controller={controller}
               artId={request.artId}
               file={item}
-              name={item.label ? `${item.role}: ${item.label}` : item.role}
+              name={`${item.label ?? item.role.charAt(0).toUpperCase() + item.role.slice(1)} · ${item.width}×${item.height}`}
             />
           ))}
         </div>
@@ -193,13 +209,23 @@ function Reply({
       <span className="muted">
         {item.via === "agent" ? "" : "Imported by "}
         {item.by.name ?? item.by.id} · {item.state}
-        {item.translator && ` · by ${item.translator}`}
-        {item.duplicateOf && ` · same reply as ${item.duplicateOf}`}
+        {item.duplicateOf && " · same artwork as an earlier reply"}
         {proposal &&
-          ` · proposal ${proposal.id} v${proposal.version}: ${proposal.status}${proposal.acceptedRevision ? ` in revision ${proposal.acceptedRevision}` : ""}`}
+          ` · ${proposal.status}${proposal.acceptedRevision ? ` in revision ${proposal.acceptedRevision}` : ""}`}
         {item.source.stale &&
           ` · drafted on revision ${item.source.baseRevision}; the head was ${item.source.headAtSubmit}`}
       </span>
+      <details className="muted">
+        <summary>Reply details</summary>
+        <p>
+          {[item.submissionId, item.translator, item.duplicateOf, proposal?.id]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        {item.files.map(({ digest }) => (
+          <p key={digest}>{digest}</p>
+        ))}
+      </details>
       {item.diagnostics.map((diagnostic, index) => (
         <p key={index} className="muted">
           {diagnostic.message}
@@ -213,7 +239,7 @@ function Reply({
               controller={controller}
               artId={artId}
               file={file}
-              name={`reply ${item.seq} · ${file.width}×${file.height} · ${file.byteLength} bytes`}
+              name={`Reply ${item.seq} · ${file.width}×${file.height}`}
             />
           ))}
         </div>
@@ -282,7 +308,7 @@ function ArtImage({
   }, [artId, controller, file.digest]);
   return (
     <figure className="art-figure">
-      {picture && <img className="art-thumb" src={picture} alt={name} title={file.digest} />}
+      {picture && <img className="art-thumb" src={picture} alt={name} />}
       <figcaption>
         {name}
         {error ? ` · ${error}` : ""}

@@ -18,7 +18,7 @@ export interface ArtOptions {
   readonly enrich: (brief: BriefDraft) => BriefDraft;
   readonly onRequests: () => void;
   readonly host: Workshop;
-  readonly api: DesktopApi;
+  readonly api: Pick<DesktopApi, "call">;
   readonly current: () =>
     | { readonly documentId: string; readonly revision: number; readonly doc: CharacterDocument }
     | undefined;

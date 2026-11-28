@@ -164,5 +164,6 @@ export class Inspector {
     this.stage.forget(this.renderer);
     this.stage.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
   }
 }

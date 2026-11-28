@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Select,
   SelectContent,
@@ -6,7 +6,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@ui-sdk/react/select";
-import { isJsonObject } from "@irudd/document";
+import { isJsonObject, type Proposal } from "@irudd/document";
 import type { HistoryItem } from "@irudd/workshop/contract";
 import type { SessionState } from "@irudd/workshop/wire";
 import { ActionButton } from "../ui/controls.js";
@@ -24,6 +24,50 @@ const labelFor = (item: HistoryItem) =>
 type Activity = SessionState["activity"][number];
 type Author = "all" | "human" | "agent";
 
+const activityKey = (item: Activity) =>
+  JSON.stringify([
+    item.at,
+    item.actor.id,
+    item.kind,
+    item.label,
+    item.targetPartId,
+    item.proposalId,
+  ]);
+
+function activityEntries(activity: readonly Activity[] = []) {
+  const unique = new Map<string, Activity>();
+  for (const item of activity.filter(({ actor }) => actor.kind === "agent")) {
+    const distinct = JSON.stringify([
+      item.actor.id,
+      item.kind,
+      item.label,
+      item.proposalId,
+      item.targetPartId,
+      item.camera,
+    ]);
+    unique.delete(distinct);
+    unique.set(distinct, item);
+  }
+  return [...unique.values()];
+}
+
+export function activitySentence(item: Activity, proposals: readonly Proposal[] = []) {
+  const name = item.actor.name ?? item.actor.id;
+  const proposal = proposals.find(({ id }) => id === item.proposalId);
+  const rename = proposal?.changes.find(
+    ({ path, after }) => path.length === 1 && path[0] === "label" && typeof after === "string",
+  );
+  const label =
+    typeof rename?.after === "string"
+      ? `Rename → ${rename.after}`
+      : (proposal?.summary ?? item.label);
+  if (proposal?.status === "discarded") return `${name}’s draft was discarded: ${label}`;
+  if (proposal?.status === "accepted") return `${name}’s draft was accepted: ${label}`;
+  if (item.kind === "draft") return `${name} drafted: ${label}`;
+  if (item.kind === "edit") return `${name} edited: ${label}`;
+  return `${name} ${label.charAt(0).toLowerCase() + label.slice(1)}`;
+}
+
 function cameraOf(camera: Activity["camera"]): CameraPose | undefined {
   const vector = (v: unknown): v is [number, number, number] =>
     Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
@@ -34,31 +78,49 @@ function cameraOf(camera: Activity["camera"]): CameraPose | undefined {
 }
 
 export function Timeline() {
-  const { state } = useWorkshopWindow();
+  const { state, store, session } = useWorkshopWindow();
   const history = state.inspect?.history.slice(-12) ?? [];
-  const activity =
-    state.session?.activity.filter(({ actor }) => actor.kind === "agent").slice(-12) ?? [];
+  const activity = activityEntries(state.session?.activity).slice(-12);
   const draft = state.inspect?.proposals.find(({ status }) => status === "draft");
   return (
-    <div className="shell-timeline" aria-label="Workshop timeline">
+    <div className="shell-timeline" aria-label="Workshop timeline" data-panel-interior>
       <div className="shell-lane">
         <span className="shell-lane-name">Edits</span>
         {history.map((item) => (
-          <span
+          <ActionButton
+            tier={3}
+            className="timeline-mark"
             key={item.revision}
             data-author={item.author.kind === "agent" ? "agent" : "person"}
-            title={`Revision ${item.revision} · ${labelFor(item)} · ${item.author.name ?? item.author.id}`}
+            aria-label={`Show edit ${item.revision} for ${labelFor(item)}`}
+            onClick={(event) =>
+              void session.runEdit(
+                () => store.set({ historyFocus: { revision: item.revision } }),
+                { event: event.nativeEvent },
+                false,
+              )
+            }
           />
         ))}
         {draft && <span data-state="draft" title={draft.summary} />}
       </div>
       <div className="shell-lane">
         <span className="shell-lane-name">Agent</span>
-        {activity.map(({ at, label, actor }, index) => (
-          <span
-            key={`${at}-${index}`}
+        {activity.map((item) => (
+          <ActionButton
+            tier={3}
+            className="timeline-mark"
+            key={activityKey(item)}
             data-author="agent"
-            title={`${actor.name ?? actor.id} · ${label}`}
+            aria-label={activitySentence(item, state.inspect?.proposals)}
+            data-label={activitySentence(item, state.inspect?.proposals)}
+            onClick={(event) =>
+              void session.runEdit(
+                () => store.set({ historyFocus: { activity: activityKey(item) } }),
+                { event: event.nativeEvent },
+                false,
+              )
+            }
           />
         ))}
       </div>
@@ -68,10 +130,15 @@ export function Timeline() {
 
 export function RevisionHistory() {
   const [author, setAuthor] = useState<Author>("all");
-  const [selected, setSelected] = useState<number>();
   const { state, editor, session } = useWorkshopWindow();
+  const [selected, setSelected] = useState(state.historyFocus?.revision);
+  const focused = useRef<HTMLLIElement>(null);
   const history = state.inspect?.history ?? [];
-  const activity = state.session?.activity.filter(({ actor }) => actor.kind === "agent") ?? [];
+  const activity = activityEntries(state.session?.activity);
+  useEffect(() => {
+    focused.current?.scrollIntoView?.({ block: "nearest" });
+    focused.current?.focus({ preventScroll: true });
+  }, []);
   return (
     <div className="collab-history">
       <Select<Author>
@@ -100,7 +167,12 @@ export function RevisionHistory() {
           .reverse()
           .filter((item) => author === "all" || item.author.kind === author)
           .map((item) => (
-            <li key={item.revision} className={item.undone ? "undone" : ""}>
+            <li
+              key={item.revision}
+              className={item.undone ? "undone" : ""}
+              tabIndex={-1}
+              ref={item.revision === state.historyFocus?.revision ? focused : undefined}
+            >
               <ActionButton
                 tier={3}
                 aria-expanded={selected === item.revision}
@@ -148,20 +220,28 @@ export function RevisionHistory() {
         <section aria-label="Agent activity">
           <h3>Agent</h3>
           <ol className="history">
-            {[...activity].reverse().map((item, index) => {
-              const camera = cameraOf(item.camera);
+            {[...activity].reverse().map((item) => {
+              const camera =
+                item.kind === "look" &&
+                /camera|view|focused|shading/i.test(item.label) &&
+                item.label !== "Looked at your view"
+                  ? cameraOf(item.camera)
+                  : undefined;
               const recordedShading = isJsonObject(item.camera)
                 ? item.camera["shading"]
                 : undefined;
               const shading = displayModes.find((mode) => mode === recordedShading);
               return (
-                <li key={`${item.at}-${index}`}>
-                  <span>
-                    {item.actor.name ?? item.actor.id} · {item.label}
-                  </span>
+                <li
+                  key={activityKey(item)}
+                  tabIndex={-1}
+                  ref={activityKey(item) === state.historyFocus?.activity ? focused : undefined}
+                >
+                  <span>{activitySentence(item, state.inspect?.proposals)}</span>
                   {camera && (
                     <ActionButton
                       tier={3}
+                      className="timeline-replay"
                       aria-label={`Replay camera: ${item.label}`}
                       onClick={(event) => {
                         void session.runEdit(
@@ -179,7 +259,7 @@ export function RevisionHistory() {
                         );
                       }}
                     >
-                      Replay camera
+                      ↺
                     </ActionButton>
                   )}
                 </li>

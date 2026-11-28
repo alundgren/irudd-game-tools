@@ -83,8 +83,7 @@ html[data-workshop-theme] body {
   text-overflow: ellipsis;
 }
 
-.shell-brand,
-.shell-character-menu {
+.shell-brand {
   position: relative;
 }
 
@@ -94,23 +93,11 @@ html[data-workshop-theme] body {
   text-transform: uppercase;
 }
 
-.shell-character-menu summary {
-  cursor: pointer;
-  list-style: none;
-  min-height: 28px;
-}
-
 .shell-brand span {
   display: block;
   color: var(--text);
   font: 700 11px/1.1 var(--f-cond);
   letter-spacing: 0.2em;
-}
-
-.shell-character-menu summary {
-  padding: 2px 8px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r-control);
 }
 
 .shell-menu {
@@ -120,19 +107,6 @@ html[data-workshop-theme] body {
   border: 1px solid var(--edge);
   border-radius: var(--r-drawer);
   box-shadow: 6px 6px var(--ink);
-}
-
-details > .shell-menu {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  min-width: 260px;
-  display: grid;
-  gap: 8px;
-}
-
-.shell-character-menu:not([open]) > .shell-menu {
-  display: none;
 }
 
 .shell-control-menu[data-open] {
@@ -299,9 +273,24 @@ details > .shell-menu {
   min-height: 0;
 }
 
-.shell-stage-view,
-.shell-library {
+.shell-library-view,
+.shell-stage-view {
   grid-area: 1 / 2;
+}
+
+.shell-library-view {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+
+.shell-library-view[hidden] {
+  display: none;
+}
+
+.shell-library,
+.shell-library-return {
+  grid-area: 1 / 1;
 }
 
 .shell-library:has(.library[hidden]) {
@@ -313,7 +302,6 @@ details > .shell-menu {
 }
 
 .shell-library-return {
-  grid-area: 1 / 2;
   z-index: 1;
   justify-self: center;
   align-self: start;
@@ -538,8 +526,12 @@ details > .shell-menu {
   transform: skewX(-7deg);
 }
 .shell-moves [data-tier="1"] > [data-workshop-label] {
-  display: inline-block;
+  display: inline-flex;
   transform: skewX(7deg);
+}
+
+.shell-moves [data-tier="1"] > [data-workshop-label]:has([data-workshop-lock]) {
+  gap: var(--space-2);
 }
 
 .shell-inspector {
@@ -840,6 +832,10 @@ details > .shell-menu {
 
   .shell-inspector-resize {
     inset-block: 64px 76px;
+  }
+
+  .shell-workspace:has([data-workshop-draft-bar]) :is(.shell-inspector, .shell-inspector-resize) {
+    bottom: 118px;
   }
 
   .shell-stage-rail [data-slot="tabs-tab"] {

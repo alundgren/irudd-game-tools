@@ -22,6 +22,8 @@ export type DraftBarProps = {
   onDiscard?: NonNullable<ActionButtonProps["onClick"]>;
   discardYoursOnly?: boolean;
   discardAgentHidden?: boolean;
+  discardDisabled?: boolean;
+  compareHint?: ReactNode;
   menu?: ReactNode;
   conflict?: ReactNode;
   reveal?: boolean;
@@ -37,6 +39,8 @@ export function DraftBar({
   onDiscard,
   discardYoursOnly,
   discardAgentHidden,
+  discardDisabled,
+  compareHint,
   menu,
   conflict,
   reveal,
@@ -58,6 +62,7 @@ export function DraftBar({
         </h2>
         <div>{summary}</div>
         {conflict && <div data-workshop-conflict>{conflict}</div>}
+        {compareHint && <small className="collab-compare-hint">{compareHint}</small>}
       </div>
       <div data-workshop-draft-actions>
         <ActionButton
@@ -75,6 +80,7 @@ export function DraftBar({
           <ActionButton
             tier={3}
             tone="danger"
+            disabled={discardDisabled ?? false}
             yoursOnly={discardYoursOnly ?? false}
             {...(discardAgentHidden ? { "data-agent-hidden": "" } : {})}
             onClick={onDiscard}

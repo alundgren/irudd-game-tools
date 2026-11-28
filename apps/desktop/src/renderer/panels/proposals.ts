@@ -1,6 +1,7 @@
 import { buildView, visibleIn } from "@irudd/character";
 import { readDocument, type CharacterDocument, type Registry } from "@irudd/document";
 import type { GameInspection } from "@irudd/character/proposal-export";
+import type { ArtRefinement } from "@irudd/workshop/wire";
 import { readImageChunks, stagePicture, toBase64, type BriefDraft } from "../art-files.js";
 import { saveAlternate } from "./alternate-shelf.js";
 import { proposalReviews } from "./export-review.js";
@@ -9,12 +10,21 @@ import { describe, failure } from "./context.js";
 import type { PanelContext } from "./context.js";
 
 export function createProposalReview(
-  ctx: PanelContext,
+  ctx: Pick<
+    PanelContext,
+    | "host"
+    | "commit"
+    | "showBanner"
+    | "doc"
+    | "documentId"
+    | "project"
+    | "view"
+    | "humanBody"
+    | "part"
+    | "say"
+  >,
   actions: {
-    readonly guide: () => {
-      spatialGuide: import("@irudd/document").Json;
-      surfaceMarks: import("@irudd/document").Json;
-    };
+    readonly guide: () => Required<Pick<ArtRefinement, "spatialGuide" | "surfaceMarks">>;
     readonly reference: (rear: boolean) => Promise<{ bytes: Uint8Array; height: number }>;
     readonly thumbnail: () => string;
     readonly createCopy: (doc: CharacterDocument, label: string) => Promise<string | undefined>;
@@ -111,7 +121,7 @@ export function createProposalReview(
     const thumbnail = await withPreview(draft.preview, async () => actions.thumbnail());
     if (await save(draft.preview, draft.proposal.summary + " alternate", undefined, thumbnail))
       await commit(
-        { type: "proposal.discard", proposal: id },
+        { type: "proposal.discard", proposal: id, version },
         "Keep as alternate",
         undefined,
         event,
@@ -154,13 +164,6 @@ export function createProposalReview(
     const brief = await withPreview(draft.preview, async () => {
       const guide = actions.guide();
       const original = actions.originalBrief(id);
-      const text =
-        "Refine proposal " +
-        id +
-        " version " +
-        version +
-        " using variation operations on its visible draft. " +
-        notes;
       const images = includeExport
         ? await reviews.attachments(id, version)
         : { attachments: [], detail: undefined };
@@ -183,7 +186,7 @@ export function createProposalReview(
         fromSteer: true,
         documentId,
         revision: p.baseRevision,
-        direction: text,
+        direction: notes,
         attachments: [
           ...views,
           ...(original?.attachments.filter((a) => a.role === "reference") ?? []),
@@ -322,8 +325,13 @@ export function createProposalReview(
     protectedParts,
     withPreview,
     saveCurrent: (name: string) => ctx.doc && save(ctx.doc, ctx.doc.label + " variation", name),
-    discard: (id: string, event: Event) =>
-      commit({ type: "proposal.discard", proposal: id }, "Discard proposal", undefined, event),
+    discard: (id: string, version: number, event: Event) =>
+      commit(
+        { type: "proposal.discard", proposal: id, version },
+        "Discard proposal",
+        undefined,
+        event,
+      ),
     get active() {
       return preview;
     },

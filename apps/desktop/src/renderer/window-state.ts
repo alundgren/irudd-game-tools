@@ -35,6 +35,11 @@ export interface WindowState {
   tool: Tool;
   shapeMode: ShapeMode;
   libraryOpen: boolean;
+  libraryVisited: boolean;
+  characterMenuOpen: boolean;
+  historyFocus: { revision?: number; activity?: string } | null;
+  comparingCurrent: boolean;
+  draftComparison: readonly [Uint8Array, Uint8Array] | null;
   libraryFile: import("../shared/api.js").LibraryFile | null;
   exportOptions: {
     preset: import("@irudd/workshop/wire").ReviewPreset;
@@ -55,6 +60,7 @@ export interface WindowState {
   steer: SteerNotice | null;
   artVersion: number;
   refinement: { id: string; version: number; offline: boolean } | null;
+  refinementJob: { pending: boolean; error?: string } | null;
   proposalReviewOpen: boolean;
   agentStage: Stage | null;
   control: SessionView["control"];
@@ -75,6 +81,11 @@ export function createWindowStore() {
     tool: "select",
     shapeMode: "Select",
     libraryOpen: false,
+    libraryVisited: false,
+    characterMenuOpen: false,
+    historyFocus: null,
+    comparingCurrent: false,
+    draftComparison: null,
     libraryFile: null,
     exportOptions: { preset: "clay", includeMotion: true, allOutfits: false },
     exporting: false,
@@ -91,6 +102,7 @@ export function createWindowStore() {
     steer: null,
     artVersion: 0,
     refinement: null,
+    refinementJob: null,
     proposalReviewOpen: false,
     agentStage: null,
     control: "idle",
@@ -106,7 +118,13 @@ export function createWindowStore() {
       next.libraryFile = null;
       next.libraryOpen = false;
     }
+    if (next.stage !== state.stage || next.libraryOpen !== state.libraryOpen)
+      next.characterMenuOpen = false;
+    if (next.libraryOpen) next.libraryVisited = true;
     if (next.documentId !== state.documentId) {
+      next.draftComparison = null;
+      next.refinement = null;
+      next.refinementJob = null;
       next.exportOptions = { ...next.exportOptions, allOutfits: false };
       next.viewportPins = [];
       next.viewportHighlight = null;
@@ -121,7 +139,7 @@ export function createWindowStore() {
         pending?.version !== previous?.version
       ) {
         next.draftGhost = pending ? { proposalId: pending.id, version: pending.version } : null;
-        next.refinement = null;
+        next.characterMenuOpen = false;
         next.proposalReviewOpen = false;
       }
       if (!pending && previous) next.viewportHighlight = null;

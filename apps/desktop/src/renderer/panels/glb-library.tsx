@@ -65,7 +65,12 @@ function Entries({ recent = false }: { recent?: boolean }) {
       {!entries.length && <li>No GLBs yet.</li>}
       {(recent ? entries.slice(0, 5) : entries).map((entry) => (
         <li key={entry.id} className={entry.id === state.libraryFile?.entry.id ? "selected" : ""}>
-          <ActionButton tier={3} onClick={(event) => choose(entry, event.nativeEvent)}>
+          <ActionButton
+            tier={3}
+            className="library-file-name"
+            title={entry.name}
+            onClick={(event) => choose(entry, event.nativeEvent)}
+          >
             {entry.name}
           </ActionButton>
           <span className="muted">
@@ -99,10 +104,12 @@ export function RecentGlbs() {
 
 export function Library() {
   const { state, editor } = useWorkshopWindow();
-  useEffect(() => () => editor?.viewport.request(), [editor]);
+  useEffect(() => {
+    if (!state.libraryOpen) editor?.viewport.request();
+  }, [editor, state.libraryOpen]);
   return (
     <main id="library" className="workspace library" aria-label="GLB library" data-panel-interior>
-      <LibraryControls key={state.project?.directory} />
+      {state.libraryVisited && <LibraryControls />}
     </main>
   );
 }
@@ -121,7 +128,7 @@ function LibraryControls() {
 
   const canvas = useCallback((element: HTMLDivElement | null) => {
     if (!element) return;
-    const next = new Player(element);
+    const next = new Player(element, "workshop");
     next.setPlaying(!matchMedia("(prefers-reduced-motion: reduce)").matches);
     const unsubscribe = next.subscribe(setModel);
     setPlayer(next);
@@ -131,8 +138,14 @@ function LibraryControls() {
     };
   }, []);
 
+  useEffect(() => player?.setVisible(state.libraryOpen), [player, state.libraryOpen]);
+
   useEffect(() => {
-    if (!player || !file) return;
+    if (!player) return;
+    if (!file) {
+      player.clear();
+      return;
+    }
     let active = true;
     void player
       .load(file.bytes, file.entry.name)
@@ -244,7 +257,7 @@ function LibraryControls() {
         <h2>Player</h2>
         <div id="player-controls" className="collab-fields">
           <p className="pl-status" role="status">
-            {note ||
+            {(file && note) ||
               (info
                 ? `${info.name} · ${info.heightMetres.toFixed(3)} m · ${info.skeletons} skeletons · ${info.clips.length} clips`
                 : "Open a GLB file.")}
@@ -418,8 +431,8 @@ function LibraryControls() {
             </>
           )}
           {working && <p role="status">Inspecting {file?.entry.name}…</p>}
-          {report && <pre className="pl-report">{report}</pre>}
-          {sheet && <PlayerSheet sheet={sheet} />}
+          {file && report && <pre className="pl-report">{report}</pre>}
+          {file && sheet && <PlayerSheet sheet={sheet} />}
         </div>
       </aside>
     </>

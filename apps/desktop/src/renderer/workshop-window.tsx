@@ -1,4 +1,5 @@
 import { humanAdultId } from "@irudd/character/human";
+import { gpuInfo } from "@irudd/player";
 import {
   useCallback,
   useEffect,
@@ -25,8 +26,8 @@ import {
   type PanelRegistry,
   workshopPanels,
 } from "./panel-registry.js";
-import { WorkshopUpdates } from "./workshop-updates.js";
-import { RevisionHistory } from "./panels/timeline.js";
+import { WorkshopUpdates, useWorkshopUpdates } from "./workshop-updates.js";
+import { RevisionHistory, activitySentence } from "./panels/timeline.js";
 import { DraftChanges, NameEdit } from "./draft-fields.js";
 import { CommandPalette } from "./command-palette.js";
 import { runCommand, type CommandRegistry } from "./commands.js";
@@ -106,12 +107,48 @@ export function WorkshopWindow({
     setEditor(instance);
   }, []);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const historyOpen = state.historyFocus !== null;
+  const setHistoryOpen = (open: boolean) => store.set({ historyFocus: open ? {} : null });
+  const fileButton = useRef<HTMLButtonElement>(null);
+  const draftBar = useRef<HTMLDivElement>(null);
+  const [draftHeight, setDraftHeight] = useState(0);
   const [brandOpen, setBrandOpen] = useState(false);
   const [inspectorWidth, setInspectorWidth] = useState(364);
   const [toaster] = useState(() => createToaster());
+  const update = useWorkshopUpdates(api);
+  const announcement = update.error
+    ? "error"
+    : update.status?.phase === "ready" || update.status?.phase === "error"
+      ? update.status.phase
+      : undefined;
+  const updateMessage = update.error || update.status?.message;
+  useEffect(() => {
+    if (announcement && updateMessage)
+      toaster(updateMessage, { type: announcement === "error" ? "error" : "info" });
+  }, [announcement, updateMessage, toaster]);
   const previousControl = useRef(state.control);
   const activeStage = state.stage;
+  const draft = activeDraft(state);
+  useLayoutEffect(() => {
+    if (!state.chatOpen || !draft || !draftBar.current) {
+      setDraftHeight(0);
+      return;
+    }
+    const view = draftBar.current;
+    const measure = () => {
+      const bottom = view.closest(".shell-body")?.getBoundingClientRect().bottom;
+      if (bottom !== undefined)
+        setDraftHeight(Math.ceil(bottom - view.getBoundingClientRect().top));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(view);
+    measure();
+    return () => observer.disconnect();
+  }, [state.chatOpen, draft, state.stage, state.libraryOpen]);
+  useEffect(() => {
+    if (!state.characterMenuOpen && document.activeElement?.closest(".shell-character-actions"))
+      fileButton.current?.focus();
+  }, [state.characterMenuOpen]);
   const offerStage = useCallback(
     (label: string, stage: ShellStage) => {
       toaster(label, {
@@ -157,9 +194,30 @@ export function WorkshopWindow({
       const target = event.target;
       const active =
         !(target instanceof Element) ||
-        !target.closest("input, textarea, select, [contenteditable=true]");
+        !target.closest(
+          "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]",
+        );
       const mod = event.ctrlKey || event.metaKey;
       const key = event.key.toLowerCase();
+      if (mod && (key === "z" || key === "y") && !active) return;
+      if (
+        key === "b" &&
+        active &&
+        !mod &&
+        !event.altKey &&
+        !event.shiftKey &&
+        !paletteRef.current &&
+        !state.session?.pendingConfirm &&
+        !state.libraryOpen &&
+        activeDraft(state)
+      ) {
+        event.preventDefault();
+        if (!event.repeat) {
+          currentEditor?.peekDraft("keyboard", true);
+          store.set({ comparingCurrent: true });
+        }
+        return;
+      }
       if (mod && (key === "k" || (event.shiftKey && key === "p"))) {
         event.preventDefault();
         setPaletteOpen(true);
@@ -194,9 +252,10 @@ export function WorkshopWindow({
             ))
         )
           return;
+        if (state.characterMenuOpen) return;
         if (state.proposalReviewOpen) store.set({ proposalReviewOpen: false });
         else if (state.chatOpen) store.set({ chatOpen: false });
-        else if (historyOpen) setHistoryOpen(false);
+        else if (state.historyFocus) store.set({ historyFocus: null });
         else if (state.libraryOpen) store.set({ libraryOpen: false });
         else currentEditor?.closePreview();
         return;
@@ -221,15 +280,41 @@ export function WorkshopWindow({
         event,
       });
     }
+    function stopComparison() {
+      if (!store.read().comparingCurrent) return;
+      editorRef.current?.peekDraft("keyboard", false);
+      store.set({ comparingCurrent: false });
+    }
+    function keyup(event: KeyboardEvent) {
+      if (event.isTrusted && event.key.toLowerCase() === "b") stopComparison();
+    }
     document.addEventListener("keydown", keydown);
-    return () => document.removeEventListener("keydown", keydown);
-  }, [historyOpen, offerStage, registry, session, store]);
+    document.addEventListener("keyup", keyup);
+    window.addEventListener("blur", stopComparison);
+    return () => {
+      document.removeEventListener("keydown", keydown);
+      document.removeEventListener("keyup", keyup);
+      window.removeEventListener("blur", stopComparison);
+    };
+  }, [offerStage, registry, session, store]);
 
   const participants =
     state.session?.participants.filter(({ actor }) => actor.kind === "agent") ?? [];
   const connected = participants.find(({ status }) => status !== "offline");
   const name = connected?.actor.name ?? connected?.actor.id;
-  const draft = activeDraft(state);
+  useEffect(() => {
+    if (draft?.author.kind !== "agent") return;
+    const activity = store
+      .read()
+      .session?.activity.slice()
+      .reverse()
+      .find(({ kind, proposalId }) => kind === "draft" && proposalId === draft.id);
+    store.set({
+      status: activity
+        ? activitySentence(activity, [draft])
+        : `${draft.author.name ?? draft.author.id} drafted: ${draft.summary}`,
+    });
+  }, [draft, store]);
   const playing = activeStage === "test";
   const showingCharacter = activeStage !== "start" && !state.libraryOpen;
   const confirmation = state.session?.pendingConfirm;
@@ -300,20 +385,41 @@ export function WorkshopWindow({
           aria-label="Workshop navigation"
         >
           <Popover open={brandOpen} onOpenChange={setBrandOpen}>
-            <PopoverTrigger className="shell-brand" aria-label="Workshop menu">
+            <PopoverTrigger
+              className="shell-brand"
+              aria-label="Workshop menu"
+              data-update={announcement}
+            >
               Irudd<span>Workshop</span>
             </PopoverTrigger>
             <PopoverContent className="shell-menu" keepMounted>
               <PopoverTitle>Irudd Workshop</PopoverTitle>
-              <WorkshopUpdates />
+              <WorkshopUpdates update={update} />
+              {brandOpen && editor && (
+                <p className="muted">{gpuInfo(editor.viewport.renderer).renderer}</p>
+              )}
               {historyActions()}
             </PopoverContent>
           </Popover>
           <div className="shell-characters">
             <select id="document" aria-label="Character" data-agent-hidden />
-            <details className="shell-character-menu">
-              <summary aria-label="Character and file actions">⋯</summary>
-              <div className="shell-menu">
+            <Popover
+              open={state.characterMenuOpen}
+              onOpenChange={(open) => store.set({ characterMenuOpen: open })}
+            >
+              <PopoverTrigger
+                ref={fileButton}
+                className="shell-menu-trigger"
+                aria-label="Character and file actions"
+              >
+                ⋯
+              </PopoverTrigger>
+              <PopoverContent
+                className="shell-menu shell-character-actions"
+                keepMounted
+                finalFocus={() => fileButton.current}
+              >
+                <PopoverTitle data-workshop-sr-only>Character and file actions</PopoverTitle>
                 <div data-agent-hidden>
                   <LegacyProject />
                 </div>
@@ -321,8 +427,8 @@ export function WorkshopWindow({
                 {commandButton("character-open")}
                 {commandButton("tab-library")}
                 {slot("characterMenu")}
-              </div>
-            </details>
+              </PopoverContent>
+            </Popover>
           </div>
           <Tabs<ShellStage>
             value={activeStage}
@@ -536,7 +642,7 @@ export function WorkshopWindow({
                 {showingCharacter && (
                   <div className="shell-deck">
                     {draft && slot("draft") ? (
-                      slot("draft")
+                      <div ref={draftBar}>{slot("draft")}</div>
                     ) : playing && slot("transport") ? (
                       slot("transport")
                     ) : (
@@ -618,7 +724,7 @@ export function WorkshopWindow({
               />
             </div>
           </main>
-          {state.libraryOpen && (
+          <div className="shell-library-view" hidden={!state.libraryOpen}>
             <>
               <div className="shell-library-return">
                 <ActionButton
@@ -636,9 +742,18 @@ export function WorkshopWindow({
               </div>
               <div className="shell-library">{slot("library")}</div>
             </>
-          )}
+          </div>
           <div
             className="shell-chat"
+            data-panel-interior
+            style={
+              draftHeight
+                ? {
+                    bottom: draftHeight + 8,
+                    maxHeight: `min(76vh, calc(100% - ${draftHeight + 16}px))`,
+                  }
+                : undefined
+            }
             hidden={!state.chatOpen}
             aria-label={name ? `Chat with ${name}` : "Agent chat"}
           >
@@ -683,7 +798,7 @@ export function WorkshopWindow({
               Close history
             </ActionButton>
           </div>
-          {historyOpen && <RevisionHistory />}
+          {historyOpen && <RevisionHistory key={JSON.stringify(state.historyFocus)} />}
         </div>
       </div>
       <div data-agent-hidden>

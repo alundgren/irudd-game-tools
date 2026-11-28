@@ -64,7 +64,7 @@ export const collaborationCommands: readonly WindowCommand[] = [
     shortcut: "Mod+Z",
     tier: 2,
     unavailable: character,
-    run: ({ editor }) => editor?.undo(),
+    run: ({ editor, event }) => editor?.undo(event),
   },
   {
     id: "redo",
@@ -74,7 +74,7 @@ export const collaborationCommands: readonly WindowCommand[] = [
     shortcut: "Mod+Shift+Z",
     tier: 2,
     unavailable: character,
-    run: ({ editor }) => editor?.redo(),
+    run: ({ editor, event }) => editor?.redo(event),
   },
   {
     id: "draw-variation",
