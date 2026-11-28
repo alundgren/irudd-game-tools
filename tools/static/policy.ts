@@ -281,13 +281,7 @@ export const projects: readonly ProjectPolicy[] = [
       { tsconfig: "tsconfig.json", lib: esOnly, types: ["node"], ambient: "node" },
       testProgram,
     ],
-    dependencies: [
-      "@irudd/document",
-      "@irudd/workshop",
-      "effect",
-      "@modelcontextprotocol/sdk",
-      "zod",
-    ],
+    dependencies: ["@irudd/document", "@irudd/workshop", "effect", "@modelcontextprotocol/sdk"],
     devDependencies: ["@types/node"],
   },
   {

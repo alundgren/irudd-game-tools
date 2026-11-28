@@ -126,6 +126,13 @@ test("inbox-only routes say push is unavailable; the agent reads them in its own
         "inbox event",
       );
       assert.equal(events[0]?.messageId, later.messageId);
+      const prompt = events[0]?.prompt ?? "";
+      assert.ok(
+        prompt.includes(`irudd ack ${later.messageId} --credential "${pair.credentialFile}"`),
+      );
+      assert.match(prompt, /Never print or copy its contents/);
+      assert.match(prompt, /do not start another conversation or agent/);
+      assert.doesNotMatch(prompt, /ack_steering|read_inbox/);
       const inbox = await codex.call("inbox.read", {});
       assert.equal(inbox.messages.length, 2);
       assert.equal(

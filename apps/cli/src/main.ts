@@ -1,23 +1,18 @@
 import fs from "node:fs";
 import path from "node:path";
+import {
+  cliHelpRow,
+  exposedActions,
+  workshopInstructions,
+  wrapCliText,
+} from "@irudd/workshop/actions";
 import { parseArgs } from "node:util";
 import { WorkshopError } from "@irudd/workshop/client";
 import { AgentCredential, readJsonFile } from "@irudd/workshop/endpoint";
-import { exit, UsageError, verbs as projectVerbs, type Context, type Verb } from "./commands.js";
+import { exit, UsageError, type Context, type Verb } from "./commands.js";
 import { buildId } from "./build.js";
-import { steeringVerbs } from "./steering.js";
-import { reviewVerbs } from "./review.js";
-import { artVerbs } from "./art.js";
-import { characterVerbs } from "./character.js";
 import { runAgents } from "./agents.js";
-
-const verbs: ReadonlyArray<Verb> = [
-  ...projectVerbs,
-  ...characterVerbs,
-  ...steeringVerbs,
-  ...reviewVerbs,
-  ...artVerbs,
-];
+import { validateCliBindings, verbs } from "./verbs.js";
 
 const global = {
   project: {
@@ -49,28 +44,33 @@ interface OptionHelp {
 }
 
 function optionLines(options: Readonly<Record<string, OptionHelp>>): string[] {
-  return Object.entries(options).map(([name, spec]) => {
+  return Object.entries(options).flatMap(([name, spec]) => {
     const value = spec.value ? ` <${spec.value}>` : "";
     const short = spec.short ? `-${spec.short}, ` : "";
-    return `  ${`${short}--${name}${value}`.padEnd(30)} ${spec.help}`;
+    return cliHelpRow(`${short}--${name}${value}`, spec.help);
   });
 }
 
 function mainHelp(): string {
-  const width = Math.max(...verbs.map((v) => `${v.name} ${v.args}`.length));
+  const commandRows = (audience: "agent" | undefined) =>
+    verbs
+      .filter((verb) => verb.action?.cliAudience === audience)
+      .flatMap((verb) => cliHelpRow(`${verb.name} ${verb.args}`.trimEnd(), verb.summary));
   return [
     "Usage: irudd <command> [options]",
     "",
     "Work on a character workshop project through the host that owns it.",
     "",
-    "Running a project:",
-    `  ${"host <dir> [--create]".padEnd(width)}  Own a project headlessly and serve it (see "irudd host --help")`,
-    `  ${"mcp".padEnd(width)}  Run the MCP server for agents, on stdio (see "irudd mcp --help")`,
-    `  ${"agents connect".padEnd(width)}  Register that server with Claude Code and Codex`,
-    `  ${"version [--json]".padEnd(width)}  Print the build this CLI belongs to`,
+    "You",
+    ...cliHelpRow("host <dir> [--create]", "Serve a project headlessly"),
+    ...cliHelpRow("mcp", "Run the workshop MCP server on stdio"),
+    ...cliHelpRow("agents connect", "Register the server with Claude Code and Codex"),
+    ...cliHelpRow("version [--json]", "Show the CLI build"),
+    ...cliHelpRow("guide", "Show workshop agent instructions"),
+    ...commandRows(undefined),
     "",
-    "Commands:",
-    ...verbs.map((v) => `  ${`${v.name} ${v.args}`.trimEnd().padEnd(width)}  ${v.summary}`),
+    "Paired agents (--credential)",
+    ...commandRows("agent"),
     "",
     "Options for every command:",
     ...optionLines(global),
@@ -83,12 +83,26 @@ function mainHelp(): string {
   ].join("\n");
 }
 
-function verbHelp(verb: Verb): string {
+function verbHelp(verb: Verb, subcommand?: string): string {
+  const selected =
+    verb.subcommands?.find((action) => action.name === `${verb.name} ${subcommand}`) ?? verb;
+  const description =
+    selected.action?.cliDescription ?? selected.action?.description ?? selected.summary;
   return [
-    `Usage: irudd ${verb.name} ${verb.args}${Object.keys(verb.options).length > 0 ? " [options]" : ""}`.trimEnd(),
+    ...wrapCliText(
+      `Usage: irudd ${`${selected.name} ${selected.args}`.trimEnd()}${Object.keys(verb.options).length > 0 ? " [options]" : ""}`,
+    ),
     "",
-    verb.summary + ".",
-    ...(verb.details ? ["", verb.details] : []),
+    ...wrapCliText(description.endsWith(".") ? description : `${description}.`),
+    ...(verb.details ? ["", ...wrapCliText(verb.details)] : []),
+    ...(selected === verb && verb.subcommands
+      ? [
+          "",
+          ...verb.subcommands.flatMap(({ name, args, summary }) =>
+            cliHelpRow(`${name} ${args}`.trimEnd(), summary),
+          ),
+        ]
+      : []),
     ...(Object.keys(verb.options).length > 0 ? ["", "Options:", ...optionLines(verb.options)] : []),
     "",
     "Global options:",
@@ -122,7 +136,11 @@ async function run(
   const [name, ...rest] = argv;
   if (name === undefined || name === "help" || name === "--help" || name === "-h") {
     const topic = name === "help" ? verbs.find((v) => v.name === rest[0]) : undefined;
-    out(topic ? verbHelp(topic) : mainHelp());
+    out(topic ? verbHelp(topic, rest[1]) : mainHelp());
+    return exit.ok;
+  }
+  if (name === "guide") {
+    out(workshopInstructions(exposedActions("cli"), "cli"));
     return exit.ok;
   }
   if (name === "version") {
@@ -168,7 +186,7 @@ async function run(
     ...parsed.values,
   };
   if (values["help"] === true) {
-    out(verbHelp(verb));
+    out(verbHelp(verb, parsed.positionals[0]));
     return exit.ok;
   }
   const json = values["json"] === true;
@@ -207,6 +225,7 @@ async function run(
   }
 }
 
+validateCliBindings(verbs);
 const code = await run(
   process.argv.slice(2),
   (text) => process.stdout.write(text + "\n"),

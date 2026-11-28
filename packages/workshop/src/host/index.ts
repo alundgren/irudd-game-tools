@@ -208,7 +208,7 @@ export const hostProject = (
       },
       agentCommand: options.agentCommand ?? "irudd",
       credentialFile: (agent) => agentCredentialPath(files, agent),
-      instructions: (message, cli) => art?.instructions(message, cli),
+      instructions: (message, transport) => art?.instructions(message, transport),
       log,
       ...options.steeringTiming,
     });

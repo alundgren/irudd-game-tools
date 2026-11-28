@@ -22,8 +22,8 @@ const JobId = Schema.String.check(
   Schema.isPattern(/^job-[0-9a-f]{24}$/, { message: "Use the job ID from the review-job event." }),
 );
 const Token = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9 ._:/()+-]{0,200}$/));
-const Fraction = Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 }));
-const Unit = Schema.Number.check(Schema.isBetween({ minimum: -1, maximum: 1 }));
+const Fraction = Schema.Finite.check(Schema.isBetween({ minimum: 0, maximum: 1 }));
+const Unit = Schema.Finite.check(Schema.isBetween({ minimum: -1, maximum: 1 }));
 const Revision = Schema.Int.check(
   Schema.isBetween({ minimum: 1, maximum: Number.MAX_SAFE_INTEGER }),
 );
@@ -37,8 +37,8 @@ export const ReviewShot = Schema.Struct({
   morph: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(120)))),
   angle: Schema.optionalKey(
     Schema.Struct({
-      yaw: Schema.Number.check(Schema.isBetween({ minimum: -180, maximum: 180 })),
-      pitch: Schema.Number.check(Schema.isBetween({ minimum: -80, maximum: 80 })),
+      yaw: Schema.Finite.check(Schema.isBetween({ minimum: -180, maximum: 180 })),
+      pitch: Schema.Finite.check(Schema.isBetween({ minimum: -80, maximum: 80 })),
     }),
   ),
   gaze: Schema.optionalKey(Schema.Struct({ x: Unit, y: Unit })),

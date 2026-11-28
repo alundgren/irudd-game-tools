@@ -1,5 +1,7 @@
 # Command line and MCP agents
 
+Run `irudd guide` for the workshop's agent instructions and command usage.
+
 One process owns a workshop project at a time. That owner is either the desktop app or `irudd host`. The `irudd` command line and MCP agents connect to that owner, so a person and an agent always work on the same open project. Neither ever opens the project file itself. The interface is specified in the [workshop contract](../packages/workshop/CONTRACT.md#hosting-and-clients).
 
 In a source checkout, run `apps\cli\bin\irudd.cmd` on Windows or `apps/cli/bin/irudd` elsewhere. Put that `bin` directory on `PATH` to type `irudd`.

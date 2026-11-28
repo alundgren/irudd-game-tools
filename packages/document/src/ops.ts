@@ -123,7 +123,7 @@ export const Operation = Schema.Union([
     params: JsonValue,
     discardEdits: Schema.Boolean,
   }),
-]);
+]).annotate({ identifier: "Operation" });
 export type Operation = typeof Operation.Type;
 
 export const Operations = Schema.Array(Operation).check(
