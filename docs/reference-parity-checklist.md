@@ -2,9 +2,9 @@
 
 Each comparison uses the same seeded adult and source meshes in Chrome and Electron. Screenshot filenames refer to the local `.reference-cache/phase9-4/` directory. Open `contact-sheet.png` to see all 67. Reference assets and images containing practice meshes stay local.
 
-Build both workshops before running `pnpm --filter @irudd/desktop qa:reference-parity`. Append `body`, `head`, `marks`, `family` or `studio` for a focused run. The full run checks the hardware renderer on both sides, exports the studio head and standalone ponytail, undoes and redoes an applied edit, and opens the saved character in a fresh desktop project.
+Build both workshops before running `vp run @irudd/desktop#qa:reference-parity`. Append `body`, `head`, `marks`, `family` or `studio` for a focused run. The full run checks the hardware renderer on both sides, exports the studio head and standalone ponytail, undoes and redoes an applied edit, and opens the saved character in a fresh desktop project.
 
-The comparisons use the official MHR v1.0.1 neutral and six corresponding bodies. Fetch the archive with `node scripts/local-references.mjs --fetch`. Extract `assets/lod1.fbx` to `.reference-cache/mhr/lod1.fbx`. Prepare the rest example, benchmark bodies and registered family neutral from the project root.
+The comparisons use the official MHR v1.0.1 neutral and six corresponding bodies. Fetch the archive with `vp node scripts/local-references.mjs --fetch`. Extract `assets/lod1.fbx` to `.reference-cache/mhr/lod1.fbx`. Prepare the rest example, benchmark bodies and registered family neutral from the project root.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 --python scripts/export-mhr-reference.py -- .reference-cache/mhr/lod1.fbx examples/mhr-reference.glb

@@ -1,6 +1,6 @@
 """Photograph consecutive generated adults through the workshop in colour and clay.
 
-Run npm run build, then python scripts/check-avatar-lineup.py OUTPUT [--seed 8710].
+Run vp run build, then python scripts/check-avatar-lineup.py OUTPUT [--seed 8710].
 Whole-body photographs share one camera scale. Styling and body use independent draws.
 """
 import argparse

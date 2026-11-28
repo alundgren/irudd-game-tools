@@ -87,42 +87,42 @@ absent.
 | 6b | Fit measurements and local contours for the whole body or a region; set stature and rest the arms at the reference angle; undo a step or start over | Fitting room › Fit shape; Apply to character records one History edit | `qa:reference-parity` |
 | 6c | On an isolated head, mark eyes and chin, hide parts that are not skin, fit skin or features, match proportions or one feature | Fitting room › Head measurements | `qa:reference-parity` |
 | 7a | Sculpt skin across connected adult regions, with reach, mirroring, screen-plane or normal drags | Tool rail › Pull › Sculpt skin (Shift+P); Tool section | `qa:parity-details` |
-| 7b | Soften earlier skin corrections; remove all surface corrections | Tool section › Soften corrections; Part › Skin corrections › Remove surface corrections (danger outline, undoable) | `qa:parity-details`, `test:ui` |
+| 7b | Soften earlier skin corrections; remove all surface corrections | Tool section › Soften corrections; Part › Skin corrections › Remove surface corrections (danger outline, undoable) | `qa:parity-details`, `desktop-ui` |
 | 8a | Choose the appendage kind, radius and colour, and mirror its twin | Tool section while Draw is active | `qa:character` |
-| 8b | Place a branch between picked anchors, as a copy or a move, with size, turn axis, angle, seating depth and matched height | Tool rail › Place (A); options in the Tool section; the viewport shows the source anchor in cyan until the second click | `test:ui` (core-shape, with stubbed surface hits) |
+| 8b | Place a branch between picked anchors, as a copy or a move, with size, turn axis, angle, seating depth and matched height | Tool rail › Place (A); options in the Tool section; the viewport shows the source anchor in cyan until the second click | `desktop-ui` (core-shape, with stubbed surface hits) |
 | 14a | Wider individual styling: haircut, beard, jewellery, and separate main and secondary cloth designs | Refine › Wear › Styling; Refine › Hair | `qa:character` |
 | 14b | Character artwork: the original figure and its compatible garments; a studio head that supplies the hair or leaves it editable | Wear › Character artwork; Face › Face family › studio head options | `qa:reference-parity` |
 | 15a | Transfer a head from a mesh family's neutral and member as measurements, a fine layer, or both; remove the fine layer | Fitting room › Head from a mesh family, reached from Face › Face family | `qa:reference-parity` |
 | 17a | Start tailoring from the current clothing colour or one of four armour sets; order up to twelve pieces, such as boots before trousers | Wear › Tailored pieces drill-in: armour set Select, reorderable piece list | `qa:character` |
-| 17b | Cuirass device, heavier plates on one shoulder, mantle shoulder and clasp, knee-length layered skirt cuts | Tailored layer drill-in | `test:ui` (families) |
+| 17b | Cuirass device, heavier plates on one shoulder, mantle shoulder and clasp, knee-length layered skirt cuts | Tailored layer drill-in | `desktop-ui` (families) |
 | 20a | Creature wings with plan membrane, ribs and colours; adult wings follow both shoulder blades | Body plan › Wings; Wear › Adult wings | `qa:character`, `qa:parity-details` (live preview and release) |
 | 21a | Handles on the spine frame and limb sockets: diamonds for girth, rounds to slide a limb group, a live preview while held, Escape cancels, arrow keys nudge | Viewport handles and edge-on hint. H toggles visibility while the Viewport has focus | `qa:character`, `qa:parity-details` |
-| 23a | Coat patterns from the plan builder: shell whorls, nostril and ear cartilage, contour feathers, dress livery | Refine › Surface › Coat; Body plan › Head, Back growth and Worn layers | `test:ui` (families), `qa:character` |
-| 38a | Plate field layout: rows, columns, face, colour, crest height, overlap, relief, start and end along the spine, wrap, tip direction; reroll layout or tips; update the field | Spine plates › Plate field drill-in | `test:ui` (core-shape), `qa:character` |
-| 38b | Reroll one plate's tip and pin it; unpin it | Selection chip on a plate › Reroll this tip; Spine plates › Individual tip | `test:ui` (core-shape) |
-| 39a | Refit a saved field to an altered carrier (also on a carrier point drag); repeat scutes at a width in centimetres; wear plates only with this outfit; armour colour | Spine plates › Refit to spine and Repeat plates | `qa:parity-details`, `test:ui` (core-shape) |
-| 48a | Guide wrist: drag a target the wrist reaches while the hand keeps its orientation, or choose a point on the model | Test › Pose › Guide (W); target handle in the viewport | `qa:parity-details`, `test:port` (limb-pose orientation) |
+| 23a | Coat patterns from the plan builder: shell whorls, nostril and ear cartilage, contour feathers, dress livery | Refine › Surface › Coat; Body plan › Head, Back growth and Worn layers | `desktop-ui` (families), `qa:character` |
+| 38a | Plate field layout: rows, columns, face, colour, crest height, overlap, relief, start and end along the spine, wrap, tip direction; reroll layout or tips; update the field | Spine plates › Plate field drill-in | `desktop-ui` (core-shape), `qa:character` |
+| 38b | Reroll one plate's tip and pin it; unpin it | Selection chip on a plate › Reroll this tip; Spine plates › Individual tip | `desktop-ui` (core-shape) |
+| 39a | Refit a saved field to an altered carrier (also on a carrier point drag); repeat scutes at a width in centimetres; wear plates only with this outfit; armour colour | Spine plates › Refit to spine and Repeat plates | `qa:parity-details`, `desktop-ui` (core-shape) |
+| 48a | Guide wrist: drag a target the wrist reaches while the hand keeps its orientation, or choose a point on the model | Test › Pose › Guide (W); target handle in the viewport | `qa:parity-details`, `vp run @irudd/character#test` (limb-pose orientation) |
 | 48b | Guide limb tip: drag the end of a leg or arm | Test › Pose › Guide (T); target handle in the viewport | `qa:parity-details` |
-| 48c | Point elbow (existing bend, room for other arms, floor, left, right, back) and elbow turn in degrees | Pose › Guide › Point elbow Select and Elbow turn NumberInput | `test:ui` (core-motion) |
-| 48d | Pose together (left and right, or every limb of a kind), keep the other feet planted, undo one pose edit, relax a joint | Pose › Guide switches; Pose › Joint › Undo pose edit and Relax joint | `test:ui` (core-motion) |
+| 48c | Point elbow (existing bend, room for other arms, floor, left, right, back) and elbow turn in degrees | Pose › Guide › Point elbow Select and Elbow turn NumberInput | `desktop-ui` (core-motion) |
+| 48d | Pose together (left and right, or every limb of a kind), keep the other feet planted, undo one pose edit, relax a joint | Pose › Guide switches; Pose › Joint › Undo pose edit and Relax joint | `desktop-ui` (core-motion) |
 | 49a | Portrait camera angle, a head-and-shoulders view | View toolbar camera; key 5 | `qa:character`, `qa:agent-drafts` |
-| 57a | Painted edit on a selected part: repaint its region, redesign the part, fit an open or closed garment over it | REQUEST ARTWORK kind menu; selection chip › Painted edit | `test:ui` (collaboration requests), `qa:art`, `qa:window-shell` |
+| 57a | Painted edit on a selected part: repaint its region, redesign the part, fit an open or closed garment over it | REQUEST ARTWORK kind menu; selection chip › Painted edit | `desktop-ui` (collaboration requests), `qa:art`, `qa:window-shell` |
 | 57b | On a calibrated head: revise the portrait from its source art, fit a clean scalp under the hair | REQUEST ARTWORK kind menu (shown for a calibrated head) | `qa:parity-details` (calibrated head briefs and source sheet), `qa:art` (portrait apply lifecycle) |
-| 57c | Design a whole character; capture measured views; add an optional trace map; save an offline brief and import its artwork later | Brief composer in the chat drawer; Save brief and Import artwork in its ⋯ menu (files, yours only) | `test:ui` (collaboration), `qa:art` |
-| 58a | Preview or restore an earlier proposal in the same refinement chain | Draft bar ⋯ › Earlier proposals (Show previous, Show latest, Restore this proposal) | `test:ui` (collaboration) |
-| 58b | Request a refinement with measured differences and paired views; export or import a refinement file | Draft bar › Adjust; ⋯ › Export refinement, Import refinement (files, yours only) | `qa:parity-details` (export), `test:ui` (collaboration import and request), `qa:art` |
+| 57c | Design a whole character; capture measured views; add an optional trace map; save an offline brief and import its artwork later | Brief composer in the chat drawer; Save brief and Import artwork in its ⋯ menu (files, yours only) | `desktop-ui` (collaboration), `qa:art` |
+| 58a | Preview or restore an earlier proposal in the same refinement chain | Draft bar ⋯ › Earlier proposals (Show previous, Show latest, Restore this proposal) | `desktop-ui` (collaboration) |
+| 58b | Request a refinement with measured differences and paired views; export or import a refinement file | Draft bar › Adjust; ⋯ › Export refinement, Import refinement (files, yours only) | `qa:parity-details` (export), `desktop-ui` (collaboration import and request), `qa:art` |
 | 59a | Compare a proposal's game export with the earlier export at rest and in motion; garment coverage by view | Proposal export review view | `qa:parity-details`, `qa:review` |
 | 60a | Creatures dealt from the plan builder's family deck and biomes, so a seed gives the same creature everywhere | Launchpad creature drawer › Family and Biome; seed field | `qa:character` |
 | 61a | Trace on a registered or imported four-view sheet, with a dashed height guide and a subject height | Trace workbench › Sheet and outlines (Undo point, Clear outlines) | `qa:portraits` |
-| 61b | Curved centreline from matched points; use the whole silhouette when outlines are empty | Trace workbench › Region shape (Rounded loft, Solid hull, Thin membrane, Curved centreline) | `qa:parity-details` (matched marks), `test:ui` (core-shape empty silhouette) |
+| 61b | Curved centreline from matched points; use the whole silhouette when outlines are empty | Trace workbench › Region shape (Rounded loft, Solid hull, Thin membrane, Curved centreline) | `qa:parity-details` (matched marks), `desktop-ui` (core-shape empty silhouette) |
 | 61c | Trace another region and attach it to the selected region | Refs › Trace › Trace another region → Trace workbench | `qa:portraits` |
 | 61d | On a traced head, mark five facial landmarks or match a feature in both views for a depth point | Trace workbench › Head (Mark facial landmarks, Match front and profile) | `qa:art` |
-| 61e | Fit a whole biped; build, import or save a part map | Trace workbench › Part map | `test:ui` (core-shape), `qa:art` |
-| 61f | Ask the paired agent to fit separate parts, with optional steering | Trace workbench › Fit with agent; the reply fills the part map as an amber draft | `test:ui` (core-shape), `qa:art` |
-| 62a | Reuse a turnaround with chosen regions and a sheet. Choose matching edges and direction when tracing a membrane | Refs › Trace › Reuse turnaround and Trace another region › Thin membrane | `qa:portraits`, `test:ui` (core-shape fields and repaint request) |
-| 64a | Graft from a project character, a shelf component or a saved character file | Graft drill-in › Source Combobox (Project characters, Shelf components, From a file) | `qa:agent-drafts` (shelf), `test:ui` (project and file donors) |
-| 64b | Attach the donor branch, replace the part or its whole branch, wear it in the current outfit, recut its garment pattern | Build parts › Graft › Attachment | `test:ui` (core-shape), `qa:character` |
-| 65a | Compare a saved alternate with the open character, or remove it | Start › Variations and alternates › Compare, Remove (Alert Dialog) | `qa:portraits` |
+| 61e | Fit a whole biped; build, import or save a part map | Trace workbench › Part map | `desktop-ui` (core-shape), `qa:art` |
+| 61f | Ask the paired agent to fit separate parts, with optional steering | Trace workbench › Fit with agent; the reply fills the part map as an amber draft | `desktop-ui` (core-shape), `qa:art` |
+| 62a | Reuse a turnaround with chosen regions and a sheet. Choose matching edges and direction when tracing a membrane | Refs › Trace › Reuse turnaround and Trace another region › Thin membrane | `qa:portraits`, `desktop-ui` (core-shape fields and repaint request) |
+| 64a | Graft from a project character, a shelf component or a saved character file | Graft drill-in › Source Combobox (Project characters, Shelf components, From a file) | `qa:agent-drafts` (shelf), `desktop-ui` (project and file donors) |
+| 64b | Attach the donor branch, replace the part or its whole branch, wear it in the current outfit, recut its garment pattern | Build parts › Graft › Attachment | `desktop-ui` (core-shape), `qa:character` |
+| 65a | Compare a saved alternate with the open character, or remove it | Character switcher › Variations and alternates › Compare, Remove (Alert Dialog) | `qa:portraits` |
 | 66a | Study catalogue: body scan studies, the measured torso, editable body fits, the head scan study, and example forms; each opens with its display mode and camera | Launchpad › Starters and studies, grouped as Studies and Example forms | `qa:parity-details` (52 catalogue entries), `qa:portraits`; skip when optional assets are absent |
 | 66b | View the original scan; compare the measured torso with a rigged reference; open a study or its fitting comparison from the command line | Study card ⋯ menu; the comparison opens in its own window; a command-line study opens on the launchpad, and a 3D comparison opens the Fitting room | `qa:parity-details` (bundled command-line study); skip when optional assets are absent |
 
@@ -144,8 +144,8 @@ are absent.
 ## Run the gates locally
 
 Package the desktop into an OS temporary directory with
-`pnpm --filter @irudd/desktop package --out <directory>`. In the commands below,
-use `pnpm --filter @irudd/desktop` before the script name. Use a visible
+`vp run @irudd/desktop#package --out <directory>`. Run the `qa` tasks below with
+`vp run @irudd/desktop#<task>`. Use a visible
 workshop window, a usable hardware GPU and an isolated state directory for
 measurements. Each QA runner launches its own project and state.
 
@@ -162,12 +162,12 @@ measurements. Each QA runner launches its own project and state.
 | `qa:player` | `--packaged <exe>` | GLB player, project export or Check file changes |
 | `qa:window-shell`, `qa:viewport`, `qa:agent-drafts` | `<exe> <temporary-output>` | Shell, capture, live session or draft review changes |
 | `qa:design-system` | Build desktop first. Set `IRUDD_QA_VISIBLE=1`. | Tokens, keyboard behavior, fonts, reduced motion or CSP changes |
-| `test:ui` | Desktop workspace | Named controls, agent requests, keyboard interaction and renderer state |
-| `gate:fitting-ui` | Desktop workspace | Staged fitting and transfer across reference meshes, run when changing either workflow |
+| `vp test run --project desktop-ui` | Repository root | Named controls, agent requests, keyboard interaction and renderer state |
+| `vp test run --project desktop-fitting-ui` | Repository root | Staged fitting and transfer across reference meshes, run when changing either workflow |
 
 ## Control counts and contrast
 
-Run `pnpm --filter @irudd/desktop qa:clutter <main-exe> <branch-exe>`
+Run `vp run @irudd/desktop#qa:clutter <main-exe> <branch-exe>`
 at 1440 × 900. Both packages use the shared Playwright query in
 [window-controls.ts](../apps/desktop/scripts/window-controls.ts). It counts
 visible, enabled controls by their clipped and hit-tested boxes. Native
@@ -208,9 +208,10 @@ It captures the Glider body plan at seed 4242, revision 1, in Colour at
 Three-quarter and 1440 × 900. Quill’s amber wings show the pending length edit
 beside the person’s request in chat. The capture took 50.44 seconds and exited 0.
 
-Before integration, run `pnpm check`, `pnpm check:comments` and `pnpm test:port`
-at the root. Also run desktop `typecheck`, `test` and `test:ui`, the workshop,
-MCP and CLI package tests, and the MCP gates `gate:clients`, `gate:steering`,
+Before integration, run `vp check`, `vp run check`, `vp run check:comments`,
+`vp run test` and `vp run -r test` at the root. Also run
+`vp run @irudd/desktop#typecheck`, `vp test run --project desktop-ui`, and the MCP
+gates `gate:clients`, `gate:steering`,
 `gate:session`, `gate:native`, `gate:auto` and `gate:art`. Native exercises
 use signed-in Claude Code and Codex clients.
 
@@ -234,7 +235,7 @@ The merged MCP check verifies `read_document` with `partId`, including alongside
 62,597 characters. A scoped read returned the same part and document stamp
 in 971 characters.
 
-## Local timing samples
+## Historical local timing samples
 
 Times are wall seconds with the command exit code in parentheses. First and
 repeat are the initial and warm cleanup samples on Windows with an RTX 5070 Ti.
@@ -282,7 +283,7 @@ the baseline within a small pixel tolerance and still produces a clearly
 visible change when shown. The highlight capture took 35.28 seconds and
 the merged package took 11.37 seconds. Both exited 0.
 
-## Review verification timing
+## Historical review verification timing
 
 Times are wall seconds with exit codes in parentheses. The first review run
 starts the local gate after the first review package build. The latest run

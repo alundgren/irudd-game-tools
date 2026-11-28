@@ -12,6 +12,7 @@
     --s3: #1e2925;
     --line: #26332e;
     --phosphor: #4dff9a;
+    --accent-fill: #35b56f;
     --you: #38e2ff;
     --agent: #ff5cdb;
     --draft: #ffc53d;
@@ -50,7 +51,7 @@
     --ui-muted-foreground: var(--text-3);
     --ui-border: var(--line);
     --ui-input: var(--edge);
-    --ui-primary: var(--phosphor);
+    --ui-primary: var(--accent-fill);
     --ui-primary-foreground: var(--on-bright);
     --ui-destructive: var(--danger);
     --ui-ring: var(--you);
@@ -131,8 +132,8 @@
       }
 
       &[data-pressed] {
-        border-color: var(--phosphor);
-        background-color: var(--phosphor);
+        border-color: var(--accent-fill);
+        background-color: var(--accent-fill);
         color: var(--on-bright);
       }
 
@@ -145,12 +146,12 @@
     [data-slot="button"][data-tier="1"] {
       block-size: 56px;
       padding-inline: var(--space-4);
-      border: 3px solid var(--phosphor);
+      border: 3px solid var(--edge);
       border-radius: var(--r-hud);
       background-color: var(--s1);
       background-image: linear-gradient(180deg, rgb(255 255 255 / 22%) 44%, transparent 44%);
       box-shadow: 5px 5px 0 var(--ink);
-      color: var(--phosphor);
+      color: var(--text);
       font: 400 18px/1 var(--f-display);
       text-transform: uppercase;
       transform: skewX(-6deg);
@@ -164,16 +165,20 @@
         font-size: 13px;
       }
 
+      &:not([data-tone], [data-disabled], [disabled]):is(:hover, :focus-visible) {
+        border-color: var(--phosphor);
+      }
+
       &[data-tone="primary"] {
         border-color: var(--ink);
-        background-color: var(--phosphor);
+        background-color: var(--accent-fill);
         color: var(--on-bright);
         box-shadow:
           5px 5px 0 var(--ink),
-          0 0 18px rgb(77 255 154 / 35%);
+          0 0 18px color-mix(in srgb, var(--accent-fill) 35%, transparent);
 
         &:hover:not([data-disabled], [disabled]) {
-          background-color: color-mix(in srgb, var(--phosphor) 86%, white);
+          background-color: color-mix(in srgb, var(--accent-fill) 86%, white);
         }
       }
 
@@ -406,8 +411,8 @@
       transition: background-color var(--t-fast) ease-out;
 
       &[data-checked] {
-        border-color: var(--phosphor);
-        background: var(--phosphor);
+        border-color: var(--accent-fill);
+        background: var(--accent-fill);
       }
     }
 

@@ -128,6 +128,9 @@ if (managed && buildId !== managed.commit)
   throw new Error(`The desktop build is ${buildId}, not the checked-out ${managed.commit}.`);
 
 const bundle = join(out, mac ? appName + ".app" : appName);
+const executable = mac
+  ? join(bundle, "Contents", "MacOS", appName)
+  : join(bundle, `${appName}.exe`);
 const resourcesDir = mac ? join(bundle, "Contents", "Resources") : join(bundle, "resources");
 const resources = join(resourcesDir, "app");
 time("assemble", () => {
@@ -136,16 +139,18 @@ time("assemble", () => {
   const runtime = resolve(electronExecutable(), "..");
   if (mac) {
     execFileSync("/usr/bin/ditto", [resolve(runtime, "../.."), bundle]);
+    renameSync(join(bundle, "Contents", "MacOS", "Electron"), executable);
     const plist = join(bundle, "Contents", "Info.plist");
     for (const [key, value] of Object.entries({
       CFBundleName: appName,
       CFBundleDisplayName: appName,
+      CFBundleExecutable: appName,
       CFBundleIdentifier: "com.irudd.workshop",
     }))
       execFileSync("/usr/bin/plutil", ["-replace", key, "-string", value, plist]);
   } else {
     cpSync(runtime, bundle, { recursive: true });
-    renameSync(join(bundle, "electron.exe"), join(bundle, `${appName}.exe`));
+    renameSync(join(bundle, "electron.exe"), executable);
   }
   rmSync(join(resourcesDir, "default_app.asar"), { force: true });
   mkdirSync(resources, { recursive: true });
@@ -253,9 +258,6 @@ const problems = files.filter(
 if (problems.length > 0)
   throw new Error(`Unexpected files in the package: ${problems.map((p) => p.path).join(", ")}`);
 
-const executable = mac
-  ? join(bundle, "Contents", "MacOS", "Electron")
-  : join(bundle, `${appName}.exe`);
 const asNode = (args: string[]): string =>
   execFileSync(executable, ["--no-warnings=ExperimentalWarning", ...args], {
     cwd: resources,

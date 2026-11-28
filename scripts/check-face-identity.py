@@ -2,7 +2,7 @@
 
 The three closest disjoint head pairs come from scripts/adult-diversity.mjs.
 Give an observer references.webp and probes.webp. Keep the answer key separate.
-Requires Python with Playwright and Pillow, Chrome, and npm run build.
+Requires Python with Playwright and Pillow, Chrome, and vp run build.
 """
 import argparse
 import io
