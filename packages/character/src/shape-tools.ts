@@ -1,8 +1,14 @@
 import * as T from "three";
 import {
   familyFeatures,
+  humanReferenceRigs,
+  assetCredits,
+  mergeAssetCredits,
+  assetCreditsNamespace,
   quatNormalize,
   figureAssembly,
+  figurePlateField,
+  figurePlateSite,
   figureBuild,
   figureCage,
   figureDrape,
@@ -11,12 +17,17 @@ import {
   figurePiece,
   figurePulls,
   figureSculpt,
+  figureScute,
+  figurePaint,
   figureSweep,
-  figurePlateField,
-  figurePlateSite,
+  figureJoin,
+  outfitWear,
+  outfitWardrobe,
   figureFinish,
   figureLocations,
   motionRole,
+  creatureBlend,
+  type SurfacePull,
   type FaceSculpt,
   type Json,
   type Knot,
@@ -26,8 +37,8 @@ import {
   type PlateField,
   type FigureCage,
 } from "@irudd/document";
-import { grownPlateCage } from "./surfaces/plate-growth.js";
-import { addDetail, copyDetailBranch, removeDetailBranch } from "./surface-edit.js";
+import { growPlateField } from "./plate-field.js";
+import { addDetail, copyDetailBranch } from "./surface-edit.js";
 
 const feature = (part: Part, id: string, value: Json) => ({
   op: "feature.set",
@@ -98,18 +109,30 @@ export function moveControl(p: Part, kind: "Spine" | "Cage", index: number, to: 
   );
 }
 export function moveSpine(doc: CharacterDocument, p: Part, index: number, to: Vec3) {
-  const op = moveControl(p, "Spine", index, to),
-    old = figureSweep.read(p.features);
+  const sweep = figureSweep.read(p.features);
+  if (!sweep?.knots[index]) throw new Error("Select a spine point.");
+  return reshapeSweep(
+    doc,
+    p,
+    sweep.knots.map((k, i) => (i === index ? [...to, k[3], k[4]] : k)),
+  );
+}
+export function reshapeSweep(doc: CharacterDocument, p: Part, knots: readonly Knot[]) {
+  const old = figureSweep.read(p.features);
   if (!old) throw new Error("Choose a swept part.");
-  const next = old.knots.map((k, i) => (i === index ? vector(to) : vector(k)));
+  const op = feature(p, figureSweep.id, figureSweep.json({ knots }));
+  const next = knots.map(vector);
   const before = new T.CatmullRomCurve3(old.knots.map(vector)),
     after = new T.CatmullRomCurve3(next);
   const assembly = figureAssembly.read(p.features);
   const basis = vector(assembly ? (assembly.frameSize ?? [1, 1, 1]) : p.size);
-  const samples = before.getPoints(64);
+  const samples = before.getPoints(Math.max(48, old.knots.length * 8));
+  const paint = figurePaint.read(p.features);
+  const horizontal = paint && paint.frame !== "path";
+  const field = figurePlateField.read(p.features);
   const ops: object[] = [op];
-  for (const child of doc.parts.filter((q) => q.parent === p.id)) {
-    const position = vector(child.position).divide(basis);
+  function follow(pose: Pick<Part, "position" | "rotation">) {
+    const position = vector(pose.position).divide(basis);
     let best = Infinity,
       station = 0;
     for (let i = 1; i < samples.length; i++) {
@@ -124,17 +147,29 @@ export function moveSpine(doc: CharacterDocument, p: Part, index: number, to: Ve
         station = (i - 1 + t) / (samples.length - 1);
       }
     }
-    const delta = new T.Quaternion().setFromUnitVectors(
-      before.getTangent(station),
-      after.getTangent(station),
-    );
+    const delta = new T.Quaternion();
+    if (!horizontal)
+      delta.setFromUnitVectors(before.getTangent(station), after.getTangent(station));
     const moved = position
       .sub(before.getPoint(station))
       .applyQuaternion(delta)
       .add(after.getPoint(station))
       .multiply(basis);
-    const rotation = quatNormalize(delta.multiply(new T.Quaternion(...child.rotation)).toArray());
-    ops.push({ op: "part.set", part: child.id, set: { position: moved.toArray(), rotation } });
+    const rotation = quatNormalize(delta.multiply(new T.Quaternion(...pose.rotation)).toArray());
+    return { position: moved.toArray(), rotation };
+  }
+  for (const child of doc.parts.filter((q) => q.parent === p.id)) {
+    if (field && figurePlateSite.read(child.features)) continue;
+    ops.push({ op: "part.set", part: child.id, set: follow(child) });
+    const mount = figureScute.read(child.features)?.mount;
+    if (mount)
+      ops.push(
+        feature(child, figureScute.id, figureScute.json({ mount: { ...mount, ...follow(mount) } })),
+      );
+  }
+  if (field) {
+    const changed = { ...p, features: { ...p.features, [figureSweep.id]: op.value } };
+    ops.push(...growPlateField(doc, changed, {}, p));
   }
   return ops;
 }
@@ -215,9 +250,11 @@ export function cageFace(
   }
   return feature(p, figureCage.id, figureCage.json(next));
 }
-export function pullPart(p: Part, at: Vec3, offset: Vec3, reach: Vec3) {
+export function pullPart(p: Part, at: Vec3, offset: Vec3, reach: Vec3, mirrorX?: number) {
   const pulls = figurePulls.read(p.features)?.pulls ?? [];
-  return feature(p, figurePulls.id, figurePulls.json({ pulls: [...pulls, { at, offset, reach }] }));
+  if (pulls.length >= 64) throw new Error("This part already has 64 surface pulls.");
+  const field: SurfacePull = { at, offset, reach, ...(mirrorX === undefined ? {} : { mirrorX }) };
+  return feature(p, figurePulls.id, figurePulls.json({ pulls: [...pulls, field] }));
 }
 export function markLocation(p: Part, name: string, at: Vec3) {
   if (!name.trim() || name.trim().length > 48)
@@ -233,6 +270,31 @@ export function markLocation(p: Part, name: string, at: Vec3) {
 }
 export const branchKinds = ["Horn", "Tail", "Fin", "Walking limb"] as const;
 export type BranchKind = (typeof branchKinds)[number];
+export function branchStroke(origin: Vec3, normal: Vec3, radius: number) {
+  const start = vector(origin),
+    outward = vector(normal);
+  let points: Vec3[] = [
+    start
+      .clone()
+      .addScaledVector(outward, -radius * 0.35)
+      .toArray(),
+  ];
+  return {
+    get points(): readonly Vec3[] {
+      return points;
+    },
+    sample(plane: Vec3) {
+      const next = vector(plane),
+        distance = next.distanceTo(start),
+        last = points.at(-1);
+      next.addScaledVector(outward, Math.min(radius * 0.45, distance * 0.4));
+      if (!last || distance <= 0.0001 || next.distanceTo(vector(last)) < 0.008) return false;
+      if (points.length >= 255) points = points.filter((_, i) => i % 2 === 0);
+      points.push(next.toArray());
+      return true;
+    },
+  };
+}
 export function drawAppendage(
   p: Part,
   stroke: readonly Vec3[],
@@ -241,7 +303,16 @@ export function drawAppendage(
   color: string,
 ) {
   const start = stroke[0];
-  if (!start) throw new Error("Start the stroke on a surface.");
+  if (
+    !start ||
+    stroke.length < 2 ||
+    stroke.length > 256 ||
+    !stroke.every((pt) => pt.every(Number.isFinite)) ||
+    !Number.isFinite(radius) ||
+    radius < 0.005 ||
+    radius > 0.6
+  )
+    throw new Error("Draw a visible stroke with a valid radius.");
   const path = new T.CurvePath<T.Vector3>();
   let prev = vector(start);
   for (const pt of stroke.slice(1)) {
@@ -255,6 +326,7 @@ export function drawAppendage(
     throw new Error("Drag farther to draw an appendage.");
   const roles = { Horn: "rigid", Tail: "tail", Fin: "wing", "Walking limb": "thigh" } as const;
   const tips = { Horn: 0.025, Tail: 0.12, Fin: 0.08, "Walking limb": 0.42 };
+  const depths = { Horn: 0.86, Tail: 0.96, Fin: 0.22, "Walking limb": 0.9 };
   const count = T.MathUtils.clamp(
     Math.ceil(path.getLength() / Math.max(0.03, radius * 0.8)),
     3,
@@ -263,8 +335,8 @@ export function drawAppendage(
   const knots: Knot[] = Array.from({ length: count }, (_, i) => {
     const t = i / (count - 1),
       v = path.getPoint(t).sub(vector(start)),
-      r = radius * T.MathUtils.lerp(1, tips[kind], t);
-    return [v.x, v.y, v.z, r, Math.max(0.0005, r * (kind === "Fin" ? 0.22 : 0.9))];
+      r = radius * T.MathUtils.lerp(1, tips[kind], t ** 1.05);
+    return [v.x, v.y, v.z, r, r * depths[kind]];
   });
   const part = addDetail(p, "sweep");
   return {
@@ -274,21 +346,42 @@ export function drawAppendage(
     position: start,
     features: {
       ...part.features,
+      ...(creatureBlend.read(p.features)
+        ? { [creatureBlend.id]: p.features[creatureBlend.id] ?? {} }
+        : {}),
       [figureSweep.id]: figureSweep.json({ knots }),
       [motionRole.id]: motionRole.json({ role: roles[kind] }),
     },
   };
 }
-type PlateLayout = Pick<
-  PlateField,
-  "rows" | "columns" | "face" | "start" | "end" | "wrap" | "overlap" | "crest"
->;
-function plateLayout(p: Part, shape: PlateLayout) {
-  const { rows, columns, face } = shape;
-  const sites = new Map<
-    string,
-    { row: number; col: number; position: Vec3; rotation: Part["rotation"]; size: Vec3 }
-  >();
+export function repeatedPlates(
+  doc: CharacterDocument,
+  p: Part,
+  rows: number,
+  columns: number,
+  face: PlateField["face"],
+  width: number,
+  equipped = false,
+  color = "#d4c6a7",
+  start = equipped ? 0.15 : 0.18,
+  end = equipped ? 0.9 : 0.88,
+) {
+  if (
+    !Number.isInteger(rows) ||
+    rows < 1 ||
+    rows > 16 ||
+    !Number.isInteger(columns) ||
+    columns < 1 ||
+    columns > 7 ||
+    doc.parts.length + rows * columns > 128
+  )
+    throw new Error("This arrangement exceeds the part limit.");
+  if (!(width >= 0.01 && width <= 1)) throw new Error("Use a width from 1 to 100 cm.");
+  const paintedRows = Boolean(figurePaint.read(p.features));
+  const fitted = paintedRows && !equipped;
+  const outfit = outfitWardrobe.read(doc.features)?.outfit ?? "Anatomy";
+  const parts: Part[] = [];
+  const labels = new Set(doc.parts.map((part) => part.label));
   const sweep = figureSweep.read(p.features);
   if (!sweep) throw new Error("Select a swept part for the plate path.");
   const path = new T.CatmullRomCurve3(sweep.knots.map(vector));
@@ -299,19 +392,17 @@ function plateLayout(p: Part, shape: PlateLayout) {
     Right: [-1, 0, 0],
     Top: [0, 1, 0],
   };
-  if (shape.end - shape.start < 0.04)
-    throw new Error("The end of the plate run must follow its start by at least 4%.");
-  const span = (path.getLength() * (shape.end - shape.start)) / (rows - 1);
   const assembly = figureAssembly.read(p.features);
   const mountBasis = vector(assembly ? (assembly.frameSize ?? [1, 1, 1]) : p.size);
 
   for (let row = 0; row < rows; row++) {
-    const t = shape.start + ((shape.end - shape.start) * row) / (rows - 1),
+    const u = rows === 1 ? 0.5 : row / (rows - 1);
+    const t = start + (end - start) * u,
       centre = path.getPoint(t),
-      along = path.getTangent(t);
+      along = paintedRows ? new T.Vector3(0, 1, 0) : path.getTangent(t);
     const axis = vector(directions[face]);
-    if (Math.abs(axis.dot(along)) > 0.98) axis.set(0, 0, 1);
-    if (Math.abs(axis.dot(along)) > 0.98) axis.set(1, 0, 0);
+    if (axis.clone().cross(along).lengthSq() < 0.001)
+      axis.set(Math.abs(along.z) < 0.8 ? 0 : 1, 0, Math.abs(along.z) < 0.8 ? 1 : 0);
     axis.addScaledVector(along, -axis.dot(along)).normalize();
     const f = t * (sweep.knots.length - 1),
       i = Math.min(sweep.knots.length - 2, Math.floor(f)),
@@ -321,8 +412,7 @@ function plateLayout(p: Part, shape: PlateLayout) {
     const w = T.MathUtils.lerp(a[3], b[3], f - i),
       d = T.MathUtils.lerp(a[4], b[4], f - i);
     for (let col = 0; col < columns; col++) {
-      const angle =
-        columns === 1 ? 0 : (col / (columns - 1) - 0.5) * T.MathUtils.degToRad(shape.wrap);
+      const angle = columns === 1 ? 0 : (col / (columns - 1) - 0.5) * 1.65;
       const outward = axis.clone().applyAxisAngle(along, angle),
         across = along.clone().cross(outward);
       const radius = 1 / Math.hypot(outward.x / w, Math.hypot(outward.y, outward.z) / d);
@@ -333,18 +423,50 @@ function plateLayout(p: Part, shape: PlateLayout) {
         .toArray();
       const rotation = quatNormalize(
         new T.Quaternion()
-          .setFromRotationMatrix(new T.Matrix4().makeBasis(across, along, outward))
+          .setFromRotationMatrix(
+            new T.Matrix4()
+              .makeBasis(across, along, outward)
+              .multiply(new T.Matrix4().makeRotationX(-0.15)),
+          )
           .toArray(),
       );
-      const size: Vec3 = [
-        Math.max(0.008, Math.min(w * 1.35, span) * 1.15),
-        Math.max(0.008, span * (1 + shape.overlap)),
-        Math.max(0.006, span * (0.15 + shape.crest * (1 - Math.abs(angle) / Math.PI) * 0.4)),
-      ];
-      sites.set(row + "/" + col, { row, col, position, rotation, size });
+      const plateWidth = width * (0.8 + 0.2 * u),
+        size: Vec3 = [plateWidth, plateWidth * 1.18, plateWidth * 0.34];
+      const plate = addDetail(p, "scute");
+      const base =
+        (equipped ? "armour scale " : "plate ") + (row + 1) + (columns > 1 ? "/" + (col + 1) : "");
+      let label = base;
+      for (let i = 2; labels.has(label); i++) label = base + " " + i;
+      labels.add(label);
+      parts.push({
+        ...plate,
+        label,
+        position,
+        rotation,
+        size,
+        color: fitted ? "#f9f5e9" : equipped ? color : "#ab9877",
+        features: {
+          ...plate.features,
+          [figureAssembly.id]: figureAssembly.json({ order: 0 }),
+          [figureFinish.id]: figureFinish.json({ surface: equipped ? "plain" : "scales" }),
+          ...(fitted
+            ? { [figureScute.id]: figureScute.json({ mount: { position, rotation, size } }) }
+            : {}),
+          ...(equipped
+            ? {
+                [motionRole.id]: motionRole.json({ role: "rigid" }),
+                [outfitWear.id]: outfitWear.json({ visibleIn: [outfit] }),
+                [figureJoin.id]: figureJoin.json({
+                  end: "base",
+                  depth: T.MathUtils.clamp(width * 0.34 * 0.14, 0.001, 0.008),
+                }),
+              }
+            : {}),
+        },
+      });
     }
   }
-  return sites;
+  return parts;
 }
 export function arrangePlates(
   doc: CharacterDocument,
@@ -354,103 +476,24 @@ export function arrangePlates(
   face: PlateField["face"],
   color: string,
   field: boolean,
-  shape: Pick<PlateField, "start" | "end" | "wrap" | "overlap" | "crest"> = {
-    start: 0.1,
-    end: 0.9,
-    wrap: 95,
-    overlap: 0.25,
-    crest: 0.5,
-  },
+  shape?: Pick<PlateField, "start" | "end" | "wrap" | "overlap" | "crest">,
+  repeatWidth = 0.12,
 ) {
-  const p = doc.parts.find((part) => part.id === carrierId);
-  if (!p) throw new Error("Select a plate carrier.");
-  const previousField = figurePlateField.read(p.features);
-  const ops: object[] = [];
-  const existing = new Map<string, Part>();
-  for (const q of doc.parts) {
-    if (q.parent !== p.id) continue;
-    const site = figurePlateSite.read(q.features);
-    if (site) existing.set(site.row + "/" + site.column, q);
-  }
-  const old = field && previousField ? plateLayout(p, previousField) : undefined;
-
-  if (field)
-    ops.push(
-      feature(
-        p,
-        figurePlateField.id,
-        figurePlateField.json({
-          ...previousField,
-          seed: previousField?.seed ?? 0,
-          tipSeed: previousField?.tipSeed ?? 0,
-          rows,
-          columns,
-          face,
-          direction: previousField?.direction ?? "last",
-          ...shape,
-          color,
-          mirrored: previousField?.mirrored ?? false,
-        }),
-      ),
-    );
-  for (const [key, site] of plateLayout(p, { rows, columns, face, ...shape })) {
-    const { row, col, position, rotation, size } = site,
-      transform = { position, rotation, size, color };
-    const previous = field && existing.get(key),
-      baseline = old?.get(key);
-    if (previous && baseline) {
-      const turn = new T.Quaternion(...rotation).multiply(
-        new T.Quaternion(...baseline.rotation).invert(),
-      );
-      ops.push({
-        op: "part.set",
-        part: previous.id,
-        set: {
-          color,
-          position: vector(previous.position)
-            .sub(vector(baseline.position))
-            .applyQuaternion(turn)
-            .add(vector(position))
-            .toArray(),
-          size: vector(previous.size)
-            .multiply(vector(size))
-            .divide(vector(baseline.size))
-            .toArray(),
-          rotation: quatNormalize(turn.multiply(new T.Quaternion(...previous.rotation)).toArray()),
-        },
-      });
-      continue;
-    }
-    const plate = addDetail(p, field ? "cage" : "scute");
-    ops.push({
-      op: "part.add",
-      part: {
-        ...plate,
-        ...transform,
-        label: (field ? "Field plate " : "Spine plate ") + (row + 1) + "." + (col + 1),
-        features: {
-          ...plate.features,
-          [figureFinish.id]: figureFinish.json({ surface: field ? "horn" : "scales" }),
-          ...(field
-            ? {
-                [figureCage.id]: figureCage.json(grownPlateCage(row, col)),
-                [figurePlateSite.id]: figurePlateSite.json({ row, column: col }),
-              }
-            : {}),
-        },
-      },
-    });
-  }
-  if (field)
-    for (const q of existing.values()) {
-      const site = figurePlateSite.read(q.features);
-      if (site && (site.row >= rows || site.column >= columns)) {
-        if (doc.parts.some((child) => child.parent === q.id))
-          throw new Error("Move attachments off surplus plates before shrinking the field.");
-        ops.push(...removeDetailBranch(doc, q));
-      }
-    }
-  return ops;
+  const host = doc.parts.find((p) => p.id === carrierId);
+  if (!host) throw new Error("Select a plate carrier.");
+  if (field) return growPlateField(doc, host, { rows, columns, face, color, ...shape });
+  return repeatedPlates(
+    doc,
+    host,
+    rows,
+    columns,
+    face,
+    repeatWidth,
+    false,
+    color,
+    shape?.start,
+    shape?.end,
+  ).map((part) => ({ op: "part.add", part }));
 }
 export function resizeCharacter(doc: CharacterDocument, height: number, target: number) {
   const factor = target / height;
@@ -475,6 +518,20 @@ export function graftBranch(
   position: Vec3,
 ) {
   const copies = copyDetailBranch(source, root, false);
+  return [
+    ...graftDependencies(source, destination, copies),
+    ...copies.map((p, i) => ({
+      op: "part.add",
+      part: i === 0 ? { ...p, parent: target.id, position, label: root.label } : p,
+    })),
+  ];
+}
+
+export function graftDependencies(
+  source: CharacterDocument,
+  destination: CharacterDocument,
+  copies: readonly Part[],
+) {
   const catalogs = new Set(copies.map((p) => p.component?.catalog));
   const assets = new Set<string>();
   for (const p of copies) {
@@ -498,11 +555,24 @@ export function graftBranch(
   for (const asset of source.assets)
     if (assets.has(asset.digest) && !destination.assets.some((a) => a.digest === asset.digest))
       ops.push({ op: "asset.add", asset });
-  return [
-    ...ops,
-    ...copies.map((p, i) => ({
-      op: "part.add",
-      part: i === 0 ? { ...p, parent: target.id, position, label: root.label } : p,
-    })),
-  ];
+  const sourceRigs = humanReferenceRigs.read(source.features);
+  if (sourceRigs) {
+    const rigs = Array.from(
+      new Set([...(humanReferenceRigs.read(destination.features)?.rigs ?? []), ...sourceRigs.rigs]),
+    );
+    ops.push({
+      op: "feature.set",
+      feature: humanReferenceRigs.id,
+      value: humanReferenceRigs.json({ rigs }),
+    });
+  }
+  const credits = Array.from(assetCredits(source).values()).filter((c) => assets.has(c.digest));
+  if (credits.length) {
+    const declared = new Set([...destination.assets.map((a) => a.digest), ...assets]);
+    const merged = mergeAssetCredits(destination, declared, credits);
+    if (!merged.ok) throw new Error(merged.diagnostics.map((d) => d.message).join(" "));
+    if (merged.value)
+      ops.push({ op: "extension.set", namespace: assetCreditsNamespace, value: merged.value });
+  }
+  return ops;
 }

@@ -211,7 +211,7 @@ try {
   await page.click("#camera-front");
   await page.click("#focus-selection");
   await pair("06-reference-build", async () => {
-    await action("Fit 3D reference");
+    await action("Quick fit upright mesh");
     await page.getByLabel("3D reference file").setInputFiles(obj);
     await apply(++rev);
   });
@@ -317,8 +317,9 @@ try {
 
   await action("Trace a new character");
   await page
-    .getByLabel("Turnaround sheet")
+    .getByLabel("Import artwork")
     .setInputFiles(join(root, "character-view/courier.atlas.webp"));
+  await page.locator("#portrait-dialog p", { hasText: "Turnaround ready." }).waitFor();
   await page.getByLabel("Region name").fill("Courier body");
   await marks("Front outline", [
     [0.46, 0.15],
@@ -401,7 +402,13 @@ try {
   assert.equal(await state(page, traced), painted);
   await save("Hand traced courier");
   await page.fill("#variation-name", "Courier alternate");
-  await changeDoc(() => page.click("#save-variation"));
+  await page.click("#save-variation");
+  const stored = page.locator("#document option").filter({ hasText: "Courier alternate" }).last();
+  await stored.waitFor({ state: "attached" });
+  assert.equal(await page.inputValue("#document"), traced);
+  const alternate = await stored.getAttribute("value");
+  assert.ok(alternate);
+  await changeDoc(() => page.selectOption("#document", alternate));
   await select("p-traced-body");
   await page.click("#camera-front");
   await page.click("#focus-selection");

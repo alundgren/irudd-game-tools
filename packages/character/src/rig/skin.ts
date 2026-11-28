@@ -1,5 +1,6 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { skinMeshData } from "../human/brush-preview.js";
 import type { BuiltCharacter } from "../build.js";
 import type { BuildPart } from "../view.js";
 import { alignGroundContacts } from "./ground.js";
@@ -306,8 +307,15 @@ function hipBindings(
   return bindings;
 }
 
-function whiteVertexColors(geometry: T.BufferGeometry): void {
-  if (!geometry.getAttribute("color"))
+export function whiteVertexColors(geometry: T.BufferGeometry): void {
+  const color = geometry.getAttribute("color");
+  if (color && !(color.array instanceof Float32Array)) {
+    const values = new Float32Array(color.count * color.itemSize);
+    for (let i = 0; i < color.count; i++)
+      for (let k = 0; k < color.itemSize; k++)
+        values[i * color.itemSize + k] = color.getComponent(i, k);
+    geometry.setAttribute("color", new T.Float32BufferAttribute(values, color.itemSize));
+  } else if (!color)
     geometry.setAttribute(
       "color",
       new T.Float32BufferAttribute(
@@ -319,7 +327,11 @@ function whiteVertexColors(geometry: T.BufferGeometry): void {
 
 const boneSafe = (label: string): string => label.replace(/[^a-zA-Z0-9_-]/g, "_");
 
-export function skinCharacter(character: BuiltCharacter): Rig {
+export function skinCharacter(
+  character: BuiltCharacter,
+  standingOnly = false,
+  coverage = false,
+): Rig {
   prepareExpressions(character.faces);
   const regions = collect(character);
   const actor = new T.Group();
@@ -330,7 +342,7 @@ export function skinCharacter(character: BuiltCharacter): Rig {
   const bones: T.Bone[] = [root];
   const index = new Map<T.Bone, number>([[root, 0]]);
   const boneIndex = (bone: T.Bone | undefined): number => (bone && index.get(bone)) ?? 0;
-  const human = character.human;
+  const human = character.regionRig ?? character.human;
   for (const s of regions.values()) {
     s.points = (human && humanCentres(s, regions, human)) ?? centres(s, regions);
     const [p0, p1, p2] = s.points;
@@ -387,6 +399,14 @@ export function skinCharacter(character: BuiltCharacter): Rig {
   const point = new T.Vector3();
   const regionNames = [...character.parts.values()].map((p) => p.part.label);
   const regionIndices = new Map([...character.parts.keys()].map((id, i) => [id, i]));
+  const coverageNames = ["Other", "Adult skin", "Clothing"];
+  function coverageId(mesh: T.Mesh) {
+    if (skinMeshData.has(mesh)) return 1;
+    if (!mesh.userData["styleRegion"] || mesh.userData["styleRegion"] === "head") return 0;
+    if (!mesh.name) return 2;
+    const index = coverageNames.indexOf(mesh.name);
+    return index >= 0 ? index : coverageNames.length >= 254 ? 2 : coverageNames.push(mesh.name) - 1;
+  }
   const hips = hipBindings(regions, index);
   const byMaterial = new Map<T.Material, T.BufferGeometry[]>();
   for (const s of regions.values())
@@ -444,6 +464,11 @@ export function skinCharacter(character: BuiltCharacter): Rig {
           1,
         ),
       );
+      if (coverage)
+        geometry.setAttribute(
+          "_coverage",
+          new T.Uint8BufferAttribute(new Uint8Array(pos.count).fill(coverageId(source)), 1),
+        );
       geometry.setAttribute("skinIndex", new T.BufferAttribute(ids, 4));
       geometry.setAttribute("skinWeight", new T.BufferAttribute(blend, 4));
       if (!geometry.index) geometry.setIndex(Array.from({ length: pos.count }, (_, i) => i));
@@ -465,6 +490,7 @@ export function skinCharacter(character: BuiltCharacter): Rig {
         }
         face.bind(skeleton, new T.Matrix4());
         face.userData["regionNames"] = regionNames;
+        if (coverage) face.userData["coverageNames"] = coverageNames;
         face.frustumCulled = false;
         face.castShadow = true;
         face.receiveShadow = true;
@@ -507,6 +533,7 @@ export function skinCharacter(character: BuiltCharacter): Rig {
     mesh.name = "Character surface";
     mesh.receiveShadow = true;
     mesh.userData["regionNames"] = regionNames;
+    if (coverage) mesh.userData["coverageNames"] = coverageNames;
     mesh.bind(skeleton, new T.Matrix4());
     mesh.castShadow = true;
     mesh.frustumCulled = false;
@@ -514,7 +541,7 @@ export function skinCharacter(character: BuiltCharacter): Rig {
     skinned = mesh;
   }
   const bindings = bindPoseJoints(skeleton);
-  const clips = buildClips(root, regions);
+  const clips = standingOnly ? [] : buildClips(root, regions);
   const idle = clips.find((c) => c.name === "Idle");
   if (idle)
     for (const mesh of actor.children) {
@@ -528,10 +555,11 @@ export function skinCharacter(character: BuiltCharacter): Rig {
         ),
       );
     }
-  const poses = authoredClips(bindings, character.view.poses);
-  const offer = character.view.offer && offerClip(bindings, character.view.offer.pose);
+  const poses = standingOnly ? [] : authoredClips(bindings, character.view.poses);
+  const offer =
+    !standingOnly && character.view.offer && offerClip(bindings, character.view.offer.pose);
   if (offer) clips.push(offer);
-  const posture = human?.params.posture;
+  const posture = character.human?.params.posture;
   if (human && posture && skinned)
     applyHumanPosture({
       regions,
@@ -540,6 +568,11 @@ export function skinCharacter(character: BuiltCharacter): Rig {
       actor,
       skinned,
       boneOf: (r) => human.bones.get(r.part.id),
+      fan:
+        character.human?.params.style.handProp === "Painted folding fan" &&
+        character.view.outfit !== "Anatomy" &&
+        character.view.outfit !== "Pressure suit" &&
+        character.human.params.style.outfit !== "Pressure suit",
       posture,
       clips,
       poses,

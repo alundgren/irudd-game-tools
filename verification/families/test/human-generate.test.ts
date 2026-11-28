@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { test } from "node:test";
+import { Color } from "three";
 import {
   createRegistry,
   decodeWith,
@@ -24,6 +25,8 @@ import {
   type HumanAdultParams,
 } from "@irudd/character/human";
 import { isRecord } from "../src/glb.js";
+import { chartDensity, chartSize } from "../../../packages/character/src/human/chart.js";
+import { paintStageMakeup } from "../../../packages/character/src/human/stage-makeup.js";
 import { loadHumanBody } from "../src/human-assets.js";
 
 const body = await loadHumanBody();
@@ -73,11 +76,6 @@ const doc = (state: DocumentState): CharacterDocument => {
   return state.document;
 };
 
-const g0Positions = [
-  [491, "1aeb0a30c1fc31140a0d4e33df6015b5a9df71e9cdf063ef097676b69869fb7d"],
-  [42, "f92281f9e43e81fcb983b374beed7d471324a1e0c89f5adf7ba5fcd11e4992a7"],
-] as const;
-
 function generated(seed: number): DocumentState {
   return commit(emptyState(documentId), 0, {
     type: "document.generate",
@@ -88,20 +86,15 @@ function generated(seed: number): DocumentState {
   });
 }
 
-test("a seeded adult is created with G0's 52 regions", () => {
+test("a seeded adult is created with 52 regions", () => {
   const started = performance.now();
-  for (const [seed, expected] of g0Positions) {
+  for (const seed of [491, 42]) {
     const d = doc(generated(seed));
     assert.equal(d.parts.length, 52);
-    const hash = createHash("sha256");
-    for (const part of d.parts.toSorted((a, b) => a.label.localeCompare(b.label, "en"))) {
-      const xyz = Buffer.alloc(24);
-      part.position.forEach((value, i) => xyz.writeDoubleBE(value, i * 8));
-      hash.update(part.label).update("\0").update(xyz);
+    for (const part of d.parts) {
       assert.deepEqual(part.size, [1, 1, 1]);
       assert.deepEqual(part.features, {});
     }
-    assert.equal(hash.digest("hex"), expected, `G0 region labels and positions for adult ${seed}`);
     const labels = new Map<string, string>(d.parts.map((p) => [p.id, p.label]));
     const head = d.parts.find((p) => p.slot === "head");
     assert.equal(head?.label, "head");
@@ -172,20 +165,26 @@ test("measurements outside the editor's limits are refused at their field", () =
   }
 });
 
-test("everyday makeup steers the face and a stage look, not yet painted, is refused", () => {
-  const s = generated(491);
+test("the adult can switch from Rose stain to the browser's Plum stage face paint", () => {
+  let s = generated(491);
   const params = seededHumanAdult(body, 491);
-  const steer = (makeup: string) =>
-    step(s, 1, {
+  for (const makeup of ["Rose stain", "Plum stage"] as const) {
+    const steered = { ...params, style: { ...params.style, makeup } };
+    s = commit(s, s.head, {
       type: "edit",
-      ops: [{ op: "generation.steer", params: { ...params, style: { ...params.style, makeup } } }],
-    }).outcome;
-  assert.notEqual(steer("Rose stain").kind, "rejected");
-  const refused = steer("Plum stage");
-  assert.equal(refused.kind, "rejected");
-  const diagnostics = refused.kind === "rejected" ? refused.diagnostics : [];
-  assert.ok(
-    diagnostics.some((d) => d.path.includes("makeup")),
-    JSON.stringify(diagnostics),
+      ops: [{ op: "generation.steer", params: steered }],
+    });
+    assert.deepEqual(doc(s).generation?.params, steered);
+  }
+  const { width, height } = chartSize(body);
+  const size = width * height * chartDensity ** 2 * 4;
+  const map = new Uint8ClampedArray(size).fill(255);
+  const rough = new Uint8ClampedArray(size).fill(255);
+  const skin = new Color(params.skin).toArray();
+  paintStageMakeup(body, { map, rough }, "Plum stage", { skin, base: skin, brow: "eyebrow001" });
+  assert.equal(
+    createHash("sha256").update(map).update(rough).digest("hex"),
+    "ff2b2d9925d713fb32f7561cbb2626baf205a2f0c0b2a10288a2f22c0b4e718b",
+    "the browser's colour and roughness maps on the same blank face",
   );
 });

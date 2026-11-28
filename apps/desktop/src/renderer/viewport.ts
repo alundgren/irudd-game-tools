@@ -4,8 +4,16 @@ import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import {
   buildCharacter,
+  clayMaterials,
+  graftComponent,
+  previewPull,
+  mirrorCentre,
+  startSkinStroke,
+  skinMeshData,
   MotionPreview,
+  type PoseSession,
   skinCharacter,
+  fanDisplay,
   armChains,
   partBounds,
   portraitFrame,
@@ -19,13 +27,20 @@ import {
   surfaceMaterials,
   type SurfaceKit,
 } from "@irudd/character";
+import { currentCreature, creatureEdits } from "@irudd/character/creature";
 import type { HumanBody } from "@irudd/character/human";
 import {
+  applyOperations,
+  decodeOperations,
+  derivePartId,
+  type CreaturePlan,
   figureLocations,
+  humanCorrections,
   worldDeltaInParent,
   type CharacterDocument,
   type Registry,
   type Vec3,
+  type Part,
 } from "@irudd/document";
 
 export const tools = ["select", "translate", "rotate", "scale"] as const;
@@ -47,9 +62,10 @@ export type DisplayMode = (typeof displayModes)[number];
 
 const directions = {
   front: new T.Vector3(0, 0, 1),
+  portrait: new T.Vector3(-2.06, 0, 4.33).normalize(),
   side: new T.Vector3(1, 0, 0),
   back: new T.Vector3(0, 0, -1),
-  threequarter: new T.Vector3(0.62, 0.35, 1).normalize(),
+  threequarter: new T.Vector3(2.1, 1.36, 4.25).normalize(),
 };
 export type CameraAngle = keyof typeof directions;
 
@@ -112,6 +128,30 @@ export class EditorViewport {
       }
   }
   private readonly camera = new T.PerspectiveCamera(34, 1, 0.01, 500);
+  private readonly key = new T.DirectionalLight(0xfff0de, 2.4);
+  private readonly keyDirection = new T.Vector3(-2.2, 4, 3.2);
+  private fitShadow(camera: T.Camera, target: T.Vector3): void {
+    let half = 3;
+    if (camera instanceof T.PerspectiveCamera)
+      half =
+        2 *
+        camera.position.distanceTo(target) *
+        Math.tan(T.MathUtils.degToRad(camera.fov / 2)) *
+        0.83;
+    else if (camera instanceof T.OrthographicCamera)
+      half = ((camera.top - camera.bottom) / camera.zoom) * 0.83;
+    half = Math.max(0.3, half);
+    const shadow = this.key.shadow.camera;
+    if (
+      Math.abs(shadow.top - half) < 0.001 &&
+      this.key.target.position.distanceToSquared(target) < 1e-7
+    )
+      return;
+    this.key.target.position.copy(target);
+    this.key.position.copy(target).add(this.keyDirection);
+    Object.assign(shadow, { left: -half, right: half, top: half, bottom: -half });
+    shadow.updateProjectionMatrix();
+  }
   private readonly orbit: OrbitControls;
   private readonly gizmo: TransformControls;
   private readonly highlight = new T.BoxHelper(new T.Object3D(), 0xe2a447);
@@ -126,6 +166,7 @@ export class EditorViewport {
   private readonly studio = new Map<T.Mesh, T.Material | T.Material[]>();
 
   private built: BuiltCharacter | undefined;
+  private fan: ReturnType<typeof fanDisplay>;
   private doc: CharacterDocument | undefined;
   private registry: Registry | undefined;
   private selected: string | null = null;
@@ -160,11 +201,13 @@ export class EditorViewport {
     room.dispose();
     pmrem.dispose();
     this.scene.add(new T.HemisphereLight(0xf4f6ff, 0x6f6258, 0.8));
-    const key = new T.DirectionalLight(0xfff0de, 2.4);
-    key.position.set(-2.2, 4, 3.2);
+    const key = this.key;
+    key.position.copy(this.keyDirection);
     key.castShadow = true;
     key.shadow.mapSize.set(2048, 2048);
-    key.shadow.bias = -0.0002;
+    key.shadow.normalBias = 0.0015;
+    key.shadow.bias = -0.00012;
+    key.shadow.radius = 2;
     Object.assign(key.shadow.camera, {
       left: -3,
       right: 3,
@@ -173,7 +216,7 @@ export class EditorViewport {
       near: 0.5,
       far: 12,
     });
-    this.scene.add(key);
+    this.scene.add(key, key.target);
     const fill = new T.DirectionalLight(0xc8dcff, 1.2);
     fill.position.set(3, 2.5, -4);
     this.scene.add(fill);
@@ -196,13 +239,22 @@ export class EditorViewport {
     this.gizmo = new TransformControls(this.camera, canvas);
     this.gizmo.setSize(0.9);
     this.gizmo.addEventListener("change", () => this.request());
-    this.gizmo.addEventListener("objectChange", () => this.highlight.update());
+    this.gizmo.addEventListener("objectChange", () => {
+      this.highlight.update();
+      if (this.motion && this.posing) {
+        this.posing.guide();
+        this.onPoseChange?.();
+      }
+    });
     this.gizmo.addEventListener("dragging-changed", (event) => {
       const dragging = event.value === true;
       this.orbit.enabled = !dragging;
       if (this.motion) {
         this.motion.playing = false;
         this.onMotionFrame?.(this.motion.time);
+        if (dragging) this.posing?.beginDrag();
+        else this.posing?.endDrag();
+        this.onPoseChange?.();
         return;
       }
       if (dragging) this.beginDrag();
@@ -217,10 +269,24 @@ export class EditorViewport {
     canvas.addEventListener("pointerup", (e) => {
       const start = pressed;
       pressed = undefined;
-      if (!start || this.gizmo.dragging) return;
+      if (!start || e.defaultPrevented || this.gizmo.dragging) return;
       if (Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 4) return;
       if (this.motion) {
-        if (this.joints?.visible && !this.gizmo.axis) this.pickJoint(e.clientX, e.clientY);
+        if (this.pickingSurface && this.posing) {
+          const rect = canvas.getBoundingClientRect();
+          const ray = new T.Raycaster();
+          ray.setFromCamera(
+            new T.Vector2(
+              ((e.clientX - rect.left) * 2) / rect.width - 1,
+              1 - ((e.clientY - rect.top) * 2) / rect.height,
+            ),
+            this.camera,
+          );
+          if (this.posing.pickSurface(ray)) this.pickingSurface = false;
+          this.attachGizmo();
+          this.onPoseChange?.();
+          this.request();
+        } else if (this.joints?.visible && !this.gizmo.axis) this.pickJoint(e.clientX, e.clientY);
         return;
       }
       this.events.onPick(this.pick(e.clientX, e.clientY));
@@ -285,6 +351,7 @@ export class EditorViewport {
     const display = this.mode;
     this.setDisplay("studio");
     try {
+      this.fan?.show(false);
       const rig = skinCharacter(this.built);
       this.motion = new MotionPreview(rig);
       this.scene.add(rig.actor);
@@ -296,17 +363,26 @@ export class EditorViewport {
       this.gizmo.detach();
       return this.motion;
     } finally {
+      if (!this.motion) this.fan?.show(true);
       this.setDisplay(display);
     }
   }
 
   onJointPick: ((key: string) => void) | undefined;
+  onPoseChange: (() => void) | undefined;
   private pickedBone: T.Bone | undefined;
   private jointMode: "rotate" | "translate" = "rotate";
+  private posing: PoseSession | undefined;
+  pickingSurface = false;
 
-  poseJoint(key: string, mode: "rotate" | "translate") {
+  poseJoint(key: string, mode: "rotate" | "translate", session?: PoseSession) {
     this.pickedBone = this.motion?.rig.bindings.get(key)?.bone;
     this.jointMode = mode;
+    if (session !== this.posing) {
+      this.posing?.target.removeFromParent();
+      this.posing = session;
+      if (session) this.scene.add(session.target);
+    }
     this.attachGizmo();
     this.request();
   }
@@ -351,12 +427,62 @@ export class EditorViewport {
     });
     this.gizmo.detach();
     this.pickedBone = undefined;
+    this.posing?.target.removeFromParent();
+    this.posing = undefined;
+    this.pickingSurface = false;
+    this.onPoseChange = undefined;
     this.onJointPick = undefined;
     this.onMotionFrame = undefined;
     this.motion.dispose();
     this.motion = undefined;
+    this.fan?.show(true);
     if (this.built) this.built.group.visible = true;
     this.select(this.selected);
+  }
+
+  private planPreview: BuiltCharacter | undefined;
+  private buildOptions: (() => BuildOptions) | undefined;
+  private previewMaterials = new Map<T.Mesh, T.Material | T.Material[]>();
+  handleAxes() {
+    return {
+      forward: this.camera.getWorldDirection(new T.Vector3()).toArray(),
+      up: new T.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).toArray(),
+    };
+  }
+  previewPlan(next?: CreaturePlan) {
+    if (this.planPreview) {
+      this.planPreview.group.removeFromParent();
+      for (const [mesh, material] of this.previewMaterials) mesh.material = material;
+      this.previewMaterials.clear();
+      this.planPreview.dispose();
+      this.planPreview = undefined;
+    }
+    if (this.built) this.built.group.visible = true;
+    this.request();
+    const doc = this.doc,
+      registry = this.registry;
+    if (!next || !doc || !registry || !this.buildOptions || !this.built) return;
+    const plan = currentCreature(doc);
+    if (!plan) return;
+    const ops = decodeOperations(creatureEdits(doc, plan, next));
+    if (!ops.ok) throw new Error(ops.diagnostics.map((d) => d.message).join(" "));
+    const result = applyOperations(doc, ops.value, {
+      registry,
+      retired: new Set(),
+      idFor: (slot) => derivePartId(doc.id, "handle-preview", slot),
+    });
+    if (!result.ok) throw new Error(result.diagnostics.map((d) => d.message).join(" "));
+    const preview = buildCharacter(result.value, this.buildOptions());
+    if (this.mode !== "studio")
+      preview.group.traverse((n) => {
+        if (isMesh(n)) {
+          this.previewMaterials.set(n, n.material);
+          n.material = this.mode === "clay" ? this.clay : this.silhouette;
+        }
+      });
+    this.built.group.visible = false;
+    this.scene.add(preview.group);
+    this.planPreview = preview;
   }
 
   human: HumanBody | undefined;
@@ -367,6 +493,7 @@ export class EditorViewport {
     studio?: { readonly kit: SurfaceKit; readonly finish: NonNullable<BuildOptions["finish"]> },
     humanPaint?: BuildOptions["humanPaint"],
   ): void {
+    this.previewPlan();
     this.closeMotion();
     this.dragStart = undefined;
     this.gizmo.detach();
@@ -374,21 +501,27 @@ export class EditorViewport {
       this.built.group.removeFromParent();
       for (const [mesh, original] of this.studio) mesh.material = original;
       this.studio.clear();
+      this.fan?.dispose();
+      this.fan = undefined;
       this.built.dispose();
       this.built = undefined;
     }
     this.doc = doc;
     this.registry = registry;
     if (doc && studio) {
-      const materials = surfaceMaterials(studio.kit);
-      this.built = buildCharacter(doc, {
-        materials,
-        groomMaterials: materials,
-        wingMaterials: materials,
-        human: this.human,
-        humanPaint,
-        finish: studio.finish,
-      });
+      this.buildOptions = () => {
+        const materials = surfaceMaterials(studio.kit);
+        return {
+          materials,
+          groomMaterials: materials,
+          wingMaterials: materials,
+          human: this.human,
+          humanPaint,
+          finish: studio.finish,
+        };
+      };
+      this.built = buildCharacter(doc, this.buildOptions());
+      this.fan = fanDisplay(this.built);
       this.built.group.traverse((node) => {
         if (isMesh(node)) {
           node.castShadow = true;
@@ -436,6 +569,16 @@ export class EditorViewport {
 
   private attachGizmo(): void {
     const part = this.selected === null ? undefined : this.built?.parts.get(this.selected);
+    if (this.motion && this.joints?.visible && this.posing?.guiding && !this.pickingSurface) {
+      this.gizmo.setSpace("world");
+      this.gizmo.setMode("translate");
+      this.gizmo.attach(this.posing.target);
+      return;
+    }
+    if (this.motion && this.pickingSurface) {
+      this.gizmo.detach();
+      return;
+    }
     if (this.motion && this.joints?.visible && this.pickedBone) {
       this.gizmo.setSpace("local");
       this.gizmo.setMode(this.jointMode);
@@ -486,11 +629,16 @@ export class EditorViewport {
     if (!bounds && this.built) box.setFromObject(this.built.group);
     if (box.isEmpty()) box.set(new T.Vector3(-0.5, 0, -0.5), new T.Vector3(0.5, 1.4, 0.5));
     const centre = box.getCenter(new T.Vector3());
-    const size = Math.max(0.001, box.getSize(new T.Vector3()).length());
-    const halfFov = Math.atan(
-      Math.tan(T.MathUtils.degToRad(this.camera.fov / 2)) * Math.min(1, this.camera.aspect),
-    );
-    const distance = (0.53 * size) / Math.sin(halfFov);
+    const extent = box.getSize(new T.Vector3());
+    const size = Math.max(0.001, extent.length());
+    const slope = Math.tan(T.MathUtils.degToRad(this.camera.fov / 2));
+    const halfFov = Math.atan(slope * Math.min(1, this.camera.aspect));
+    const distance = bounds
+      ? (0.53 * size) / Math.sin(halfFov)
+      : Math.max(
+          Math.max(extent.y * 1.32, extent.z * 0.55, 0.35) / (2 * slope),
+          (Math.max(extent.x, extent.z) * 1.45 + 0.06) / (2 * slope * this.camera.aspect),
+        );
     this.orbit.target.copy(centre);
     this.camera.position.copy(centre).addScaledVector(along, distance);
     this.camera.near = Math.max(size / 500, 0.001);
@@ -510,14 +658,25 @@ export class EditorViewport {
     return ray;
   }
 
-  surfaceHit(x: number, y: number) {
+  surfaceHit(x: number, y: number, blendedOwner = true) {
     if (!this.built || this.motion) return;
     const meshes: T.Mesh[] = [];
     this.built.group.traverseVisible((n) => {
       if (isMesh(n)) meshes.push(n);
     });
     for (const hit of this.pointerRay(x, y).intersectObjects(meshes, false)) {
-      const owners = isMesh(hit.object) && this.built.blendOwners.get(hit.object);
+      if (!hit.face) continue;
+      const contact = {
+        world: hit.point.toArray(),
+        normal: hit.face.normal
+          .clone()
+          .applyNormalMatrix(new T.Matrix3().getNormalMatrix(hit.object.matrixWorld))
+          .toArray(),
+        mesh: hit.object,
+        face: hit.faceIndex ?? 0,
+        skin: skinMeshData.has(hit.object),
+      };
+      const owners = blendedOwner && isMesh(hit.object) && this.built.blendOwners.get(hit.object);
       if (owners && hit.face) {
         const scores = new Map<string, number>();
         for (const vertex of [hit.face.a, hit.face.b, hit.face.c]) {
@@ -531,11 +690,11 @@ export class EditorViewport {
           }
         }
         const id = [...scores].sort((a, b) => b[1] - a[1])[0]?.[0];
-        if (id) return { id, world: hit.point.toArray() };
+        if (id) return { id, ...contact };
       }
       for (let n: T.Object3D | null = hit.object; n; n = n.parent) {
         const id: unknown = n.userData["partId"];
-        if (typeof id === "string") return { id, world: hit.point.toArray() };
+        if (typeof id === "string") return { id, ...contact };
       }
     }
     return;
@@ -566,19 +725,76 @@ export class EditorViewport {
     ).toArray();
   }
 
+  branchMatrix(id: string, kind: "object" | "mount") {
+    const node = this.built?.parts.get(id)?.[kind];
+    if (!node) throw new Error("Choose a visible branch.");
+    node.updateWorldMatrix(true, false);
+    return node.matrixWorld.clone();
+  }
+  viewAxis() {
+    return this.camera.getWorldDirection(new T.Vector3()).negate().toArray();
+  }
+  pixelSize(world: Vec3) {
+    const cameraPoint = new T.Vector3(...world).applyMatrix4(this.camera.matrixWorldInverse);
+    return (
+      (-2 * cameraPoint.z * Math.tan(T.MathUtils.degToRad(this.camera.fov / 2))) /
+      this.renderer.domElement.clientHeight
+    );
+  }
+  skinBrush(
+    hit: NonNullable<ReturnType<EditorViewport["surfaceHit"]>>,
+    reach: number,
+    mirror: boolean,
+  ) {
+    if (!this.built || !this.doc) throw new Error("Choose an adult body.");
+    return startSkinStroke(
+      this.built.group,
+      hit.mesh,
+      hit.face,
+      hit.world,
+      humanCorrections.read(this.doc.features),
+      reach,
+      mirror,
+    );
+  }
+  partBrush(id: string, mirror: boolean) {
+    const node = this.built?.parts.get(id)?.object;
+    if (!node) throw new Error("Choose a visible part.");
+    return { ...previewPull(node), mirrorX: mirror ? mirrorCentre(node) : undefined };
+  }
   brushReach(id: string, metres: number): Vec3 {
     const s =
       this.built?.parts.get(id)?.object.getWorldScale(new T.Vector3()) ?? new T.Vector3(1, 1, 1);
-    return [metres / s.x, metres / s.y, metres / s.z];
+    const radius = (axis: number) => T.MathUtils.clamp(metres / Math.abs(axis), 0.001, 20);
+    return [radius(s.x), radius(s.y), radius(s.z)];
   }
 
-  graftPoint(id: string): Vec3 {
-    const b = this.built?.parts.get(id);
-    if (!b) throw new Error("Select a destination part.");
-    const box = partBounds(b.object),
-      at = box.getCenter(new T.Vector3());
-    at.y = box.max.y;
-    return b.mount.worldToLocal(at).toArray();
+  graft(
+    donor: CharacterDocument,
+    root: Part,
+    target: Part,
+    mode: Parameters<typeof graftComponent>[6],
+    fit: boolean,
+    shelfChildren?: boolean,
+  ) {
+    if (!this.doc || !this.built) throw new Error("Select a destination part.");
+    const built = buildCharacter(donor, { materials: clayMaterials(), human: this.human });
+    try {
+      return graftComponent(
+        donor,
+        root,
+        built,
+        this.doc,
+        target,
+        this.built,
+        mode,
+        fit,
+        this.human,
+        shelfChildren,
+      );
+    } finally {
+      built.dispose();
+    }
   }
 
   private sizePreview: { doc: CharacterDocument; image: string } | undefined;
@@ -637,6 +853,7 @@ export class EditorViewport {
     try {
       for (const node of hidden) node.visible = false;
       this.renderer.setRenderTarget(target);
+      this.fitShadow(camera, centre);
       this.renderer.render(this.scene, camera);
       this.renderer.readRenderTargetPixels(target, 0, 0, canvas.width, canvas.height, pixels);
     } finally {
@@ -776,15 +993,137 @@ export class EditorViewport {
     };
   }
 
+  proposalGuide() {
+    const built = this.built;
+    if (!built) throw new Error("Open the proposal before requesting a refinement.");
+    const regions: { id: string; pivot: number[]; bounds: number[][] | null }[] = [];
+    const surfaceMarks: { name: string; region: string; world: number[] }[] = [];
+    const roots = new Map([...built.parts].map(([id, p]) => [p.object, id]));
+    built.group.updateWorldMatrix(true, true);
+    for (const [id, part] of built.parts) {
+      const box = new T.Box3(),
+        round = (v: T.Vector3) => v.toArray().map((n) => Number(n.toFixed(3)));
+      function visit(node: T.Object3D) {
+        if (!node.visible || (node !== part.object && roots.has(node))) return;
+        if (isMesh(node)) {
+          if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+          if (node.geometry.boundingBox)
+            box.union(node.geometry.boundingBox.clone().applyMatrix4(node.matrixWorld));
+        }
+        for (const child of node.children) visit(child);
+      }
+      visit(part.object);
+      regions.push({
+        id,
+        pivot: round(part.object.getWorldPosition(new T.Vector3())),
+        bounds: box.isEmpty() ? null : [round(box.min), round(box.max)],
+      });
+      const original = this.doc?.parts.find((p) => p.id === id);
+      if (original)
+        for (const mark of figureLocations.read(original.features)?.marks ?? [])
+          surfaceMarks.push({
+            name: mark.name,
+            region: id,
+            world: round(part.object.localToWorld(new T.Vector3(...mark.at))),
+          });
+    }
+    return {
+      spatialGuide: {
+        units:
+          "Metres in standing world space, +X character left, +Y up, +Z front. Bounds exclude child parts.",
+        regions,
+      },
+      surfaceMarks,
+    };
+  }
+
+  async measuredView(target: string | null, rear = false) {
+    const built = this.built;
+    const subject = target ? built?.parts.get(target)?.object : built?.group;
+    if (!built || !subject) throw new Error("Select the part to capture.");
+    subject.updateWorldMatrix(true, true);
+    const roots = new Set([...built.parts.values()].map((p) => p.object));
+    const scene = new T.Scene();
+    scene.background = this.scene.background;
+    this.scene.traverse((light) => {
+      if (light instanceof T.Light) scene.add(light.clone());
+    });
+    function collect(node: T.Object3D) {
+      if ((!node.visible && node !== subject) || (target && node !== subject && roots.has(node)))
+        return;
+      if (isMesh(node)) {
+        const clone = node.clone(false);
+        clone.matrixAutoUpdate = false;
+        clone.matrix.copy(node.matrixWorld);
+        scene.add(clone);
+      }
+      for (const child of node.children) collect(child);
+    }
+    collect(subject);
+    const box = new T.Box3().setFromObject(scene, true);
+    if (box.isEmpty()) throw new Error("This part has no visible geometry to capture.");
+    const size = box.getSize(new T.Vector3());
+    const centre = box.getCenter(new T.Vector3());
+    const radius = Math.max(0.035, size.length() * 0.56);
+    const source = this.renderer.domElement;
+    const aspect = source.width / source.height;
+    const half = radius / Math.min(aspect, 1);
+    const camera = new T.OrthographicCamera(
+      -half * aspect,
+      half * aspect,
+      half,
+      -half,
+      0.01,
+      8 * radius + 4,
+    );
+    const direction = rear
+      ? new T.Vector3(-0.7, 0.16, -1)
+      : target
+        ? new T.Vector3(0.62, 0.1, 1)
+        : new T.Vector3(0.45, 0.18, 1);
+    camera.position.copy(centre).addScaledVector(direction.normalize(), radius * 3.5 + 2);
+    camera.lookAt(centre);
+    const image = document.createElement("canvas");
+    image.width = image.height = 448;
+    const ctx = image.getContext("2d");
+    if (!ctx) throw new Error("Cannot capture a reference view.");
+    try {
+      this.renderer.render(scene, camera);
+      const side = Math.min(source.width, source.height);
+      ctx.drawImage(
+        source,
+        (source.width - side) / 2,
+        (source.height - side) / 2,
+        side,
+        side,
+        0,
+        0,
+        448,
+        448,
+      );
+    } finally {
+      this.request();
+    }
+    const blob = await new Promise<Blob>((resolve, reject) =>
+      image.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error("Could not encode the reference view."))),
+        "image/jpeg",
+        0.84,
+      ),
+    );
+    return { bytes: new Uint8Array(await blob.arrayBuffer()), height: size.y };
+  }
+
   capture(view: "current" | "front" | "side" | "back", frameHead: boolean): Promise<Uint8Array> {
     let camera: T.Camera = this.camera;
+    const target = this.orbit.target.clone();
     if (view !== "current") {
       const along = {
         front: new T.Vector3(0, 0, 1),
+        portrait: new T.Vector3(-2.06, 0, 4.33).normalize(),
         side: new T.Vector3(1, 0, 0),
         back: new T.Vector3(0, 0, -1),
       }[view];
-      const target = this.orbit.target.clone();
       let distance = this.camera.position.distanceTo(target);
       if (frameHead) {
         const bounds = new T.Box3();
@@ -822,6 +1161,7 @@ export class EditorViewport {
     const shown = [this.highlight.visible, helper.visible] as const;
     this.highlight.visible = false;
     helper.visible = false;
+    this.fitShadow(camera, target);
     this.renderer.render(this.scene, camera);
     const canvas = this.renderer.domElement;
     const done = new Promise<Uint8Array>((resolve, reject) => {
@@ -855,6 +1195,7 @@ export class EditorViewport {
     }
     this.lastFrame = now;
     const moved = this.orbit.update();
+    this.fitShadow(this.camera, this.orbit.target);
     this.renderer.render(this.scene, this.camera);
     this.onFrame?.();
     if (moved) this.request();
