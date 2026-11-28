@@ -91,18 +91,21 @@ export function CheckFile() {
   const loadFile = useCallback(
     (read: () => Promise<LibraryFile | null>, missing?: string) => {
       const id = ++request.current;
-      return Promise.resolve().then(read).then((result) => {
-        if (
-          id !== request.current ||
-          state.project !== store.read().project ||
-          !store.read().checkFileOpen
-        )
-          return;
-        if (result) store.set({ checkedFile: result });
-        else if (missing) setNote(missing);
-      }).catch((error: unknown) => {
-        if (id === request.current) setNote(failure(error));
-      });
+      return Promise.resolve()
+        .then(read)
+        .then((result) => {
+          if (
+            id !== request.current ||
+            state.project !== store.read().project ||
+            !store.read().checkFileOpen
+          )
+            return;
+          if (result) store.set({ checkedFile: result });
+          else if (missing) setNote(missing);
+        })
+        .catch((error: unknown) => {
+          if (id === request.current) setNote(failure(error));
+        });
     },
     [state.project, store],
   );

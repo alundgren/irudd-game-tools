@@ -1579,6 +1579,10 @@ html[data-workshop-theme] body {
   padding-block: 5px;
 }
 
+.shell-check-file .entries .selected .muted {
+  color: var(--text-2);
+}
+
 .shell-file-preview {
   position: relative;
   display: grid;

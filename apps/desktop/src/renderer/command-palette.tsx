@@ -101,7 +101,8 @@ function categoryFor(command: WindowCommand): Category {
     )
   )
     return "Agent";
-  if (command.group === "files" || command.stage === "export") return "Files";
+  if (command.group === "files" || command.stage === "export" || command.tab === "export")
+    return "Files";
   if (command.stage === "test" || command.tab === "motion" || command.tab === "pose")
     return "Motion";
   if (
