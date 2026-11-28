@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import {
   closeSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -12,33 +12,75 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import baseline from "./baseline.mjs";
-import { agentId, documentId, prepare, renderSettings, selectionLabel, tasks } from "./fixture.mjs";
+import baseline, { recoverHost } from "./baseline.mjs";
+import { measure, readTrace, sha256, summarize } from "./evidence.mjs";
+import {
+  agentId,
+  documentId,
+  inboxRoute,
+  prepare,
+  renderSettings,
+  selectionLabel,
+  tasks,
+} from "./fixture.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const register = new URL("../../packages/document/test/support/register.ts", import.meta.url).href;
 const options = {
   adapter: { type: "string" },
+  baseline: { type: "string" },
   claude: { type: "string", default: "claude" },
+  run: { type: "boolean" },
   "setup-only": { type: "boolean" },
+  revalidate: { type: "string" },
+  out: { type: "string" },
+  window: { type: "string" },
+  "allow-version-drift": { type: "boolean" },
   help: { type: "boolean", short: "h" },
 };
 const { values } = parseArgs({ options });
 if (values.help) {
   console.log(
-    "node scripts/workshop-benchmark/run.mjs [--setup-only] [--adapter file.mjs] [--claude executable]",
+    "node scripts/workshop-benchmark/run.mjs [--setup-only | --run | --revalidate DIR] " +
+      "[--adapter FILE] [--baseline FILE] [--claude PATH] [--window hidden|visible] [--allow-version-drift] [--out FILE]",
   );
   process.exit(0);
 }
 
-const adapter = values.adapter
-  ? (await import(pathToFileURL(resolve(values.adapter)))).default
-  : baseline;
-const repetitions = values["setup-only"] ? 1 : 3;
+assert.ok(
+  [values.run, values["setup-only"], values.revalidate].filter(Boolean).length <= 1,
+  "Choose one of --run, --setup-only, or --revalidate.",
+);
+const requiredNode = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).engines.node;
+assert.equal(
+  process.versions.node.split(".")[0],
+  /^>=(\d+)/.exec(requiredNode)?.[1],
+  `Use the Node major version required by package.json (${requiredNode}).`,
+);
+const adapterPath = values.adapter
+  ? resolve(values.adapter)
+  : fileURLToPath(new URL("./baseline.mjs", import.meta.url));
+const adapter = values.adapter ? (await import(pathToFileURL(adapterPath))).default : baseline;
+const setupOnly = !values.run;
+const repetitions = setupOnly ? 2 : 3;
+const windowVisibility = values.window ?? "hidden";
+assert.ok(
+  ["hidden", "visible"].includes(windowVisibility),
+  "Use --window hidden or --window visible.",
+);
+const harnessSha256 = Object.fromEntries(
+  [
+    ...["run.mjs", "fixture.mjs", "evidence.mjs"].map((file) => [
+      file,
+      new URL(file, import.meta.url),
+    ]),
+    ["adapter", adapterPath],
+  ].map(([name, path]) => [name, sha256(readFileSync(path))]),
+);
 const model = "claude-sonnet-4-6";
 const effort = "low";
 const maxTurns = 12;
@@ -77,15 +119,11 @@ const claudeArgs = [
   `mcp__${configName}__*`,
 ];
 
-const fromMcp = createRequire(join(root, "apps/mcp/package.json"));
-const { Client } = await import(
-  pathToFileURL(fromMcp.resolve("@modelcontextprotocol/sdk/client/index.js"))
-);
-const { StdioClientTransport } = await import(
-  pathToFileURL(fromMcp.resolve("@modelcontextprotocol/sdk/client/stdio.js"))
-);
 const windows = process.platform === "win32";
-const children = new Set();
+const children = new Map();
+const controller = new AbortController();
+const { signal } = controller;
+let signalExitCode;
 
 function terminate(child) {
   if (!child.pid || child.exitCode !== null || child.signalCode !== null) return;
@@ -108,19 +146,20 @@ for (const [signal, exitCode] of [
   ["SIGTERM", 143],
 ]) {
   process.once(signal, () => {
-    for (const child of children) terminate(child);
-    process.exit(exitCode);
+    signalExitCode = exitCode;
+    controller.abort(new Error(`Interrupted by ${signal}.`));
+    for (const child of children.keys()) terminate(child);
   });
 }
 
 function start(command, args, { stdout = "ignore", ...options } = {}) {
+  signal.throwIfAborted();
   const child = spawn(command, args, {
     ...options,
     detached: !windows,
     windowsHide: true,
     stdio: ["ignore", stdout, "pipe"],
   });
-  children.add(child);
   let stderr = "";
   let outcome;
   child.stderr.setEncoding("utf8").on("data", (chunk) => {
@@ -136,6 +175,7 @@ function start(command, args, { stdout = "ignore", ...options } = {}) {
       settle(outcome);
     });
   });
+  children.set(child, done);
   return {
     done,
     get stderr() {
@@ -162,13 +202,25 @@ function start(command, args, { stdout = "ignore", ...options } = {}) {
 }
 
 async function preflight(server) {
+  const fromMcp = createRequire(join(root, "apps/mcp/package.json"));
+  const [{ Client }, { StdioClientTransport }] = await Promise.all(
+    ["index", "stdio"].map(
+      (name) =>
+        import(pathToFileURL(fromMcp.resolve(`@modelcontextprotocol/sdk/client/${name}.js`))),
+    ),
+  );
+  signal.throwIfAborted();
   const transport = new StdioClientTransport({ ...server, stderr: "pipe" });
   const client = new Client({ name: "workshop-benchmark", version: "1" });
-  const requestOptions = { timeout: 10_000 };
+  const requestOptions = { timeout: 10_000, signal };
+  let closing;
+  const close = () => (closing ??= transport.close());
+  const cancel = () => void close().catch(() => {});
   let stderr = "";
   transport.stderr?.setEncoding("utf8").on("data", (chunk) => {
     stderr = (stderr + chunk).slice(-4000);
   });
+  signal.addEventListener("abort", cancel, { once: true });
   try {
     await client.connect(transport, requestOptions);
     const { tools } = await client.listTools({}, requestOptions);
@@ -182,111 +234,214 @@ async function preflight(server) {
   } catch (error) {
     throw new Error(`Workshop MCP preflight failed: ${error.message} ${stderr.trim()}`);
   } finally {
-    await transport.close();
+    signal.removeEventListener("abort", cancel);
+    await close();
   }
 }
 
-function readTrace(path) {
-  const events = readFileSync(path, "utf8")
-    .split(/\r?\n/)
-    .filter(Boolean)
-    .map((line) => JSON.parse(line));
-  const calls = new Map();
-  const results = new Map();
-  const assistantModels = new Set();
-  for (const event of events) {
-    if (event.type === "assistant") assistantModels.add(event.message.model);
-    for (const block of event.message?.content ?? []) {
-      if (event.type === "assistant" && block.type === "tool_use") calls.set(block.id, block);
-      if (event.type === "user" && block.type === "tool_result")
-        results.set(block.tool_use_id, block);
-    }
-  }
-  const result = events.findLast((event) => event.type === "result");
-  const mcpStatus =
-    events
-      .find((event) => event.subtype === "init")
-      ?.mcp_servers?.find((server) => server.name === configName)?.status ??
-    "missing from the init event";
-  const usage = result?.usage;
-  const input = [
-    usage?.input_tokens,
-    usage?.cache_creation_input_tokens ?? 0,
-    usage?.cache_read_input_tokens ?? 0,
-  ];
-  return {
-    calls: [...calls.values()],
-    results,
-    mcpStatus,
-    answer: result?.result ?? "",
-    error:
-      result?.errors?.join("\n") || (result?.is_error ? result.result || result.subtype : null),
-    resultSubtype: result?.subtype ?? null,
-    inputTokens: input.every(Number.isFinite) ? input.reduce((sum, count) => sum + count, 0) : null,
-    outputTokens: usage?.output_tokens ?? null,
-    assistantModels: [...assistantModels],
-    models: Object.keys(result?.modelUsage ?? {}),
-  };
-}
-
-function median(values) {
-  if (values.length !== repetitions || values.some((value) => value === null)) return null;
-  return [...values].sort((left, right) => left - right)[Math.floor(values.length / 2)];
-}
-
-async function score(task, fixture, trace) {
+async function observeHost(task, fixture) {
+  if (task.id === "shoulder") return {};
   const { human, initial, selected, message } = fixture;
   const head = await human.call("current", { documentId });
   const byAgent = (
     await human.call("changes", { documentId, since: initial.revision, by: "agent" })
   ).deltas.some((delta) => delta.actor.id === agentId);
   const part = (view, id) => view.document.parts.find((p) => p.id === id);
-  const visual = await adapter.visual({ task, fixture, trace, head });
-  let verified;
-  switch (task.id) {
-    case "tail": {
-      const tail = initial.document.parts.find((p) => p.label === "Tail");
-      assert.ok(tail, "tail exists in the seeded starter");
-      const before = tail.size[2];
-      const after = part(head, tail.id)?.size[2];
-      const extended = byAgent && Math.abs(after / before - 1.2) < 0.001;
-      verified = {
-        before,
-        after: after ?? null,
-        extended,
-        ...visual,
-        complete: extended && visual.sideShown === true,
-      };
-      break;
-    }
-    case "shoulder":
-      verified = { ...visual, complete: visual.diagnosis === true && visual.pinned === true };
-      break;
-    case "selected-part": {
-      const renamed = byAgent && part(head, selected.id)?.label === selectionLabel;
-      const steeringStatus = (await human.call("steer.get", { messageId: message.messageId }))
-        .status;
-      verified = { renamed, steeringStatus, complete: renamed && steeringStatus === "applied" };
-      break;
-    }
+  if (task.id === "tail") {
+    const tail = initial.document.parts.find((p) => p.slot === "tail");
+    assert.ok(tail, "The seeded starter must have a tail.");
+    return {
+      before: tail.size[2],
+      after: part(head, tail.id)?.size[2] ?? null,
+      byAgent,
+      revision: head.revision,
+    };
   }
-  return verified;
+  const steering = await human.call("steer.get", { messageId: message.messageId });
+  return {
+    selectedPartLabel: part(head, selected.id)?.label ?? null,
+    byAgent,
+    steeringStatus: steering.status,
+    acknowledged: !!steering.acknowledged,
+  };
 }
 
-const measuredCommit = execFileSync("git", ["rev-parse", "HEAD"], {
-  cwd: root,
-  encoding: "utf8",
-}).trim();
-const desktopBuild = JSON.parse(
-  readFileSync(join(root, "apps/desktop/dist/build.json"), "utf8"),
-).build;
-assert.equal(desktopBuild, measuredCommit, "Build the desktop from this checkout before running.");
-const sourceChanges = execFileSync(
-  "git",
-  ["status", "--porcelain", "--", "apps", "packages", "pnpm-lock.yaml"],
-  { cwd: root, encoding: "utf8" },
+function score(task, run, trace) {
+  const { host, images = [], pins = [] } = run.observations;
+  if (task.id === "tail") {
+    const extended = host.byAgent && Math.abs(host.after / host.before - 1.2) < 0.001;
+    const sideShown = images.some(
+      (image) =>
+        image.documentId === documentId &&
+        image.revision === host.revision &&
+        image.view === "side" &&
+        image.software === run.renderer.software &&
+        image.width >= renderSettings.width * renderSettings.pixelRatio &&
+        image.height >= renderSettings.height * renderSettings.pixelRatio,
+    );
+    return { extended, sideShown };
+  }
+  if (task.id === "shoulder") {
+    const clauses = trace.answer
+      .toLowerCase()
+      .replace(/[*`]/g, "")
+      .replace(/[’‘]/g, "'")
+      .split(/\n|;|(?<=[.!?])\s+/);
+    const diagnosis = clauses.some(
+      (clause) =>
+        /\b(?:p-left-upper-arm|left (?:upper )?arm|left shoulder)\b/.test(clause) &&
+        /\b(?:moved|shifted|translated|displaced|offset|pulled|slid|pushed)\b/.test(clause) &&
+        /\b(?:outwards?|laterally|away from (?:the )?(?:torso|body|shoulder)|to the left)\b/.test(
+          clause,
+        ) &&
+        !/\?|\b(?:no|not|never|without|cannot|[a-z]+n't|if|could|might|may|maybe|possibly|unlikely|doubt)\b/.test(
+          clause,
+        ),
+    );
+    const pinned = pins.some(
+      (pin) => pin.documentId === documentId && pin.partId === task.edit.part,
+    );
+    return { diagnosis, pinned };
+  }
+  return {
+    acked: host.acknowledged,
+    renamed: host.byAgent && host.selectedPartLabel === selectionLabel,
+    applied: host.steeringStatus === "applied",
+  };
+}
+
+function scoreRun(task, run, trace, chosenModel) {
+  Object.assign(run, measure(trace, chosenModel));
+  run.verified = score(task, run, trace);
+  const { acked: _partialCredit, ...required } = run.verified;
+  run.completed =
+    Object.values(required).every((value) => value === true) && !trace.error && run.exitCode === 0;
+}
+
+function writeResults(path, summary) {
+  writeFileSync(path, JSON.stringify(summary, null, 2) + "\n");
+  console.log(`Results: ${path}`);
+}
+
+async function revalidate(directory) {
+  const sourcePath = join(directory, "results.json");
+  const sourceBytes = readFileSync(sourcePath);
+  const summary = JSON.parse(sourceBytes);
+  const legacy = summary.schemaVersion === undefined;
+  assert.ok(
+    legacy ? summary.toolset === "baseline" && adapter === baseline : summary.schemaVersion === 2,
+    "Unsupported capture schema.",
+  );
+  assert.equal(summary.toolset, adapter.id, "Use the adapter that captured this evidence.");
+  assert.equal(summary.repetitions, 3, "Revalidation requires three trials per task.");
+  assert.deepEqual(
+    summary.tasks.map(({ id }) => id),
+    tasks.map(({ id }) => id),
+  );
+  assert.equal(summary.model, model, "Recorded task model differs from this benchmark.");
+  summary.revalidation = {
+    captureSummarySha256: sha256(sourceBytes),
+    captureResult: summary.result,
+    captureHarnessSha256: summary.harnessSha256 ?? null,
+  };
+  summary.harnessSha256 = harnessSha256;
+  summary.schemaVersion = 2;
+  summary.windowVisibility ??= "hidden";
+  if (values.window) assert.equal(windowVisibility, summary.windowVisibility);
+  if (legacy) {
+    summary.revalidation.captureExitCode = summary.blocker ? 1 : 0;
+    summary.revalidation.captureBlocker = summary.blocker;
+  }
+  for (const task of summary.tasks) {
+    const { runs, medians: _medians, completions: _completions, ...definition } = task;
+    assert.deepEqual(
+      definition,
+      tasks.find(({ id }) => id === task.id),
+      "Recorded task differs from fixture.",
+    );
+    assert.deepEqual(
+      runs.map(({ repetition }) => repetition),
+      [1, 2, 3],
+    );
+    for (const run of runs) {
+      signal.throwIfAborted();
+      assert.equal(
+        run.transcript,
+        `${task.id}-${run.repetition}.jsonl`,
+        "Unexpected transcript name.",
+      );
+      const trace = readTrace(join(directory, run.transcript));
+      assert.equal(
+        trace.transcriptSha256,
+        run.transcriptSha256,
+        `Transcript hash mismatch: ${run.transcript}`,
+      );
+      if (legacy) {
+        const host = recoverHost(task, run, trace);
+        run.observations = { ...(await adapter.observe({ task, trace, host })), host };
+        if (task.steering) run.steeringRoute = inboxRoute;
+        delete run.models;
+      }
+      scoreRun(task, run, trace, summary.model);
+    }
+  }
+  summary.result = "passed";
+  summary.blocker = null;
+  summarize(summary, false);
+  const output = values.out ? resolve(values.out) : join(directory, "revalidated-results.json");
+  assert.notEqual(
+    output,
+    sourcePath,
+    "Use a separate output file to preserve the capture summary.",
+  );
+  writeResults(output, summary);
+}
+
+if (values.revalidate) {
+  await revalidate(resolve(values.revalidate));
+  process.exit(0);
+}
+
+const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
+const productPaths = ["apps", "packages", "pnpm-lock.yaml"];
+const measuredCommit = git("rev-parse", "HEAD");
+const buildPath = join(root, "apps/desktop/dist/build.json");
+const buildHint = "Build the desktop from this checkout with pnpm --filter @irudd/desktop build.";
+assert.ok(existsSync(buildPath), buildHint);
+const desktopBuild = JSON.parse(readFileSync(buildPath, "utf8")).build;
+assert.match(desktopBuild, /^[0-9a-f]{40}$/, buildHint);
+assert.equal(
+  git("status", "--porcelain", "--", ...productPaths),
+  "",
+  "Commit product changes before measuring.",
 );
-assert.equal(sourceChanges.trim(), "", "Commit any product source changes before measuring.");
+assert.equal(
+  git("diff", "--name-only", desktopBuild, "HEAD", "--", ...productPaths),
+  "",
+  buildHint,
+);
+
+function claudeCommand(requested) {
+  const command =
+    windows && requested === "claude"
+      ? (spawnSync("where.exe", ["claude"], { windowsHide: true, encoding: "utf8" })
+          .stdout?.split(/\r?\n/)
+          .find((path) => /\.(exe|cmd)$/i.test(path)) ?? requested)
+      : requested;
+  const executable = /[\\/]/.test(command) ? resolve(command) : command;
+  if (!windows || !/\.cmd$/i.test(executable)) return { command: executable, args: [] };
+  const binDirectory = dirname(resolve(executable));
+  const packages = ["node_modules", ".."].map((entry) =>
+    join(binDirectory, entry, "@anthropic-ai", "claude-code"),
+  );
+  const pkg = packages.find((path) => existsSync(join(path, "package.json")));
+  assert.ok(
+    pkg,
+    "Could not locate the Claude Code npm package next to the shim. Use --claude with its native executable.",
+  );
+  const entry = JSON.parse(readFileSync(join(pkg, "package.json"), "utf8")).bin.claude;
+  return { command: process.execPath, args: [resolve(pkg, entry)] };
+}
 
 const evidenceDir = join(root, ".reference-cache");
 mkdirSync(evidenceDir, { recursive: true });
@@ -296,8 +451,11 @@ const settingsPath = join(scratch, "settings.json");
 writeFileSync(settingsPath, JSON.stringify(settings));
 console.log(`Evidence directory: ${evidence}`);
 const summary = {
+  schemaVersion: 2,
   measuredCommit,
   desktopBuild,
+  harnessSha256,
+  windowVisibility,
   toolset: adapter.id,
   claudeVersion: null,
   model,
@@ -322,6 +480,7 @@ const summary = {
   blocker: null,
   tasks: tasks.map((task) => ({ ...task, runs: [] })),
 };
+let claudeBin;
 
 async function runTask(task, repetition) {
   const started = performance.now();
@@ -332,14 +491,16 @@ async function runTask(task, repetition) {
     userData: join(scratch, task.id, "user-data"),
   };
   mkdirSync(join(scratch, name));
-  const fixture = await prepare(task, paths, start, adapter);
   const run = {
     repetition,
     profile: repetition === 1 ? "cold" : "warm",
-    renderer: fixture.renderer.gpu,
   };
   task.runs.push(run);
+  let fixture;
   try {
+    fixture = await prepare(task, paths, start, adapter, { windowVisibility, signal });
+    run.renderer = fixture.renderer.gpu;
+    if (fixture.steeringRoute) run.steeringRoute = fixture.steeringRoute;
     const server = await adapter.mcp({
       root,
       register,
@@ -347,9 +508,10 @@ async function runTask(task, repetition) {
       stateDir: paths.stateDir,
     });
     await preflight(server);
+    signal.throwIfAborted();
     run.setupMs = Math.round(performance.now() - started);
     console.log(`${name}: desktop and MCP ready in ${run.setupMs} ms`);
-    if (values["setup-only"]) return;
+    if (setupOnly) return;
     const config = join(scratch, name, "mcp.json");
     writeFileSync(config, JSON.stringify({ mcpServers: { [configName]: server } }));
     const path = join(evidence, `${name}.jsonl`);
@@ -361,8 +523,17 @@ async function runTask(task, repetition) {
       delete env.CLAUDECODE;
       delete env.CLAUDE_CODE_SIMPLE;
       claude = start(
-        values.claude,
-        [...claudeArgs, "--settings", settingsPath, "--mcp-config", config, "--", task.prompt],
+        claudeBin.command,
+        [
+          ...claudeBin.args,
+          ...claudeArgs,
+          "--settings",
+          settingsPath,
+          "--mcp-config",
+          config,
+          "--",
+          task.prompt,
+        ],
         {
           cwd: scratch,
           stdout: descriptor,
@@ -376,88 +547,97 @@ async function runTask(task, repetition) {
     run.claudeMs = Math.round(performance.now() - modelStarted);
     run.exitCode = outcome.exitCode;
     run.transcript = `${name}.jsonl`;
-    run.transcriptSha256 = createHash("sha256").update(readFileSync(path)).digest("hex");
     if (claude.stderr) writeFileSync(join(evidence, `${name}.stderr.txt`), claude.stderr);
     const trace = readTrace(path);
-    if (trace.mcpStatus !== "connected" || trace.assistantModels.length === 0) {
-      const detail =
-        outcome.error || trace.error || claude.stderr.trim() || "See the local stream JSON.";
+    run.transcriptSha256 = trace.transcriptSha256;
+    signal.throwIfAborted();
+    const host = await observeHost(task, fixture);
+    run.observations = { ...(await adapter.observe({ task, trace, fixture, host })), host };
+    try {
+      scoreRun(task, run, trace, model);
+    } catch (error) {
+      const detail = outcome.error || trace.error || claude.stderr.trim();
       throw new Error(
-        `Claude Code did not establish a measurable MCP session (exit ${outcome.exitCode}, MCP ${trace.mcpStatus}): ${detail}`,
+        `${name}, Claude Code exit ${outcome.exitCode}: ${error.message}${detail ? ` (${detail})` : ""}`,
       );
     }
-    run.models = trace.models;
-    run.assistantModels = trace.assistantModels;
-    run.resultSubtype = trace.resultSubtype;
-    run.toolCalls = trace.calls.length;
-    run.toolNames = trace.calls.map(({ name }) => name);
-    run.inputTokens = trace.inputTokens;
-    run.outputTokens = trace.outputTokens;
-    run.verified = await score(task, fixture, trace);
-    run.completed = run.verified.complete && !trace.error && outcome.exitCode === 0;
     console.log(
       `${name}: ${run.toolCalls} tool calls, ${run.inputTokens} input and ${run.outputTokens} output tokens, completed=${run.completed}`,
     );
   } finally {
-    await fixture.close();
+    await fixture?.close();
     run.wallMs = Math.round(performance.now() - started);
   }
 }
 
 const started = performance.now();
 try {
-  if (!values["setup-only"]) {
-    summary.claudeVersion = execFileSync(values.claude, ["--version"], {
-      cwd: scratch,
-      encoding: "utf8",
-      windowsHide: true,
-      timeout: 10_000,
-    }).trim();
+  if (!setupOnly) {
+    console.log(
+      "This run starts nine paid sessions. Baseline estimate: ~748k task input tokens, ~13k task output tokens and ~$1.08 at reported list prices. Usage consumes API or subscription quota.",
+    );
+  }
+  if (!setupOnly || values.adapter) {
+    claudeBin = claudeCommand(values.claude);
+    try {
+      summary.claudeVersion = execFileSync(claudeBin.command, [...claudeBin.args, "--version"], {
+        cwd: scratch,
+        encoding: "utf8",
+        windowsHide: true,
+        timeout: 10_000,
+      }).trim();
+    } catch (error) {
+      throw new Error(
+        `Could not start Claude Code. Set --claude to its executable or npm claude.cmd path. ${error.message}`,
+      );
+    }
+  }
+  if (values.adapter) {
+    const benchmarkBaseline = JSON.parse(
+      readFileSync(
+        values.baseline
+          ? resolve(values.baseline)
+          : new URL("./baseline-results.json", import.meta.url),
+        "utf8",
+      ),
+    );
+    assert.equal(benchmarkBaseline.result, "passed", "Use a passing baseline for comparison.");
+    assert.equal(
+      windowVisibility,
+      benchmarkBaseline.windowVisibility,
+      "Use the baseline's window visibility.",
+    );
+    const versionDrift = summary.claudeVersion !== benchmarkBaseline.claudeVersion;
+    assert.ok(
+      !versionDrift || values["allow-version-drift"],
+      `Baseline requires ${benchmarkBaseline.claudeVersion}. Found ${summary.claudeVersion}. Use --allow-version-drift to record a comparison with this difference.`,
+    );
+    summary.comparison = { baselineClaudeVersion: benchmarkBaseline.claudeVersion, versionDrift };
   }
   for (let repetition = 1; repetition <= repetitions; repetition++) {
     for (const task of summary.tasks) await runTask(task, repetition);
   }
-  if (values["setup-only"]) {
-    summary.result = "setup-only";
-  } else {
-    const valid = summary.tasks
-      .flatMap((task) => task.runs)
-      .every(
-        (run) =>
-          run.inputTokens > 0 &&
-          run.outputTokens > 0 &&
-          run.assistantModels.length === 1 &&
-          run.assistantModels[0] === model &&
-          run.models.includes(model),
-      );
-    summary.result = valid ? "passed" : "failed";
-    if (!valid) {
-      summary.blocker = "At least one transcript lacked token usage or used an unexpected model.";
-      console.error(summary.blocker);
-    }
-  }
+  summary.result = setupOnly ? "setup-only" : "passed";
 } catch (error) {
-  summary.blocker = error.message;
-  console.error(summary.blocker);
+  summary.blocker = signal.reason?.message ?? error.message;
 } finally {
   summary.wallMs = Math.round(performance.now() - started);
-  for (const task of summary.tasks) {
-    if (values["setup-only"]) break;
-    const measured = task.runs.filter((run) => run.completed !== undefined);
-    task.medians = Object.fromEntries(
-      ["toolCalls", "inputTokens", "outputTokens", "wallMs", "completed"].map((key) => [
-        key,
-        median(measured.map((run) => (key === "completed" ? Number(run.completed) : run[key]))),
-      ]),
-    );
-    task.completions = measured.filter((run) => run.completed).length;
-  }
-  for (const child of children) terminate(child);
+  for (const child of children.keys()) terminate(child);
+  await Promise.all(children.values());
   try {
     rmSync(scratch, { recursive: true, maxRetries: 3 });
   } catch (error) {
     console.error(`Could not remove temporary benchmark projects at ${scratch}: ${error.message}`);
   }
-  writeFileSync(join(evidence, "results.json"), JSON.stringify(summary, null, 2) + "\n");
+  if (signal.aborted) {
+    summary.result = "blocked";
+    summary.blocker = signal.reason.message;
+  }
+  summarize(summary, setupOnly);
+  writeResults(join(evidence, "results.json"), summary);
+  if (values.out) writeResults(resolve(values.out), summary);
 }
-if (summary.blocker) process.exitCode = 1;
+if (summary.blocker) {
+  console.error(summary.blocker);
+  process.exitCode = signalExitCode ?? 1;
+}

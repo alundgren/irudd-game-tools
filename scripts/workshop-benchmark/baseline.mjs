@@ -1,5 +1,6 @@
+import assert from "node:assert/strict";
 import { join } from "node:path";
-import { documentId, shoulderOffset, renderSettings } from "./fixture.mjs";
+import { documentId } from "./fixture.mjs";
 
 function content(result) {
   if (!result || result.is_error) return [];
@@ -8,21 +9,56 @@ function content(result) {
     : (result.content ?? []);
 }
 
-function manifests(trace) {
+function reply(trace, call) {
+  const text = content(trace.results.get(call.id)).find(({ type }) => type === "text")?.text;
+  const start = text?.indexOf("\n\n{") ?? -1;
+  return start < 0 ? null : JSON.parse(text.slice(start + 2));
+}
+
+function toolReplies(trace, tool) {
   return trace.calls
-    .filter(({ name }) => name.endsWith("__inspect_character"))
-    .flatMap((call) =>
-      content(trace.results.get(call.id)).flatMap((block) => {
-        if (block.type !== "text") return [];
-        const start = block.text.indexOf("\n\n{");
-        if (start < 0) return [];
-        try {
-          return [JSON.parse(block.text.slice(start + 2))];
-        } catch {
-          return [];
-        }
-      }),
-    );
+    .filter(({ name }) => name.endsWith(`__${tool}`))
+    .flatMap((call) => {
+      const value = reply(trace, call);
+      return value ? [{ call, value }] : [];
+    });
+}
+
+export function recoverHost(task, run, trace) {
+  if (task.id === "shoulder") return {};
+  const [{ value: initial }] = toolReplies(trace, "read_document");
+  assert.equal(initial.documentId, documentId);
+  const commits = toolReplies(trace, "edit_document").filter(
+    ({ value }) => value.kind === "committed" && value.receipt.documentId === documentId,
+  );
+  if (task.id === "tail") {
+    const [{ call, value }] = commits;
+    assert.equal(commits.length, 1, "The legacy tail trial must have one committed agent edit.");
+    const [{ params }] = call.input.ops;
+    const before = initial.document.parts.find((part) => part.slot === "tail").size[2];
+    const after = params.tail.length * params.scale;
+    assert.equal(before, run.verified.before);
+    assert.equal(after, run.verified.after);
+    return { before, after, byAgent: true, revision: value.receipt.revision };
+  }
+  assert.equal(commits.length, 0, "The legacy steering trial must have no committed agent edits.");
+  const [{ value: inbox }] = toolReplies(trace, "read_inbox");
+  const message = inbox.messages.find(({ requestId }) => requestId === "bench-steer");
+  assert.equal(message.text, task.steering);
+  const acknowledgement = toolReplies(trace, "ack_steering").find(
+    ({ value }) => value.messageId === message.messageId && value.acknowledged,
+  );
+  const steering = acknowledgement?.value ?? message;
+  assert.equal(steering.status, run.verified.steeringStatus);
+  const selectedPartLabel = initial.document.parts.find(
+    (part) => part.label === task.selectLabel,
+  )?.label;
+  return {
+    byAgent: false,
+    selectedPartLabel,
+    steeringStatus: steering.status,
+    acknowledged: !!steering.acknowledged,
+  };
 }
 
 export default {
@@ -56,45 +92,42 @@ export default {
         .waitFor({ timeout: 30_000 });
     }
   },
-  async visual({ task, fixture, trace, head }) {
-    if (task.id === "selected-part") return {};
-    if (task.id === "tail") {
-      const retrieved = new Set(
-        trace.calls
-          .filter(
-            ({ name, id }) =>
-              name.endsWith("__review_image") &&
-              content(trace.results.get(id)).some(({ type }) => type === "image"),
-          )
-          .map(({ input }) => input.sha256),
-      );
-      const sideShown = manifests(trace).some(
-        (manifest) =>
-          manifest.source?.documentId === documentId &&
-          manifest.source.revision === head.revision &&
-          manifest.gpu?.software === fixture.renderer.gpu.software &&
-          manifest.images?.some(
-            (image) =>
-              (image.inline === true || retrieved.has(image.sha256)) &&
-              /\bside\b/.test(image.name) &&
-              image.width === renderSettings.width * renderSettings.pixelRatio &&
-              image.height === renderSettings.height * renderSettings.pixelRatio,
-          ),
-      );
-      return { sideShown };
-    }
-    const answer = trace.answer.toLowerCase();
-    const diagnosis =
-      /left upper arm|p-left-upper-arm|left arm/.test(answer) &&
-      /\b(outward|outwards|outside|offset|shifted|translated|displaced|moved|separated)\b/.test(
-        answer,
-      ) &&
-      /\b(body|torso|shoulder)\b/.test(answer);
-    return {
-      diagnosis,
-      pinned: false,
-      knownOffset: shoulderOffset,
-      reason: "Today's MCP tools cannot place a marker in the live workshop.",
-    };
+  observe({ task, trace }) {
+    if (task.id !== "tail") return {};
+    const retrieved = new Set(
+      trace.calls
+        .filter(
+          ({ name, id }) =>
+            name.endsWith("__review_image") &&
+            content(trace.results.get(id)).some(({ type }) => type === "image"),
+        )
+        .map(({ input }) => input.sha256),
+    );
+    const images = toolReplies(trace, "inspect_character").flatMap(({ call, value: manifest }) => {
+      const blocks = content(trace.results.get(call.id));
+      return (manifest.images ?? [])
+        .filter(
+          (image) =>
+            retrieved.has(image.sha256) ||
+            blocks.some(
+              (block, index) =>
+                block.type === "text" &&
+                block.text.includes(image.sha256) &&
+                blocks[index + 1]?.type === "image",
+            ),
+        )
+        .map((image) => ({
+          documentId: manifest.source?.documentId,
+          revision: manifest.source?.revision,
+          view: image.name
+            .replace(/\.png$/, "")
+            .split("-")
+            .at(-1),
+          width: image.width,
+          height: image.height,
+          software: manifest.gpu?.software,
+        }));
+    });
+    return { images };
   },
 };

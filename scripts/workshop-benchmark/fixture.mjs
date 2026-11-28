@@ -3,19 +3,12 @@ import { createRequire } from "node:module";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { appDir, appEnvironment, electronExecutable } from "../../apps/desktop/scripts/electron.ts";
-import "../../packages/document/test/support/register.ts";
-
-const fromDesktop = createRequire(join(appDir, "package.json"));
-const { chromium } = fromDesktop("@playwright/test");
-const { connect, envelope } = await import(
-  pathToFileURL(fromDesktop.resolve("@irudd/workshop/client"))
-);
 
 export const documentId = "doc-benchmark";
 export const agentId = "benchmark-claude";
 export const selectionLabel = "Guide";
 export const shoulderOffset = 0.22;
+export const inboxRoute = { transport: "inbox", host: "claude-code", environment: "local" };
 export const renderSettings = { width: 512, height: 512, pixelRatio: 2, light: "studio", time: 0 };
 
 export const tasks = [
@@ -41,23 +34,32 @@ export const tasks = [
   },
 ];
 
-async function waitFor(read, describe) {
+async function waitFor(read, describe, signal) {
   const end = performance.now() + 30_000;
   while (performance.now() < end) {
+    signal.throwIfAborted();
     const value = await read();
     if (value) return value;
-    await delay(100);
+    await delay(100, undefined, { signal });
   }
   throw new Error(`Timed out waiting for ${describe}.`);
 }
 
-export async function prepare(task, paths, start, adapter) {
+export async function prepare(task, paths, start, adapter, { windowVisibility, signal }) {
+  await import("../../packages/document/test/support/register.ts");
+  const { appDir, appEnvironment, electronExecutable } =
+    await import("../../apps/desktop/scripts/electron.ts");
+  const fromDesktop = createRequire(join(appDir, "package.json"));
+  const { chromium } = fromDesktop("@playwright/test");
+  const { connect, envelope } = await import(
+    pathToFileURL(fromDesktop.resolve("@irudd/workshop/client"))
+  );
   const { project, stateDir, userData } = paths;
   const desktop = start(
     electronExecutable(),
     [
       appDir,
-      "--hidden",
+      ...(windowVisibility === "hidden" ? ["--hidden"] : []),
       "--remote-debugging-port=0",
       "--force-device-scale-factor=2",
       "--user-data",
@@ -71,28 +73,39 @@ export async function prepare(task, paths, start, adapter) {
   let browser;
   let human;
   try {
-    const endpoint = await waitFor(() => {
-      desktop.assertRunning();
-      return /DevTools listening on (ws:\/\/\S+)/.exec(desktop.stderr)?.[1];
-    }, "the benchmark desktop's DevTools endpoint");
+    const endpoint = await waitFor(
+      () => {
+        desktop.assertRunning();
+        return /DevTools listening on (ws:\/\/\S+)/.exec(desktop.stderr)?.[1];
+      },
+      "the benchmark desktop's DevTools endpoint",
+      signal,
+    );
     browser = await chromium.connectOverCDP(endpoint, { timeout: 30_000 });
     const page = await waitFor(
       () =>
         browser
           .contexts()
           .flatMap((context) => context.pages())
-          .find((page) => page.url().endsWith("/dist/renderer/index.html")),
+          .find((page) =>
+            page.url().endsWith(adapter.rendererUrlSuffix ?? "/dist/renderer/index.html"),
+          ),
       "the workshop editor window",
+      signal,
     );
     await page.locator(adapter.readySelector ?? "body[data-ready=true]").waitFor({
       state: "attached",
       timeout: 30_000,
     });
     human = await connect({ credential: { role: "human", project }, stateDir });
-    const renderer = await waitFor(async () => {
-      const caps = await human.call("review.capabilities", {});
-      return caps.available && caps.renderer?.info;
-    }, "the desktop review renderer");
+    const renderer = await waitFor(
+      async () => {
+        const caps = await human.call("review.capabilities", {});
+        return caps.available && caps.renderer?.info;
+      },
+      "the desktop review renderer",
+      signal,
+    );
     const { result } = await human.call("start", {
       documentId,
       starter: task.starter,
@@ -120,16 +133,17 @@ export async function prepare(task, paths, start, adapter) {
     if (task.steering) assert.ok(selected, "selected part exists in the seeded starter");
     await adapter.prepareView({ page, selected, task, documentId });
     let message;
+    let steeringRoute;
     if (task.steering) {
       const paired = await connect({
         credential: { role: "agent", file: credentialFile },
         stateDir,
       });
       try {
-        await human.call("recipient.bind", {
-          agent: agentId,
-          route: { transport: "inbox", host: "claude-code", environment: "local" },
-        });
+        steeringRoute =
+          (await adapter.steeringRoute?.({ human, paired, page, task, documentId, agentId })) ??
+          inboxRoute;
+        await human.call("recipient.bind", { agent: agentId, route: steeringRoute });
         message = await human.call("steer.send", {
           agent: agentId,
           documentId,
@@ -148,6 +162,7 @@ export async function prepare(task, paths, start, adapter) {
       initial,
       selected,
       message,
+      steeringRoute,
       async close() {
         human.close();
         await page.evaluate(() => window.close()).catch(() => {});

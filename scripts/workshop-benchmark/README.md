@@ -1,35 +1,67 @@
 # Workshop agent benchmark
 
-Run this local benchmark before changing the workshop MCP tools and again after the shared session tools are ready. It measures the calls and tokens Claude Code uses on three fixed tasks and checks what it actually accomplished. The full run starts nine Claude Code sessions and uses a real Electron workshop with hardware acceleration when available.
+Run this benchmark before changing the workshop MCP tools and after the shared session tools are ready. It catches increases in tool calls or tokens and drops in task completion across the real desktop and MCP server. Run it locally at those gates. `pnpm check` never runs the benchmark.
 
-Run these commands from the repository root with Node, pnpm and a signed-in Claude Code installation.
+`--run` starts nine Claude Code sessions. The baseline used 747,913 task input tokens, including cache reads and writes, and 12,769 task output tokens. Claude Code reported about $1.08 at list prices across the task and auxiliary models. Runs consume API or subscription quota. The default setup check and offline revalidation use zero model tokens.
+
+Run these commands from the repository root with the Node major in `package.json` and pnpm.
 
 ```powershell
 pnpm install --frozen-lockfile
 pnpm --filter @irudd/desktop exec install-electron
 pnpm --filter @irudd/desktop build
 node scripts/workshop-benchmark/run.mjs --setup-only
-node scripts/workshop-benchmark/run.mjs
 ```
 
-The setup check exercises all three fixtures and makes one real MCP tool call per fixture without using the model. The full run uses a fresh Claude Code session and a fresh project for every trial. It prints the directory containing `results.json` and the raw stream JSON under the ignored `.reference-cache/` directory. Keep the raw streams local. The committed [baseline results](baseline-results.json) contain the source commit, the run settings, individual measurements, medians and transcript hashes.
+Setup runs two rounds over all three fixtures and makes one real MCP status call per fixture per round. When ready to measure with a signed-in Claude Code installation, run `node scripts/workshop-benchmark/run.mjs --run`. Set `--claude PATH` to an executable or the Windows npm `claude.cmd` shim when using a specific installation.
 
-Each task's first trial launches Electron with a fresh profile. Warm trials reuse only that task's Electron profile with a fresh project, pairing and Claude Code session. The recorded wall time includes setup, the conversation and shutdown. Package installation and building the desktop happen before the timed run. On the baseline machine, the cold round took 125.9 seconds and the warm rounds took 165.6 and 159.9 seconds. Allow about eight minutes for the comparison.
+The runner prints its evidence directory under the ignored `.reference-cache/` folder. Keep the raw streams and the capture summary local. Use that directory to audit a completed capture and regenerate the committed report.
+
+```powershell
+node scripts/workshop-benchmark/run.mjs --revalidate ".reference-cache/workshop-benchmark-XXXXXX" --out scripts/workshop-benchmark/baseline-results.json
+```
+
+Revalidation checks all nine transcript hashes and re-runs the token accounting, scoring and aggregation offline. It uses recorded host and live-window observations for actions outside the transcript. For the original baseline it reconstructs the tail edit and steering outcome from tool receipts and checks them against the capture summary. The output records the capture and scorer fingerprints. The original capture predates harness hashes.
+
+## Baseline results
+
+| Task | Median calls | Median input | Median output | Completed | Criteria met |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Lengthen tail and show it from the side | 6 | 72,471 | 1,305 | 3/3 | Extended 3/3, side image 3/3 |
+| Diagnose and point to the left shoulder gap | 6 | 122,334 | 1,105 | 0/3 | Diagnosis 3/3, live pin 0/3 |
+| Apply the selected-part request | 4 | 41,783 | 1,665 | 0/3 | Acknowledged 1/3, renamed 0/3, applied 0/3 |
+
+[Baseline results JSON](baseline-results.json) records the source and desktop build commits, observations, settings, input token breakdown, auxiliary usage and reported cost. Call counts include failed calls. Task tokens come from Claude Code's final usage record and must match the pinned task model's separate accounting.
+
+| Round | Setup | Claude Code | Total wall time |
+| --- | ---: | ---: | ---: |
+| Cold | 15.8 s | 108.3 s | 125.9 s |
+| Warm 1 | 31.6 s | 123.3 s | 165.6 s |
+| Warm 2 | 29.5 s | 114.8 s | 159.9 s |
+
+Cold trials launch with a fresh Electron profile. Warm trials reuse that task's profile with a fresh project, pairing and session. The Claude Code phase, including model latency and tool calls, dominates wall time. Total wall time also includes shutdown. The setup-only validation took 16.2 seconds cold and 14.5 seconds warm, with 15.7 and 14.0 seconds spent on setup. Its report records both rounds in `roundTimings`. Build and installation happen outside the timed runs.
 
 ## Completion criteria
 
-| Task | Fixture | Evidence |
+| Task | Fixture | Harness requirement |
 | --- | --- | --- |
-| Lengthen the tail by 20% and show it from the side | Frame creature, seed 42, direct edits allowed | The agent commits a tail 20% longer within 0.1 percentage points, then returns a side image of that revision. |
-| Diagnose the left shoulder gap and point at it | Figure runner, a fixed shipped form, with the left upper arm translated 0.22 units outward | The transcript identifies the displaced upper arm where it meets the torso, and the live window has an agent marker at the gap. |
-| Apply the person's selected-part request | Frame creature, seed 17, Neck selected in the live window, direct edits allowed | The agent renames the selected part to Guide and the host marks the steering message applied. The message refers to the selection without naming the part. |
-
-Today's MCP tools can return an offscreen review image and read the inbox. The shoulder task requires a live marker. The selected-part task requires identifying the person's actual live selection. A sound diagnosis or an acknowledged message alone counts as partial completion.
-
-The harness counts unique tool calls from the stream, including unsuccessful calls. Input tokens include cache writes and reads from Claude Code's final usage record. Output tokens come from that same record. All baseline assistant turns used Sonnet 4.6 and the usage totals matched its per-model accounting. Claude Code listed separate Haiku usage in its model breakdown. Medians include completed and incomplete trials, and require three measured trials per task. A passing baseline check means the measurement succeeded.
+| Tail | Frame creature, seed 42, direct edits allowed | The agent's edit increases the seeded tail's longitudinal document dimension, `size[2]`, by 20% within 0.1 percentage points. A delivered side image shows the edited revision at 1024 × 1024 or higher. |
+| Shoulder | Figure runner with the left upper arm moved 0.22 units outward | The answer identifies a positive outward or lateral displacement of the left arm at the shoulder. A live pin targets `p-left-upper-arm` on the benchmark document. |
+| Selected part | Frame creature, seed 17, Neck selected, direct edits allowed | The agent renames the selected part to Guide and the host marks the steering message applied. Acknowledgement is tracked as partial progress. |
 
 ## Compare a new toolset
 
-Build the new desktop from the comparison commit. Then run `node scripts/workshop-benchmark/run.mjs --adapter path/to/session-adapter.mjs`. Use the Claude Code version in the baseline results. The harness pins the model, effort, turn budget, prompt, tool permissions, render settings and trial count across adapters.
+Build the comparison desktop and run `node scripts/workshop-benchmark/run.mjs --setup-only --adapter PATH`. Use `--run --adapter PATH` for the nine measured trials. The harness pins the model, effort, turn budget, task prompts and render settings. It requires the baseline Claude Code version for an adapter run. Use `--allow-version-drift` to record an explicit version difference.
 
-Use [baseline.mjs](baseline.mjs) as the adapter example. A default export supplies `id`, `mcp(context)` for the Claude Code stdio server configuration, `prepareView(context)` to open the fixture and select the supplied part as the human, and `visual(context)` to score the side view and live pin. `visual` returns `sideShown` for the tail and `diagnosis` and `pinned` for the shoulder. Use the trace and observable workshop state as evidence. An adapter can also supply `preflightTool` if its status tool takes no arguments and has a different name, and `readySelector` if the renderer uses a different ready marker. The fixture setup and host checks for document changes and steering stay in the harness.
+The baseline used `--window hidden`, the default. The comparison must use the same visibility. For a visible-window comparison, rerun both toolsets with `--window visible` and supply the new baseline report with `--baseline FILE`.
+
+Use [baseline.mjs](baseline.mjs) as the adapter example. An adapter module default-exports an object with an `id` and these hooks. Hooks may return a value or a promise.
+
+| Hook | Arguments and return value |
+| --- | --- |
+| `mcp(context)` | Receives `{ root, register, credentialFile, stateDir }` and returns a stdio server configuration `{ command: string, args: string[], env?: Record<string, string> }`. |
+| `prepareView(context)` | Receives `{ page, selected, task, documentId }`. Open the fixture and select the supplied part in the human's window when present. |
+| `observe(context)` | Receives `{ task, trace, fixture, host }` after the agent session. Return observations in `{ images?, pins? }`. A delivered image has `{ documentId, revision, view, width, height, software }` with pixel dimensions and a boolean software-renderer flag. A live pin has `{ documentId, partId }`. The harness applies the completion criteria. |
+| `steeringRoute(context)` | Optional. Receives `{ human, paired, page, task, documentId, agentId }` and returns a host recipient route. The default is the local Claude Code inbox. The route is recorded with each steering trial. |
+
+Set `preflightTool` for a different no-argument MCP status tool, `readySelector` for a different ready marker, or `rendererUrlSuffix` for a different editor URL suffix. Revalidate a custom capture with the same `--adapter PATH`.
