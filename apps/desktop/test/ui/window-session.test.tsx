@@ -272,8 +272,8 @@ test("workshop acts preserve the origin of asynchronous field and button edits",
       expect(reply.outcome.value.status).toBe("completed");
       expect(reply.outcome.value.completedSteps).toBe(2);
       expect(reply.outcome.value.requests.map(({ command }) => command)).toEqual([
-        edit("Field name"),
-        edit("Button name"),
+        { ...edit("Field name"), summary: "Field rename" },
+        { ...edit("Button name"), summary: "Button rename" },
       ]);
     });
     await waitFor(() => expect(store.read().control).toBe("idle"));
@@ -323,7 +323,9 @@ test("workshop acts preserve the origin of asynchronous field and button edits",
       assert.ok(settled && "kind" in settled && settled.kind === "act-settled");
       expect(settled.decision).toBe("confirmed");
       expect(settled.completedSteps).toBe(1);
-      expect(settled.requests?.map(({ command }) => command)).toEqual([edit("Confirmed name")]);
+      expect(settled.requests?.map(({ command }) => command)).toEqual([
+        { ...edit("Confirmed name"), summary: "Confirmed rename" },
+      ]);
     });
     await waitFor(() => expect(store.read().control).toBe("idle"));
 

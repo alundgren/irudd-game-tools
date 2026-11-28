@@ -85,7 +85,7 @@ async function load(selector: string, file: string) {
 async function refs(title: string) {
   await tab(page, "Refine");
   await tab(page, "Refs");
-  await section(page, title);
+  if (title === "Trace") await section(page, title);
 }
 async function portrait(mode: string) {
   await refs("Portrait");

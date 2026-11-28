@@ -2,8 +2,8 @@ import { useState, useSyncExternalStore } from "react";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { ActionButton, SwitchField, TextField } from "../ui/controls.js";
+import { fillVariationBrief } from "./variation-brief.js";
 import { strengths } from "../direction.js";
-import { fillSteering } from "../steering.js";
 import { ChoiceField } from "./core-fields.js";
 import { CoreSection } from "./core-form-model.js";
 import { useCoreEdit } from "./core-edit.js";
@@ -30,7 +30,10 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
     <div id="variation" className="core-fields">
       <ChoiceField
         label="Variation range"
-        items={strengths}
+        items={strengths.map((value) => ({
+          value,
+          label: value[0]?.toUpperCase() + value.slice(1),
+        }))}
         value={strength}
         draft={draft?.strength === undefined ? undefined : "draft"}
         onChange={(next, source) => variation.input("strength", next, source, session)}
@@ -48,12 +51,13 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
             .catch(report)
         }
       >
-        {direction ? "Redraw direction" : "Draw direction"}
+        Draw variation
       </ActionButton>
       {direction && (
         <section className="core-fields" aria-label="Drawn direction">
           <strong>
-            {direction.strength} · {direction.magnitude}%
+            {direction.strength.charAt(0).toUpperCase() + direction.strength.slice(1)} ·{" "}
+            {direction.magnitude}%
           </strong>
           {direction.cues.map((cue, index) => (
             <SwitchField
@@ -77,10 +81,7 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
       )}
       <ActionButton
         onClick={() => {
-          store.set({ chatOpen: true, artworkOpen: false });
-          fillSteering(
-            "Explore a variation using the current direction, references and protected parts.",
-          );
+          fillVariationBrief(store);
         }}
       >
         Ask agent

@@ -133,6 +133,7 @@ export async function verifyShapes(
   await pair("17-armour-and-mail", async () => {
     await edit(() => press(page, "Tailor this outfit"));
     await choose(page, "Tailored layer", /^2\./);
+    await section(page, "Edit selected layer");
     await edit(() => choose(page, "Material", "mail"));
     for (const piece of [
       /cuirass/i,

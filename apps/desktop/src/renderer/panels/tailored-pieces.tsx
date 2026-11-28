@@ -1,4 +1,4 @@
-﻿import {
+import {
   armourLooks,
   armourSet,
   defaultTailor,
@@ -16,6 +16,7 @@ import type { ActionSource } from "../window-session.js";
 import { ChoiceField, ColorField, NumberField, randomSeed } from "./core-fields.js";
 import { useCoreEdit } from "./core-edit.js";
 import { useCoreForm } from "./core-form.js";
+import { CoreSection } from "./core-form-model.js";
 
 type FieldSpec = (typeof tailorPieces)[string]["fields"][string];
 
@@ -96,7 +97,7 @@ export function TailoredPieces({ params }: { params: HumanAdultParams }) {
     set(armourSet(seed, look()).layers, "Wear " + look() + " armour, variation " + seed);
   };
   f.action("Wear armour set", () => wear(armourSeed));
-  f.action("Another variation", () => wear(randomSeed() % 1000));
+  f.action("Redraw armour set", () => wear(randomSeed() % 1000));
   if (!layer) {
     f.action("Tailor this outfit", () => {
       select("0");
@@ -150,31 +151,35 @@ export function TailoredPieces({ params }: { params: HumanAdultParams }) {
         draft={selectionDraft}
         onChange={select}
       />
-      {Object.entries(piece.fields).map(([key, spec]) => (
-        <TailorField
-          key={selected + ":" + key}
-          spec={spec}
-          value={layer[key] ?? spec.value}
-          onChange={(next, source) => {
-            const summary = "Change " + piece.label + " " + spec.label;
-            void session
-              .runEdit(
-                (commit) =>
-                  commit(
-                    {
-                      type: "edit",
-                      ops: operations(
-                        layers.map((item, i) => (i === selected ? { ...item, [key]: next } : item)),
-                      ),
-                    },
-                    summary,
-                  ),
-                source,
-              )
-              .catch(report);
-          }}
-        />
-      ))}
+      <CoreSection title="Edit selected layer">
+        {Object.entries(piece.fields).map(([key, spec]) => (
+          <TailorField
+            key={selected + ":" + key}
+            spec={spec}
+            value={layer[key] ?? spec.value}
+            onChange={(next, source) => {
+              const summary = "Change " + piece.label + " " + spec.label;
+              void session
+                .runEdit(
+                  (commit) =>
+                    commit(
+                      {
+                        type: "edit",
+                        ops: operations(
+                          layers.map((item, i) =>
+                            i === selected ? { ...item, [key]: next } : item,
+                          ),
+                        ),
+                      },
+                      summary,
+                    ),
+                  source,
+                )
+                .catch(report);
+            }}
+          />
+        ))}
+      </CoreSection>
       {changes.rows}
     </div>
   );

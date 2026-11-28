@@ -435,7 +435,14 @@ export function createWindowSession(
         throw new Error("The character changed while the workshop action was running.");
       if (!["edit", "proposal.create", "proposal.refine"].includes(String(command["type"])))
         throw new Error(`Only you can run ${label}.`);
-      act.requests.push({ requestId: `desk-${crypto.randomUUID()}`, command: json(command) });
+      act.requests.push({
+        requestId: `desk-${crypto.randomUUID()}`,
+        command: json(
+          command["type"] === "edit" && !command["summary"]
+            ? { ...command, summary: label }
+            : command,
+        ),
+      });
       return true;
     };
     return track(act, (async () => action(commit, true))());

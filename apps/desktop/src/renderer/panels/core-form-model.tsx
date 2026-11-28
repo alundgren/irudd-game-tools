@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import { ActionButton, SwitchField, TextField } from "../ui/controls.js";
+import { ActionButton, SwitchField, TextField, ValueSlider } from "../ui/controls.js";
 import { ChoiceField, NumberField, randomSeed, type Choice } from "./core-fields.js";
 import { ColorField } from "./core-fields.js";
 import type { ActionSource, WindowSession } from "../window-session.js";
@@ -23,6 +23,7 @@ export function makeFields(
   invoke: (event: Event, run: () => void) => void,
   path: string,
   session: WindowSession,
+  creature = false,
 ) {
   const rows: ReactNode[] = [];
   const readValue = (name: string) =>
@@ -52,6 +53,13 @@ export function makeFields(
     initial: T,
     changed?: (next: T, source: ActionSource) => void,
   ) {
+    const display = creature
+      ? options.map((option) =>
+          typeof option === "string"
+            ? { value: option, label: option.charAt(0).toUpperCase() + option.slice(1) }
+            : option,
+        )
+      : options;
     const read = () => {
       const value = readValue(name);
       return (
@@ -64,7 +72,7 @@ export function makeFields(
       <ChoiceField
         key={name}
         label={name}
-        items={options}
+        items={display}
         value={read()}
         draft={draft(name)}
         onChange={(value, source) => {
@@ -81,21 +89,46 @@ export function makeFields(
       const value = readValue(name);
       return typeof value === "number" ? value : initial;
     };
+    const change = (value: number | null, source: ActionSource) => {
+      if (value === null) return;
+      save(name, value, source);
+      refresh();
+    };
+    const unit =
+      /tilt|arch|gape angle|turn|sweep|splay|rise|lift|sway|elbow bend|arm drop|arm reach|droop|reach forward|fan angle|marking angle/i.test(
+        name,
+      ) && name !== "Ride height"
+        ? "°"
+        : /^(body length|thickness|ride height|neck length|tail length|limb length|wing chord|fin chord|growth height)$/i.test(
+              name,
+            )
+          ? " m"
+          : "";
     rows.push(
-      <NumberField
-        key={name}
-        label={name}
-        draft={draft(name)}
-        value={read()}
-        min={min}
-        max={max}
-        step={step}
-        onValueChange={(value, source) => {
-          if (value === null) return;
-          save(name, value, source);
-          refresh();
-        }}
-      />,
+      creature ? (
+        <ValueSlider
+          key={name}
+          label={name}
+          data-state={draft(name)}
+          value={read()}
+          min={min}
+          max={max}
+          step={step}
+          format={(value) => value.toFixed(step >= 1 && !unit ? 0 : 2) + unit}
+          onValueChange={change}
+        />
+      ) : (
+        <NumberField
+          key={name}
+          label={name}
+          draft={draft(name)}
+          value={read()}
+          min={min}
+          max={max}
+          step={step}
+          onValueChange={change}
+        />
+      ),
     );
     return read;
   }
@@ -184,13 +217,21 @@ export function CoreSection({
   title,
   children,
   defaultOpen,
+  open,
+  onOpenChange,
 }: {
   title: string;
   children: ReactNode;
   defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
   return (
-    <Collapsible defaultOpen={defaultOpen ?? false} className="core-section">
+    <Collapsible
+      {...(open === undefined ? { defaultOpen: defaultOpen ?? false } : { open })}
+      onOpenChange={(value) => onOpenChange?.(value)}
+      className="core-section"
+    >
       <CollapsibleTrigger>{title}</CollapsibleTrigger>
       <CollapsiblePanel>
         <div className="core-fields">{children}</div>

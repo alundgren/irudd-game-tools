@@ -12,11 +12,12 @@ import type { ArtworkController, CaptureView } from "../art.js";
 import { sheetViews } from "../art-views.js";
 import { ActionButton, SwitchField, ValueSlider } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
+import type { WindowState } from "../window-state.js";
 import { Choice } from "./choice.js";
 import { failure } from "./context.js";
 import { ArtCard } from "./artwork-card.js";
 
-type Seed = { kind: ArtKind; request?: ArtRequestView };
+type Seed = { kind: ArtKind; request?: ArtRequestView; paint?: PaintMode | undefined };
 type Pending = BriefDraft["attachments"][number] & {
   url: string;
   size: string;
@@ -65,11 +66,14 @@ function ArtPanel({ controller }: { controller: ArtworkController }) {
   const [composer, setComposer] = useState<{
     index: number;
     seed: Seed;
-    openedKind: ArtKind | null;
+    openedKind: WindowState["artworkKind"];
   }>();
   const openedKind = state.artworkKind;
-  const seed =
-    composer && composer.openedKind === openedKind
+  const paintedPart = openedKind === "painted-part";
+  const selected = state.document?.parts.find(({ id }) => id === state.selection);
+  const seed: Seed | null = paintedPart
+    ? { kind: "turnaround", paint: selected?.paint ? "repaint" : "replace" }
+    : composer?.openedKind === openedKind
       ? composer.seed
       : openedKind && { kind: openedKind };
   function setSeed(value: Seed) {
@@ -112,7 +116,7 @@ function ArtPanel({ controller }: { controller: ArtworkController }) {
           )}
           {seed && (
             <ArtComposer
-              key={`${state.documentId}:${openedKind}:${composer?.index}`}
+              key={`${state.documentId}:${openedKind}:${paintedPart ? state.selection : composer?.index}`}
               seed={seed}
               controller={controller}
               focus={!!openedKind && state.chatOpen}
@@ -151,7 +155,7 @@ function ArtComposer({
   const source = seed.request?.brief;
   const revision = state.inspect?.revision ?? 0;
   const [kind, setKind] = useState<ArtKind>(seed.kind);
-  const [mode, setMode] = useState<PaintMode>(source?.paintAction ?? "repaint");
+  const [mode, setMode] = useState<PaintMode>(source?.paintAction ?? seed.paint ?? "repaint");
   const [intent, setIntent] = useState<TraceIntent>(source?.intent ?? "fit");
   const [direction, setDirection] = useState(source?.direction ?? "");
   const directionField = useRef<HTMLTextAreaElement>(null);
@@ -230,11 +234,20 @@ function ArtComposer({
   const selected = doc.parts.find((part) => part.id === state.selection);
   const cap = selected && figureHairCap.read(selected.features);
   const modes = paintModes.filter(({ value }) => {
+    if (seed.paint) return value === "repaint" || value === "replace" || value === "wear";
     if (value === "repaint" || value === "whole") return true;
     if (!selected) return false;
     if (value === "revise") return !depthRefusal(selected);
     if (value === "scalp") return cap && !cap.sourceOnly;
     return true;
+  });
+  const paintChoices = modes.map((item) => {
+    const available = item.value !== "repaint" || !seed.paint || !!selected?.paint;
+    return {
+      ...item,
+      disabled: !available,
+      label: available ? item.label : "Repaint existing geometry (requires a painted part)",
+    };
   });
   const paint =
     kind === "turnaround" && mode !== "repaint" && modes.some(({ value }) => value === mode)
@@ -361,7 +374,7 @@ function ArtComposer({
   }
   return (
     <fieldset className="art-compose collab-fields" disabled={working}>
-      <legend>Artwork brief</legend>
+      <legend>{seed.paint ? "Painted edit brief" : "Artwork brief"}</legend>
       <Choice
         label="Paired agent"
         yoursOnly
@@ -375,12 +388,14 @@ function ArtComposer({
           controller.selectAgent(id);
         }}
       />
-      <Choice
-        label="Kind of artwork"
-        value={kind}
-        items={artKindsShown.map(({ kind: value, label }) => ({ value, label }))}
-        onChange={changeKind}
-      />
+      {!seed.paint && (
+        <Choice
+          label="Kind of artwork"
+          value={kind}
+          items={artKindsShown.map(({ kind: value, label }) => ({ value, label }))}
+          onChange={changeKind}
+        />
+      )}
       {apply && (
         <p className="muted">
           {apply.available
@@ -401,7 +416,7 @@ function ArtComposer({
         <Choice
           label="Painted edit"
           value={paint ?? "repaint"}
-          items={modes}
+          items={paintChoices}
           onChange={(value) => {
             clearPictures(true);
             setMode(value);

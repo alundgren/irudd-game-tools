@@ -171,9 +171,10 @@ export function FitReferenceTools({ family = false }: { family?: boolean }) {
           />
         </>
       )}
-      {opening?.base.documentId === doc.id && opening.base.revision === revision && (
+      {opening?.base.documentId === doc.id && (
         <FittingRoom
           opening={opening}
+          currentOpening={{ doc, params, body, base: { documentId: doc.id, revision } }}
           references={opening.references}
           family={family}
           close={() => setOpening(undefined)}

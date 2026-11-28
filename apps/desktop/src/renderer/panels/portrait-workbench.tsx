@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
+import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import {
   adultWardrobeParams,
@@ -60,10 +60,18 @@ export function PortraitTools() {
       figureAnatomy.read(part.features)?.region === "face")
   );
   const canDepth = !!part && !depthRefusal(part);
-  const available = modes.filter(({ value }) =>
-    value === "paint" ? canPaint : value === "depth" ? canDepth : fitted,
-  );
-  if (!available.length) return <p>Select a head for landmarks, profile tracing or depth.</p>;
+  const reasons: Partial<Record<Mode, string>> = {
+    ...(!canPaint
+      ? { paint: "Open a native adult with individual styling to paint a portrait." }
+      : {}),
+    ...(!fitted
+      ? {
+          landmarks: "Select a fitted head to match landmarks.",
+          profile: "Select a fitted head to trace its profile.",
+        }
+      : {}),
+    ...(!canDepth ? { depth: "Select a head or painted part that supports a depth map." } : {}),
+  };
   return (
     <>
       <ActionButton
@@ -85,7 +93,7 @@ export function PortraitTools() {
         <PortraitWorkbench
           key={stamp}
           guide={open.guide}
-          available={available}
+          reasons={reasons}
           painted={painted}
           close={() => setOpen(undefined)}
         />
@@ -95,12 +103,12 @@ export function PortraitTools() {
 }
 
 function PortraitWorkbench({
-  available,
+  reasons,
   painted,
   guide,
   close,
 }: {
-  available: readonly (typeof modes)[number][];
+  reasons: Partial<Record<Mode, string>>;
   painted: boolean;
   guide: Guide | undefined;
   close: () => void;
@@ -108,7 +116,9 @@ function PortraitWorkbench({
   const { editor, state, session } = useWorkshopWindow();
   const doc = state.document;
   const part = doc?.parts.find(({ id }) => id === state.selection);
-  const [mode, setMode] = useState<Mode>(available[0]?.value ?? "paint");
+  const [mode, setMode] = useState<Mode | undefined>(
+    modes.find(({ value }) => !reasons[value])?.value,
+  );
   const [busy, setBusy] = useState(false);
   const [facing, setFacing, facingDraft] = useActInput<"right" | "left">(session, "right");
   const prior = part && figurePortraitDepth.read(part.features)?.field;
@@ -251,6 +261,7 @@ function PortraitWorkbench({
         if (!open) close();
       }}
     >
+      <DialogBackdrop className="shell-backdrop" />
       <DialogContent className="family-dialog portrait-workbench">
         <header className="family-dialog-bar">
           <DialogTitle>Portrait workbench</DialogTitle>
@@ -258,17 +269,27 @@ function PortraitWorkbench({
         </header>
         <SegmentedControl
           aria-label="Portrait tool"
-          value={mode}
+          value={mode ?? null}
           onValueChange={(next) => {
             if (next) setMode(next);
           }}
         >
-          {available.map(({ value, label }) => (
-            <SegmentedControlItem value={value} key={value}>
+          {modes.map(({ value, label }) => (
+            <SegmentedControlItem
+              value={value}
+              key={value}
+              disabled={!!reasons[value]}
+              title={reasons[value]}
+            >
               {label}
             </SegmentedControlItem>
           ))}
         </SegmentedControl>
+        {Object.values(reasons).map((reason) => (
+          <p className="micro" key={reason}>
+            {reason}
+          </p>
+        ))}
         {mode === "paint" && (
           <>
             <p>
@@ -323,25 +344,34 @@ function PortraitWorkbench({
           </>
         )}
         <div className="family-dialog-bar">
-          <ActionButton
-            disabled={!ready || busy}
-            onClick={(event) => {
-              setBusy(true);
-              void edit(event.nativeEvent, async (commit, agent) => {
-                const label = labels[mode];
-                if (
-                  (await commit(
-                    { type: "edit", ops: await operations(), summary: label },
-                    label,
-                  )) &&
-                  !agent
-                )
-                  close();
-              }).finally(() => setBusy(false));
-            }}
-          >
-            {labels[mode]}
-          </ActionButton>
+          {mode && (
+            <ActionButton
+              disabled={!ready || busy}
+              title={
+                ready
+                  ? undefined
+                  : mode === "paint"
+                    ? "Load a front photo and mark both eyes and the lip seam."
+                    : "Add the required image and marks first."
+              }
+              onClick={(event) => {
+                setBusy(true);
+                void edit(event.nativeEvent, async (commit, agent) => {
+                  const label = labels[mode];
+                  if (
+                    (await commit(
+                      { type: "edit", ops: await operations(), summary: label },
+                      label,
+                    )) &&
+                    !agent
+                  )
+                    close();
+                }).finally(() => setBusy(false));
+              }}
+            >
+              {labels[mode]}
+            </ActionButton>
+          )}
           {mode === "paint" && head && painted && (
             <ActionButton
               tone="danger"

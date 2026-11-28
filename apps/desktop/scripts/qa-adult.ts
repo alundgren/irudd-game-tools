@@ -252,7 +252,10 @@ try {
       },
     });
     assert.equal(created.kind, "committed", JSON.stringify(created));
-    await page.getByText("More muscle", { exact: true }).waitFor();
+    await page
+      .locator("[data-workshop-draft-bar]")
+      .getByText("More muscle", { exact: true })
+      .waitFor();
     await press(page, "Accept draft");
     await waitRevision(page, 3);
   });

@@ -40,7 +40,7 @@ export function ChoiceField<T extends string>({
   draft?: "draft" | undefined;
 }) {
   return (
-    <div className="core-choice" data-state={draft}>
+    <div className="core-choice">
       <Select<T>
         value={value}
         disabled={disabled ?? false}
@@ -51,7 +51,7 @@ export function ChoiceField<T extends string>({
         }}
       >
         <SelectLabel>{label}</SelectLabel>
-        <SelectTrigger>
+        <SelectTrigger data-state={draft}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent />

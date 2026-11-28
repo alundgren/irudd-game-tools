@@ -49,10 +49,12 @@ export interface WindowState {
   exporting: boolean;
   outlinerOpen: boolean;
   inspectorOpen: boolean;
-  inspectorSection: { id: string } | null;
+  inspectorSection: { id: string; item?: string; focus?: boolean } | null;
   chatOpen: boolean;
   artworkOpen: boolean;
-  artworkKind: import("@irudd/workshop/wire").ArtKind | null;
+  artworkKind: import("@irudd/workshop/wire").ArtKind | "painted-part" | null;
+  variationChat?: boolean;
+  accessRequested?: boolean;
   session: SessionState | null;
   viewportPins: SessionView["pins"];
   viewportHighlight: SessionView["highlight"];

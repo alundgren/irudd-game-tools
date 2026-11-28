@@ -37,9 +37,10 @@ import {
 } from "@irudd/document";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { useActInput } from "../act-field.js";
+import { useState } from "react";
 import { ActionButton } from "../ui/controls.js";
 import { useCoreForm } from "./core-form.js";
-import { seed } from "./core-form-model.js";
+import { CoreSection, seed } from "./core-form-model.js";
 import { limbFields } from "./creature-limbs.js";
 
 export type CreatureSection =
@@ -56,7 +57,10 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
   const { state, editor, session } = useWorkshopWindow();
   const doc = state.document;
   const p = doc && currentCreature(doc);
-  const [group, selectGroup] = useActInput(session, "0");
+  const landing =
+    state.inspectorSection?.id === `family-${region}` ? state.inspectorSection.item : undefined;
+  const [group, selectGroup] = useActInput(session, landing ?? "0");
+  const [detail, setDetail] = useState("Colours");
   const groups =
     p?.limbs.flatMap((limb, index) =>
       region !== "wings" || limb.kind === "wing" ? [{ limb, index }] : [],
@@ -65,6 +69,7 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
   const { section, edit, refresh } = useCoreForm(
     (part) => editor?.selectPart(part),
     [doc?.id, state.inspect?.revision, region, selected?.index ?? ""].join(":"),
+    true,
   );
   if (!doc || !p || (region !== "coat" && !generatedCreature(doc))) return null;
   const direction = () => editor?.variationDirection();
@@ -302,37 +307,44 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
       const coat = fields,
         skin = p.skin,
         old = skin.coat ?? drawCoat(p, 1);
-      const baseColour = coat.color("Hide colour", skin.base),
-        accent = coat.color("Accent", skin.accent),
-        pale = coat.color("Claws and teeth", skin.pale),
-        eye = coat.color("Iris", skin.eye);
-      const belly = coat.numeric("Pale underside", skin.belly, 0, 1),
-        socks = coat.numeric("Dark limb ends", skin.socks, 0, 1),
-        fade = coat.check("Blend limb tips", Boolean(skin.limbFade)),
-        surface = coat.choose("Hide texture", ["plain", "scales"] as const, skin.surface);
-      const family = coat.choose(
+      const colours = section("Colours"),
+        patterns = section("Pattern"),
+        markings = section("Markings");
+      const baseColour = colours.color("Hide colour", skin.base),
+        accent = colours.color("Accent", skin.accent),
+        pale = colours.color("Claws and teeth", skin.pale),
+        eye = colours.color("Iris", skin.eye);
+      const belly = colours.numeric("Pale underside", skin.belly, 0, 1),
+        socks = colours.numeric("Dark limb ends", skin.socks, 0, 1),
+        fade = colours.check("Blend limb tips", Boolean(skin.limbFade)),
+        surface = patterns.choose("Hide texture", ["plain", "scales"] as const, skin.surface);
+      const family = patterns.choose(
           "Coat family",
           ["none", ...coatFamilies] as const,
           skin.coat?.family ?? "none",
         ),
-        density = coat.numeric("Coat density", old.density, 0.55, 1.8),
-        contrast = coat.numeric("Coat contrast", old.contrast, 0, 1);
+        density = patterns.numeric("Coat density", old.density, 0.55, 1.8),
+        contrast = patterns.numeric("Coat contrast", old.contrast, 0, 1);
       const mark = skin.markings,
-        pattern = coat.choose("Markings", ["none", ...markingKinds] as const, mark?.kind ?? "none"),
-        ink = coat.color("Marking colour", mark?.color ?? skin.accent),
-        coverage = coat.numeric("Coverage", mark?.coverage ?? 0.4, 0.1, 0.9),
-        spacing = coat.numeric("Spacing", mark?.spacing ?? 0.18, 0.06, 0.8);
-      const faceMark = coat.choose(
+        pattern = markings.choose(
+          "Marking pattern",
+          ["none", ...markingKinds] as const,
+          mark?.kind ?? "none",
+        ),
+        ink = markings.color("Marking colour", mark?.color ?? skin.accent),
+        coverage = markings.numeric("Coverage", mark?.coverage ?? 0.4, 0.1, 0.9),
+        spacing = markings.numeric("Spacing", mark?.spacing ?? 0.18, 0.06, 0.8);
+      const faceMark = markings.choose(
           "Face marking",
           ["none", ...faceMarkings] as const,
           skin.faceMarking ?? "none",
         ),
-        flankMark = coat.choose(
+        flankMark = markings.choose(
           "Flank marking",
           ["none", ...flankMarkings] as const,
           skin.flankMarking ?? "none",
         ),
-        angle = coat.numeric("Marking angle", mark?.angle ?? 0, -180, 180);
+        angle = markings.numeric("Marking angle", mark?.angle ?? 0, -180, 180);
       coat.action("Apply coat and colours", () => {
         const { coat: previous, faceMarking, flankMarking, limbFade, ...rest } = skin;
         const face = faceMark(),
@@ -387,7 +399,27 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
       coat.action("Redraw creature coat", () =>
         apply(shuffleCreature(p, "Coat", seed(), direction()), "Generate creature coat"),
       );
-      break;
+      return (
+        <div className="core-fields" data-creature-section={region}>
+          {(
+            [
+              ["Colours", colours],
+              ["Pattern", patterns],
+              ["Markings", markings],
+            ] as const
+          ).map(([title, group]) => (
+            <CoreSection
+              key={title}
+              title={title}
+              open={detail === title}
+              onOpenChange={(open) => setDetail(open ? title : "")}
+            >
+              {group.rows}
+            </CoreSection>
+          ))}
+          {coat.rows}
+        </div>
+      );
     }
 
     case "limbs":
@@ -398,7 +430,7 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
           region === "wings" ? "Wing group" : "Limb group",
           groups.map(({ limb, index }) => ({
             value: String(index),
-            label: index + 1 + ". " + limb.kind,
+            label: `${index + 1}. ${limb.kind.charAt(0).toUpperCase()}${limb.kind.slice(1)}`,
           })),
           String(selected.index),
           selectGroup,
@@ -417,12 +449,15 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
       );
       if (!selected) break;
       const { limb, index } = selected;
-      const read = limbFields(fields, limb);
-      const base = limb.kind === "wing" && fields.color("Wing base colour (shared)", p.skin.base);
+      const groupFields = section("Selected group");
+      const read = limbFields(groupFields, limb);
+      const base =
+        limb.kind === "wing" && groupFields.color("Wing base colour (shared)", p.skin.base);
       const accent =
-        limb.kind === "wing" && fields.color("Wing accent colour (shared)", p.skin.accent);
-      const pale = limb.kind === "wing" && fields.color("Wing pale colour (shared)", p.skin.pale);
-      fields.action(region === "wings" ? "Apply wings" : "Apply limbs", () =>
+        limb.kind === "wing" && groupFields.color("Wing accent colour (shared)", p.skin.accent);
+      const pale =
+        limb.kind === "wing" && groupFields.color("Wing pale colour (shared)", p.skin.pale);
+      groupFields.action(region === "wings" ? "Apply wings" : "Apply limbs", () =>
         apply(
           {
             ...p,
@@ -435,13 +470,20 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
           "Edit " + limb.kind + " group",
         ),
       );
-      fields.action(region === "wings" ? "Remove wing group" : "Remove limb group", () =>
+      groupFields.action(region === "wings" ? "Remove wing group" : "Remove limb group", () =>
         apply(
           { ...p, limbs: p.limbs.filter((_, i) => i !== index) },
           "Remove " + limb.kind + " group",
         ),
       );
-      break;
+      return (
+        <div className="core-fields" data-creature-section={region}>
+          {fields.rows}
+          <CoreSection title="Edit selected group" defaultOpen={!!landing}>
+            {groupFields.rows}
+          </CoreSection>
+        </div>
+      );
     }
   }
   return (

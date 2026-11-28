@@ -1,8 +1,6 @@
 import type { WindowCommand, CommandContext } from "../commands.js";
 import { fillSteering } from "../workshop-commands.js";
 
-import { variationOperations } from "./variation-edit.js";
-
 const character = ({ state }: CommandContext) =>
   state.document ? undefined : "Open a character first.";
 const project = ({ state }: CommandContext) =>
@@ -82,23 +80,15 @@ export const collaborationCommands: readonly WindowCommand[] = [
     id: "draw-variation",
     label: "Draw variation",
     home: "Draft › Variation",
-    exposure: "draft",
+    exposure: "look",
     tier: 1,
     stage: "draft",
     deck: { order: 2 },
     shortcut: "Mod+D",
     unavailable: character,
-    run: ({ editor, store, state, commit }) => {
-      const direction = editor?.variation.drawDirection();
+    run: ({ editor, store }) => {
+      editor?.variation.drawDirection();
       store.set({ inspectorOpen: true, tab: "variation" });
-      if (!direction || !state.document) return;
-      const ops = variationOperations(
-        state.document,
-        direction,
-        (part) => !!editor?.isProtected(part),
-      );
-      if (ops.length) return commit({ type: "edit", ops }, "Draw variation");
-      return undefined;
     },
   },
   {
@@ -110,7 +100,13 @@ export const collaborationCommands: readonly WindowCommand[] = [
     stage: "refine",
     deck: { order: 2 },
     unavailable: character,
-    run: ({ store }) => store.set({ chatOpen: true, artworkOpen: true, artworkKind: "variation" }),
+    run: ({ store }) =>
+      store.set({
+        chatOpen: true,
+        artworkOpen: true,
+        artworkKind: "variation",
+        variationChat: false,
+      }),
   },
   {
     id: "chat",
@@ -121,7 +117,7 @@ export const collaborationCommands: readonly WindowCommand[] = [
     shortcut: "/",
     viewportShortcut: true,
     run: ({ store }) => {
-      store.set({ chatOpen: true });
+      store.set({ chatOpen: true, variationChat: false });
       fillSteering("");
     },
   },

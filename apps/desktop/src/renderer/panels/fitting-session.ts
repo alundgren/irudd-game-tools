@@ -172,6 +172,138 @@ export function createFittingRoom(
     kept = new Set<string>();
   const manual = new Map<string, boolean>();
   const surfaceMarks = new WeakMap<Vector3, { corners: readonly number[]; shares: Vector3 }>();
+  function snapshot() {
+    const point = (value: Vector3) => {
+      const copy = value.clone();
+      const surface = surfaceMarks.get(value);
+      if (surface) surfaceMarks.set(copy, surface);
+      return copy;
+    };
+    return {
+      values: { ...values },
+      text: { ...text },
+      placed,
+      tree,
+      hiddenTree,
+      source,
+      neutral,
+      references: { ...references },
+      registered,
+      registrationKey,
+      landmarks,
+      original,
+      working,
+      baseline,
+      mode,
+      tool,
+      referenceFacts,
+      warningText,
+      steps: steps.slice(),
+      mask: mask && { hidden: mask.hidden.slice(), count: mask.count, steps: mask.steps.slice() },
+      pairs: pairs.map(point),
+      feature: feature?.clone(),
+      pending: pending && point(pending),
+      marked: new Map<string, [Vector3, Vector3]>(
+        [...marked].map(([key, [left, right]]) => [key, [point(left), point(right)]]),
+      ),
+      choices,
+      kept: new Set(kept),
+      manual: new Map(manual),
+    };
+  }
+
+  function restore(saved: ReturnType<typeof snapshot>) {
+    if (!active) return;
+    token++;
+    busy = false;
+    Object.assign(values, saved.values);
+    Object.assign(text, saved.text);
+    for (const key of Object.keys(text)) if (!Object.hasOwn(saved.text, key)) delete text[key];
+    for (const key of ["head", "source", "neutral"] as const)
+      if (!Object.hasOwn(saved.references, key)) delete references[key];
+    Object.assign(references, saved.references);
+    ({
+      placed,
+      tree,
+      hiddenTree,
+      source,
+      neutral,
+      registered,
+      registrationKey,
+      landmarks,
+      original,
+      working,
+      baseline,
+      mode,
+      tool,
+      referenceFacts,
+      warningText,
+      steps,
+      mask,
+      pairs,
+      feature,
+      pending,
+      marked,
+      choices,
+      kept,
+    } = saved);
+    manual.clear();
+    for (const [key, value] of saved.manual) manual.set(key, value);
+    view().setReference(tree?.mesh, hiddenTree?.mesh);
+    draw();
+    view().frame(regionOf(values.frame), 0);
+    refreshProportions();
+  }
+
+  function startingShape({ params, doc }: FittingOpening): FittedAdult {
+    const corrections = humanCorrections.read(doc.features),
+      fineHead = humanFineHead.read(doc.features);
+    return {
+      human: humanMeasurements(params),
+      ...(corrections ? { corrections } : {}),
+      ...(fineHead ? { fineHead } : {}),
+    };
+  }
+
+  function rebase(next: FittingOpening) {
+    const fresh = startingShape(next);
+    for (const key of ["corrections", "fineHead"] as const) {
+      if (
+        !jsonEqual(original[key] ?? null, fresh[key] ?? null) &&
+        [working, ...steps.map(({ adult }) => adult)].some(
+          (adult) => !jsonEqual(adult[key] ?? null, original[key] ?? null),
+        )
+      ) {
+        note("The character's fitted surface also changed. Close and reopen to fit that surface.");
+        return;
+      }
+    }
+    function carry(adult: FittedAdult): FittedAdult {
+      const human = { ...fresh.human };
+      for (const [axis, value] of Object.entries(adult.human)) {
+        if (!isHumanAxis(axis)) continue;
+        const [min, max, initial] = humanRange(axis);
+        const difference = value - (original.human[axis] ?? initial);
+        if (difference)
+          human[axis] = Math.min(max, Math.max(min, (human[axis] ?? initial) + difference));
+      }
+      const corrections = jsonEqual(adult.corrections ?? null, original.corrections ?? null)
+        ? fresh.corrections
+        : adult.corrections;
+      const fineHead = jsonEqual(adult.fineHead ?? null, original.fineHead ?? null)
+        ? fresh.fineHead
+        : adult.fineHead;
+      return { human, ...(corrections ? { corrections } : {}), ...(fineHead ? { fineHead } : {}) };
+    }
+    working = carry(working);
+    steps = steps.map((step) => ({ ...step, adult: carry(step.adult) }));
+    opening = next;
+    original = fresh;
+    baseline = undefined;
+    draw();
+    refreshProportions(true);
+    note("Staged fitting rebased onto the current character.");
+  }
   const note = (message: string) => {
     text["note"] = message;
     changed();
@@ -1216,7 +1348,11 @@ export function createFittingRoom(
   }
 
   return {
+    snapshot,
+    restore,
+    rebase,
     read: () => ({
+      revision: opening?.base.revision,
       values,
       mode,
       tool,
@@ -1272,14 +1408,8 @@ export function createFittingRoom(
         opening?.base.documentId !== next.base.documentId ||
         opening?.base.revision !== next.base.revision;
       opening = next;
-      const { params, doc } = next;
-      const corrections = humanCorrections.read(doc.features),
-        fineHead = humanFineHead.read(doc.features);
-      original = {
-        human: humanMeasurements(params),
-        ...(corrections ? { corrections } : {}),
-        ...(fineHead ? { fineHead } : {}),
-      };
+      const { doc } = next;
+      original = startingShape(next);
       tool = "";
       pairs = [];
       if (changedForm) landmarks = undefined;
@@ -1289,6 +1419,7 @@ export function createFittingRoom(
       values["source"] = source?.id ?? (source ? "local" : "");
       if (source?.credit) text["licence"] = source.credit;
       restart();
+      if (source && !mask) mask = createMask(source.indices.length / 3);
       view().frame(regionOf(values["frame"]), 0.35);
       note("Choose a reference or compare and fit a region.");
       const linked = [...(humanReferenceRigs.read(doc.features)?.rigs ?? [])]

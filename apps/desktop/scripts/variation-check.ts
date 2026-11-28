@@ -67,7 +67,7 @@ export async function verifyVariation(
   await page
     .getByRole("textbox", { name: "Random choices" })
     .fill("mood = calm | wary | fierce\nfabric = silk | wool");
-  await choose(page, "Variation range", "radical");
+  await choose(page, "Variation range", "Radical");
   await page.evaluate(() => {
     const original = crypto.getRandomValues.bind(crypto);
     const seeds = [1, 2];
@@ -80,14 +80,17 @@ export async function verifyVariation(
       return original(buffer);
     };
   });
-  await page.getByRole("button", { name: /^(Draw|Redraw) direction$/ }).click();
+  const draw = page
+    .getByRole("complementary", { name: "Inspector" })
+    .getByRole("button", { name: "Draw variation", exact: true });
+  await draw.click();
   const rows = page
     .getByRole("region", { name: "Drawn direction" })
     .locator("[data-workshop-switch-label]");
   assert.match(await rows.nth(2).innerText(), /mood = wary/);
   const pinned = await rows.first().innerText();
   await rows.first().getByRole("switch").click();
-  await page.getByRole("button", { name: /^(Draw|Redraw) direction$/ }).click();
+  await draw.click();
   assert.match(await rows.nth(2).innerText(), /mood = fierce/);
   assert.equal(await rows.first().innerText(), pinned);
   const expected = await rows.allInnerTexts();

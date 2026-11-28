@@ -43,13 +43,16 @@ export function referenceViewport(
   renderer.setScissorTest(true);
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 40);
-  scene.background = new T.Color(0xdfe5df);
+  const theme = getComputedStyle(stage);
+  const stageColor = theme.getPropertyValue("--s1").trim() || "#0e1412";
+  const gridColor = theme.getPropertyValue("--line").trim() || "#26332e";
+  scene.background = new T.Color(stageColor);
   const light = new T.DirectionalLight(0xfffaf0, 2.1);
   scene.add(
     new T.HemisphereLight(0xffffff, 0x737a72, 1.05),
     light,
     light.target,
-    new T.GridHelper(3, 30, 0x93a297, 0xc3ccc3),
+    new T.GridHelper(3, 30, gridColor, gridColor),
   );
   const orbit = new OrbitControls(camera, canvas);
   orbit.minZoom = 0.5;

@@ -16,9 +16,7 @@ import {
   humanRange,
   humanWornCast,
   isHumanAxis,
-  lookDirections,
   measurementGroups,
-  newHumanLook,
   rerollRegion,
   restoreSkin,
   showOutfit,
@@ -29,7 +27,7 @@ import {
 } from "@irudd/character/human";
 import { useState } from "react";
 import { useActField, useActInput } from "../act-field.js";
-import { ActionButton, ValueSlider } from "../ui/controls.js";
+import { ActionButton, SwitchField, ValueSlider } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import type { ActionSource, DocumentCommit } from "../window-session.js";
 import { ChoiceField, ColorField, randomSeed, type Choice } from "./core-fields.js";
@@ -490,40 +488,24 @@ export function AdultCast() {
 }
 
 export function AdultOutfit() {
-  const { params, editor, save } = useAdult();
+  const { params, session, save } = useAdult();
+  const field = useActField(session, params?.outfit === undefined || params.outfit === "Anatomy");
   if (!params) return null;
-  const dressed = params.outfit !== undefined && params.outfit !== "Anatomy";
-  const label = dressed ? "Show base shape" : "Show current outfit";
   return (
-    <div className="core-fields">
-      <ActionButton
-        onClick={(event) => save(showOutfit(params, !dressed), label, { event: event.nativeEvent })}
-      >
-        {label}
-      </ActionButton>
-      <ActionButton
-        onClick={(event) => {
-          const decks = editor?.variationDirection()?.decks;
-          const pick = (name: string) =>
-            decks?.find(({ label }) => label.toLowerCase() === name)?.value;
-          const family = lookDirections.find(
-            (value) => value.toLowerCase() === pick("outfit")?.toLowerCase(),
-          );
-          const look = newHumanLook(
-            params,
-            randomSeed(),
-            family ?? editor?.coreChoices.get().lean ?? "Any",
-          );
-          const skin = pick("skin");
+    <SwitchField
+      label="Show base shape"
+      aria-label="Show base shape"
+      checked={field.value}
+      data-state={field.drafting ? "draft" : undefined}
+      onCheckedChange={(value, source) => {
+        if (field.preview(value, source) || session.isTrusted(source.event))
           save(
-            skin && /^#[0-9a-f]{6}$/i.test(skin) ? tintSkin(look, skin) : look,
-            "Try a new outfit and hairstyle",
-            { event: event.nativeEvent },
+            showOutfit(params, !value),
+            value ? "Show base shape" : "Show current outfit",
+            source,
           );
-        }}
-      >
-        Try a new outfit and hairstyle
-      </ActionButton>
-    </div>
+        else source.cancel();
+      }}
+    />
   );
 }

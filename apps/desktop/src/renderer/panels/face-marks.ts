@@ -1,4 +1,4 @@
-﻿import {
+import {
   faceMark,
   faceMarkKinds,
   faceMarkKindTable,
@@ -35,7 +35,7 @@ export function markControls(
   if (!mark) return;
   f.choose(
     "Face mark",
-    marks.map(({ kind }, n) => ({ value: String(n), label: String(n + 1) + " ? " + kind })),
+    marks.map(({ kind }, n) => ({ value: String(n), label: `${n + 1} · ${kind}` })),
     String(i),
     (next) => choose(Number(next)),
   );

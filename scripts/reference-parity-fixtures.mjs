@@ -175,20 +175,25 @@ invalid.writeFloatLE(NaN, 28 + jsonLength);
 await writeFile(join(dir, "nonfinite.glb"), invalid);
 const neutral = smoothHumanSurface(evaluateHuman({ height: 1.72 }));
 await writeFile(join(dir, "neutral.glb"), glb(neutral.positions, neutral.indices));
-const memberBytes = await readFile(resolve("examples/human-targets/mhr-f1.glb")),
-  memberJsonLength = memberBytes.readUInt32LE(12);
-const memberJson = JSON.parse(memberBytes.toString("utf8", 20, 20 + memberJsonLength)),
-  indexAccessor = memberJson.accessors[memberJson.meshes[0].primitives[0].indices];
-const indexStart =
-  28 +
-  memberJsonLength +
-  memberJson.bufferViews[indexAccessor.bufferView].byteOffset +
-  (indexAccessor.byteOffset ?? 0);
-if (indexAccessor.componentType !== 5123) throw new Error("Unexpected MHR index format.");
-const first = memberBytes.readUInt16LE(indexStart);
-memberBytes.writeUInt16LE(memberBytes.readUInt16LE(indexStart + 2), indexStart);
-memberBytes.writeUInt16LE(first, indexStart + 2);
-await writeFile(join(dir, "mhr-order.glb"), memberBytes);
+const member = await readFile(resolve("examples/human-targets/mhr-f1.glb")).catch((error) => {
+  if (error?.code !== "ENOENT") throw error;
+});
+if (member) {
+  const jsonLength = member.readUInt32LE(12);
+  const json = JSON.parse(member.toString("utf8", 20, 20 + jsonLength));
+  const accessor = json.accessors[json.meshes[0].primitives[0].indices];
+  const indexStart =
+    28 + jsonLength + json.bufferViews[accessor.bufferView].byteOffset + (accessor.byteOffset ?? 0);
+  if (accessor.componentType !== 5123) throw new Error("Unexpected MHR index format.");
+  const first = member.readUInt16LE(indexStart);
+  member.writeUInt16LE(member.readUInt16LE(indexStart + 2), indexStart);
+  member.writeUInt16LE(first, indexStart + 2);
+  await writeFile(join(dir, "mhr-order.glb"), member);
+}
+for (const [i, name] of ["rest", "f1", "f2", "f3", "m1", "m2", "m3"].entries()) {
+  const member = smoothHumanSurface(evaluateHuman({ ...target, height: 1.53 + i * 0.057, headWidth: 0.15 + i * 0.09 }));
+  await writeFile(join(dir, "estuary-" + name + ".glb"), glb(member.positions, member.indices));
+}
 const reverse = smooth.indices.slice();
 [reverse[1], reverse[2]] = [reverse[2], reverse[1]];
 await writeFile(join(dir, "order.glb"), glb(smooth.positions, reverse));

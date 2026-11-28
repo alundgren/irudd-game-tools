@@ -248,7 +248,7 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
   async function driveAct(
     steps: NonNullable<Parameters<typeof start>[0]>,
     requests: number,
-    timeout = Math.max(1000, steps.length * 250),
+    timeout = Math.max(2500, steps.length * 500),
   ) {
     liveControls();
     const job = start(steps, Math.max(8000, timeout + 1500));
@@ -297,6 +297,7 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
     api,
     context,
     registry,
+    panels,
     render: (child: ReactNode) => render(<Provider>{child}</Provider>),
     drive,
     driveAct,

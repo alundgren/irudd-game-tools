@@ -1,4 +1,15 @@
-import { openExample, partItems, selectPart, selectedPartItem } from "./core-controls.js";
+import {
+  characterPicker,
+  choose,
+  namedPart,
+  openExample,
+  partItems,
+  press,
+  section,
+  selectPart,
+  selectedPartItem,
+  tab,
+} from "./core-controls.js";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +20,7 @@ import { isJsonArray, isJsonObject } from "@irudd/document";
 import { openWorkshop } from "../src/main/workshop.js";
 import { callEditor, launchEditor, type Running } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 const args = process.argv.slice(2);
 const visible = !args.includes("--hidden");
@@ -51,7 +62,8 @@ function countControls(page: Page) {
       );
     });
     const frame = visible.filter(
-      (element) => !element.closest("[data-panel-interior], [data-workshop-toasts]"),
+      (element) =>
+        !element.closest("[data-panel-interior], [data-workshop-toasts], .creature-handle"),
     );
     return {
       total: visible.length,
@@ -291,18 +303,15 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await quiet(agent);
       const variation = await agent.call("session.act", {
         stamp: collaboration.state.stamp,
-        intent: "draft",
         steps: [{ ref: "Draw variation", action: "press" }],
       });
       assert.equal(variation.completedSteps, 1, JSON.stringify(variation));
-      assert.equal(variation.requests.length, 1);
-      assert.equal(Reflect.get(Object(variation.requests[0]?.command), "type"), "edit");
+      assert.deepEqual(variation.requests, []);
       const unapplied = await agent.call("inspect", {
         documentId: collaboration.state.stamp.documentId,
       });
       assert.equal(unapplied.revision, collaboration.state.stamp.revision);
       await page.getByRole("region", { name: "Drawn direction" }).waitFor();
-      await page.getByRole("button", { name: "Discard draft", exact: true }).click();
     }
     await page.keyboard.press("Alt+3");
     await page.locator('[data-stage="refine"]').waitFor();
@@ -496,7 +505,12 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         current.document?.label,
       );
       assert.equal(await page.getByRole("button", { name: "Apply name" }).isDisabled(), true);
-      await page.locator(".shell-draft-changes output").getByText(title).waitFor();
+      await page
+        .locator(".shell-draft-changes dl")
+        .first()
+        .locator("output")
+        .getByText(title)
+        .waitFor();
       const withDraft = await countControls(page);
       assert.ok(withDraft.frame <= 19, JSON.stringify(withDraft));
       const compareHint = page.getByText("B compare", { exact: true });
@@ -620,6 +634,48 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.deepEqual(await observed(), { requests: [], violations: [] });
     assert.deepEqual(problems, []);
     if (visible && mode === "host") {
+      await running.sizeWindow(1440, 900);
+      await tab(page, "Start");
+      await press(page, "Choose Creature");
+      await choose(page, "Creature family", "grazer");
+      await page.getByLabel("Starting seed", { exact: true }).fill("42");
+      await press(page, "Create creature");
+      await page.locator('[data-stage="draft"]').waitFor();
+      await tab(page, "Body plan");
+      await section(page, "Limb groups");
+      await press(page, "Add limb group");
+      await expect(page.locator("#status")).toContainText("Add leg group");
+      await tab(page, "Refine");
+      await selectPart(page, await namedPart(page, /^right leg 3 thigh$/i));
+      const viewport = page.locator("#viewport");
+      await viewport.press("Shift+F10");
+      await page.getByRole("menu", { name: "Part actions" }).waitFor();
+      await page.getByRole("menuitem", { name: "Edit limb group", exact: true }).click();
+      await page.locator('[data-inspector-section="family-limbs"] :focus').waitFor();
+      await expect(page.getByRole("combobox", { name: "Limb group", exact: true })).toContainText(
+        /[2-9]\. Leg/,
+      );
+      const limbs = await countControls(page);
+      assert.ok(limbs.frame <= 19, JSON.stringify(limbs));
+      console.log("Family Draft limb group", limbs);
+      await picture(running, "family-limb-group-landing", 1440, 900);
+      await viewport.press("Shift+F10");
+      await page.getByRole("menuitem", { name: "Edit creature coat", exact: true }).click();
+      await page.getByRole("button", { name: "Colours", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Pattern", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Markings", exact: true }).waitFor();
+      console.log("Family Refine coat", await countControls(page));
+      await picture(running, "family-split-coat", 1440, 900);
+      await viewport.press("Shift+F10");
+      await page.getByRole("menuitem", { name: "Painted edit", exact: true }).click();
+      await page.getByRole("group", { name: "Painted edit brief" }).waitFor();
+      const paint = page.getByRole("combobox", { name: "Painted edit", exact: true });
+      await expect(paint).toContainText("Redesign this part");
+      await paint.click();
+      await expect(page.getByRole("option", { name: /requires a painted part/ })).toBeDisabled();
+      await page.getByRole("option", { name: "Fit an isolated garment to this part" }).click();
+      await expect(paint).toContainText("Fit an isolated garment");
+      await press(page, "Close chat");
       await page.getByRole("tab", { name: "Start", exact: true }).first().click();
       await page.keyboard.press("H");
       await page.getByRole("button", { name: "Create human" }).waitFor();
@@ -649,6 +705,58 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       console.log(
         `52-part human Refine snapshot ${snapshot.length} entries collapsed, ${open.length} expanded`,
       );
+      await tab(page, "Wear");
+      await choose(page, "Base outfit", "Work clothes");
+      await quiet(agent);
+      const outfit = (await agent.call("session.read", {})).state.stamp;
+      assert.ok(outfit);
+      const wardrobe = await agent.call("session.act", {
+        stamp: outfit,
+        intent: "draft",
+        steps: [{ ref: "Base outfit", action: "setValue", args: ["Pressure suit"] }],
+      });
+      assert.equal(wardrobe.requests.length, 1, JSON.stringify(wardrobe));
+      await page
+        .getByRole("heading", { name: "Draft · Wear Pressure suit", exact: true })
+        .waitFor();
+      await expect(
+        page.getByRole("combobox", { name: "Base outfit", exact: true }),
+      ).toHaveAttribute("data-state", "draft");
+      const outfitChange = page
+        .locator(".shell-draft-changes dl")
+        .first()
+        .getByText("Base outfit", { exact: true });
+      assert.match(
+        await outfitChange.locator("..").innerText(),
+        /Work clothes\s*→\s*Pressure suit/,
+      );
+      await running.sizeWindow(1024, 700);
+      await picture(running, "family-plain-language-draft", 1024, 700);
+      await press(page, "Discard draft");
+      await section(page, "Garments");
+      await press(page, "Cut garment");
+      await section(page, "Layers");
+      await page
+        .getByRole("button", { name: "Cut garment", exact: true })
+        .waitFor({ state: "hidden" });
+      await page.getByRole("combobox", { name: "Visibility", exact: true }).waitFor();
+      await running.sizeWindow(1440, 900);
+      await page.getByRole("button", { name: "Apply layer", exact: true }).scrollIntoViewIfNeeded();
+      const wear = await countControls(page);
+      assert.ok(wear.frame <= 19, JSON.stringify(wear));
+      console.log("Family Refine Wear", wear);
+      await picture(running, "family-wear-layers", 1440, 900);
+      const picker = characterPicker(page);
+      const characters = await picker.evaluate((select: HTMLSelectElement) =>
+        Array.from(select.options, ({ value }) => value).filter(Boolean),
+      );
+      for (const character of characters) {
+        await picker.selectOption(character);
+        await expect
+          .poll(async () => (await agent.call("session.read", {})).state.stamp?.documentId)
+          .toBe(character);
+        await tab(page, "Test");
+      }
     }
     await page.getByRole("tab", { name: "Test", exact: true }).first().click();
     console.log(

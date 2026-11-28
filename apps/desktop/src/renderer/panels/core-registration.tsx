@@ -102,7 +102,7 @@ function DraftDrawOptions() {
   );
 }
 
-function LookDirection() {
+export function LookDirection() {
   const { editor, state, session } = useWorkshopWindow();
   const settings = editor?.coreChoices;
   useSyncExternalStore(settings?.subscribe ?? subscribeNone, settings?.read ?? zero);
@@ -137,7 +137,7 @@ const panels: readonly PanelRegistration[] = [
     visible: (state) => !!state.document && !!generatedCreature(state.document),
     tab: "body",
     title: "Shuffle",
-    tier: 2,
+    tier: 3,
     component: DraftDrawOptions,
   },
   {
@@ -240,14 +240,6 @@ const panels: readonly PanelRegistration[] = [
     component: () => <SurfacePanel group="hair" />,
   },
   { id: "core-trace", tab: "refs", title: "Trace", tier: 3, component: TraceTools },
-  {
-    id: "core-look-direction",
-    visible: adult,
-    tab: "wear",
-    title: "New look",
-    tier: 2,
-    component: LookDirection,
-  },
   { id: "core-clips", tab: "motion", title: "Clips", tier: 2, component: MotionClips },
   { id: "core-joints", tab: "pose", title: "Joint and guide", tier: 2, component: PoseJoints },
   { id: "core-save-pose", tab: "pose", title: "Save named pose", tier: 3, component: SavePose },

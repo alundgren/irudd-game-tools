@@ -6,12 +6,13 @@ import {
   shuffleCreature,
   type Scope,
 } from "@irudd/character/creature";
-import { humanAdultId } from "@irudd/character/human";
+import { humanAdultId, showOutfit } from "@irudd/character/human";
+import { adultWardrobeParams } from "@irudd/character";
 import { useWorkshopCommands, type CommandContext, type WindowCommand } from "../commands.js";
 import { useWorkshopPanels, type PanelRegistration } from "../panel-registry.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import type { WindowState } from "../window-state.js";
-import { fillSteering } from "../steering.js";
+import { fillVariationBrief } from "./variation-brief.js";
 import {
   AdultAnatomy,
   AdultAppearance,
@@ -40,7 +41,8 @@ export const familyPanels: readonly PanelRegistration[] = [
     id: "family-body-plan",
     tab: "body",
     title: "Body plan",
-    tier: 2,
+    tier: 3,
+    defaultOpen: ["draft"],
     visible: generated,
     component: () => <CreatureFields region="plan" />,
   },
@@ -153,14 +155,18 @@ export const familyPanels: readonly PanelRegistration[] = [
     tab: "wear",
     title: "Base outfit",
     tier: 2,
+    hideTitle: true,
+    order: -1,
     visible: hasDoc,
     component: BaseOutfit,
   },
   {
     id: "family-adult-outfit",
     tab: "wear",
-    title: "Outfit and hairstyle",
+    title: "Wear view",
     tier: 2,
+    hideTitle: true,
+    order: -2,
     visible: adult,
     component: AdultOutfit,
   },
@@ -199,9 +205,9 @@ export const familyPanels: readonly PanelRegistration[] = [
   {
     id: "family-layers",
     tab: "wear",
-    title: "Garment layers",
+    title: "Layers",
     tier: 3,
-    visible: (state) => !!state.document && fittedGarments(state.document).length > 0,
+    visible: hasDoc,
     component: GarmentLayers,
   },
   {
@@ -225,6 +231,7 @@ export const familyPanels: readonly PanelRegistration[] = [
     tab: "refs",
     title: "Pictures",
     tier: 2,
+    order: -3,
     visible: hasDoc,
     component: ReferencePictures,
   },
@@ -232,7 +239,9 @@ export const familyPanels: readonly PanelRegistration[] = [
     id: "family-reference-fit",
     tab: "refs",
     title: "Fit to reference",
-    tier: 3,
+    tier: 2,
+    hideTitle: true,
+    order: -2,
     visible: adult,
     component: FitReferenceTools,
   },
@@ -240,7 +249,9 @@ export const familyPanels: readonly PanelRegistration[] = [
     id: "family-portraits",
     tab: "refs",
     title: "Portrait",
-    tier: 3,
+    tier: 2,
+    hideTitle: true,
+    order: -1,
     visible: hasDoc,
     component: PortraitTools,
   },
@@ -255,13 +266,34 @@ export const familyPanels: readonly PanelRegistration[] = [
 ];
 
 const reveal = (
-  { store }: CommandContext,
+  { state, store }: CommandContext,
   stage: "draft" | "refine",
   tab: "wear" | "body" | "surface",
   id: string,
 ) => {
+  const doc = state.document;
+  const plan = doc && currentCreature(doc);
+  const match = /\b(left|right) (leg|arm|wing|fin|tentacle) (\d+)\b/i.exec(
+    part(state)?.label ?? "",
+  );
+  let ordinal = Number(match?.[3]);
+  const index = plan?.limbs.findIndex(({ kind, side, pairs }) => {
+    if (kind !== match?.[2] || (side !== "both" && side !== match[1])) return false;
+    ordinal -= pairs;
+    return ordinal <= 0;
+  });
   store.switchStage(stage);
-  store.set({ inspectorOpen: true, tab, inspectorSection: { id } });
+  store.set({
+    inspectorOpen: true,
+    tab,
+    inspectorSection: {
+      id,
+      focus: true,
+      ...((id === "family-limbs" || id === "family-wings") && index !== undefined && index >= 0
+        ? { item: String(index) }
+        : {}),
+    },
+  });
 };
 
 const regionCommands = [
@@ -286,6 +318,31 @@ const regionCommands = [
 ] as const;
 
 export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
+  {
+    id: "toggle-base-shape",
+    label: "Toggle base shape",
+    home: "Refine › Wear",
+    tier: 2,
+    exposure: "draft",
+    shortcut: "Shift+B",
+    viewportShortcut: true,
+    unavailable: ({ state }) =>
+      adultRefine(state) ? undefined : "Open an adult character in Refine.",
+    run: ({ state, commit }) => {
+      const params = state.document && adultWardrobeParams(state.document);
+      if (!params) return;
+      const show = !params.outfit || params.outfit === "Anatomy";
+      const summary = show ? "Show current outfit" : "Show base shape";
+      return commit(
+        {
+          type: "edit",
+          summary,
+          ops: [{ op: "generation.steer", params: showOutfit(params, show) }],
+        },
+        summary,
+      );
+    },
+  },
   {
     id: "cut-garment-here",
     label: "Cut garment here",
@@ -312,10 +369,14 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
     tier: 2,
     exposure: "look",
     unavailable: ({ state }) =>
-      state.stage === "refine" && part(state)?.paint
-        ? undefined
-        : "Select a painted part in Refine.",
-    run: ({ store }) => store.set({ chatOpen: true, artworkOpen: true, artworkKind: "turnaround" }),
+      state.stage === "refine" && part(state) ? undefined : "Select a part in Refine.",
+    run: ({ store }) =>
+      store.set({
+        chatOpen: true,
+        artworkOpen: true,
+        artworkKind: "painted-part",
+        variationChat: false,
+      }),
   },
   ...regionCommands.map(({ id, label, match, target }): SelectionCommand => ({
     id,
@@ -381,10 +442,7 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
     exposure: "look",
     unavailable: ({ state }) => (hasDoc(state) ? undefined : "Open a character first."),
     run: ({ store }) => {
-      store.set({ chatOpen: true, artworkOpen: false });
-      fillSteering(
-        "Explore a variation using the current direction, references and protected parts.",
-      );
+      fillVariationBrief(store);
     },
   },
   {

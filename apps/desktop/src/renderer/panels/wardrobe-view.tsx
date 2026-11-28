@@ -25,6 +25,7 @@ import {
 } from "@irudd/document";
 import { useActField, useActInput } from "../act-field.js";
 import { useWorkshopWindow } from "../workshop-context.js";
+import { activeDraft } from "../window-state.js";
 import { ChoiceField } from "./core-fields.js";
 import { useCoreEdit } from "./core-edit.js";
 import { useCoreForm } from "./core-form.js";
@@ -57,12 +58,19 @@ export function BaseOutfit() {
   const value = doc ? wornOutfit(doc) : outfits[0];
   const field = useActField(session, value);
   if (!doc) return null;
+  const change = activeDraft(state)?.changes.find(
+    ({ path }) => path[0] === "features" && path[1] === outfitWardrobe.id,
+  );
+  const pending =
+    change?.after === undefined
+      ? undefined
+      : outfitWardrobe.read({ [outfitWardrobe.id]: change.after })?.outfit;
   return (
     <ChoiceField
       label="Base outfit"
       items={outfits}
-      value={field.value}
-      draft={field.drafting ? "draft" : undefined}
+      value={field.drafting ? field.value : (pending ?? field.value)}
+      draft={field.drafting || pending ? "draft" : undefined}
       onChange={(next, source) => {
         const summary = "Wear " + next;
         if (field.preview(next, source) || session.isTrusted(source.event)) {
@@ -72,6 +80,7 @@ export function BaseOutfit() {
                 commit(
                   {
                     type: "edit",
+                    summary,
                     ops: outfitOps(doc, chooseWardrobe(doc, next)),
                   },
                   summary,
@@ -154,8 +163,9 @@ export function GarmentLayers() {
     () => {},
     [doc?.id, garment?.id, state.inspect?.revision].join(":"),
   );
-  if (!doc || !garment) return null;
-  const style = outfitLayers.read(doc.features)?.layers[garment.id];
+  if (!doc || !garment) return <p>Cut a garment to control its visibility, overdye and order.</p>;
+  const layers = outfitLayers.read(doc.features)?.layers;
+  const style = layers?.[garment.id];
   const f = section("Layer");
   const visibility = f.choose(
     "Visibility",
@@ -181,7 +191,9 @@ export function GarmentLayers() {
     <div className="core-fields">
       <ChoiceField
         label="Garment layer"
-        items={garments.map(({ id, label }) => ({ value: id, label }))}
+        items={garments
+          .sort((a, b) => (layers?.[a.id]?.order ?? 0) - (layers?.[b.id]?.order ?? 0))
+          .map(({ id, label }) => ({ value: id, label }))}
         value={garment.id}
         draft={draft}
         onChange={setLayer}

@@ -60,6 +60,7 @@ export async function verifyWardrobe(page: Page, directory: string) {
   await edit(click("Add piece"));
   await edit(click("Wear earlier"));
   assert.match(await page.getByRole("combobox", { name: "Tailored layer" }).innerText(), /Boots/);
+  await section(page, "Edit selected layer");
   await edit(setColour("Colour", "#972738"));
   await after("17-after-tailoring", initial);
   const tailored = await shot("41-before-base");
@@ -67,13 +68,13 @@ export async function verifyWardrobe(page: Page, directory: string) {
   await after("41-after-pressure-suit", tailored);
   await edit(select("Base outfit", "Base layer"));
   await edit(select("Base outfit", "Work clothes"));
-  await press(page, "Tailored pieces");
   await section(page, "Garments");
   const beforeCut = await shot("42-before-cut");
   for (const kind of ["Cape", "Poncho", "Tabard", "Skirt"]) {
+    await section(page, "Garments");
     await select("Garment cut", kind);
     await edit(click("Cut garment"));
-    await section(page, "Garment layers");
+    await section(page, "Layers");
     assert.match(
       await page.getByRole("combobox", { name: "Garment layer", exact: true }).innerText(),
       new RegExp(kind),
@@ -118,16 +119,20 @@ export async function verifyWardrobe(page: Page, directory: string) {
   await section(page, "Saved outfits");
   await get("New outfit name").fill("Travel clothes");
   await edit(click("Save outfit"));
+  await section(page, "Layers");
   await setColour("Overdye", "#cd9c55");
   await edit(click("Apply layer"));
+  await section(page, "Saved outfits");
   await edit(click("Update outfit"));
   await edit(select("Base outfit", "Anatomy"));
   const bare = await shot("45-before-wear");
+  await section(page, "Saved outfits");
   await edit(click("Wear outfit"));
   assert.match(
     await page.getByRole("combobox", { name: "Base outfit" }).innerText(),
     /Work clothes/,
   );
+  await section(page, "Layers");
   assert.match(await page.getByRole("button", { name: "Choose overdye" }).innerText(), /#cd9c55/);
   assert.equal(await get("Layer order").inputValue(), "4");
   await after("45-after-wear", bare);

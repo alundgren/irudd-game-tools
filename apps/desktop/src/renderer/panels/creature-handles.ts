@@ -62,6 +62,7 @@ export function planHandles(
     const nodes = get().map((h) =>
       el("button", { className: "creature-handle " + h.kind, title: h.label }),
     );
+    const offsets: number[] = [];
     function release() {
       cancelAnimationFrame(frame);
       frame = 0;
@@ -107,13 +108,23 @@ export function planHandles(
       const edgeOn = Math.abs(axes().forward[2]) > 0.89 && !held;
       hint.hidden = !edgeOn;
       overlay.hidden = hot < 0 && !held;
+      const shownPoints: [number, number][] = [];
       for (const [i, h] of get().entries()) {
         const node = nodes[i];
         if (!node) continue;
         node.hidden = edgeOn;
         if (edgeOn) continue;
-        const v = held?.index === i ? held.value : h.value,
-          [x, y] = project(h.point(v));
+        const v = held?.index === i ? held.value : h.value;
+        const [x, projectedY] = project(h.point(v));
+        let y = projectedY;
+        if (h.kind === "girth") {
+          if (held) y += offsets[i] ?? 0;
+          else {
+            while (shownPoints.some(([left, top]) => Math.hypot(left - x, top - y) < 17)) y -= 17;
+            offsets[i] = y - projectedY;
+          }
+        }
+        shownPoints.push([x, y]);
         node.style.left = x + "px";
         node.style.top = y + "px";
         if ((held?.index ?? hot) !== i) continue;

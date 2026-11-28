@@ -1,11 +1,4 @@
-import {
-  choose,
-  createCreature,
-  namedPart,
-  openExample,
-  partItem,
-  selectPart,
-} from "./core-controls.js";
+import { choose, createCreature, namedPart, openExample, selectPart } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -626,7 +619,7 @@ try {
   await openExample(page, "feline-worker");
   await page.locator('[data-stage="draft"]').waitFor();
   const muzzleId = "p-muzzle";
-  await partItem(page, muzzleId).waitFor({ state: "attached" });
+  await page.locator('.shell-outliner [data-part-id="p-muzzle"]').waitFor({ state: "attached" });
   await quiet();
   await completed([
     ["setCameraPreset", "portrait"],

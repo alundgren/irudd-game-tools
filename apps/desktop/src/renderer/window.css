@@ -1071,7 +1071,13 @@ html[data-workshop-theme] body {
   background: var(--phosphor);
 }
 
-.shell-name-edit,
+.shell-name-edit {
+  display: grid;
+  gap: 8px;
+  padding-top: 8px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .shell-console {
   border-top: 1px solid var(--line);
   display: grid;

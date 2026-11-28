@@ -116,8 +116,13 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
   assert.equal((await current()).skin, start.skin);
   await page.screenshot({ path: join(directory, "adult-appearance.png") });
   await tab(page, "Wear");
+  const newLook = page
+    .locator('[data-slot="popover-content"]')
+    .getByRole("button", { name: "Try new look", exact: true });
+  await click("Try new look");
   await choose(page, "New looks lean", "Workwear");
-  await change(click("Try a new outfit and hairstyle"), "08-new-look");
+  await change(newLook.click(), "08-new-look");
+  await page.keyboard.press("Escape");
   const look = await current();
   assert.notEqual(look.style.outfit, start.style.outfit);
   assert.notEqual(look.style.hair, start.style.hair);
@@ -135,9 +140,10 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
   assert.deepEqual(await current(), look);
   await tab(page, "Refine");
   await tab(page, "Wear");
-  await change(click("Show base shape"), "12-base");
+  const baseShape = page.getByRole("switch", { name: "Show base shape", exact: true });
+  await change(baseShape.click(), "12-base");
   assert.equal((await current()).outfit, "Anatomy");
-  await change(click("Show current outfit"), "13-outfit");
+  await change(baseShape.click(), "13-outfit");
   assert.deepEqual(await current(), look);
   await tab(page, "Hair");
   await change(choose(page, "Hairstyle", "Side-swept pixie"), "14-hairstyle");
@@ -200,8 +206,11 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
   await page
     .getByRole("textbox", { name: "Random choices" })
     .fill("skin = #9d735b | #745241\noutfit = Smart | Festive");
-  await choose(page, "Variation range", "subtle");
-  await click("Draw direction");
+  await choose(page, "Variation range", "Subtle");
+  await page
+    .getByRole("complementary", { name: "Inspector" })
+    .getByRole("button", { name: "Draw variation", exact: true })
+    .click();
   const chosen = await page
     .getByRole("region", { name: "Drawn direction" })
     .locator("[data-workshop-switch-label]")
@@ -210,6 +219,7 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
   assert.ok(chosenSkin);
   await tab(page, "Refine");
   await tab(page, "Wear");
-  await change(click("Try a new outfit and hairstyle"), "22-deck-look");
+  await click("Try new look");
+  await change(newLook.click(), "22-deck-look");
   assert.equal((await current()).skin, chosenSkin);
 }

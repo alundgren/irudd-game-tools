@@ -1,4 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { createParts } from "@ui-sdk/react/primitive";
 import { definePrimitive } from "@ui-sdk/core";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
@@ -29,10 +30,10 @@ const compared = [
   { value: "deviation", label: "Deviation map" },
 ];
 const cameraAngles = [
-  [0, "Front"],
+  [0, "Front comparison"],
   [0.62, "Three-quarter"],
-  [1.5708, "Side"],
-  [3.1416, "Back"],
+  [1.5708, "Side comparison"],
+  [3.1416, "Back comparison"],
 ] as const;
 
 const fittingSurface = definePrimitive({
@@ -64,11 +65,13 @@ const { Root: FittingSurface } = createParts(fittingSurface, { root: "div" });
 
 export function FittingRoom({
   opening,
+  currentOpening = opening,
   close,
   family = false,
   references,
 }: {
   opening: FittingOpening;
+  currentOpening?: FittingOpening;
   close: () => void;
   family?: boolean;
   references: FittingReferences;
@@ -98,6 +101,43 @@ export function FittingRoom({
     return () => next.dispose();
   }, [api, session, opening, store, references]);
   const current = room?.read();
+  const stale = !!current && current.revision !== currentOpening.base.revision;
+  const transaction = useRef<{ applied: boolean; fields: Set<string> } | undefined>(undefined);
+  const [draftFields, setDraftFields] = useState<ReadonlySet<string>>(() => new Set());
+  function stageChange(source: ActionSource, change: () => void | Promise<void>, key?: string) {
+    if (!room) return;
+    void session
+      .runEdit(
+        (_commit, agent) => {
+          if (agent && !transaction.current) {
+            const snapshot = room.snapshot();
+            const act = { applied: false, fields: new Set<string>() };
+            transaction.current = act;
+            session.resetFieldAfterAct(() => {
+              transaction.current = undefined;
+              if (!act.applied) room.restore(snapshot);
+              setDraftFields(new Set());
+            });
+          }
+          if (agent && key && transaction.current) {
+            transaction.current.fields.add(key);
+            setDraftFields(new Set(transaction.current.fields));
+          }
+          const result = change();
+          if (result instanceof Promise)
+            return result.then(() => {
+              if (agent) flushSync(refresh);
+            });
+          refresh();
+          return Promise.resolve(result);
+        },
+        source,
+        false,
+      )
+      .catch(report);
+  }
+  const draft = (key: string) => (draftFields.has(key) ? ("draft" as const) : undefined);
+  const actions = { stage: stageChange, draft };
   const [drop, setDrop] = useState(false);
   return (
     <Dialog
@@ -122,9 +162,10 @@ export function FittingRoom({
                   id="hfit-views"
                   aria-label="Comparison view"
                   value={current.mode}
+                  data-state={draft("comparison")}
                   disabled={current.disabled("views")}
-                  onValueChange={(value) => {
-                    if (value) room.compare(value);
+                  onValueChange={(value, source) => {
+                    if (value) stageChange(source, () => room.compare(value), "comparison");
                   }}
                 >
                   {compared.map(({ value, label }) => (
@@ -152,7 +193,10 @@ export function FittingRoom({
               id="hfit-stage"
               aria-label="Comparison surface"
               available={!!current?.tool && !current.busy}
-              mark={(u, v) => room?.placeMark(u, v)}
+              mark={(u, v) =>
+                stageChange({ source: "agent" }, () => room?.placeMark(u, v), "surface")
+              }
+              data-state={draft("surface")}
               className={drop ? "hfit-drop" : ""}
               onDragOver={(event) => {
                 event.preventDefault();
@@ -199,25 +243,43 @@ export function FittingRoom({
                 </>
               )}
             </FittingSurface>
-            {room && current && <FittingViewControls room={room} />}
+            {room && current && <FittingViewControls room={room} actions={actions} />}
           </div>
-          {room && current && <FittingControls room={room} family={family} />}
+          {room && current && <FittingControls room={room} family={family} actions={actions} />}
         </div>
         <footer className="family-dialog-bar hfit-foot">
           <p id="hfit-note" role="status">
             {current?.text["note"]}
           </p>
+          {stale && (
+            <ActionButton
+              disabled={current.busy}
+              onClick={(event) => {
+                if (session.isTrusted(event.nativeEvent)) room?.rebase(currentOpening);
+              }}
+              yoursOnly
+            >
+              Rebase staged fitting
+            </ActionButton>
+          )}
           <ActionButton
             id="hfit-apply"
             tier={1}
             tone="primary"
-            disabled={!current || current.disabled("apply")}
+            disabled={!current || stale || current.disabled("apply")}
             onClick={(event) => {
               if (!room) return;
               void session
-                .runEdit((commit, agent) => room.apply(commit, agent ? () => {} : close), {
-                  event: event.nativeEvent,
-                })
+                .runEdit(
+                  (commit, agent) =>
+                    room.apply(commit, () => {
+                      if (!agent) close();
+                      else if (transaction.current) transaction.current.applied = true;
+                    }),
+                  {
+                    event: event.nativeEvent,
+                  },
+                )
                 .catch(report);
             }}
           >
@@ -232,13 +294,15 @@ export function FittingRoom({
 type Room = ReturnType<typeof createFittingRoom>;
 type Values = ReturnType<Room["read"]>["values"];
 type Keys<T> = { [K in keyof Values]: Values[K] extends T ? K : never }[keyof Values];
+type RoomActions = {
+  stage: (source: ActionSource, change: () => void | Promise<void>, key?: string) => void;
+  draft: (key: string) => "draft" | undefined;
+};
 
-function useRoomFields(room: Room) {
-  const { session } = useWorkshopWindow();
-  const { report } = useCoreEdit();
+function useRoomFields(room: Room, actions: RoomActions) {
   const view = room.read();
   function update<K extends keyof Values>(key: K, value: Values[K], source: ActionSource) {
-    void session.runEdit(() => room.update(key, value), source, false).catch(report);
+    actions.stage(source, () => room.update(key, value), key);
   }
   function choice(key: Keys<string>, label: string, items: readonly Choice[]) {
     return (
@@ -246,6 +310,7 @@ function useRoomFields(room: Room) {
         label={label}
         items={items}
         value={view.values[key]}
+        draft={actions.draft(key)}
         disabled={view.disabled(key)}
         onChange={(value, source) => update(key, value, source)}
       />
@@ -256,6 +321,7 @@ function useRoomFields(room: Room) {
       <NumberField
         label={label}
         value={view.values[key]}
+        draft={actions.draft(key)}
         min={min}
         max={max}
         step={step}
@@ -273,6 +339,7 @@ function useRoomFields(room: Room) {
         label={label}
         aria-label={label}
         checked={view.values[key]}
+        data-state={actions.draft(key)}
         disabled={view.disabled(key)}
         onCheckedChange={(value, source) => update(key, value, source)}
       />
@@ -286,11 +353,7 @@ function useRoomFields(room: Room) {
           ["mask", "prop", "feature", "landmarks"].includes(key) ? view.tool === key : undefined
         }
         disabled={view.disabled(key)}
-        onClick={(event) => {
-          void session
-            .runEdit(() => room.act(key), { event: event.nativeEvent }, false)
-            .catch(report);
-        }}
+        onClick={(event) => actions.stage({ event: event.nativeEvent }, () => room.act(key))}
       >
         {view.labels[key] ?? label}
       </ActionButton>
@@ -299,8 +362,8 @@ function useRoomFields(room: Room) {
   return { view, choice, number, toggle, action };
 }
 
-function FittingViewControls({ room }: { room: Room }) {
-  const { view, choice, toggle, number } = useRoomFields(room);
+function FittingViewControls({ room, actions }: { room: Room; actions: RoomActions }) {
+  const { view, choice, toggle, number } = useRoomFields(room, actions);
   return (
     <div className="hfit-bar">
       {choice("frame", "Frame", regionItems)}
@@ -315,8 +378,16 @@ function FittingViewControls({ room }: { room: Room }) {
   );
 }
 
-function FittingControls({ room, family = false }: { room: Room; family?: boolean }) {
-  const { view, choice, toggle, number, action } = useRoomFields(room);
+function FittingControls({
+  room,
+  actions,
+  family = false,
+}: {
+  room: Room;
+  actions: RoomActions;
+  family?: boolean;
+}) {
+  const { view, choice, toggle, number, action } = useRoomFields(room, actions);
   const { text, shown } = view;
   return (
     <div className="hfit-panel core-fields">
@@ -340,7 +411,7 @@ function FittingControls({ room, family = false }: { room: Room; family?: boolea
           {text["facts"]}
         </p>
         {shown("head-tools") && text["landmark-instruction"] && (
-          <CoreSection title="Head measurements">
+          <CoreSection title="Head alignment and masking">
             {action("landmarks", "Match three landmarks")}
             <p aria-live="polite">{text["landmark-instruction"]}</p>
             {action("mask", "Hide parts that are not skin")}
@@ -436,7 +507,13 @@ function FittingControls({ room, family = false }: { room: Room; family?: boolea
                       <td>
                         <ActionButton
                           aria-label={"Remove the mark for " + cells[0]}
-                          onClick={() => room.removeMark(id)}
+                          onClick={(event) =>
+                            actions.stage(
+                              { event: event.nativeEvent },
+                              () => room.removeMark(id),
+                              "surface",
+                            )
+                          }
                         >
                           Remove
                         </ActionButton>
@@ -455,7 +532,10 @@ function FittingControls({ room, family = false }: { room: Room; family?: boolea
                     aria-label={key}
                     checked={checked}
                     disabled={view.busy || !free}
-                    onCheckedChange={(value) => room.toggleProportion(key, value)}
+                    data-state={actions.draft(key)}
+                    onCheckedChange={(value, source) =>
+                      actions.stage(source, () => room.toggleProportion(key, value), key)
+                    }
                   />
                 ))}
                 <p>{text["prop-kept"]}</p>

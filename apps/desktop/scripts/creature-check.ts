@@ -128,10 +128,10 @@ export async function verifyCreatures(
     await click("Hide drag handles");
   });
   await section(page, "Limb groups");
-  await choose(page, "New limb kind", "tentacle");
+  await choose(page, "New limb kind", "Tentacle");
   await compare("21-limb-group", () => edit(() => click("Add limb group")));
   await section(page, "Back growth");
-  await choose(page, "Back growth", "shingles");
+  await choose(page, "Back growth", "Shingles");
   await page.getByRole("switch", { name: "shoulder spikes", exact: true }).click();
   await compare("21-back-growth", () => edit(() => click("Apply back")));
   await tab(page, "Variation");
@@ -139,9 +139,13 @@ export async function verifyCreatures(
   await page
     .getByRole("textbox", { name: "Random choices" })
     .fill("family = swimmer | mantis\ncoat = scutes | wet skin\nskin = #347999 | #ab785d");
-  await choose(page, "Variation range", "subtle");
-  await click("Draw direction");
+  await choose(page, "Variation range", "Subtle");
+  await page
+    .getByRole("complementary", { name: "Inspector" })
+    .getByRole("button", { name: "Draw variation", exact: true })
+    .click();
   await tab(page, "Body plan");
+  await section(page, "Shuffle");
   await choose(page, "Shuffle scope", "Head");
   await compare("22-shuffle-head", () => edit(() => click("Shuffle region")));
   for (const scope of ["Equipment", "Worn layers"]) {
@@ -152,8 +156,11 @@ export async function verifyCreatures(
   await tab(page, "Surface");
   await section(page, "Coat");
   await compare("23-coat-generation", () => edit(() => click("Redraw creature coat")));
-  await choose(page, "Coat family", "pelt");
-  await choose(page, "Markings", "Bands");
+  await section(page, "Pattern");
+  await choose(page, "Coat family", "Pelt");
+  await section(page, "Markings");
+  await choose(page, "Marking pattern", "Bands");
+  await section(page, "Colours");
   await tint(page, "Hide colour", "#ae5132");
   await compare("23-markings", () => edit(() => click("Apply coat and colours")));
   await page.screenshot({ path: join(directory, "creature-refine.png") });
