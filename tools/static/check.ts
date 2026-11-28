@@ -591,6 +591,7 @@ const compilerOptions = new Set([
   "module",
   "moduleResolution",
   "moduleDetection",
+  "jsx",
   "verbatimModuleSyntax",
   "erasableSyntaxOnly",
   "resolveJsonModule",
@@ -645,6 +646,13 @@ function checkOptions(
   for (const name of Object.keys(options)) {
     if (!compilerOptions.has(name) && !forbiddenOptions.includes(name))
       add(`${name} is outside the read-only compiler option policy`);
+  }
+  if (!sameOption(options["jsx"], program.jsx)) {
+    add(
+      program.jsx
+        ? `jsx must be ${JSON.stringify(program.jsx)}`
+        : "jsx is only allowed in desktop UI programs",
+    );
   }
   const lib = stringArray(options["lib"]);
   const types = stringArray(options["types"]);
