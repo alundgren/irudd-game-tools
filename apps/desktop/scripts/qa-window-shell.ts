@@ -323,7 +323,10 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       ] as const) {
         await running.notifyUpdate(status);
         await page.locator(`.shell-brand[data-update="${status.phase}"]`).waitFor();
-        await page.getByText(status.message, { exact: true }).filter({ visible: true }).waitFor();
+        await page
+          .getByRole("region", { name: "Notifications" })
+          .getByText(status.message, { exact: true })
+          .waitFor();
       }
       await running.notifyUpdate({ phase: "unmanaged", message: "Local build" });
     }
