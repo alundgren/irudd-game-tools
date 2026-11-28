@@ -1,5 +1,5 @@
 import { decodeWith } from "@irudd/document";
-import type { ActionDefinition } from "@irudd/workshop/actions";
+import { exposedActions, mcpDescription, type ActionDefinition } from "@irudd/workshop/actions";
 import { WorkshopError } from "@irudd/workshop/client";
 import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import {
@@ -20,29 +20,63 @@ export const text = (value: string, isError = false): CallToolResult => ({
 export const json = (summary: string, value: unknown, isError = false): CallToolResult =>
   text(`${summary}\n\n${JSON.stringify(value, null, 2)}`, isError);
 
-interface BoundAction {
+export interface BoundAction {
   readonly action: ActionDefinition;
   readonly tool: Tool;
   call(input: unknown, signal: AbortSignal): Promise<CallToolResult>;
+}
+
+function propertyDescriptions(properties: object): Record<string, object> {
+  return Object.fromEntries(
+    Object.entries(properties).map(([key, field]: [string, unknown]): [string, object] => {
+      if (typeof field !== "object" || field === null)
+        throw new Error(`Expected an object schema for MCP parameter ${key}.`);
+      if (!("allOf" in field) || !Array.isArray(field.allOf)) return [key, field];
+      const { allOf, ...shape } = field;
+      const annotation = allOf.find(
+        (branch: unknown): branch is { readonly description: string } =>
+          typeof branch === "object" &&
+          branch !== null &&
+          "description" in branch &&
+          typeof branch.description === "string" &&
+          Object.keys(branch).length === 1,
+      );
+      if (!annotation) return [key, field];
+      const constraints = allOf.filter((branch: unknown) => branch !== annotation);
+      return [
+        key,
+        {
+          ...shape,
+          description: annotation.description,
+          ...(constraints.length ? { allOf: constraints } : {}),
+        },
+      ];
+    }),
+  );
 }
 
 export function actionTool<S extends Schema.Decoder<unknown>>(
   action: ActionDefinition<S>,
   run: (input: S["Type"], signal: AbortSignal) => Promise<CallToolResult>,
 ): BoundAction {
+  assertMcpAction(action);
   const { schema, definitions } = Schema.toJsonSchemaDocument(action.input, {
     onExcessProperty: "error",
   });
+  const properties = schema["properties"];
   const readOnly = action.permission === "read" || action.permission === "render";
   return {
     action,
     tool: {
       name: action.name,
       title: action.title,
-      description: action.description,
+      description: mcpDescription(action),
       inputSchema: {
-        ...schema,
+        ...(schema["type"] === "object" ? schema : { properties: {}, additionalProperties: false }),
         type: "object",
+        ...(typeof properties === "object" && properties !== null
+          ? { properties: propertyDescriptions(properties) }
+          : {}),
         ...(Object.keys(definitions).length > 0 ? { $defs: definitions } : {}),
       },
       annotations: {
@@ -82,7 +116,26 @@ export function actionTool<S extends Schema.Decoder<unknown>>(
   };
 }
 
-export function registerActions(server: Server, actions: ReadonlyArray<BoundAction>): void {
+function assertMcpAction(action: ActionDefinition): void {
+  if (action.pending || !action.mcp) throw new Error(`${action.name} is unavailable on MCP.`);
+}
+
+export function catalogTools(bindings: ReadonlyArray<BoundAction>): ReadonlyArray<BoundAction> {
+  const byAction = new Map(bindings.map((binding) => [binding.action, binding]));
+  if (byAction.size !== bindings.length) throw new Error("Workshop MCP actions must be unique.");
+  const listed = exposedActions("mcp").map((action) => {
+    const binding = byAction.get(action);
+    if (!binding) throw new Error(`${action.name} has no MCP handler.`);
+    byAction.delete(action);
+    return binding;
+  });
+  if (byAction.size !== 0) throw new Error("Found an MCP handler outside the exposed catalog.");
+  return listed;
+}
+
+export function registerActions(server: Server, bindings: ReadonlyArray<BoundAction>): void {
+  for (const { action } of bindings) assertMcpAction(action);
+  const actions = catalogTools(bindings);
   const byName = new Map(actions.map((action) => [action.tool.name, action]));
   if (byName.size !== actions.length) throw new Error("Workshop MCP action names must be unique.");
   server.setRequestHandler(ListToolsRequestSchema, () => ({

@@ -2,13 +2,11 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { workshopInstructions } from "@irudd/workshop/actions";
+import { exposedActions, workshopInstructions } from "@irudd/workshop/actions";
 import { registerActions } from "./actions.js";
 import { ChannelBridge, channelCapability, newChannelInstance } from "./channel.js";
 import { HostConnection, localAgent } from "./connection.js";
-import { reviewTools } from "./review.js";
-import { artTools } from "./art.js";
-import { documentTools } from "./tools.js";
+import { actionBindings } from "./registry.js";
 import { buildId } from "./build.js";
 
 const usage = `Usage: irudd mcp [--credential <file> | --project <dir>] [--agent <id>] [--channel [--server <name>]]
@@ -77,18 +75,14 @@ const host = new HostConnection(
       },
   process.env["IRUDD_STATE_DIR"],
 );
-const tools = [...documentTools(host), ...reviewTools(host), ...artTools(host)];
 const server = new Server(
   { name: "irudd-workshop", version: buildId() },
   {
     capabilities: { tools: {} },
-    instructions: workshopInstructions(
-      tools.map(({ action }) => action),
-      "mcp",
-    ),
+    instructions: workshopInstructions(exposedActions("mcp"), "mcp"),
   },
 );
-registerActions(server, tools);
+registerActions(server, actionBindings(host));
 const transport = new StdioServerTransport();
 
 let bridge: ChannelBridge | undefined;

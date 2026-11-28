@@ -294,7 +294,6 @@ export const steeringVerbs: ReadonlyArray<Verb> = [
   ),
   {
     ...actionVerb(actions.inbox),
-    args: "",
     options: {
       all: { type: "boolean", help: "Include acknowledged messages." },
       after: { type: "string", value: "seq", help: "Only messages after this sequence number." },
@@ -316,7 +315,6 @@ export const steeringVerbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.acknowledge),
-    args: "<message-id>",
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -338,7 +336,6 @@ export const steeringVerbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.applied),
-    args: "<message-id>",
     options: {
       doc: { type: "string", value: "doc-id", help: "The document you changed." },
       "request-id": { type: "string", value: "id", help: "The request ID of your change." },
@@ -365,7 +362,6 @@ export const steeringVerbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.propose),
-    args: "<doc-id> <proposal-id>",
     details:
       'Example: irudd propose doc-marsh01 prop-brow --base head --summary "Heavier brow" --op \'{"op":"feature.set","feature":"character.appearance","value":{…}}\'',
     options: {

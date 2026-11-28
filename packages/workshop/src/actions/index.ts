@@ -1,2 +1,2 @@
 export * from "./catalog.js";
-export { workshopInstructions } from "./guide.js";
+export { cliHelpRow, workshopInstructions, wrapCliText } from "./guide.js";

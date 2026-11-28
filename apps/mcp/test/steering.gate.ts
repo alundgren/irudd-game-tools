@@ -212,8 +212,16 @@ test(
       timings["send to channel notification"] = Date.now() - t;
       assert.equal(pushes[0]?.meta["message_id"], messageId);
       assert.match(pushes[0]?.content ?? "", /Build on my foreleg rename\./);
-      assert.match(pushes[0]?.content ?? "", new RegExp(`ack ${messageId}`));
-      assert.ok(pushes[0]?.content.includes(actions.document.description));
+      const prompt = pushes[0]?.content ?? "";
+      assert.ok(prompt.includes(`${actions.acknowledge.name} ${JSON.stringify({ messageId })}`));
+      assert.ok(prompt.includes(`${actions.document.name} ${JSON.stringify({ documentId: doc })}`));
+      assert.ok(
+        prompt.includes(
+          `${actions.changes.name} ${JSON.stringify({ documentId: doc, since: field(sent.value, "cursor", "since"), by: "human" })}`,
+        ),
+      );
+      assert.match(prompt, /do not start another conversation or agent/);
+      assert.doesNotMatch(prompt, /--credential|irudd (?:show|ack|changes)/);
       const accepted = await until(
         () => cliJson("message", messageId),
         (m) => field(m.value, "status") === "host-accepted",

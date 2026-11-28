@@ -1,7 +1,7 @@
 import { Effect, Option, Schema } from "effect";
 import { createHash } from "node:crypto";
 import { Actor, type JournalEntry } from "@irudd/document";
-import { steeringPrompt } from "../actions/guide.js";
+import { steeringPrompt, type SteeringPromptTransport } from "../actions/guide.js";
 import type { Project } from "../contract/project.js";
 import {
   steeringStatus,
@@ -66,7 +66,7 @@ export interface SteeringOptions {
   readonly retryBaseMs?: number;
   readonly instructions?: (
     message: SteeringMessage,
-    cli: { readonly irudd: string; readonly cred: string },
+    transport: SteeringPromptTransport,
   ) => ReadonlyArray<string> | undefined;
 }
 
@@ -800,11 +800,16 @@ export class Steering {
   }
 
   prompt(message: SteeringMessage): string {
-    const { agentCommand: irudd } = this.options;
-    const credential = this.options.credentialFile(message.agent);
-    const cred = `--credential "${credential}"`;
-    const special = this.options.instructions?.(message, { irudd, cred });
-    return steeringPrompt(message, this.options.project.info, irudd, credential, special);
+    const transport: SteeringPromptTransport =
+      message.route.transport === "claude-channel"
+        ? { kind: "mcp" }
+        : {
+            kind: "cli",
+            irudd: this.options.agentCommand,
+            credential: this.options.credentialFile(message.agent),
+          };
+    const special = this.options.instructions?.(message, transport);
+    return steeringPrompt(message, this.options.project.info, transport, special);
   }
 
   private meta(message: SteeringMessage): Record<string, string> {

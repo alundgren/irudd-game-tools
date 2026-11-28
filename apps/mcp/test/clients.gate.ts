@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { actions } from "@irudd/workshop/actions";
+import { actions, mcpDescription } from "@irudd/workshop/actions";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
@@ -169,13 +169,23 @@ test(
       await client.connect(transport);
       mark("mcp initialize", t);
       assert.equal(client.getServerVersion()?.name, "irudd-workshop");
-      const listed = (await client.listTools()).tools;
+      const discovery = await client.listTools();
+      const instructions = client.getInstructions() ?? "";
+      const listBytes = Buffer.byteLength(JSON.stringify(discovery));
+      const instructionBytes = Buffer.byteLength(instructions);
+      assert.ok(listBytes <= 65_000, `tools/list is ${listBytes} bytes`);
+      assert.ok(
+        instructionBytes > 0 && instructionBytes < 2_000,
+        `instructions are ${instructionBytes} bytes`,
+      );
+      assert.doesNotMatch(instructions, /credential/i);
+      assert.match(instructions, /read_document/);
+      const listed = discovery.tools;
       const tools = listed.map((x) => x.name).sort();
       assert.equal(
         listed.find((tool) => tool.name === actions.document.name)?.description,
-        actions.document.description,
+        mcpDescription(actions.document),
       );
-      assert.ok(client.getInstructions()?.includes(actions.document.description));
       assert.match(
         JSON.stringify(listed.find((tool) => tool.name === actions.edit.name)?.inputSchema),
         /part\.rename/,

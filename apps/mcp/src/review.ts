@@ -1,5 +1,11 @@
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { actions, reviewInlineDefault } from "@irudd/workshop/actions";
+import {
+  actions,
+  reviewInlineDefault,
+  reviewPixelRatioDefault,
+  reviewPresetDefault,
+  reviewWidthDefault,
+} from "@irudd/workshop/actions";
 import { readArtifact } from "@irudd/workshop/client";
 import type { InspectReviewView } from "@irudd/workshop/wire";
 import { actionTool, json, text } from "./actions.js";
@@ -32,7 +38,7 @@ export function reviewTools(host: HostConnection) {
     actionTool(actions.reviewExport, async (args) => {
       const view = await host.call("review.export", {
         documentId: args.documentId,
-        preset: args.preset ?? "clay",
+        preset: args.preset ?? reviewPresetDefault,
         ...(args.revision === undefined ? {} : { revision: args.revision }),
         ...(args.wardrobe ? { wardrobe: true } : {}),
       });
@@ -42,16 +48,16 @@ export function reviewTools(host: HostConnection) {
       );
     }),
     actionTool(actions.reviewInspect, async (args) => {
-      const width = args.width ?? 512;
+      const width = args.width ?? reviewWidthDefault;
       const view = await host.call("review.inspect", {
         documentId: args.documentId,
-        preset: args.preset ?? "clay",
+        preset: args.preset ?? reviewPresetDefault,
         ...(args.revision === undefined ? {} : { revision: args.revision }),
         ...(args.sheets ? { sheets: args.sheets } : {}),
         ...(args.shots?.length ? { shots: args.shots } : {}),
         width,
         height: args.height ?? width,
-        pixelRatio: args.pixelRatio ?? 2,
+        pixelRatio: args.pixelRatio ?? reviewPixelRatioDefault,
         ...(args.light === undefined ? {} : { light: args.light }),
       });
       const shown = view.images.slice(0, args.inline ?? reviewInlineDefault);

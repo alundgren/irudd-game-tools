@@ -1,4 +1,4 @@
-import { actions } from "@irudd/workshop/actions";
+import { actions, type ActionDefinition } from "@irudd/workshop/actions";
 import fs from "node:fs";
 import { isJson, isJsonArray, type Json } from "@irudd/document";
 import {
@@ -39,18 +39,23 @@ export interface Verb {
   readonly args: string;
   readonly summary: string;
   readonly details?: string;
-  readonly subcommands?: ReadonlyArray<Pick<Verb, "name" | "summary">>;
+  readonly action?: ActionDefinition;
+  readonly subcommands?: ReadonlyArray<CliActionVerb>;
   readonly options: Readonly<
     Record<string, OptionSpec & { readonly help: string; readonly value?: string }>
   >;
   readonly run: (context: Context) => Promise<number>;
 }
 
-export function actionVerb(action: {
-  readonly cli: string;
-  readonly description: string;
-}): Pick<Verb, "name" | "summary"> {
-  return { name: action.cli, summary: action.description };
+type CliActionVerb = Pick<Verb, "name" | "args" | "summary" | "details"> & {
+  readonly action: ActionDefinition;
+};
+
+export function actionVerb(
+  action: ActionDefinition & { readonly cli: string; readonly cliArgs: string },
+): CliActionVerb {
+  if (action.pending) throw new Error(`${action.cli} is unavailable on the CLI.`);
+  return { action, name: action.cli, args: action.cliArgs, summary: action.summary };
 }
 
 export const requestOption = {
@@ -197,7 +202,6 @@ async function proposalVersion(
 export const verbs: ReadonlyArray<Verb> = [
   {
     ...actionVerb(actions.status),
-    args: "",
     options: {},
     run: async (context) => {
       const endpoint = readEndpoint(
@@ -224,7 +228,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.starters),
-    args: "",
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -235,7 +238,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.documents),
-    args: "",
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -246,7 +248,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.create),
-    args: "<doc-id>",
     details:
       "Document IDs look like doc-marsh01. Without options this uses the frame-creature starter's default preset.",
     options: {
@@ -316,7 +317,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.document),
-    args: "<doc-id>",
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -327,7 +327,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.history),
-    args: "<doc-id>",
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -338,7 +337,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.changes),
-    args: "<doc-id>",
     options: {
       since: { type: "string", value: "rev", help: "Revisions after this one (default 0)." },
       by: { type: "string", value: "human|agent", help: "Only revisions by this kind of actor." },
@@ -359,7 +357,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.diff),
-    args: "<doc-id> <from> <to>",
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -378,7 +375,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.edit),
-    args: "<doc-id>",
     details:
       'Example: irudd edit doc-marsh01 --base 1 --op \'{"op":"part.rename","part":"p-head","label":"Skull"}\'',
     options: {
@@ -415,7 +411,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.rename),
-    args: "<doc-id> <part-id> <label>",
     options: { ...baseOption, ...requestOption },
     run: (context) =>
       withClient(context, async (c) => {
@@ -434,7 +429,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.steer),
-    args: "<doc-id>",
     details:
       "Example: irudd steer doc-marsh01 --base head --set tail.length=1.2 --set legs.pairs=3",
     options: {
@@ -471,7 +465,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.upgrade),
-    args: "<doc-id>",
     options: { ...baseOption, ...requestOption },
     run: (context) =>
       withClient(context, async (c) => {
@@ -497,7 +490,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.proposals),
-    args: "<doc-id>",
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -508,7 +500,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.preview),
-    args: "<doc-id> <proposal-id>",
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -552,8 +543,7 @@ export const verbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    ...actionVerb(actions.withdraw),
-    args: "<doc-id> <proposal-id>",
+    ...actionVerb(actions.reject),
     options: { ...baseOption, ...requestOption },
     run: (context) =>
       withClient(context, async (c) => {
@@ -595,7 +585,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.receipt),
-    args: "<doc-id> <request-id>",
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -668,7 +657,6 @@ export const verbs: ReadonlyArray<Verb> = [
   },
   {
     ...actionVerb(actions.watch),
-    args: "[doc-id]",
     options: {},
     run: async (context) => {
       const c = await client(context);

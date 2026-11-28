@@ -11,7 +11,12 @@ import {
 
 export interface ActionDefinition<S extends Schema.Decoder<unknown> = Schema.Decoder<unknown>> {
   readonly name: string;
+  readonly mcp?: true;
   readonly cli?: string;
+  readonly cliArgs?: string;
+  readonly cliDescription?: string;
+  readonly cliAudience?: "agent";
+  readonly summary: string;
   readonly title: string;
   readonly description: string;
   readonly input: S;
@@ -20,6 +25,8 @@ export interface ActionDefinition<S extends Schema.Decoder<unknown> = Schema.Dec
     | "render"
     | "create"
     | "proposal"
+    | "refine"
+    | "withdraw"
     | "direct-edit"
     | "write"
     | "session-act";
@@ -31,6 +38,16 @@ const documentId = methodParams.current.fields.documentId.annotate({
 });
 const requestId = methodParams.receipt.fields.requestId.annotate({
   description: "Idempotency key, 8–128 characters. Reuse it to retry the same change safely.",
+});
+const proposalId = methodParams.draft.fields.proposalId.annotate({
+  description:
+    "Choose an ID when drafting, such as prop-longer-tail. Use prop- followed by lowercase letters, digits or hyphens, and reuse the same ID for later actions on that draft.",
+});
+const messageId = methodParams["inbox.ack"].fields.messageId.annotate({
+  description: "The steering message ID from the inbox, beginning with stm-.",
+});
+const artId = methodParams["art.get"].fields.artId.annotate({
+  description: "The art request ID from the inbox or art brief list, beginning with art-.",
 });
 const revision = methodParams.changes.fields.since;
 const baseRevision = revision.annotate({
@@ -45,7 +62,7 @@ const summary = Schema.String.check(Schema.isMaxLength(500)).annotate({
 const proposalFields = {
   documentId,
   baseRevision,
-  proposalId: methodParams.draft.fields.proposalId,
+  proposalId,
   summary,
   requestId,
 };
@@ -55,9 +72,16 @@ const steer = Schema.Record(Schema.String, JsonValue).annotate({
 });
 const proposalContent = {
   ops: Schema.optionalKey(ops),
-  document: Schema.optionalKey(CharacterDocument),
+  document: Schema.optionalKey(CharacterDocument).annotateKey({
+    description: "The full replacement character document.",
+  }),
   steer: Schema.optionalKey(steer),
 };
+const proposalChoice = "Provide exactly one of ops, document or steer.";
+
+export const reviewPresetDefault = "clay";
+export const reviewWidthDefault = 512;
+export const reviewPixelRatioDefault = 2;
 
 const reviewTarget = {
   documentId,
@@ -65,7 +89,7 @@ const reviewTarget = {
     description: "A committed revision. Defaults to the head when the host receives the request.",
   }),
   preset: Schema.optionalKey(methodParams["review.export"].fields.preset).annotate({
-    description: "Export preset. Defaults to clay.",
+    description: `Export preset. Defaults to ${reviewPresetDefault}.`,
   }),
 };
 const reviewInspect = methodParams["review.inspect"].fields;
@@ -77,15 +101,23 @@ export const actions = {
   status: {
     name: "workshop_status",
     cli: "status",
+    summary: "Show the project and your identity.",
+    mcp: true,
+    cliArgs: "",
     title: "Workshop status",
     description:
-      "Show the open project, the host serving it and who you are. You can read documents, create new ones and propose changes for review. Direct edits require the person's permission.",
+      "Show the open project, its host and your connection identity. Agents can read, create documents and draft proposals. Each document's agentDirectEdit policy controls whether a paired agent can commit edits directly. Read the document to check its current policy.",
+    cliDescription:
+      "Show the open project, host, connection identity and pairing information available to you.",
     input: methodParams["project.info"],
     permission: "read",
   },
   starters: {
     name: "list_starters",
     cli: "starters",
+    summary: "List starting forms.",
+    mcp: true,
+    cliArgs: "",
     title: "List starters",
     description:
       "List the host's starting forms. Generator starters offer presets and, when seeded, deterministic seeds. Form starters are prepared family documents.",
@@ -95,6 +127,9 @@ export const actions = {
   documents: {
     name: "list_documents",
     cli: "list",
+    summary: "List documents and their revisions.",
+    mcp: true,
+    cliArgs: "",
     title: "List documents",
     description: "List documents in the project with their head revision.",
     input: methodParams.documents,
@@ -103,6 +138,9 @@ export const actions = {
   create: {
     name: "create_document",
     cli: "new",
+    summary: "Create a character from a starter.",
+    mcp: true,
+    cliArgs: "<doc-id>",
     title: "Create a document",
     description:
       "Create a document from a starter. Give at most one of preset and seed. A generator starter uses its default preset when neither is given.",
@@ -110,12 +148,27 @@ export const actions = {
       ...fields,
       documentId,
       requestId,
+      starter: fields.starter.annotate({
+        description: "Starter ID from the starter list, for example frame-creature.",
+      }),
+      preset: fields.preset.annotate({
+        description: "A named generator preset. Supply a preset or a seed.",
+      }),
+      seed: fields.seed.annotate({
+        description: "An integer seed for a seeded generator. Supply a seed or a preset.",
+      }),
+      label: fields.label.annotate({
+        description: "Optional display label for the new character.",
+      }),
     })),
     permission: "create",
   },
   document: {
     name: "read_document",
     cli: "show",
+    summary: "Read the current character.",
+    mcp: true,
+    cliArgs: "<doc-id>",
     title: "Read a document",
     description:
       "Read the head of a document, including its revision, digest, access, agent policy and full character JSON. Use its revision as the base for changes.",
@@ -125,6 +178,9 @@ export const actions = {
   history: {
     name: "document_history",
     cli: "history",
+    summary: "List revisions and proposals.",
+    mcp: true,
+    cliArgs: "<doc-id>",
     title: "Document history",
     description:
       "Show every revision with its author, kind, undo state and change count, and every proposal with its status.",
@@ -134,6 +190,8 @@ export const actions = {
   proposals: {
     name: "proposals",
     cli: "proposals",
+    summary: "List proposals and their status.",
+    cliArgs: "<doc-id>",
     title: "List proposals",
     description: "List a document's proposals with their status.",
     input: Schema.Struct({ documentId }),
@@ -142,15 +200,28 @@ export const actions = {
   changes: {
     name: "read_changes",
     cli: "changes",
+    summary: "Show field changes since a revision.",
+    mcp: true,
+    cliArgs: "<doc-id>",
     title: "Read changes",
     description:
-      'Read field changes after a revision. Use by: "human" to see a person\'s changes since you last read and build on them.',
-    input: methodParams.changes.mapFields((fields) => ({ ...fields, documentId })),
+      'Read field changes after a revision. Set by to "human" to see the person\'s edits.',
+    cliDescription:
+      "Read field changes after a revision. Use --by human to see edits made by a person.",
+    input: methodParams.changes.mapFields((fields) => ({
+      documentId,
+      since: fields.since.annotate({
+        description: "Starting revision. Only later revisions are returned.",
+      }),
+      by: fields.by.annotate({ description: "Filter changes by human or agent author." }),
+    })),
     permission: "read",
   },
   diff: {
     name: "diff",
     cli: "diff",
+    summary: "Compare two revisions.",
+    cliArgs: "<doc-id> <from> <to>",
     title: "Compare revisions",
     description: "Show the net field changes between two revisions.",
     input: methodParams.diff,
@@ -159,50 +230,71 @@ export const actions = {
   propose: {
     name: "propose_change",
     cli: "propose",
+    summary: "Draft a change for review.",
+    mcp: true,
+    cliArgs: "<doc-id> <proposal-id>",
     title: "Propose a change",
-    description:
-      "Draft a proposal for a person to review and accept. The review shows whether an older base can rebase onto the head.",
-    input: Schema.Struct({ ...proposalFields, ...proposalContent }).annotate({
-      description: "Provide exactly one of ops, document and steer.",
-    }),
+    description: `Draft changes against a document revision. The review shows whether an older base can rebase onto the head. ${proposalChoice}`,
+    cliDescription:
+      "Draft a proposal for review. Provide document operations with --op or --ops-file.",
+    input: Schema.Struct({ ...proposalFields, ...proposalContent }),
     permission: "proposal",
   },
   refine: {
     name: "refine_proposal",
+    summary: "Revise a draft proposal.",
+    mcp: true,
     title: "Refine a proposal",
-    description:
-      "Replace a draft proposal's content with a new version, for example after rebasing onto the current head. Supply the draft's current version from its preview.",
+    description: `Replace a draft proposal's content with a new version, for example after rebasing onto the current head. ${proposalChoice}`,
     input: Schema.Struct({
       ...proposalFields,
       ...proposalContent,
-      version: methodParams.draft.fields.version.schema,
+      version: methodParams.draft.fields.version.schema.annotate({
+        description: "The draft's current version from the proposal preview.",
+      }),
     }),
-    permission: "proposal",
+    permission: "refine",
   },
   preview: {
     name: "preview_proposal",
     cli: "preview",
+    summary: "Preview a proposal and its changes.",
+    mcp: true,
+    cliArgs: "<doc-id> <proposal-id>",
     title: "Preview a proposal",
     description:
       "Show the proposal's status, changes and preview, whether it is stale, and how it rebases onto the head.",
-    input: Schema.Struct({ documentId, proposalId: proposalFields.proposalId }),
+    input: Schema.Struct({ documentId, proposalId }),
     permission: "read",
   },
   withdraw: {
     name: "withdraw_proposal",
-    cli: "reject",
+    summary: "Withdraw your draft proposal.",
+    mcp: true,
     title: "Withdraw a proposal",
+    description: "Withdraw your draft proposal. The character stays at its current revision.",
+    input: Schema.Struct({ documentId, proposalId, requestId }),
+    permission: "withdraw",
+  },
+  reject: {
+    name: "reject",
+    cli: "reject",
+    summary: "Turn down an agent's proposal.",
+    cliArgs: "<doc-id> <proposal-id>",
+    title: "Reject a proposal",
     description:
-      "Discard a draft proposal without changing the character. Paired agents can discard their own drafts.",
-    input: Schema.Struct({ documentId, proposalId: proposalFields.proposalId, requestId }),
-    permission: "proposal",
+      "Turn down an agent's draft proposal. The character stays at its current revision.",
+    input: Schema.Struct({ documentId, proposalId, requestId }),
+    permission: "write",
   },
   edit: {
     name: "edit_document",
     cli: "edit",
+    summary: "Commit document operations.",
+    mcp: true,
+    cliArgs: "<doc-id>",
     title: "Edit a document directly",
-    description:
-      "Commit document operations as a new revision. A paired agent can edit directly only when the person enabled direct edits. If the host answers proposal-required, submit a proposal.",
+    description: "Commit document operations as a new revision.",
     input: Schema.Struct({
       documentId,
       baseRevision,
@@ -215,6 +307,8 @@ export const actions = {
   rename: {
     name: "rename",
     cli: "rename",
+    summary: "Rename a part.",
+    cliArgs: "<doc-id> <part-id> <label>",
     title: "Rename a part",
     description: "Rename a part as a direct edit.",
     input: Schema.Struct({ documentId, baseRevision, requestId, part: PartId, label: Label }),
@@ -223,6 +317,8 @@ export const actions = {
   steer: {
     name: "steer",
     cli: "steer",
+    summary: "Change generator parameters.",
+    cliArgs: "<doc-id>",
     title: "Steer a generator",
     description: "Commit a generator parameter patch as a direct edit, keeping manual edits.",
     input: Schema.Struct({ documentId, baseRevision, requestId, steer }),
@@ -231,6 +327,8 @@ export const actions = {
   upgrade: {
     name: "upgrade",
     cli: "upgrade",
+    summary: "Upgrade an older character.",
+    cliArgs: "<doc-id>",
     title: "Upgrade a document",
     description: "Upgrade an older character to this build's feature versions in one revision.",
     input: Schema.Struct({ documentId, baseRevision, requestId }),
@@ -239,6 +337,9 @@ export const actions = {
   receipt: {
     name: "check_request",
     cli: "receipt",
+    summary: "Check whether a request committed.",
+    mcp: true,
+    cliArgs: "<doc-id> <request-id>",
     title: "Check a request",
     description:
       "Check whether a request committed on a document without sending it again. Use after a lost reply or host restart.",
@@ -248,6 +349,8 @@ export const actions = {
   watch: {
     name: "watch",
     cli: "watch",
+    summary: "Watch commits as they happen.",
+    cliArgs: "[doc-id]",
     title: "Watch commits",
     description:
       "Watch incoming commits, optionally for one document. Human connections also receive steering updates.",
@@ -257,6 +360,10 @@ export const actions = {
   inbox: {
     name: "read_inbox",
     cli: "inbox",
+    summary: "Read messages for this pairing.",
+    mcp: true,
+    cliArgs: "",
+    cliAudience: "agent",
     title: "Read steering inbox",
     description:
       "Read messages from the person for this pairing, oldest first. Each cursor identifies the manual changes the message refers to. Acknowledge each message once you read it.",
@@ -268,24 +375,35 @@ export const actions = {
   acknowledge: {
     name: "ack_steering",
     cli: "ack",
+    summary: "Acknowledge a steering message.",
+    mcp: true,
+    cliArgs: "<message-id>",
+    cliAudience: "agent",
     title: "Acknowledge a steering message",
     description:
       "Tell the person you read a message. Acknowledging advances your manual-change cursor for its document. You can acknowledge messages from your own pairing and safely retry.",
-    input: methodParams["inbox.ack"],
+    input: Schema.Struct({ messageId }),
     permission: "write",
   },
   applied: {
     name: "report_applied",
     cli: "applied",
+    summary: "Link a message to an edit or proposal.",
+    mcp: true,
+    cliArgs: "<message-id>",
+    cliAudience: "agent",
     title: "Report what you applied",
     description:
       "Link a steering message to the request that you committed for it. A proposal leaves the message awaiting review until the person accepts that version.",
-    input: methodParams["inbox.applied"],
+    input: Schema.Struct({ messageId, documentId, requestId }),
     permission: "write",
   },
   reviewCapabilities: {
     name: "review_capabilities",
     cli: "review",
+    summary: "Check available review renderers.",
+    mcp: true,
+    cliArgs: "",
     title: "Review capabilities",
     description:
       "Show whether a review renderer is available, its GPU, and the presets, sheets, views, surfaces, lights and pixel ratios it supports.",
@@ -295,28 +413,49 @@ export const actions = {
   reviewExport: {
     name: "export_character",
     cli: "export",
+    summary: "Export a committed revision as GLB.",
+    mcp: true,
+    cliArgs: "<doc-id>",
     title: "Export character",
     description:
       "Export a committed revision as a GLB with the desktop's exporter. The manifest records the exact revision and digest, GLB SHA-256 and size, provenance, credits, inventory and GPU. Wardrobe exports put each saved outfit in its own scene with its own rig and clips.",
     input: Schema.Struct({
       ...reviewTarget,
-      wardrobe: methodParams["review.export"].fields.wardrobe,
+      wardrobe: methodParams["review.export"].fields.wardrobe.annotate({
+        description: "Export each saved outfit as a scene with its own rig and clips.",
+      }),
     }),
     permission: "render",
   },
   reviewInspect: {
     name: "inspect_character",
     cli: "inspect",
+    summary: "Render a revision and show metrics.",
+    mcp: true,
+    cliArgs: "<doc-id>",
     title: "Inspect character",
     description: `Export a committed revision and render the actual GLB offscreen. Sheets include ${reviewSheets.join(", ")}. The default is body, portrait (when there is a face) and silhouette. The manifest records the revision, GLB SHA-256, metrics, clips, expressions, readiness, notes and GPU.`,
     input: Schema.Struct({
       ...reviewTarget,
-      sheets: reviewInspect.sheets,
-      shots: reviewInspect.shots,
-      width: reviewInspect.width,
-      height: reviewInspect.height,
-      pixelRatio: reviewInspect.pixelRatio,
-      light: reviewInspect.light,
+      sheets: reviewInspect.sheets.annotate({
+        description: "Image groups to render, such as body or silhouette.",
+      }),
+      shots: reviewInspect.shots.annotate({
+        description:
+          "Additional images with a view and optional animation, pose, lighting and camera settings.",
+      }),
+      width: reviewInspect.width.annotate({
+        description: `Image width in CSS pixels. Defaults to ${reviewWidthDefault}.`,
+      }),
+      height: reviewInspect.height.annotate({
+        description: "Image height in CSS pixels. Defaults to the width.",
+      }),
+      pixelRatio: reviewInspect.pixelRatio.annotate({
+        description: `Device pixels per CSS pixel. Defaults to ${reviewPixelRatioDefault}.`,
+      }),
+      light: reviewInspect.light.annotate({
+        description: "Default light for shots. Use a light from the renderer's capabilities.",
+      }),
       inline: Schema.optionalKey(
         Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 12 })),
       ).annotate({ description: `Images to return inline (default ${reviewInlineDefault}).` }),
@@ -325,15 +464,25 @@ export const actions = {
   },
   reviewImage: {
     name: "review_image",
+    summary: "Fetch an earlier review image.",
+    mcp: true,
     title: "Review image",
     description:
       "Fetch an image from an earlier character inspection by its SHA-256. The host serves images issued by this project.",
-    input: Schema.Struct({ sha256: methodParams["review.read"].fields.sha256 }),
+    input: Schema.Struct({
+      sha256: methodParams["review.read"].fields.sha256.annotate({
+        description:
+          "The image's SHA-256 from the inspection manifest, as 64 lowercase hex digits.",
+      }),
+    }),
     permission: "read",
   },
   artList: {
     name: "art_requests",
     cli: "art list",
+    summary: "List art briefs.",
+    mcp: true,
+    cliArgs: "",
     title: "Art requests",
     description:
       "List open art briefs, including their document, revision, direction, attachments and replies.",
@@ -347,21 +496,33 @@ export const actions = {
   artBrief: {
     name: "art_brief",
     cli: "art show",
+    summary: "Read an art brief and its replies.",
+    mcp: true,
+    cliArgs: "<art-id>",
     title: "Art brief",
     description:
       "Read one art brief, its attached editor views, what the host can apply, and any earlier replies. Make the artwork in this conversation, or tell the person if they need to import a file.",
-    input: methodParams["art.get"],
+    input: Schema.Struct({ artId }),
     permission: "read",
   },
   artSubmit: {
     name: "art_submit",
     cli: "art submit",
+    summary: "Answer an art brief.",
+    mcp: true,
+    cliArgs: "<art-id>",
     title: "Submit artwork",
     description: `Answer a brief with an ${artReplyFormat} v1 reply. Turnaround uses a square 2×2 sheet (front, profile facing left, rear, profile facing right on #ff00ff). Depth uses a depth image framed like the front view. Trace uses an ${traceMapFormat}. Variation uses document operations. The host checks the reply and drafts a proposal on the brief's revision. Reuse submissionId to retry.`,
+    cliDescription:
+      "Answer an art brief or import a reply made elsewhere. Reuse --submission-id when retrying the same reply.",
     input: Schema.Struct({
-      ...methodParams["art.get"].fields,
-      submissionId: Schema.optionalKey(methodParams["art.submit"].fields.submissionId),
-      summary: variation.fields.summary,
+      artId,
+      submissionId: Schema.optionalKey(methodParams["art.submit"].fields.submissionId).annotate({
+        description: "Idempotency key. Omit it for a fresh key or reuse the same key for a retry.",
+      }),
+      summary: variation.fields.summary.annotate({
+        description: "Briefly describe what you made for the person reviewing it.",
+      }),
       attribution: variation.fields.attribution.annotate({
         description:
           "Credit the maker, licence and source. The credits carry through to the character and its exports.",
@@ -372,16 +533,29 @@ export const actions = {
       imageBase64: Schema.optionalKey(Schema.String).annotate({
         description: "Picture bytes in base64, instead of imageFile.",
       }),
-      height: turnaround.fields.height,
-      coverage: turnaround.fields.coverage,
-      traceMap: turnaround.fields.traceMap,
-      operations: Schema.optionalKey(Operations.check(Schema.isMaxLength(artLimits.operations))),
+      height: turnaround.fields.height.annotate({
+        description: "Standing height in metres for a turnaround.",
+      }),
+      coverage: turnaround.fields.coverage.annotate({
+        description: "Whether a wearable turnaround leaves the underlying body open or covers it.",
+      }),
+      traceMap: turnaround.fields.traceMap.annotateKey({
+        description: "The trace map for a trace reply or a fitted turnaround.",
+      }),
+      operations: Schema.optionalKey(
+        Operations.check(Schema.isMaxLength(artLimits.operations)),
+      ).annotate({
+        description: "Document operations for a variation reply, based on the brief's revision.",
+      }),
     }),
     permission: "proposal",
   },
   artCapabilities: {
     name: "art_capabilities",
     cli: "art capabilities",
+    summary: "Check supported art replies.",
+    mcp: true,
+    cliArgs: "",
     title: "Art capabilities",
     description:
       "Show which art replies the host can turn into proposals, why it only records others, and the picture limits.",
@@ -391,6 +565,9 @@ export const actions = {
   sessionRead: {
     name: "session_read",
     cli: "session read",
+    summary: "Read the live workshop.",
+    mcp: true,
+    cliArgs: "",
     title: "Read the live session",
     description:
       "Read the workshop's session state and live controls, with an optional viewport image.",
@@ -401,6 +578,9 @@ export const actions = {
   sessionQuery: {
     name: "session_query",
     cli: "session query",
+    summary: "Find live workshop controls.",
+    mcp: true,
+    cliArgs: "<query-json>",
     title: "Query the live session",
     description: "Query the workshop's live controls using the query format of its UI snapshot.",
     input: methodParams["session.query"].mapFields(({ query }) => ({
@@ -414,6 +594,9 @@ export const actions = {
   sessionAct: {
     name: "session_act",
     cli: "session act",
+    summary: "Run live workshop actions.",
+    mcp: true,
+    cliArgs: "<steps-json>",
     title: "Act in the live session",
     description:
       "Run ordered UI steps against the workshop's current document stamp. Use the live snapshot for control names, actions and step arguments. Character edits become proposals unless direct edits are allowed. The person can take control at any time.",
@@ -430,6 +613,9 @@ export const actions = {
   sessionWait: {
     name: "session_wait",
     cli: "session wait",
+    summary: "Wait for a workshop event.",
+    mcp: true,
+    cliArgs: "<cursor>",
     title: "Wait for a session event",
     description:
       "Wait for a live session event after the given cursor, optionally filtering event kinds.",
@@ -440,6 +626,9 @@ export const actions = {
   sessionImage: {
     name: "session_image",
     cli: "session image",
+    summary: "Read a live viewport image.",
+    mcp: true,
+    cliArgs: "<capture-id>",
     title: "Read a session image",
     description: "Fetch a live viewport image by its capture ID and byte offset.",
     input: methodParams["session.image"],
@@ -447,3 +636,23 @@ export const actions = {
     pending: true,
   },
 } as const satisfies Record<string, ActionDefinition>;
+
+export function exposedActions(surface: "mcp" | "cli"): ReadonlyArray<ActionDefinition> {
+  const catalog: ReadonlyArray<ActionDefinition> = Object.values(actions);
+  return catalog.filter((action) => action[surface] && !action.pending);
+}
+
+export function mcpDescription(action: ActionDefinition): string {
+  const permission: Record<ActionDefinition["permission"], string> = {
+    read: "Read-only.",
+    render: "Requires a workshop renderer.",
+    create: "Creates a document.",
+    proposal: "Creates a proposal the person reviews.",
+    refine: "Updates a proposal for the person to review.",
+    withdraw: "Agents can withdraw their own drafts under the default policy.",
+    "direct-edit": `Needs direct-edit permission. Otherwise use ${actions.propose.name}.`,
+    write: "Updates this pairing's steering state.",
+    "session-act": "The person can take control at any time.",
+  };
+  return `${action.description} ${permission[action.permission]}`;
+}
