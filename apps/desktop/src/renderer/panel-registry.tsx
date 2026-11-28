@@ -1,6 +1,6 @@
 import { useEffect, type ComponentType } from "react";
 import type { CharacterDocument } from "@irudd/document";
-import type { InspectorTab, Stage } from "./window-state.js";
+import type { InspectorTab, Stage, WindowState } from "./window-state.js";
 
 export type WorkshopSlot =
   | "launchpad"
@@ -26,6 +26,7 @@ export type PanelRegistration = { id: string; component: ComponentType } & (
       title: string;
       tier: 2 | 3;
       partKinds?: readonly PartKind[];
+      visible?: (state: WindowState) => boolean;
       defaultOpen?: readonly Stage[];
     }
 );

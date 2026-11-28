@@ -98,14 +98,21 @@ export function drawCoat(
   };
 }
 
+export const creatureBiomes = [...colourBiomes.Natural, ...colourBiomes.Fantasy];
+
 export function randomCreature(
   seed: number,
   family: Family | "Any" = "Any",
   colours: ColourRange = "Mixed",
+  biome?: string,
 ): CreaturePlan {
   return randomCreaturePlan(seed, {
     ...(family === "Any" ? {} : { family }),
-    ...(colours === "Mixed" ? {} : { biomes: colourBiomes[colours] }),
+    ...(biome && creatureBiomes.includes(biome)
+      ? { biomes: [biome] }
+      : colours === "Mixed"
+        ? {}
+        : { biomes: colourBiomes[colours] }),
   });
 }
 

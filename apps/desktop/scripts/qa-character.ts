@@ -1,3 +1,16 @@
+import { characterPicker, partItems } from "./core-controls.js";
+import {
+  choose,
+  createHuman,
+  filesMenu,
+  openExample,
+  press,
+  redo,
+  section,
+  selectPart,
+  tab,
+  undo,
+} from "./core-controls.js";
 import { poseClipName } from "@irudd/character";
 import { isJson, jsonEqual } from "@irudd/document";
 import assert from "node:assert/strict";
@@ -23,12 +36,15 @@ import { verifyDisplay } from "./display-check.js";
 import { appDir, appEnvironment } from "./electron.js";
 
 const { values } = parseArgs({
-  options: { keep: { type: "boolean" }, executable: { type: "string" } },
+  options: { keep: { type: "boolean" }, executable: { type: "string" }, only: { type: "string" } },
   args: process.argv.slice(2).filter((arg) => arg !== "--"),
 });
 if (!values.executable)
   throw new Error("Give the packaged app with --executable <Irudd Workshop.exe>.");
 const executable = resolve(values.executable);
+const only = values.only ? new Set(values.only.split(",")) : undefined;
+if (only && [...only].some((name) => !["shape", "surface", "display", "motion"].includes(name)))
+  throw new Error("--only takes a comma-separated list of shape, surface, display and motion.");
 const clients = join(dirname(executable), "resources", "app", "dist", "clients");
 for (const file of [executable, join(clients, "irudd.mjs")])
   if (!existsSync(file)) throw new Error(`No ${file}.`);
@@ -103,7 +119,7 @@ function picture(index: number): Uint8Array {
 const sha = (bytes: Uint8Array) => "sha256:" + createHash("sha256").update(bytes).digest("hex");
 
 const launch = (extra: string[]) =>
-  launchEditor(executable, extra, join(scratch, "user-data"), env, problems);
+  launchEditor(executable, extra, join(scratch, "user-data"), env, problems, undefined, true);
 
 let requests = 0;
 async function apply(page: Page, expectedRevision: number, command: unknown): Promise<unknown> {
@@ -125,7 +141,7 @@ async function waitRevision(page: Page, at: number): Promise<void> {
   await page.waitForFunction(
     (n) =>
       new RegExp(`revision ${n}\\b`).test(
-        document.querySelector("#status-right")?.textContent ?? "",
+        document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
       ),
     at,
     { timeout: 20_000 },
@@ -197,393 +213,409 @@ try {
     assert.equal(Reflect.get(Object(info), "file"), ":memory:");
     assert.ok(typeof directory === "string");
     assert.equal(existsSync(directory), false);
-    assert.ok((await page.locator("#start option").count()) > 60);
-    await page.evaluate(() => {
-      const sample = crypto.getRandomValues.bind(crypto);
-      crypto.getRandomValues = (array) => {
-        if (array instanceof Uint32Array && array.length === 1) {
-          crypto.getRandomValues = sample;
-          array[0] = 491;
-          return array;
-        }
-        return sample(array);
-      };
-    });
-    await page.getByRole("button", { name: "New random creature", exact: true }).click();
-    await page.click("#creature-cancel");
-    await page.getByRole("button", { name: "New random human", exact: true }).click();
-    await page.getByRole("button", { name: "Create human", exact: true }).click();
+    await createHuman(page, 491);
     await waitRevision(page, 1);
-    await page.waitForSelector("#outliner [data-part]");
-    assert.equal(await page.locator("#outliner [data-part]").count(), 52);
+    await tab(page, "Refine");
+    await partItems(page).first().waitFor({ state: "attached" });
+    assert.equal(await partItems(page).count(), 52);
     assert.equal(existsSync(directory), false);
     const humanFile = join(files, "First human.irudd-character");
     assert.ok(app);
     await app.answerDialogs({ save: humanFile });
-    await page.click("#character-save");
+    await filesMenu(page);
+    await press(page, "Save character");
     await waitStatus(page, /Saved /);
     assert.ok(existsSync(humanFile));
   });
-  await step(
-    "inspect the random human in three display modes, four angles and selection focus",
-    () => verifyDisplay(page, resolve(appDir, "../../.reference-cache/parity/display")),
-  );
+  const display = () =>
+    verifyDisplay(page, resolve(appDir, "../../.reference-cache/parity/display"));
+  if (!only) await step("inspect the random human in display modes and camera angles", display);
   const studies: { id: string; file: string; revision: number; document: unknown }[] = [];
   async function saveStudy(name: string, revision: number) {
-    const id = await page.inputValue("#document"),
+    const id = await characterPicker(page).inputValue(),
       file = join(files, name + ".irudd-character");
     const document: unknown = Reflect.get(
       Object(await call(page, "current", { documentId: id })),
       "document",
     );
     await app?.answerDialogs({ save: file });
-    await page.click("#character-save");
+    await filesMenu(page);
+    await press(page, "Save character");
     await waitStatus(page, new RegExp("as " + name));
     studies.push({ id, file, revision, document });
   }
-  await step("edit surfaces, styling and wardrobe with shape tools", () =>
-    verifyShapes(page, resolve(appDir, "../../.reference-cache/phase8a"), saveStudy),
-  );
-  await step("pose, play and save human and creature motion", () =>
-    verifyMotion(page, resolve(appDir, "../../.reference-cache/phase7"), saveStudy),
-  );
-  await step("generate, sculpt and coat creatures and mount adult wings", () =>
-    verifyCreatures(page, resolve(appDir, "../../.reference-cache/phase6"), saveStudy),
-  );
-  const details = await step("paint, fit and shape surfaces in the workshop", () =>
-    verifySurface(page, resolve(appDir, "../../.reference-cache/phase5"), (revision) =>
-      saveStudy("Face marks", revision),
-    ),
-  );
-  await saveStudy("Surface study", details.revision);
-  const parts = await step(
-    "start a character from New character from… (frame creature)",
-    async () => {
-      await page
-        .waitForFunction(() => document.querySelectorAll("#start option").length > 1, null, {
-          timeout: 20_000,
-        })
-        .catch(() => undefined);
-      const option = await page.$$eval("#start option", (options) =>
-        options
-          .map((o) => o.getAttribute("value") ?? "")
-          .find((v) => v === "frame-creature" || v.startsWith("frame-creature/")),
-      );
-      assert.ok(option, "the frame-creature starter is offered");
-      await page.selectOption("#start", option);
-      await waitRevision(page, 1);
-      documentId = await page.inputValue("#document");
-      assert.match(documentId, /^doc-frame-creature-/);
-      await apply(page, 1, {
-        type: "edit",
-        ops: [{ op: "document.label", label: "Portable walker" }],
-      });
-      await waitRevision(page, 2);
-      const current: unknown = await call(page, "current", { documentId });
-      const list: unknown = Reflect.get(Object(Reflect.get(Object(current), "document")), "parts");
-      assert.ok(Array.isArray(list) && list.length >= 2);
-      return list.map((p: unknown) => String(Reflect.get(Object(p), "id")));
-    },
-  );
-  const [first = "", second = ""] = parts;
-  const pictures = Array.from({ length: 9 }, (_, i) => picture(i));
-  await step("stage nine small pictures and declare them", async () => {
-    for (const bytes of pictures)
-      await call(page, "art.put", {
-        digest: sha(bytes),
-        mediaType: "image/png",
-        offset: 0,
-        total: bytes.length,
-        base64: Buffer.from(bytes).toString("base64"),
-      });
-    await apply(page, 2, {
-      type: "edit",
-      ops: pictures.map((bytes, i) => ({
-        op: "asset.add",
-        asset: {
+  if (only) {
+    const checks = {
+      display,
+      shape: () => verifyShapes(page, resolve(appDir, "../../.reference-cache/phase8a"), saveStudy),
+      surface: () =>
+        verifySurface(page, resolve(appDir, "../../.reference-cache/phase5"), (revision) =>
+          saveStudy("Face marks", revision),
+        ),
+      motion: () => verifyMotion(page, resolve(appDir, "../../.reference-cache/phase7"), saveStudy),
+    };
+    let failed = false;
+    for (const [name, run] of Object.entries(checks)) {
+      if (!only.has(name)) continue;
+      try {
+        await step<unknown>(name, async () => {
+          if (name === "surface") {
+            await createHuman(page, 492);
+            await waitRevision(page, 1);
+          }
+          return run();
+        });
+      } catch {
+        failed = true;
+      }
+    }
+    if (failed) throw new Error("A selected character check failed.");
+  } else {
+    await step("edit surfaces, styling and wardrobe with shape tools", () =>
+      verifyShapes(page, resolve(appDir, "../../.reference-cache/phase8a"), saveStudy),
+    );
+    await step("pose, play and save human and creature motion", () =>
+      verifyMotion(page, resolve(appDir, "../../.reference-cache/phase7"), saveStudy),
+    );
+    await step("generate, sculpt and coat creatures and mount adult wings", () =>
+      verifyCreatures(page, resolve(appDir, "../../.reference-cache/phase6"), saveStudy),
+    );
+    const details = await step("paint, fit and shape surfaces in the workshop", () =>
+      verifySurface(page, resolve(appDir, "../../.reference-cache/phase5"), (revision) =>
+        saveStudy("Face marks", revision),
+      ),
+    );
+    await saveStudy("Surface study", details.revision);
+    const parts = await step(
+      "start a character from New character from… (frame creature)",
+      async () => {
+        await openExample(page, /Frame creature.*Marsh walker/);
+        await tab(page, "Refine");
+        await waitRevision(page, 1);
+        documentId = await characterPicker(page).inputValue();
+        assert.match(documentId, /^doc-frame-creature-/);
+        await apply(page, 1, {
+          type: "edit",
+          ops: [{ op: "document.label", label: "Portable walker" }],
+        });
+        await waitRevision(page, 2);
+        const current: unknown = await call(page, "current", { documentId });
+        const list: unknown = Reflect.get(
+          Object(Reflect.get(Object(current), "document")),
+          "parts",
+        );
+        assert.ok(Array.isArray(list) && list.length >= 2);
+        return list.map((p: unknown) => String(Reflect.get(Object(p), "id")));
+      },
+    );
+    const [first = "", second = ""] = parts;
+    const pictures = Array.from({ length: 9 }, (_, i) => picture(i));
+    await step("stage nine small pictures and declare them", async () => {
+      for (const bytes of pictures)
+        await call(page, "art.put", {
           digest: sha(bytes),
           mediaType: "image/png",
-          byteLength: bytes.length,
-          role: i === 0 ? "paint-atlas" : "reference",
-        },
-      })),
-    });
-    await waitRevision(page, 3);
-    return `${pictures.reduce((n, p) => n + p.length, 0)} bytes in 9 PNGs`;
-  });
-  await step("recolour a part, rename it, add a pose and namespaced metadata", async () => {
-    await apply(page, 3, {
-      type: "edit",
-      ops: [{ op: "part.set", part: first, set: { color: "#6a8f4e" } }],
-    });
-    await apply(page, 4, {
-      type: "edit",
-      ops: [{ op: "part.rename", part: first, label: "Carried trunk" }],
-    });
-    await apply(page, 5, {
-      type: "edit",
-      ops: [
-        {
-          op: "pose.set",
-          pose: {
-            id: "pose-wave",
-            label: "Wave",
-            joints: [{ part: second, rotation: [0, 0, 0.6, 0.8] }],
+          offset: 0,
+          total: bytes.length,
+          base64: Buffer.from(bytes).toString("base64"),
+        });
+      await apply(page, 2, {
+        type: "edit",
+        ops: pictures.map((bytes, i) => ({
+          op: "asset.add",
+          asset: {
+            digest: sha(bytes),
+            mediaType: "image/png",
+            byteLength: bytes.length,
+            role: i === 0 ? "paint-atlas" : "reference",
           },
-        },
-      ],
+        })),
+      });
+      await waitRevision(page, 3);
+      return `${pictures.reduce((n, p) => n + p.length, 0)} bytes in 9 PNGs`;
     });
-    await apply(page, 6, {
-      type: "edit",
-      ops: [{ op: "extension.set", namespace: "com.example.notes", value: { mood: "curious" } }],
-    });
-    await waitRevision(page, 7);
-    await page.waitForFunction(() =>
-      document.querySelector("#outliner")?.textContent?.includes("Carried trunk"),
-    );
-  });
-  await step(
-    "a catalog dependency is refused because this desktop installs no catalog",
-    async () => {
-      const result: unknown = await apply(page, 7, {
+    await step("recolour a part, rename it, add a pose and namespaced metadata", async () => {
+      await apply(page, 3, {
+        type: "edit",
+        ops: [{ op: "part.set", part: first, set: { color: "#6a8f4e" } }],
+      });
+      await apply(page, 4, {
+        type: "edit",
+        ops: [{ op: "part.rename", part: first, label: "Carried trunk" }],
+      });
+      await apply(page, 5, {
         type: "edit",
         ops: [
           {
-            op: "catalog.set",
-            dependency: { id: "irudd.parts", digest: `sha256:${"c".repeat(64)}` },
+            op: "pose.set",
+            pose: {
+              id: "pose-wave",
+              label: "Wave",
+              joints: [{ part: second, rotation: [0, 0, 0.6, 0.8] }],
+            },
           },
         ],
       });
-      assert.equal(Reflect.get(Object(result), "kind"), "rejected");
-      const text = JSON.stringify(result);
-      assert.match(text, /catalog-missing/);
-      return "rejected with catalog-missing; nothing written";
-    },
-  );
-  await step("rename by mistake, then click Undo", async () => {
-    await apply(page, 7, {
-      type: "edit",
-      ops: [{ op: "part.rename", part: second, label: "Oops" }],
+      await apply(page, 6, {
+        type: "edit",
+        ops: [{ op: "extension.set", namespace: "com.example.notes", value: { mood: "curious" } }],
+      });
+      await waitRevision(page, 7);
+      await page
+        .getByRole("treeitem", { name: "Carried trunk", exact: true, includeHidden: true })
+        .waitFor({ state: "attached" });
     });
-    await waitRevision(page, 8);
-    await page.click("#undo");
-    await waitRevision(page, 9);
-    await page.waitForFunction(
-      () => !document.querySelector("#outliner")?.textContent?.includes("Oops"),
-    );
-  });
-  const savedText = await step("click Save character… and write the file", async () => {
-    await app?.answerDialogs({ save: saved });
-    await page.click("#character-save");
-    const text = await waitStatus(page, /^Saved /);
-    assert.ok(existsSync(saved));
-    const f = entries(saved);
-    const names = [...f.keys()];
-    assert.deepEqual(names.slice(0, 3), ["manifest.json", "document.json", "history.jsonl"]);
-    assert.equal(names.filter((n) => /^assets\/[0-9a-f]{64}\.png$/.test(n)).length, 9);
-    for (const bytes of pictures)
-      assert.deepEqual(
-        f.get(`assets/${sha(bytes).slice(7)}.png`),
-        bytes,
-        "picture bytes unchanged",
-      );
-    const manifest: unknown = JSON.parse(new TextDecoder().decode(f.get("manifest.json")));
-    assert.deepEqual(Reflect.get(Object(manifest), "metadata"), ["com.example.notes"]);
-    return `${text} (${readFileSync(saved).length} bytes)`;
-  });
-  void savedText;
-  await step("quit project A", async () => {
-    await app?.close();
-    app = undefined;
-  });
-
-  app = await step("launch again on a fresh project B", () =>
-    launch(["--project", projectB, "--create"]),
-  );
-  page = app.page;
-  await page.waitForFunction(
-    () => document.querySelector("#character-open")?.hasAttribute("disabled") === false,
-  );
-  const brokenArt = repack(saved, "missing-picture.irudd-character", (f) => {
-    const name = [...f.keys()].find((n) => n.startsWith("assets/"));
-    if (name) f.delete(name);
-  });
-  const brokenPose = repack(saved, "bad-pose.irudd-character", (f) => {
-    const doc: unknown = JSON.parse(new TextDecoder().decode(f.get("document.json")));
-    const poses: unknown = Reflect.get(Object(doc), "poses");
-    assert.ok(Array.isArray(poses));
-    Reflect.set(Object(poses[0]), "joints", [{ part: "p-missing", rotation: [0, 0, 0, 1] }]);
-    f.set("document.json", new TextEncoder().encode(JSON.stringify(doc)));
-  });
-  for (const [file, expected] of [
-    [brokenArt, /lacks/],
-    [brokenPose, /Pose pose-wave names a missing part p-missing/],
-  ] as const)
     await step(
-      `Open character… refuses ${file.split(/[\\/]/).pop() ?? ""} and lists the problem`,
+      "a catalog dependency is refused because this desktop installs no catalog",
       async () => {
-        await app?.answerDialogs({ open: file });
-        await page.click("#character-open");
-        await page.waitForSelector("#banner:not([hidden]) .problems li", { timeout: 20_000 });
-        const banner = (await page.textContent("#banner")) ?? "";
-        assert.match(banner, /nothing was written/);
-        assert.match(banner, expected);
-        const docs: unknown = await call(page, "documents", {});
-        assert.ok(Array.isArray(docs) && docs.length === 0, "no document written");
-        await page.click("#banner button");
-        return banner.replace(/\s+/g, " ").slice(0, 200);
+        const result: unknown = await apply(page, 7, {
+          type: "edit",
+          ops: [
+            {
+              op: "catalog.set",
+              dependency: { id: "irudd.parts", digest: `sha256:${"c".repeat(64)}` },
+            },
+          ],
+        });
+        assert.equal(Reflect.get(Object(result), "kind"), "rejected");
+        const text = JSON.stringify(result);
+        assert.match(text, /catalog-missing/);
+        return "rejected with catalog-missing; nothing written";
       },
     );
-  await step("Open character… opens the saved file with its history and pictures", async () => {
-    await app?.answerDialogs({ open: saved });
-    await page.click("#character-open");
-    const text = await waitStatus(page, /^Opened /);
-    assert.equal(await page.inputValue("#document"), documentId);
-    await waitRevision(page, 9);
-    await page.waitForFunction(() =>
-      document.querySelector("#outliner")?.textContent?.includes("Carried trunk"),
-    );
-    const inspect: unknown = await call(page, "inspect", { documentId });
-    const doc: unknown = Reflect.get(Object(inspect), "document");
-    const poses: unknown = Reflect.get(Object(doc), "poses");
-    assert.ok(Array.isArray(poses) && Reflect.get(Object(poses[0]), "id") === "pose-wave");
-    assert.deepEqual(Reflect.get(Object(doc), "extensions"), {
-      "com.example.notes": { mood: "curious" },
+    await step("rename by mistake, then click Undo", async () => {
+      await apply(page, 7, {
+        type: "edit",
+        ops: [{ op: "part.rename", part: second, label: "Oops" }],
+      });
+      await waitRevision(page, 8);
+      await undo(page);
+      await waitRevision(page, 9);
+      await page
+        .getByRole("treeitem", { name: "Oops", exact: true, includeHidden: true })
+        .waitFor({ state: "detached" });
     });
-    const assets: unknown = Reflect.get(Object(doc), "assets");
-    assert.ok(Array.isArray(assets) && assets.length === 9);
-    for (const bytes of pictures) {
-      const read: unknown = await call(page, "project.image", { digest: sha(bytes), offset: 0 });
-      assert.equal(Reflect.get(Object(read), "base64"), Buffer.from(bytes).toString("base64"));
-    }
-    const history: unknown = Reflect.get(Object(inspect), "history");
-    assert.ok(Array.isArray(history) && history.length === 9);
-    assert.equal(
-      Reflect.get(Object(history[7]), "undone"),
-      true,
-      "the mistaken rename stays undone",
-    );
-    return text;
-  });
-  await step("Redo brings back the undone rename; Undo removes it again", async () => {
-    await page.click("#redo");
-    await waitRevision(page, 10);
-    await page.waitForFunction(() =>
-      document.querySelector("#outliner")?.textContent?.includes("Oops"),
-    );
-    await page.click("#undo");
-    await waitRevision(page, 11);
-    await page.waitForFunction(
-      () => !document.querySelector("#outliner")?.textContent?.includes("Oops"),
-    );
-  });
+    const savedText = await step("click Save character… and write the file", async () => {
+      await app?.answerDialogs({ save: saved });
+      await filesMenu(page);
+      await press(page, "Save character");
+      const text = await waitStatus(page, /^Saved /);
+      assert.ok(existsSync(saved));
+      const f = entries(saved);
+      const names = [...f.keys()];
+      assert.deepEqual(names.slice(0, 3), ["manifest.json", "document.json", "history.jsonl"]);
+      assert.equal(names.filter((n) => /^assets\/[0-9a-f]{64}\.png$/.test(n)).length, 9);
+      for (const bytes of pictures)
+        assert.deepEqual(
+          f.get(`assets/${sha(bytes).slice(7)}.png`),
+          bytes,
+          "picture bytes unchanged",
+        );
+      const manifest: unknown = JSON.parse(new TextDecoder().decode(f.get("manifest.json")));
+      assert.deepEqual(Reflect.get(Object(manifest), "metadata"), ["com.example.notes"]);
+      return `${text} (${readFileSync(saved).length} bytes)`;
+    });
+    void savedText;
+    await step("quit project A", async () => {
+      await app?.close();
+      app = undefined;
+    });
 
-  const cliSaved = join(files, "from-cli.irudd-character");
-  await step("irudd save writes the character from project B's desktop host", async () => {
-    const run = irudd("save", documentId, cliSaved, "--project", projectB);
-    assert.equal(run.code, 0, run.err);
-    assert.ok(existsSync(cliSaved));
-    return run.out.split("\n")[0] ?? "";
-  });
-  await step(
-    "reopen the saved character, motion and surface studies and verify every edit",
-    async () => {
-      for (const study of studies) {
-        await app?.answerDialogs({ open: study.file });
-        await page.click("#character-open");
-        await page.waitForFunction(
-          (id) => document.querySelector<HTMLSelectElement>("#document")?.value === id,
-          study.id,
-        );
-        await waitRevision(page, study.revision);
-        const humanPose = study.file.endsWith("Human motion.irudd-character");
-        if (humanPose || study.file.endsWith("Creature motion.irudd-character")) {
-          const panel = page.locator("#motion-editor");
-          await panel.locator("summary").click();
-          const name = poseClipName(humanPose ? "Raised shoulder" : "Folded wing");
-          await panel.getByLabel("Pose or clip").selectOption(name);
-          await panel.locator("summary").click();
-          await page.selectOption("#export-preset", "clay");
-          await page.click("#export");
-          await page.waitForSelector("#library:not([hidden]) .entries li.selected", {
-            timeout: 120000,
-          });
-          const filename = await page.locator("#library-list li.selected").getAttribute("title");
-          assert.ok(filename);
-          const bytes = readFileSync(join(projectB, "exports", filename));
-          assert.equal(bytes.toString("ascii", 0, 4), "glTF");
-          const json: unknown = JSON.parse(bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12)));
-          const animations: unknown = Reflect.get(Object(json), "animations");
-          assert.ok(Array.isArray(animations));
-          for (const clip of ["Walk", "Idle", name, ...(humanPose ? [] : ["Fly"])])
-            assert.ok(
-              animations.some((a: unknown) => {
-                const channels: unknown = Reflect.get(Object(a), "channels");
-                return (
-                  Reflect.get(Object(a), "name") === clip &&
-                  Array.isArray(channels) &&
-                  channels.length > 0
-                );
-              }),
-              clip,
-            );
-          writeFileSync(
-            join(appDir, "../../.reference-cache/phase7", humanPose ? "human.glb" : "creature.glb"),
-            bytes,
-          );
-          await page.click("#tab-workshop");
-        }
-        const restored: unknown = Reflect.get(
-          Object(await call(page, "current", { documentId: study.id })),
-          "document",
-        );
-        assert.ok(isJson(restored) && isJson(study.document));
-        assert.ok(jsonEqual(restored, study.document), "Every saved edit survived reopening.");
-      }
-      await page.locator('#outliner [data-part="' + details.hand + '"]').click();
-      const surface = page.locator("#surface-editor");
-      await surface.locator(":scope > summary").click();
-      await surface
-        .locator("summary")
-        .filter({ hasText: /^Hand$/ })
-        .click();
-      assert.equal(await surface.getByLabel("Fingers", { exact: true }).inputValue(), "3");
-    },
-  );
-  await step("quit project B", async () => {
-    await app?.close();
-    app = undefined;
-  });
-  await step("the packaged headless host serves a fresh project C", async () => {
-    host = spawn(executable, clientArgs("irudd-host.mjs", [projectC, "--create"]), {
-      env: asNode,
-      stdio: "ignore",
-      windowsHide: true,
+    app = await step("launch again on a fresh project B", () =>
+      launch(["--project", projectB, "--create"]),
+    );
+    page = app.page;
+    await page.waitForFunction(
+      () => document.querySelector("#character-open")?.hasAttribute("disabled") === false,
+    );
+    const brokenArt = repack(saved, "missing-picture.irudd-character", (f) => {
+      const name = [...f.keys()].find((n) => n.startsWith("assets/"));
+      if (name) f.delete(name);
     });
-    for (let i = 0; i < 200; i++) {
-      if (irudd("status", "--project", projectC).code === 0) return;
-      await new Promise((done) => setTimeout(done, 150));
-    }
-    throw new Error("The headless host did not come up.");
-  });
-  await step("irudd open refuses a damaged file with diagnostics and exit 4", async () => {
-    const run = irudd("open", brokenArt, "--project", projectC);
-    assert.equal(run.code, 4, run.out + run.err);
-    assert.match(run.out, /nothing was written/);
-    const list = irudd("list", "--project", projectC, "--json");
-    assert.deepEqual(JSON.parse(list.out), []);
-    return run.out.split("\n").slice(0, 2).join(" | ");
-  });
-  await step("irudd open opens the CLI-saved file in project C", async () => {
-    const run = irudd("open", cliSaved, "--project", projectC);
-    assert.equal(run.code, 0, run.err);
-    const history = irudd("history", documentId, "--project", projectC);
-    assert.equal(history.code, 0, history.err);
-    const show = irudd("show", documentId, "--project", projectC, "--json");
-    assert.match(show.out, /Carried trunk/);
-    assert.match(show.out, /com\.example\.notes/);
-    return run.out.split("\n")[0] ?? "";
-  });
+    const brokenPose = repack(saved, "bad-pose.irudd-character", (f) => {
+      const doc: unknown = JSON.parse(new TextDecoder().decode(f.get("document.json")));
+      const poses: unknown = Reflect.get(Object(doc), "poses");
+      assert.ok(Array.isArray(poses));
+      Reflect.set(Object(poses[0]), "joints", [{ part: "p-missing", rotation: [0, 0, 0, 1] }]);
+      f.set("document.json", new TextEncoder().encode(JSON.stringify(doc)));
+    });
+    for (const [file, expected] of [
+      [brokenArt, /lacks/],
+      [brokenPose, /Pose pose-wave names a missing part p-missing/],
+    ] as const)
+      await step(
+        `Open character… refuses ${file.split(/[\\/]/).pop() ?? ""} and lists the problem`,
+        async () => {
+          await app?.answerDialogs({ open: file });
+          await filesMenu(page);
+          await press(page, "Open character");
+          await page.waitForSelector("#banner:not([hidden]) .problems li", { timeout: 20_000 });
+          const banner = (await page.textContent("#banner")) ?? "";
+          assert.match(banner, /nothing was written/);
+          assert.match(banner, expected);
+          const docs: unknown = await call(page, "documents", {});
+          assert.ok(Array.isArray(docs) && docs.length === 0, "no document written");
+          await page.click("#banner button");
+          return banner.replace(/\s+/g, " ").slice(0, 200);
+        },
+      );
+    await step("Open character… opens the saved file with its history and pictures", async () => {
+      await app?.answerDialogs({ open: saved });
+      await filesMenu(page);
+      await press(page, "Open character");
+      const text = await waitStatus(page, /^Opened /);
+      assert.equal(await characterPicker(page).inputValue(), documentId);
+      await waitRevision(page, 9);
+      await page
+        .getByRole("treeitem", { name: "Carried trunk", exact: true, includeHidden: true })
+        .waitFor({ state: "attached" });
+      const inspect: unknown = await call(page, "inspect", { documentId });
+      const doc: unknown = Reflect.get(Object(inspect), "document");
+      const poses: unknown = Reflect.get(Object(doc), "poses");
+      assert.ok(Array.isArray(poses) && Reflect.get(Object(poses[0]), "id") === "pose-wave");
+      assert.deepEqual(Reflect.get(Object(doc), "extensions"), {
+        "com.example.notes": { mood: "curious" },
+      });
+      const assets: unknown = Reflect.get(Object(doc), "assets");
+      assert.ok(Array.isArray(assets) && assets.length === 9);
+      for (const bytes of pictures) {
+        const read: unknown = await call(page, "project.image", { digest: sha(bytes), offset: 0 });
+        assert.equal(Reflect.get(Object(read), "base64"), Buffer.from(bytes).toString("base64"));
+      }
+      const history: unknown = Reflect.get(Object(inspect), "history");
+      assert.ok(Array.isArray(history) && history.length === 9);
+      assert.equal(
+        Reflect.get(Object(history[7]), "undone"),
+        true,
+        "the mistaken rename stays undone",
+      );
+      return text;
+    });
+    await step("Redo brings back the undone rename; Undo removes it again", async () => {
+      await redo(page);
+      await waitRevision(page, 10);
+      await page
+        .getByRole("treeitem", { name: "Oops", exact: true, includeHidden: true })
+        .waitFor({ state: "attached" });
+      await undo(page);
+      await waitRevision(page, 11);
+      await page
+        .getByRole("treeitem", { name: "Oops", exact: true, includeHidden: true })
+        .waitFor({ state: "detached" });
+    });
+
+    const cliSaved = join(files, "from-cli.irudd-character");
+    await step("irudd save writes the character from project B's desktop host", async () => {
+      const run = irudd("save", documentId, cliSaved, "--project", projectB);
+      assert.equal(run.code, 0, run.err);
+      assert.ok(existsSync(cliSaved));
+      return run.out.split("\n")[0] ?? "";
+    });
+    await step(
+      "reopen the saved character, motion and surface studies and verify every edit",
+      async () => {
+        for (const study of studies) {
+          await app?.answerDialogs({ open: study.file });
+          await filesMenu(page);
+          await press(page, "Open character");
+          await page.waitForFunction(
+            (id) =>
+              document.querySelector<HTMLSelectElement>('select[aria-label="Character"]')?.value ===
+              id,
+            study.id,
+          );
+          await waitRevision(page, study.revision);
+          const humanPose = study.file.endsWith("Human motion.irudd-character");
+          if (humanPose || study.file.endsWith("Creature motion.irudd-character")) {
+            await tab(page, "Test");
+            const name = poseClipName(humanPose ? "Raised shoulder" : "Folded wing");
+            await choose(page, "Pose or clip", name);
+            await tab(page, "Export");
+            await page.getByRole("combobox", { name: "Export preset" }).selectOption("clay");
+            await page.click("#export");
+            await page.waitForSelector("#library:not([hidden]) .entries li.selected", {
+              timeout: 120000,
+            });
+            const filename = await page.locator("#library-list li.selected").getAttribute("title");
+            assert.ok(filename);
+            const bytes = readFileSync(join(projectB, "exports", filename));
+            assert.equal(bytes.toString("ascii", 0, 4), "glTF");
+            const json: unknown = JSON.parse(
+              bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12)),
+            );
+            const animations: unknown = Reflect.get(Object(json), "animations");
+            assert.ok(Array.isArray(animations));
+            for (const clip of ["Walk", "Idle", name, ...(humanPose ? [] : ["Fly"])])
+              assert.ok(
+                animations.some((a: unknown) => {
+                  const channels: unknown = Reflect.get(Object(a), "channels");
+                  return (
+                    Reflect.get(Object(a), "name") === clip &&
+                    Array.isArray(channels) &&
+                    channels.length > 0
+                  );
+                }),
+                clip,
+              );
+            writeFileSync(
+              join(
+                appDir,
+                "../../.reference-cache/phase7",
+                humanPose ? "human.glb" : "creature.glb",
+              ),
+              bytes,
+            );
+            await page.click("#tab-workshop");
+          }
+          const restored: unknown = Reflect.get(
+            Object(await call(page, "current", { documentId: study.id })),
+            "document",
+          );
+          assert.ok(isJson(restored) && isJson(study.document));
+          assert.ok(jsonEqual(restored, study.document), "Every saved edit survived reopening.");
+        }
+        await tab(page, "Refine");
+        await selectPart(page, details.hand);
+        await section(page, "Fitted details");
+        await section(page, "Hand");
+        assert.equal(await page.getByLabel("Fingers", { exact: true }).inputValue(), "3");
+      },
+    );
+    await step("quit project B", async () => {
+      await app?.close();
+      app = undefined;
+    });
+    await step("the packaged headless host serves a fresh project C", async () => {
+      host = spawn(executable, clientArgs("irudd-host.mjs", [projectC, "--create"]), {
+        env: asNode,
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      for (let i = 0; i < 200; i++) {
+        if (irudd("status", "--project", projectC).code === 0) return;
+        await new Promise((done) => setTimeout(done, 150));
+      }
+      throw new Error("The headless host did not come up.");
+    });
+    await step("irudd open refuses a damaged file with diagnostics and exit 4", async () => {
+      const run = irudd("open", brokenArt, "--project", projectC);
+      assert.equal(run.code, 4, run.out + run.err);
+      assert.match(run.out, /nothing was written/);
+      const list = irudd("list", "--project", projectC, "--json");
+      assert.deepEqual(JSON.parse(list.out), []);
+      return run.out.split("\n").slice(0, 2).join(" | ");
+    });
+    await step("irudd open opens the CLI-saved file in project C", async () => {
+      const run = irudd("open", cliSaved, "--project", projectC);
+      assert.equal(run.code, 0, run.err);
+      const history = irudd("history", documentId, "--project", projectC);
+      assert.equal(history.code, 0, history.err);
+      const show = irudd("show", documentId, "--project", projectC, "--json");
+      assert.match(show.out, /Carried trunk/);
+      assert.match(show.out, /com\.example\.notes/);
+      return run.out.split("\n")[0] ?? "";
+    });
+  }
 } finally {
   if (app) await app.close().catch(() => undefined);
   if (host && host.exitCode === null) {

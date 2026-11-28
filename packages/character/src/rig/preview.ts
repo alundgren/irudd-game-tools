@@ -19,6 +19,8 @@ export class MotionPreview {
   strength = 1;
   gaze: [number, number] = [0, 0];
   playing = false;
+  loop = true;
+  speed = 1;
   time = 0;
   name = "Rest";
   private session: PoseSession | undefined;
@@ -84,7 +86,14 @@ export class MotionPreview {
   }
 
   advance(seconds: number) {
-    if (this.playing && this.clip) this.seek((this.time + seconds / this.clip.duration) % 1);
+    if (!this.playing || !this.clip?.duration) return;
+    const next = this.time + (seconds * this.speed) / this.clip.duration;
+    if (!this.loop && next >= 1) this.playing = false;
+    this.seek(this.loop ? next % 1 : next);
+  }
+
+  get duration() {
+    return this.clip?.duration ?? 0;
   }
 
   setFace(expression: string, strength: number, x: number, y: number) {

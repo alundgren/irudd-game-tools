@@ -1,18 +1,11 @@
+import { isJsonObject } from "@irudd/document";
 import assert from "node:assert/strict";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { decodeWith, DocumentId, type Proposal } from "@irudd/document";
+import { type Proposal } from "@irudd/document";
 import { expect, test, vi } from "vite-plus/test";
-import {
-  sessionCaptureLongEdge,
-  type SessionEvent,
-  type SessionRequest,
-  type SessionResponse,
-  type SessionState,
-} from "@irudd/workshop/wire";
+import { sessionCaptureLongEdge } from "@irudd/workshop/wire";
 import { ActionButton, TextField } from "../../src/renderer/ui/controls.js";
-import { createWindowSession } from "../../src/renderer/window-session.js";
 import { DraftChanges, NameEdit } from "../../src/renderer/draft-fields.js";
-import { createWindowStore } from "../../src/renderer/window-state.js";
 import {
   createCommandRegistry,
   runCommand,
@@ -22,129 +15,10 @@ import { collaborationCommands } from "../../src/renderer/panels/collaboration-c
 import { personHistory } from "../../src/renderer/panels/person-history.js";
 import { createPanelRegistry } from "../../src/renderer/panel-registry.js";
 import { captureViewportFrame } from "../../src/renderer/viewport-capture.js";
-
-async function fixture() {
-  const windowId = crypto.randomUUID();
-  const id = decodeWith(DocumentId, "doc-test");
-  if (!id.ok) throw new Error("The fixture needs a valid document ID.");
-  const stamp = { documentId: id.value, revision: 1 };
-  const actor = { kind: "agent", id: "atlas", name: "Atlas" } as const;
-  const store = createWindowStore();
-  store.set({
-    documentId: stamp.documentId,
-    inspect: {
-      ...stamp,
-      document: {
-        format: "irudd.character",
-        version: 1,
-        id: stamp.documentId,
-        label: "Mosswing",
-        parts: [],
-        assets: [],
-        catalog: [],
-        extensions: {},
-        features: {},
-        poses: [],
-        requires: [],
-      },
-      documentDigest: null,
-      journal: null,
-      proposals: [],
-      history: [],
-      access: { mode: "writable", diagnostics: [] },
-      policy: { agentDirectEdit: false },
-    },
-  });
-  const state: SessionState = {
-    windowId,
-    stamp,
-    stage: "refine",
-    selection: null,
-    camera: null,
-    tool: null,
-    tab: "part",
-    control: "idle",
-    pendingConfirm: null,
-    preview: null,
-    pins: [],
-    highlight: null,
-    activity: [],
-    participants: [],
-    cursor: "00000000000000000000000000000000:1",
-    driver: null,
-    controlSince: null,
-    quietUntil: null,
-  };
-  let request: (job: SessionRequest) => void = () => {};
-  let event: (update: SessionEvent) => void = () => {};
-  const responses: SessionResponse[] = [];
-  const personEvents = new WeakSet<Event>();
-  const session = createWindowSession(
-    {
-      sessionReady: async () => state,
-      sessionPublish: async () => state,
-      sessionRespond: async (response) => {
-        responses.push(response);
-        return true;
-      },
-      onSessionRequest: (handler) => {
-        request = handler;
-        return () => {};
-      },
-      onSessionEvent: (handler) => {
-        event = handler;
-        return () => {};
-      },
-    },
-    store,
-    (event) => personEvents.has(event),
-  );
-  const humanCommit = vi.fn(async () => true);
-  session.setPersonCommit(humanCommit);
-  await session.connect();
-  const start = (steps: Extract<SessionRequest, { kind: "act" }>["act"]["steps"]) => {
-    const job = {
-      kind: "act",
-      requestId: crypto.randomUUID(),
-      actId: crypto.randomUUID(),
-      windowId,
-      actor,
-      deadline: Date.now() + 8_000,
-      captureLongEdge: sessionCaptureLongEdge,
-      act: { stamp, steps },
-    } as const;
-    request(job);
-    return job;
-  };
-
-  const personEvent = (type: string) => {
-    const input = new Event(type, { bubbles: true });
-    personEvents.add(input);
-    return input;
-  };
-  const confirm = (actId: string, label: string) =>
-    event({
-      t: "event",
-      event: "session",
-      cursor: state.cursor,
-      change: { kind: "state", state: { ...state, pendingConfirm: { id: actId, actor, label } } },
-    });
-  return {
-    session,
-    store,
-    start,
-    responses,
-    humanCommit,
-    personEvent,
-    confirm,
-    request,
-    windowId,
-    actor,
-  };
-}
+import { sessionFixture } from "./session-fixture.js";
 
 test("the trusted Ctrl+Z command commits the person's undo while an agent step is in flight", async () => {
-  const { session, store, start, responses, personEvent, humanCommit } = await fixture();
+  const { session, store, start, responses, personEvent, humanCommit } = await sessionFixture();
   let release = () => {};
   const held = new Promise<void>((resolve) => {
     release = resolve;
@@ -222,7 +96,7 @@ test("the trusted Ctrl+Z command commits the person's undo while an agent step i
 });
 
 test("capture reads report a scene fallback and stop on cancellation", async () => {
-  const { session, store, request, responses, windowId, actor } = await fixture();
+  const { session, store, request, responses, windowId, actor } = await sessionFixture();
   const read = (capture: true | "scene" = true) => {
     const job = {
       kind: "read",
@@ -307,7 +181,8 @@ test("capture reads report a scene fallback and stop on cancellation", async () 
 });
 
 test("workshop acts preserve the origin of asynchronous field and button edits", async () => {
-  const { session, store, start, responses, humanCommit, personEvent, confirm } = await fixture();
+  const { session, store, start, responses, humanCommit, personEvent, confirm } =
+    await sessionFixture();
   function deferred() {
     let resolve = () => {};
     const promise = new Promise<void>((done) => {
@@ -486,7 +361,7 @@ test("workshop acts preserve the origin of asynchronous field and button edits",
 
 test("an accepted confirmation reply survives the request deadline and SDK timeout", async () => {
   vi.useFakeTimers();
-  const { session, start, responses, personEvent, confirm } = await fixture();
+  const { session, start, responses, personEvent, confirm } = await sessionFixture();
   const picked = vi.fn();
   try {
     render(
@@ -523,7 +398,8 @@ test("an accepted confirmation reply survives the request deadline and SDK timeo
 
 test("taking control before approving does not let a synthetic legacy panel edit impersonate the person", async () => {
   vi.useFakeTimers();
-  const { session, store, start, responses, personEvent, confirm, humanCommit } = await fixture();
+  const { session, store, start, responses, personEvent, confirm, humanCommit } =
+    await sessionFixture();
   const attempted = vi.fn();
   try {
     render(
@@ -571,7 +447,7 @@ test("taking control before approving does not let a synthetic legacy panel edit
 
 test("trusted pointer hold keeps control past the quiet period and refuses viewport actions", async () => {
   vi.useFakeTimers();
-  const { session, store, start, responses, personEvent } = await fixture();
+  const { session, store, start, responses, personEvent } = await sessionFixture();
   try {
     render(<div id="viewport" />);
     const viewport = document.querySelector("#viewport");
@@ -606,7 +482,7 @@ test("trusted pointer hold keeps control past the quiet period and refuses viewp
 });
 
 test("the act waits for the viewport work before reporting step progress", async () => {
-  const { session, start, responses } = await fixture();
+  const { session, start, responses } = await sessionFixture();
   let finish = (label: string) => {
     void label;
   };
@@ -644,7 +520,7 @@ test("the act waits for the viewport work before reporting step progress", async
 });
 
 test("takeover settles the viewport callback without an unhandled rejection", async () => {
-  const { session, start, personEvent } = await fixture();
+  const { session, start, personEvent } = await sessionFixture();
   let pending: Promise<void> | undefined;
   try {
     render(
@@ -672,7 +548,7 @@ test("takeover settles the viewport callback without an unhandled rejection", as
 });
 
 test("an agent rename stays in the amber draft diff and never becomes editable person text", async () => {
-  const { session, store, start, responses, humanCommit, personEvent } = await fixture();
+  const { session, store, start, responses, humanCommit, personEvent } = await sessionFixture();
   const field = (pending: boolean) => (
     <NameEdit
       label="Mosswing"
@@ -753,8 +629,76 @@ test("an agent rename stays in the amber draft diff and never becomes editable p
   }
 });
 
+test.each(["visible", "hidden"])("two agent steps settle promptly in a %s window", async (mode) => {
+  const { session, store, start, responses, humanCommit } = await sessionFixture();
+  let frameId = 0;
+  const frame =
+    mode === "hidden"
+      ? vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation(() => ++frameId)
+      : undefined;
+  const visibility = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const pressed = vi.fn();
+  try {
+    render(
+      <>
+        <NameEdit
+          label="Mosswing"
+          partId={undefined}
+          disabled={false}
+          pending={false}
+          session={session}
+          store={store}
+        />
+        <ActionButton onClick={pressed}>Inspect next</ActionButton>
+      </>,
+    );
+    const started = performance.now();
+    const job = start([
+      { ref: "Character name", action: "setValue", args: ["Nightwing"] },
+      { ref: "Inspect next", action: "press" },
+    ]);
+    await waitFor(
+      () => {
+        const response = responses.find(
+          (item) => "requestId" in item && item.requestId === job.requestId,
+        );
+        assert.ok(
+          response &&
+            "outcome" in response &&
+            response.outcome.ok &&
+            response.outcome.value.kind === "act",
+          JSON.stringify({ responses, frameId, pressed: pressed.mock.calls.length }),
+        );
+        expect(response.outcome.value.completedSteps).toBe(2);
+        const { result } = response.outcome.value;
+        assert.ok(isJsonObject(result) && isJsonObject(result["values"]));
+        expect(Object.values(result["values"])).toContain("Nightwing");
+        expect(response.outcome.value.requests.map(({ command }) => command)).toEqual([
+          {
+            type: "edit",
+            summary: "Rename character",
+            ops: [{ op: "document.label", label: "Nightwing" }],
+          },
+        ]);
+      },
+      { timeout: 500 },
+    );
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(pressed).toHaveBeenCalledOnce();
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Character name" }).value).toBe(
+      "Mosswing",
+    );
+    expect(humanCommit).not.toHaveBeenCalled();
+  } finally {
+    visibility.mockRestore();
+    frame?.mockRestore();
+    session.dispose();
+    cleanup();
+  }
+});
+
 test("registration replies to a buffered job for another window", async () => {
-  const { session, request, responses } = await fixture();
+  const { session, request, responses } = await sessionFixture();
   try {
     const connecting = session.connect();
     const job = {

@@ -1,3 +1,4 @@
+import { camera, namedPart, press, selectPart, setShading, tab } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -45,36 +46,49 @@ export async function hardwareRenderer(page: Page) {
 }
 
 export async function viewportScreenshot(page: Page) {
-  const png = await page.locator("#viewport canvas").evaluate(async (canvas) => {
-    if (!(canvas instanceof HTMLCanvasElement)) throw new Error("Missing viewport canvas.");
-    document.getElementById("tool-select")?.click();
-    return new Promise<string>((done) =>
-      requestAnimationFrame(() => done(canvas.toDataURL("image/png"))),
+  const regions = page.locator(".shell-hud, .shell-outliner, .shell-deck, .viewport-anchors");
+  const states = await regions.evaluateAll((nodes) =>
+    nodes.map((node) => {
+      if (!(node instanceof HTMLElement)) return null;
+      const previous = node.style.visibility;
+      node.style.visibility = "hidden";
+      return previous;
+    }),
+  );
+  try {
+    return await page.locator("#viewport canvas").screenshot({ scale: "device" });
+  } finally {
+    await regions.evaluateAll(
+      (nodes, visibility) =>
+        nodes.forEach((node, index) => {
+          if (node instanceof HTMLElement) node.style.visibility = visibility[index] ?? "";
+        }),
+      states,
     );
-  });
-  return Buffer.from(png.slice(png.indexOf(",") + 1), "base64");
+  }
 }
 
 export async function verifyDisplay(page: Page, directory: string): Promise<string> {
   mkdirSync(directory, { recursive: true });
   const gpu = await hardwareRenderer(page);
   const shot = () => viewportScreenshot(page);
-  const shading = page.getByRole("combobox", { name: "Viewport shading" });
-  assert.equal(await shading.inputValue(), "studio");
-  await page.click("#camera-front");
+  await tab(page, "Refine");
+  await setShading(page, "Colour");
+  await camera(page, "Front");
+  await press(page, "Focus view");
   const studio = await shot();
   writeFileSync(join(directory, "studio.png"), studio);
-  await shading.selectOption("clay");
+  await setShading(page, "Clay");
   const clay = await shot();
   writeFileSync(join(directory, "clay.png"), clay);
   const difference = await changedPixels(page, studio, clay);
   assert.ok(difference > 1000, "studio paint differs from the clay surface");
-  await shading.selectOption("silhouette");
+  await setShading(page, "Silhouette");
   const silhouette = await shot();
   writeFileSync(join(directory, "silhouette.png"), silhouette);
   const angles = [silhouette];
-  for (const angle of ["side", "back", "threequarter"]) {
-    await page.click("#camera-" + angle);
+  for (const angle of ["Side", "Back", "Three-quarter", "Portrait"]) {
+    await camera(page, angle);
     const current = await shot();
     for (const previous of angles)
       assert.ok(
@@ -83,25 +97,24 @@ export async function verifyDisplay(page: Page, directory: string): Promise<stri
       );
     angles.push(current);
   }
-  await page.click("#camera-front");
-  await shading.selectOption("studio");
+  await camera(page, "Front");
+  await setShading(page, "Colour");
   assert.ok(
     (await changedPixels(page, studio, await shot())) < 100,
     "studio restores the original paint and camera",
   );
-  await page
-    .locator("#outliner .row")
-    .filter({ has: page.getByText("head", { exact: true }) })
-    .first()
-    .click();
+  await selectPart(page, await namedPart(page, /\bhead\b/i));
   const selected = await shot();
-  await page.click("#focus-selection");
+  await press(page, "Focus view");
   assert.ok(
     (await changedPixels(page, selected, await shot())) > 2000,
     "focus reframes the selected head",
   );
+  await page.locator("#viewport").focus();
   await page.keyboard.press("Escape");
   await page.keyboard.press("f");
+  await camera(page, "Front");
+  await press(page, "Focus view");
   assert.ok(
     (await changedPixels(page, studio, await shot())) < 100,
     "F with an empty selection frames the whole character",

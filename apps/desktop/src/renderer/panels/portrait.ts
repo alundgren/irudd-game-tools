@@ -1,6 +1,5 @@
 import {
   appendLandmarks,
-  bundledAsset,
   landmarkPass,
   nativePortraitLayer,
   profileFromMarks,
@@ -22,23 +21,17 @@ import {
   figurePiece,
   figureProfileFit,
   figurePortraitDepth,
-  type CharacterDocument,
   type Json,
 } from "@irudd/document";
-import { readImageChunks, stagePicture } from "../art-files.js";
+import { stagePicture } from "../art-files.js";
 import { byId, button, el } from "../dom.js";
 import type { EditorViewport } from "../viewport.js";
 import { failure, type PanelContext } from "./context.js";
 import { field, choices } from "./garment-fields.js";
 import { pictureMarks } from "./picture-marks.js";
 import { mountReferenceRoom } from "./reference-room.js";
-import { sheetTools } from "./sheet-tools.js";
 
-export function mountPortrait(
-  ctx: PanelContext,
-  viewport: EditorViewport,
-  create: (doc: CharacterDocument, label: string) => Promise<boolean>,
-) {
+export function mountPortrait(ctx: PanelContext, viewport: EditorViewport) {
   const panel = byId("portrait-editor", HTMLDetailsElement),
     controls = byId("portrait-actions", HTMLDivElement);
   const dialog = byId("portrait-dialog", HTMLDialogElement),
@@ -278,28 +271,6 @@ export function mountPortrait(
         }),
       );
     }
-    sheetTools({
-      create: async (source, label) => {
-        if (ctx.doc !== doc || ctx.view?.revision !== base.revision || !dialog.open)
-          throw new Error("The character changed while the sheet was loading.");
-        return create(source, label);
-      },
-      ctx,
-      doc,
-      part,
-      open,
-      edit,
-      controls,
-      read: async (digest) => {
-        const bundled = bundledAsset(digest);
-        const file = bundled
-          ? { bytes: await ctx.api.bundledImage(digest), mediaType: bundled.mediaType }
-          : await readImageChunks(digest, (offset) =>
-              ctx.host.call("project.image", { digest, offset }),
-            );
-        return createImageBitmap(new Blob([file.bytes.slice()], { type: file.mediaType }));
-      },
-    });
     if (!part)
       controls.append(
         el("p", {

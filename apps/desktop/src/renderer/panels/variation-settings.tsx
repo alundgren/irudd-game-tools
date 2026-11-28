@@ -130,7 +130,11 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
         <SwitchField
           label={`Protect ${part.label} in agent edits`}
           checked={settings.protected.has(part.id)}
-          onCheckedChange={(on) => variation.protect(part.id, on)}
+          data-agent-hidden={settings.protected.has(part.id) || undefined}
+          onCheckedChange={(on, details) => {
+            if (!on && !session.isTrusted(details.event)) details.cancel();
+            else variation.protect(part.id, on);
+          }}
         />
       )}
       {note && <p role="status">{note}</p>}

@@ -1,5 +1,7 @@
 import { useState } from "react";
+import { useActField } from "./act-field.js";
 import type { CharacterDocument, Json, Proposal } from "@irudd/document";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { ActionButton, TextField } from "./ui/controls.js";
 import type { DocumentCommit, WindowSession } from "./window-session.js";
 import type { WindowStore } from "./window-state.js";
@@ -17,27 +19,67 @@ export function DraftChanges({
   draft: Proposal;
   document: CharacterDocument | undefined;
 }) {
+  const generated = draft.changes.some(({ path }) => path[0] === "generation");
+  const groups = new Map<string, Set<string>>();
+  if (generated) {
+    for (const { path, before, after } of draft.changes) {
+      const [kind, key, property] = path;
+      if (kind !== "parts" || !key) continue;
+      const label =
+        property === "color"
+          ? "Colours"
+          : property && ["size", "position", "rotation"].includes(property)
+            ? "Body proportions"
+            : before === undefined && !property
+              ? "Added"
+              : after === undefined && !property
+                ? "Removed"
+                : "Part details";
+      const parts = groups.get(label) ?? new Set();
+      parts.add(key);
+      groups.set(label, parts);
+    }
+  }
+  const details = (
+    <dl>
+      {draft.changes.map(({ path, before, after }) => {
+        const partId = path[0] === "parts" ? path[1] : undefined;
+        const part = document?.parts.find(({ id }) => id === partId);
+        const subject = partId ? [part?.label ?? "Part", ...path.slice(2)] : path;
+        return (
+          <div key={JSON.stringify(path)}>
+            <dt>{subject.join(" · ")}</dt>
+            <dd>
+              <span>{valueText(before)}</span> <span aria-label="to">→</span>{" "}
+              <output>{valueText(after)}</output>
+            </dd>
+          </div>
+        );
+      })}
+    </dl>
+  );
   return (
     <section className="shell-draft-changes" aria-label="Draft changes" data-state="draft">
       <h3>
-        Draft · {draft.changes.length} {draft.changes.length === 1 ? "change" : "changes"}
+        {generated
+          ? "Draft · Character generator"
+          : `Draft · ${draft.changes.length} ${draft.changes.length === 1 ? "change" : "changes"}`}
       </h3>
-      <dl>
-        {draft.changes.map(({ path, before, after }) => {
-          const partId = path[0] === "parts" ? path[1] : undefined;
-          const part = document?.parts.find(({ id }) => id === partId);
-          const subject = partId ? [part?.label ?? partId, ...path.slice(2)] : path;
-          return (
-            <div key={JSON.stringify(path)}>
-              <dt>{subject.join(" · ")}</dt>
-              <dd>
-                <span>{valueText(before)}</span> <span aria-label="to">→</span>{" "}
-                <output>{valueText(after)}</output>
-              </dd>
-            </div>
-          );
-        })}
-      </dl>
+      {generated ? (
+        <>
+          {[...groups].map(([label, parts]) => (
+            <p key={label}>
+              {label}: {parts.size} {parts.size === 1 ? "part" : "parts"}
+            </p>
+          ))}
+          <Collapsible>
+            <CollapsibleTrigger>Change details</CollapsibleTrigger>
+            <CollapsiblePanel>{details}</CollapsiblePanel>
+          </Collapsible>
+        </>
+      ) : (
+        details
+      )}
     </section>
   );
 }
@@ -58,6 +100,7 @@ export function NameEdit({
   store: WindowStore;
 }) {
   const [value, setValue] = useState(label);
+  const field = useActField(session, value);
   const rename = (
     next: string,
     run: (change: (commit: DocumentCommit) => Promise<boolean>) => Promise<unknown>,
@@ -83,16 +126,16 @@ export function NameEdit({
     );
   };
   return (
-    <div className="shell-name-edit">
+    <div className="shell-name-edit" data-state={field.drafting ? "draft" : undefined}>
       <TextField
         label={partId ? "Selected part name" : "Character name"}
-        value={value}
+        value={field.value}
         maxLength={120}
         disabled={disabled}
         onValueChange={(next, details) => {
           if (details.source === "agent") {
-            if (!next.trim() || next.trim() === label) details.cancel();
-            else void rename(next, (change) => session.runDraftValue(change, details));
+            if (field.preview(next, details))
+              void rename(next, (change) => session.runDraftValue(change, details));
           } else if (session.isTrusted(details.event)) {
             setValue(next);
           } else {

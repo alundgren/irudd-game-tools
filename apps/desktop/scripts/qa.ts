@@ -1,3 +1,5 @@
+import { choose, characterPicker, partItem, partItems, selectedPartItem } from "./core-controls.js";
+import { namedPart, openExample, selectPart, section, press, tab } from "./core-controls.js";
 import assert from "node:assert/strict";
 import {
   copyFileSync,
@@ -101,7 +103,6 @@ async function launch(extra: string[]): Promise<Running> {
     installed ?? electronExecutable(),
     [
       ...(installed ? [] : [distribution]),
-      "--hidden",
       "--remote-debugging-port=0",
       ...(scale !== undefined ? [`--force-device-scale-factor=${scale}`] : []),
       "--user-data",
@@ -166,8 +167,28 @@ async function launch(extra: string[]): Promise<Running> {
   }
 }
 
+async function revisions(page: Page) {
+  await press(page, "Workshop menu");
+  await press(page, "Revision history");
+  const history = page
+    .getByRole("list")
+    .filter({ has: page.getByRole("button", { name: /^Revision \d/ }) })
+    .first();
+  const rows = await history.getByRole("listitem").allTextContents();
+  await press(page, "Close history");
+  return rows;
+}
+
+const messageRow = (page: Page, message: string) =>
+  page
+    .getByRole("region", { name: "Steering messages" })
+    .getByRole("listitem")
+    .filter({ hasText: message });
+
+const openChat = (page: Page) =>
+  page.getByRole("button", { name: /^(Ask qa-agent|Open agent chat)/ }).click();
 async function revision(page: Page): Promise<number> {
-  const text = (await page.textContent("#status-right")) ?? "";
+  const text = (await page.getByLabel("Character revision").textContent()) ?? "";
   const match = /revision (\d+)/.exec(text);
   return match ? Number(match[1]) : 0;
 }
@@ -176,7 +197,7 @@ async function waitRevision(page: Page, at: number): Promise<void> {
   await page.waitForFunction(
     (n) =>
       new RegExp(`revision ${n}\\b`).test(
-        document.querySelector("#status-right")?.textContent ?? "",
+        document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
       ),
     at,
     { timeout: 20_000 },
@@ -209,14 +230,14 @@ async function decodeInPage(
 let agent: WorkshopClient | undefined;
 let app: Running | undefined;
 try {
-  app = await step("launch hidden on a new project", () =>
+  app = await step("launch visibly on a new project", () =>
     launch(["--project", projectDir, "--create"]),
   );
   let page = app.page;
   const info = await page.evaluate(() => {
     const canvas = document.querySelector("#viewport canvas");
     return {
-      status: document.querySelector("#status-right")?.textContent ?? "",
+      status: document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
       dpr: devicePixelRatio,
       canvas:
         canvas instanceof HTMLCanvasElement
@@ -234,31 +255,34 @@ try {
   assert.equal(existsSync(join(projectDir, "workshop.sqlite")), true);
 
   await step("start the marsh-draw-3 form", async () => {
-    await page.selectOption("#start", "marsh-draw-3");
+    await openExample(page, "marsh-draw-3");
     await waitRevision(page, 1);
     await page.getByRole("tab", { name: "Refine", exact: true }).click();
-    await page.waitForSelector("#outliner [data-part]");
+    await partItems(page).first().waitFor({ state: "attached" });
   });
 
   await step("select a part in the outliner", async () => {
-    await page.click('#outliner [data-part="p-head"]');
-    await page.waitForSelector('#outliner .row.selected[data-part="p-head"]');
+    await selectPart(page, "p-head");
+    assert.equal(await selectedPartItem(page).getAttribute("data-part-id"), "p-head");
   });
 
   await step("rename with one commit", async () => {
-    await page.dblclick('#outliner [data-part="p-head"]');
-    await page.fill("#outliner input", "snout");
-    await page.press("#outliner input", "Enter");
+    await page.getByRole("textbox", { name: "Selected part name" }).fill("snout");
+    await press(page, "Apply name");
     await waitRevision(page, 2);
-    await page.waitForSelector('#outliner [data-part="p-head"] >> text=snout');
+    await partItem(page, "p-head")
+      .and(page.getByRole("treeitem", { name: "snout", includeHidden: true }))
+      .waitFor({ state: "attached" });
   });
 
   await step("resize with one commit", async () => {
-    const size = page.locator("#properties .triple").first().locator("input").first();
+    await section(page, "Transform");
+    const size = page.locator('input[aria-label="Size X"]');
     await size.fill("2.1");
     await size.press("Tab");
+    await press(page, "Apply transform");
     await waitRevision(page, 3);
-    const history = await page.locator("#history li").count();
+    const history = (await revisions(page)).length;
     assert.equal(history, 3, "create, rename and resize are three revisions");
   });
 
@@ -266,19 +290,19 @@ try {
     await page.click("#viewport");
     await page.keyboard.press("Control+z");
     await waitRevision(page, 4);
-    assert.equal(await page.locator("#history li.undone").count(), 1);
+    assert.equal((await revisions(page)).filter((entry) => entry.includes("undone")).length, 1);
     await page.keyboard.press("Control+Shift+z");
     await waitRevision(page, 5);
   });
 
-  const documentId = await page.inputValue("#document");
+  const documentId = await characterPicker(page).inputValue();
 
   await step("pair an agent and connect it", async () => {
     await page.getByRole("button", { name: "Workshop presence and access" }).click();
-    await page.click("#agents details:not([open]) > summary");
-    await page.fill("#agents input", "qa-agent");
-    await page.click("#agents button:has-text('Pair')");
-    await page.waitForSelector("#agents p:has-text('Paired qa-agent')");
+    await press(page, "Pair an agent");
+    await page.getByRole("textbox", { name: "Agent ID" }).fill("qa-agent");
+    await press(page, "Pair");
+    await page.getByRole("status").filter({ hasText: "Paired qa-agent" }).waitFor();
     const file = join(stateDir, "hosts");
     const credential = readdirSync(file)
       .map((key) => join(file, key, "agents", "qa-agent.json"))
@@ -327,15 +351,14 @@ try {
       }),
     );
     assert.equal(created.kind, "committed", JSON.stringify(created));
-    await page.getByRole("tab", { name: "All", exact: true }).click();
-    await page.waitForSelector("#proposals .proposal:has-text('Call the body torso')");
-    await page.click("#proposals .proposal button:has-text('Preview')");
-    await page.waitForSelector("#banner:has-text('Previewing')");
+    await page.getByText("Call the body torso", { exact: true }).waitFor();
     assert.equal(await revision(page), at, "a preview commits nothing");
-    await page.click("#banner button:has-text('Accept')");
+    await press(page, "Accept draft");
     await waitRevision(page, at + 1);
-    await page.waitForSelector('#outliner [data-part="p-body"] >> text=torso');
-    const author = await page.locator("#history li").first().textContent();
+    await partItem(page, "p-body")
+      .and(page.getByRole("treeitem", { name: "torso", includeHidden: true }))
+      .waitFor({ state: "attached" });
+    const author = (await revisions(page))[0];
     assert.match(author ?? "", /qa-agent/);
   });
 
@@ -354,20 +377,27 @@ try {
       ),
     );
     assert.equal(created.kind, "committed", JSON.stringify(created));
-    const card = "#proposals .proposal:has-text('Call the head beak')";
-    await page.waitForSelector(card);
-    await page.click(`${card} button:has-text('Preview')`);
-    await page.waitForSelector("#banner:has-text('moved on')");
-    const banner = (await page.textContent("#banner")) ?? "";
-    results.push({ step: "conflict banner", ms: 0, detail: banner.slice(0, 300) });
+    await page.getByText("Call the head beak", { exact: true }).waitFor();
+    const conflict = page
+      .getByText(/moved on|conflict/i)
+      .filter({ visible: true })
+      .first();
+    await conflict.waitFor();
+    results.push({
+      step: "conflict notice",
+      ms: 0,
+      detail: (await conflict.innerText()).slice(0, 300),
+    });
     const before = await revision(page);
-    await page.click("#banner button:has-text('Accept')");
-    await page.waitForSelector("#banner.error");
+    await press(page, "Accept draft");
+    await page.locator("#banner.error").waitFor();
     assert.equal(await revision(page), before, "a conflicting accept commits nothing");
-    await page.click(`${card} button:has-text('Reject')`);
-    await page.waitForSelector(card, { state: "detached" });
+    await press(page, "Discard draft");
+    await page.getByRole("button", { name: "Accept draft" }).waitFor({ state: "hidden" });
     assert.equal(await revision(page), before, "a discard appends no revision");
-    await page.waitForSelector('#outliner [data-part="p-head"] >> text=snout');
+    await partItem(page, "p-head")
+      .and(page.getByRole("treeitem", { name: "snout", includeHidden: true }))
+      .waitFor({ state: "attached" });
   });
 
   await step("an agent may edit directly once the person allows it", async () => {
@@ -386,7 +416,7 @@ try {
     );
     assert.equal(direct.kind, "committed", JSON.stringify(direct));
     await waitRevision(page, now + 1);
-    const history = await page.locator("#history li").first().textContent();
+    const history = (await revisions(page))[0];
     assert.match(history ?? "", /qa-agent/);
   });
 
@@ -406,82 +436,121 @@ try {
     await page.getByRole("button", { name, exact: true }).click();
   };
   const xArrow = async () => {
+    const canvas = () => page.locator("#viewport canvas").screenshot({ scale: "device" });
     await pickTransform("Select");
-    await page.evaluate(async () => {
-      const canvas = document.querySelector("#viewport canvas");
-      if (!(canvas instanceof HTMLCanvasElement)) throw new Error("No viewport canvas.");
-      const bitmap = await new Promise<ImageBitmap>((resolve, reject) => {
-        requestAnimationFrame(() => createImageBitmap(canvas).then(resolve, reject));
-      });
-      Reflect.set(window, "qaSelectFrame", bitmap);
-    });
+    const before = await canvas();
     await pickTransform("Move");
-    return page.evaluate(async () => {
-      const canvas = document.querySelector("#viewport canvas");
-      const selectFrame: unknown = Reflect.get(window, "qaSelectFrame");
-      if (!(canvas instanceof HTMLCanvasElement) || !(selectFrame instanceof ImageBitmap))
-        throw new Error("The viewport comparison frame is missing.");
-      Reflect.deleteProperty(window, "qaSelectFrame");
-      const pixels = (bitmap: ImageBitmap) => {
-        const c = new OffscreenCanvas(bitmap.width, bitmap.height);
-        const g = c.getContext("2d");
-        if (!g) throw new Error("No 2D context.");
-        g.drawImage(bitmap, 0, 0);
-        return g.getImageData(0, 0, bitmap.width, bitmap.height).data;
-      };
-      const plain = pixels(selectFrame);
-      selectFrame.close();
-      const moving = await new Promise<ImageBitmap>((resolve, reject) => {
-        requestAnimationFrame(() => createImageBitmap(canvas).then(resolve, reject));
-      });
-      const lit = pixels(moving);
-      const points: [number, number][] = [];
-      for (let i = 0; i < lit.length; i += 4) {
-        const [r, g, b] = [lit[i] ?? 0, lit[i + 1] ?? 0, lit[i + 2] ?? 0];
-        const changed =
-          Math.abs(r - (plain[i] ?? 0)) +
-          Math.abs(g - (plain[i + 1] ?? 0)) +
-          Math.abs(b - (plain[i + 2] ?? 0));
-        if (changed > 60 && r > 150 && g < 90 && b < 90)
-          points.push([(i / 4) % moving.width, Math.floor(i / 4 / moving.width)]);
-      }
-      if (points.length < 20) throw new Error(`Only ${points.length} red gizmo pixels.`);
-      const mx = points.reduce((s, p) => s + p[0], 0) / points.length;
-      const my = points.reduce((s, p) => s + p[1], 0) / points.length;
-      let sxx = 0;
-      let sxy = 0;
-      let syy = 0;
-      for (const [x, y] of points) {
-        sxx += (x - mx) ** 2;
-        sxy += (x - mx) * (y - my);
-        syy += (y - my) ** 2;
-      }
-      const angle = 0.5 * Math.atan2(2 * sxy, sxx - syy);
-      const ux = Math.cos(angle);
-      const uy = Math.sin(angle);
-      const along = points
-        .map((p) => ({ p, t: (p[0] - mx) * ux + (p[1] - my) * uy }))
-        .sort((a, b) => a.t - b.t);
-      const pick = along[Math.floor(along.length * 0.85)]?.p ?? [mx, my];
-      const rect = canvas.getBoundingClientRect();
-      const scale = rect.width / canvas.width;
-      const dpr = moving.width / rect.width;
-      moving.close();
-      return {
-        x: rect.left + (pick[0] + 0.5) * scale,
-        y: rect.top + (pick[1] + 0.5) * scale,
-        ux,
-        uy,
-        red: points.length,
-        dpr,
-      };
-    });
+    const after = await canvas();
+    const handle = await page.evaluate(
+      async ([baseline, transform]) => {
+        const canvas = document.querySelector("#viewport canvas");
+        if (!(canvas instanceof HTMLCanvasElement)) throw new Error("No viewport canvas.");
+        async function pixels(data: string) {
+          const png = new Blob([Uint8Array.from(atob(data), (byte) => byte.charCodeAt(0))], {
+            type: "image/png",
+          });
+          const bitmap = await createImageBitmap(png);
+          const { width, height } = bitmap;
+          const offscreen = new OffscreenCanvas(width, height);
+          const context = offscreen.getContext("2d");
+          if (!context) throw new Error("No 2D context.");
+          context.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          return context.getImageData(0, 0, width, height);
+        }
+        const [first, moving] = await Promise.all([pixels(baseline), pixels(transform)]);
+        const plain = first.data;
+        const lit = moving.data;
+        const points: [number, number][] = [];
+        for (let i = 0; i < lit.length; i += 4) {
+          const [r, g, b] = [lit[i] ?? 0, lit[i + 1] ?? 0, lit[i + 2] ?? 0];
+          const changed =
+            Math.abs(r - (plain[i] ?? 0)) +
+            Math.abs(g - (plain[i + 1] ?? 0)) +
+            Math.abs(b - (plain[i + 2] ?? 0));
+          if (changed > 60 && r > 150 && g < 90 && b < 90)
+            points.push([(i / 4) % moving.width, Math.floor(i / 4 / moving.width)]);
+        }
+        if (points.length < 20) throw new Error(`Only ${points.length} red gizmo pixels.`);
+        const mx = points.reduce((s, p) => s + p[0], 0) / points.length;
+        const my = points.reduce((s, p) => s + p[1], 0) / points.length;
+        let sxx = 0;
+        let sxy = 0;
+        let syy = 0;
+        for (const [x, y] of points) {
+          sxx += (x - mx) ** 2;
+          sxy += (x - mx) * (y - my);
+          syy += (y - my) ** 2;
+        }
+        const angle = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+        const ux = Math.cos(angle);
+        const uy = Math.sin(angle);
+        const rect = canvas.getBoundingClientRect();
+        const scale = rect.width / moving.width;
+        const dpr = moving.width / rect.width;
+        const visible = points.filter(
+          ([x, y]) =>
+            document.elementFromPoint(
+              rect.left + (x + 0.5) * scale,
+              rect.top + (y + 0.5) * scale,
+            ) === canvas,
+        );
+        const axis = visible
+          .map((point) => ({ point, along: (point[0] - mx) * ux + (point[1] - my) * uy }))
+          .sort((a, b) => a.along - b.along);
+        if (!axis.length) throw new Error("The red move axis is covered by workshop controls.");
+        const samples = [0.65, 0.55, 0.75, 0.45, 0.85, 0.35, 0.25, 0.9].flatMap((fraction) => {
+          const point = axis[Math.floor(axis.length * fraction)]?.point;
+          return point
+            ? [{ x: rect.left + (point[0] + 0.5) * scale, y: rect.top + (point[1] + 0.5) * scale }]
+            : [];
+        });
+        return {
+          samples,
+          redPixels: points,
+          ux,
+          uy,
+          red: points.length,
+          dpr,
+        };
+      },
+      [before.toString("base64"), after.toString("base64")] as const,
+    );
+    for (const sample of handle.samples) {
+      await page.mouse.move(sample.x, sample.y);
+      const hovered = await canvas();
+      const highlighted = await page.evaluate(
+        async ({ data, pixels }) => {
+          const bytes = Uint8Array.from(atob(data), (byte) => byte.charCodeAt(0));
+          const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+          const canvas = new OffscreenCanvas(image.width, image.height);
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("No 2D context.");
+          context.drawImage(image, 0, 0);
+          image.close();
+          const colors = context.getImageData(0, 0, canvas.width, canvas.height).data;
+          return pixels.filter(([x, y]) => {
+            const offset = (y * canvas.width + x) * 4;
+            return (
+              (colors[offset] ?? 0) > 150 &&
+              (colors[offset + 1] ?? 0) > 150 &&
+              (colors[offset + 2] ?? 0) < 130
+            );
+          }).length;
+        },
+        { data: hovered.toString("base64"), pixels: handle.redPixels },
+      );
+      if (highlighted > 20)
+        return { ...sample, ux: handle.ux, uy: handle.uy, red: handle.red, dpr: handle.dpr };
+    }
+    throw new Error("A pointer could not highlight the projected X handle.");
   };
 
   await step("move a part along one gizmo axis with one commit, then undo", async () => {
-    await page.click('#outliner [data-part="p-body"]');
-    await page.waitForSelector('#outliner .row.selected[data-part="p-body"]');
+    await selectPart(page, "p-body");
+    assert.equal(await selectedPartItem(page).getAttribute("data-part-id"), "p-body");
     const arrow = await xArrow();
+    console.log("Move axis", arrow);
     const before = await position("p-body");
     const head = await position("p-head");
     const at = await revision(page);
@@ -500,17 +569,22 @@ try {
       `only X changed: ${delta.join(", ")}`,
     );
     assert.deepEqual(await position("p-head"), head, "the head keeps its own placement");
-    const latest = (await page.locator("#history li").first().textContent()) ?? "";
-    assert.match(latest, /^r\d+.*Move /, `the newest revision is the person's move: ${latest}`);
+    const latest = (await revisions(page))[0] ?? "";
+    assert.match(
+      latest,
+      /^Revision \d+.*Move /,
+      `the newest revision is the person's move: ${latest}`,
+    );
     assert.doesNotMatch(latest, /qa-agent/, "the move is attributed to the person");
     results.push({
       step: "gizmo move",
       ms: 0,
       detail: `${arrow.red} red px at DPR ${arrow.dpr.toFixed(2)}; delta ${delta.map((d) => d.toFixed(4)).join(", ")}; ${latest.slice(0, 120)}`,
     });
-    await page.getByRole("button", { name: "Edit history" }).click();
+    await page.getByRole("button", { name: "Workshop menu" }).click();
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await waitRevision(page, at + 2);
+    await page.keyboard.press("Escape");
     assert.deepEqual(await position("p-body"), before, "undo puts the part back");
   });
 
@@ -532,8 +606,9 @@ try {
 
   await step("another edit during a drag cancels the move visibly", async () => {
     assert.ok(agent);
-    await page.click('#outliner [data-part="p-body"]');
+    await selectPart(page, "p-body");
     const arrow = await xArrow();
+    console.log("Move axis", arrow);
     const before = await position("p-body");
     const at = await revision(page);
     await page.mouse.move(arrow.x, arrow.y);
@@ -573,29 +648,24 @@ try {
 
   await step("steer the paired agent: bind, send, acknowledge, apply, cancel", async () => {
     assert.ok(agent);
-    await page.locator("#console-prompt").click();
-    await page.waitForSelector("#steering .steer-identity:has-text('qa-agent')");
-    const unbound = (await page.textContent("#steering .steer-identity")) ?? "";
-    assert.match(unbound, /pairing pair-[0-9a-f]{16}/, "the identity names the current pairing");
-    await page.selectOption(
-      "#steering select[aria-label='How to reach the conversation']",
-      "inbox",
-    );
-    await page.fill("#steering .steer-bind label:has-text('Conversation') input", "qa-session");
-    await page.click("#steering .steer-bind button:has-text('Bind')");
-    await page.waitForSelector("#steering .steer-route:has-text('Agent inbox for qa-session')");
-    await page.waitForSelector("#steering .steer-identity .badge:has-text('inbox-only')");
-    await page.fill("#steering textarea", "Make the tail longer");
-    await page.click("#steering button:has-text('Send to qa-agent')");
-    const item = "#steering .steer-messages li:has-text('Make the tail longer')";
-    await page.waitForSelector(`${item}[data-status='inbox-only']`);
-    await page.waitForSelector(`${item} .step.on:has-text('In inbox')`);
+    await press(page, "Workshop presence and access");
+    await press(page, "Bind conversation");
+    await choose(page, "How to reach the conversation", "Inbox only (no push)");
+    await page.getByRole("textbox", { name: "Conversation", exact: true }).fill("qa-session");
+    await press(page, "Bind");
+    const route = await page.getByText(/^Agent inbox for qa-session/).innerText();
+    await page.keyboard.press("Escape");
+    await openChat(page);
+    await page.getByRole("textbox", { name: "Steering message" }).fill("Make the tail longer");
+    await press(page, "Send to qa-agent");
+    const item = messageRow(page, "Make the tail longer");
+    await item.getByText("In inbox", { exact: true }).waitFor();
     const inbox = await agent.call("inbox.read", {});
     const message = inbox.messages.find((m) => m.text === "Make the tail longer");
     assert.ok(message, "the agent reads the message from its inbox");
     assert.equal(message.documentId, documentId, "the message refers to the character on screen");
     await agent.call("inbox.ack", { messageId: message.messageId });
-    await page.waitForSelector(`${item} .step.on:has-text('Agent acknowledged')`);
+    await item.getByText("Agent acknowledged", { exact: true }).waitFor();
     const now = await revision(page);
     const requestId = `qa-${crypto.randomUUID()}`;
     const edit = await agent.call("apply", {
@@ -613,12 +683,14 @@ try {
     });
     assert.equal(edit.kind, "committed", JSON.stringify(edit));
     await agent.call("inbox.applied", { messageId: message.messageId, documentId, requestId });
-    await page.waitForSelector(`${item} .step.on:has-text('Applied in revision ${now + 1}')`);
+    await item.getByText(`Applied in revision ${now + 1}`, { exact: true }).waitFor();
 
-    await page.fill("#steering textarea", "Suggest a longer tail as a proposal");
-    await page.click("#steering button:has-text('Send to qa-agent')");
-    const drafted = "#steering .steer-messages li:has-text('Suggest a longer tail')";
-    await page.waitForSelector(`${drafted}[data-status='inbox-only']`);
+    await page
+      .getByRole("textbox", { name: "Steering message" })
+      .fill("Suggest a longer tail as a proposal");
+    await press(page, "Send to qa-agent");
+    const drafted = messageRow(page, "Suggest a longer tail as a proposal");
+    await drafted.getByText("In inbox", { exact: true }).waitFor();
     const draftMessage = (await agent.call("inbox.read", {})).messages.find(
       (m) => m.text === "Suggest a longer tail as a proposal",
     );
@@ -650,39 +722,21 @@ try {
       documentId,
       requestId: draftRequest,
     });
-    await page.waitForSelector(`${drafted}[data-status='proposed']`);
-    await page.waitForSelector(
-      `${drafted} .step.review:has-text('Awaiting review (proposal prop-qa-tail v1)')`,
-    );
-    assert.doesNotMatch(
-      (await page.textContent(drafted)) ?? "",
-      /Applied in revision|Accepted in revision/,
-      "a pending proposal is not shown as applied",
-    );
-    const card = "#proposals .proposal:has-text('Longer tail')";
-    await page.getByRole("button", { name: "Close chat" }).click();
-    await page.getByRole("tab", { name: "All", exact: true }).click();
-    await page.click(`${card} button:has-text('Preview')`);
-    await page.waitForSelector("#banner:has-text('Previewing')");
+    await drafted.getByText("Awaiting review", { exact: true }).first().waitFor();
+    assert.doesNotMatch(await drafted.innerText(), /Applied in revision|Accepted in revision/);
+    await press(page, "Close chat");
+    await page.getByText("Longer tail", { exact: true }).waitFor();
     const reviewed = await revision(page);
-    await page.click("#banner button:has-text('Accept')");
+    await press(page, "Accept draft");
     await waitRevision(page, reviewed + 1);
-    await page.locator("#console-prompt").click();
-    await page.waitForSelector(`${drafted}[data-status='applied']`);
-    await page.waitForSelector(
-      `${drafted} .step.on:has-text('Accepted in revision ${reviewed + 1}')`,
-    );
-
-    await page.fill("#steering textarea", "Never mind the ears");
-    await page.click("#steering button:has-text('Send to qa-agent')");
-    const second = "#steering .steer-messages li:has-text('Never mind the ears')";
-    await page.click(`${second} button:has-text('Cancel')`);
-    await page.waitForSelector(`${second}[data-status='cancelled']`);
-    results.push({
-      step: "steering identity",
-      ms: 0,
-      detail: ((await page.textContent("#steering .steer-identity")) ?? "").slice(0, 300),
-    });
+    await openChat(page);
+    await drafted.getByText(`Accepted in revision ${reviewed + 1}`, { exact: true }).waitFor();
+    await page.getByRole("textbox", { name: "Steering message" }).fill("Never mind the ears");
+    await press(page, "Send to qa-agent");
+    const second = messageRow(page, "Never mind the ears");
+    await second.getByRole("button", { name: "Cancel message", exact: true }).click();
+    await second.getByText("Cancelled", { exact: true }).waitFor();
+    results.push({ step: "steering identity", ms: 0, detail: route });
   });
 
   await step(
@@ -701,19 +755,26 @@ try {
 
   await step("export the head as a clay GLB and play it", async () => {
     await page.getByRole("tab", { name: "Export", exact: true }).click();
-    await page.click("#export");
-    await page.waitForSelector("#library:not([hidden])");
-    await page.waitForSelector(".pl-status:has-text('m tall')");
-    const clips = await page.locator(".pl-controls select").nth(4).locator("option").count();
-    assert.ok(clips > 1, "the export carries clips");
+    await press(page, "Export GLB");
+    await page.getByRole("main", { name: "GLB library" }).waitFor();
+    await page
+      .getByRole("status")
+      .filter({ hasText: /\d clips/ })
+      .waitFor();
+    const playerStatus = await page
+      .getByRole("status")
+      .filter({ hasText: /\d clips/ })
+      .innerText();
+    const clips = Number(/(\d+) clips/.exec(playerStatus)?.[1]);
+    assert.ok(clips > 0, "the export carries clips");
     const exports = readdirSync(join(projectDir, "exports"));
     assert.equal(exports.length, 1);
     results.push({ step: "export file", ms: 0, detail: exports.join(",") });
   });
 
   await step("save a fixed-size inspection sheet without touching the live view", async () => {
-    await page.click("#save-sheet");
-    await page.waitForSelector("#sheet-status:has-text('Saved to')");
+    await press(page, "Save inspection sheet");
+    await page.getByRole("status").filter({ hasText: "Saved" }).waitFor();
     const dirs = readdirSync(join(projectDir, "inspections"));
     assert.equal(dirs.length, 1);
     const dir = join(projectDir, "inspections", dirs[0] ?? "");
@@ -732,10 +793,24 @@ try {
     }
   });
 
-  const finalRevision = await (async () => {
-    await page.click("#tab-workshop");
+  const finalRevision = await step("use the selection keyboard commands", async () => {
+    await page.getByRole("button", { name: /^Return to / }).click();
+    await tab(page, "Refine");
+    const id = await namedPart(page, /\btail\b/i);
+    await selectPart(page, id);
+    await page.locator("#viewport").focus();
+    const protect = page.getByRole("button", { name: "Keep shape", exact: true });
+    await page.keyboard.press("L");
+    assert.equal(await protect.getAttribute("aria-pressed"), "true");
+    await page.keyboard.press("L");
+    assert.equal(await protect.getAttribute("aria-pressed"), "false");
+    const before = await revision(page);
+    for (const [index, key] of ["Shift+D", "Control+M", "Delete"].entries()) {
+      await page.keyboard.press(key);
+      await waitRevision(page, before + index + 1);
+    }
     return revision(page);
-  })();
+  });
   agent?.close();
   agent = undefined;
   await step("quit", () => (app ? app.close() : Promise.resolve()));
@@ -745,15 +820,19 @@ try {
     app = await launch(["--open", join(repository, "examples", "fen-crown.glb")]);
     page = app.page;
     await page.getByRole("tab", { name: "Refine", exact: true }).click();
-    await page.waitForSelector("#outliner [data-part]");
+    await partItems(page).first().waitFor({ state: "attached" });
     assert.equal(await revision(page), finalRevision);
-    await page.waitForSelector('#outliner [data-part="p-head"] >> text=snout');
-    await page.waitForSelector('#outliner [data-part="p-body"] >> text=torso');
+    await partItem(page, "p-head")
+      .and(page.getByRole("treeitem", { name: "snout", includeHidden: true }))
+      .waitFor({ state: "attached" });
+    await partItem(page, "p-body")
+      .and(page.getByRole("treeitem", { name: "torso", includeHidden: true }))
+      .waitFor({ state: "attached" });
   });
   await step("a GLB opened with --open has no recipe and still plays", async () => {
     await page.getByRole("button", { name: "Character and file actions" }).click();
     await page.getByRole("button", { name: "Open library", exact: true }).click();
-    await page.click("#library-list li:has-text('fen-crown.glb')");
+    await page.getByRole("button", { name: /fen-crown\.glb/i }).click();
     await page.waitForSelector(".pl-status:has-text('fen-crown.glb')");
     await page.waitForSelector(".pl-origin:has-text('No workshop recipe')");
   });

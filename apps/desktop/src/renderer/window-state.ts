@@ -2,7 +2,7 @@ import type { Actor, CharacterDocument } from "@irudd/document";
 import type { InspectView } from "@irudd/workshop/contract";
 import type { SessionState, SessionView } from "@irudd/workshop/wire";
 import type { ProjectState, SteerNotice } from "../shared/api.js";
-import type { ShapeMode } from "./panels/shape.js";
+import type { ShapeMode } from "./shape-mode.js";
 import type { Tool } from "./viewport.js";
 
 export const stages = ["start", "draft", "refine", "test", "export"] as const;
@@ -49,6 +49,7 @@ export interface WindowState {
   exporting: boolean;
   outlinerOpen: boolean;
   inspectorOpen: boolean;
+  inspectorSection: { id: string } | null;
   chatOpen: boolean;
   artworkOpen: boolean;
   artworkKind: import("@irudd/workshop/wire").ArtKind | null;
@@ -91,6 +92,7 @@ export function createWindowStore() {
     exporting: false,
     outlinerOpen: false,
     inspectorOpen: true,
+    inspectorSection: null,
     chatOpen: false,
     artworkOpen: false,
     artworkKind: null,
@@ -154,7 +156,12 @@ export function createWindowStore() {
 
   function switchStage(stage: Stage, remember = true) {
     if (stage === state.stage) return;
-    set({ stage, tab: stageTabs[stage][0] ?? "all", outlinerOpen: stage === "refine" });
+    set({
+      stage,
+      tab: stageTabs[stage][0] ?? "all",
+      outlinerOpen: stage === "refine",
+      inspectorSection: null,
+    });
     if (remember && state.documentId && state.inspect?.documentId === state.documentId)
       localStorage.setItem(preference(state.documentId), stage);
   }

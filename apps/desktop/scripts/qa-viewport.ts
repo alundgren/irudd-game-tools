@@ -1,3 +1,11 @@
+import {
+  choose,
+  createCreature,
+  namedPart,
+  openExample,
+  partItem,
+  selectPart,
+} from "./core-controls.js";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -126,15 +134,10 @@ try {
   await page.emulateMedia({ reducedMotion: "reduce" });
   assert.match(await page.locator("#status-right").innerText(), /this window hosts/);
   const observe = await app.observeReload();
-  await page.selectOption("#start", "marsh-draw-3");
+  await openExample(page, "marsh-draw-3");
   await page.locator('[data-stage="draft"]').waitFor();
   await page.getByRole("tab", { name: "Refine", exact: true }).first().click();
-  const tail = page
-    .locator("#outliner [data-part]")
-    .filter({ hasText: /^Tail\b/i })
-    .first();
-  const tailId = await tail.getAttribute("data-part");
-  assert.ok(tailId, await page.locator("#outliner").innerText());
+  const tailId = await namedPart(page, /\btail\b/i);
   const pair = await callEditor(page, "pair.agent", { agent: "viewport-qa", name: "Viewport QA" });
   assert.ok(isJson(pair) && isJsonObject(pair) && typeof pair["credentialFile"] === "string");
   const agent = (mcp = openMcp(pair["credentialFile"], env));
@@ -180,66 +183,74 @@ try {
     await page.getByRole("button", { name: "Camera angles", exact: true }).click();
     await page.getByRole("button", { name: label + " camera", exact: true }).click();
   };
-  const outline = async () => {
-    const image = inlineCapture(await agent.call("session_read", { capture: true }));
-    return page.evaluate(async (data) => {
-      const image = new Image();
-      image.src = "data:image/png;base64," + data;
-      await image.decode();
-      const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
-      if (!context) throw new Error("Cannot sample the viewport capture.");
-      context.drawImage(image, 0, 0);
-      const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
-      const viewport = document.querySelector("#viewport")?.getBoundingClientRect();
-      if (!viewport) throw new Error("The viewport bounds are missing.");
-      const overlayBounds = Array.from(
-        document.querySelectorAll(
-          ".shell-hud, .shell-deck, .shell-outliner, .shell-handoff, .viewport-anchors > *",
-        ),
-        (element) => element.getBoundingClientRect(),
-      ).filter((box) => box.width > 0 && box.height > 0);
-      let cyan = 0;
-      let amber = 0;
-      let magenta = 0;
-      const cyanBounds = [image.width, image.height, 0, 0];
-      const magentaBounds = [image.width, image.height, 0, 0];
-      const expand = (bounds: number[], offset: number) => {
-        const x = (offset / 4) % image.width;
-        const y = Math.floor(offset / 4 / image.width);
-        bounds[0] = Math.min(bounds[0] ?? x, x);
-        bounds[1] = Math.min(bounds[1] ?? y, y);
-        bounds[2] = Math.max(bounds[2] ?? x, x);
-        bounds[3] = Math.max(bounds[3] ?? y, y);
-      };
-      for (let i = 0; i < pixels.length; i += 4) {
-        const r = pixels[i] ?? 0;
-        const g = pixels[i + 1] ?? 0;
-        const b = pixels[i + 2] ?? 0;
-        const cyanEdge = r < 75 && g > 199 && b > 220;
-        const magentaEdge = r > 220 && g < 145 && b > 177;
-        const hatch = r > 225 && g > 135 && g < 219 && b < 155;
-        if (!cyanEdge && !magentaEdge && !hatch) continue;
-        const x = viewport.left + ((i / 4) % image.width) * (viewport.width / image.width);
-        const y = viewport.top + Math.floor(i / 4 / image.width) * (viewport.height / image.height);
-        if (
-          overlayBounds.some(
-            (box) =>
-              x >= box.left - 4 && x < box.right + 4 && y >= box.top - 4 && y < box.bottom + 4,
+  const outline = async (sceneOnly = false) => {
+    const image = inlineCapture(
+      await agent.call("session_read", { capture: sceneOnly ? "scene" : true }),
+    );
+    return page.evaluate(
+      async ({ data, sceneOnly }) => {
+        const image = new Image();
+        image.src = "data:image/png;base64," + data;
+        await image.decode();
+        const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+        if (!context) throw new Error("Cannot sample the viewport capture.");
+        context.drawImage(image, 0, 0);
+        const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
+        const viewport = document.querySelector("#viewport")?.getBoundingClientRect();
+        if (!viewport) throw new Error("The viewport bounds are missing.");
+        const overlayBounds = sceneOnly
+          ? []
+          : Array.from(
+              document.querySelectorAll(
+                ".shell-hud, .shell-deck, .shell-outliner, .shell-handoff, .viewport-anchors > *",
+              ),
+              (element) => element.getBoundingClientRect(),
+            ).filter((box) => box.width > 0 && box.height > 0);
+        let cyan = 0;
+        let amber = 0;
+        let magenta = 0;
+        const cyanBounds = [image.width, image.height, 0, 0];
+        const magentaBounds = [image.width, image.height, 0, 0];
+        const expand = (bounds: number[], offset: number) => {
+          const x = (offset / 4) % image.width;
+          const y = Math.floor(offset / 4 / image.width);
+          bounds[0] = Math.min(bounds[0] ?? x, x);
+          bounds[1] = Math.min(bounds[1] ?? y, y);
+          bounds[2] = Math.max(bounds[2] ?? x, x);
+          bounds[3] = Math.max(bounds[3] ?? y, y);
+        };
+        for (let i = 0; i < pixels.length; i += 4) {
+          const r = pixels[i] ?? 0;
+          const g = pixels[i + 1] ?? 0;
+          const b = pixels[i + 2] ?? 0;
+          const cyanEdge = r < 75 && g > 199 && b > 220;
+          const magentaEdge = r > 220 && g < 145 && b > 177;
+          const hatch = r > 225 && g > 135 && g < 219 && b < 155;
+          if (!cyanEdge && !magentaEdge && !hatch) continue;
+          const x = viewport.left + ((i / 4) % image.width) * (viewport.width / image.width);
+          const y =
+            viewport.top + Math.floor(i / 4 / image.width) * (viewport.height / image.height);
+          if (
+            overlayBounds.some(
+              (box) =>
+                x >= box.left - 4 && x < box.right + 4 && y >= box.top - 4 && y < box.bottom + 4,
+            )
           )
-        )
-          continue;
-        if (cyanEdge) {
-          cyan++;
-          expand(cyanBounds, i);
+            continue;
+          if (cyanEdge) {
+            cyan++;
+            expand(cyanBounds, i);
+          }
+          if (hatch) amber++;
+          if (magentaEdge) {
+            magenta++;
+            expand(magentaBounds, i);
+          }
         }
-        if (hatch) amber++;
-        if (magentaEdge) {
-          magenta++;
-          expand(magentaBounds, i);
-        }
-      }
-      return { cyan, amber, magenta, cyanBounds, magentaBounds };
-    }, image.toString("base64"));
+        return { cyan, amber, magenta, cyanBounds, magentaBounds };
+      },
+      { data: image.toString("base64"), sceneOnly },
+    );
   };
   const selected = async () => {
     const chip = page.locator("[data-part-chip]");
@@ -248,7 +259,7 @@ try {
     return {
       camera: state.camera,
       selection: isJsonObject(state.selection) ? state.selection["partId"] : null,
-      outliner: await page.locator("#outliner .selected").getAttribute("data-part"),
+      outliner: await page.getByRole("treeitem", { selected: true }).getAttribute("data-part-id"),
       inspector: {
         tab: state.tab,
         partName: await page
@@ -333,7 +344,7 @@ try {
     .locator("[data-part-chip][data-author=agent]")
     .getByText("Viewport QA selected")
     .waitFor();
-  const { magenta, magentaBounds } = await outline();
+  const { magenta, magentaBounds } = await outline(true);
   await snap("agent-selection-chip.png");
   const credited = (await read()).state.activity.filter(
     ({ actor, label }) => actor.id === "viewport-qa" && label !== "Looked at your view",
@@ -356,12 +367,12 @@ try {
   assert.equal(beforePerson.selection, null);
   assert.deepEqual(beforePerson.camera, initial.state.camera);
   await camera("Side");
-  await tail.click();
+  await selectPart(page, tailId);
   const personView = await selected();
   assert.deepEqual(personView, agentView);
   assert.equal(agentView.selection, tailId);
   await page.locator("[data-part-chip][data-author=person]").waitFor();
-  const { cyan, cyanBounds } = await outline();
+  const { cyan, cyanBounds } = await outline(true);
   assert.ok(cyan > 5 && magenta > 5, JSON.stringify({ cyan, magenta }));
   assert.ok(
     cyanBounds.every((value, index) => Math.abs(value - (magentaBounds[index] ?? 0)) <= 6),
@@ -515,15 +526,12 @@ try {
   }
 
   await page.getByRole("tab", { name: "Start", exact: true }).first().click();
-  await page.selectOption("#start", "creature-plan/seed");
-  await page.selectOption("#creature-family", "glider");
-  await page.selectOption("#creature-colours", "Natural");
-  await page.fill("#creature-seed", "8");
-  await page.getByRole("button", { name: "Create creature", exact: true }).click();
+  await choose(page, "Creature family", "glider");
+  await choose(page, "Colour range", "Natural");
+  await createCreature(page, 8);
   await page.locator('[data-stage="draft"]').waitFor();
   await page.locator(".creature-handle").first().waitFor();
-  const creatureTail = await tail.getAttribute("data-part");
-  assert.ok(creatureTail);
+  const creatureTail = await namedPart(page, /\btail\b/i);
   await quiet();
   await completed([["setCameraPreset", "front"]]);
   await page.getByText("Turn the view to see the body from its side", { exact: true }).waitFor();
@@ -615,10 +623,10 @@ try {
   const liveStarted = performance.now();
   await app.sizeWindow(size.width, size.height);
   await page.getByRole("tab", { name: "Start", exact: true }).first().click();
-  await page.selectOption("#start", "feline-worker");
+  await openExample(page, "feline-worker");
   await page.locator('[data-stage="draft"]').waitFor();
   const muzzleId = "p-muzzle";
-  await page.locator(`#outliner [data-part="${muzzleId}"]`).waitFor({ state: "attached" });
+  await partItem(page, muzzleId).waitFor({ state: "attached" });
   await quiet();
   await completed([
     ["setCameraPreset", "portrait"],

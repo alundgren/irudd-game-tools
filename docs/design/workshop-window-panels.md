@@ -3,8 +3,8 @@
 Register panel content with `workshopPanels.register(entries)` from the module that owns it. Use `useWorkshopPanels(registry, entries)` for content whose lifetime follows a mounted component. Pass a stable array. The registration returns cleanup for the entries it accepted.
 
 - A slot entry supplies `id`, `slot` and `component`. The slots are `launchpad`, `viewToolbar`, `viewportOverlay`, `toolRail`, `tool`, `outliner`, `transport`, `draft`, `timeline`, `chat`, `presenceMenu` and `characterMenu`.
-- An inspector section supplies `id`, `tab`, `title`, `tier` and `component`. Optional `partKinds` matches selected shapes. Tier-three sections open by default in the stages listed in `defaultOpen`. **All** shows the sections from the active stage's tabs. Keep state that must survive a tab change above the section.
-- Use `useWorkshopWindow()` to read the document, selection, stage, session and registries. A duplicate ID is diagnosed and the original entry stays registered.
+- An inspector section supplies `id`, `tab`, `title`, `tier` and `component`. Optional `partKinds` matches selected shapes and `visible(state)` restricts a section to the state it supports. Tier-three sections open by default in the stages listed in `defaultOpen`. **All** shows the sections from the active stage's tabs. Keep state that must survive a tab change above the section.
+- Import `useWorkshopWindow()` from `workshop-context.ts` to read the document, selection, stage, session and registries. A duplicate ID is diagnosed and the original entry stays registered.
 
 ## Commands and deck moves
 
@@ -82,7 +82,37 @@ On the RTX 5070 Ti, resizing a 2432×1070 compositor frame to 1568×690 and enco
 
 The minimized check verifies Electron's native window state. On an isolated Windows desktop, Chromium can omit the page visibility change. In that case the QA harness supplies the hidden flag to exercise the synchronous frame path and reports that it did so.
 
-Reproduce the Windows hidden-shell issue with `pnpm --filter @irudd/desktop qa:window-shell -- $packagedExecutable $screenshotDirectory --hidden`. The hidden renderer reaches the camera and capture checks, then the ui-sdk `Character name` `setValue` step waits for the host deadline with zero completed steps and no draft request. That edit runs through the field redirect and is outside the viewport frame wait. Use the default visible mode for this gate. The minimized viewport selection and capture checks are in `qa:viewport`.
+Run the same shell gate with `--hidden` after changes to the session field bridge. Agent-entered values stay in a draft overlay while ui-sdk settles the field. The session restores the committed values at the end of the act and preserves the SDK values and appeared controls in the result. Electron can pause animation frames while leaving document.hidden false. Each SDK act uses a 40 ms timer fallback for missing animation callbacks, then restores the normal scheduler. The two-step regression tests run with real animation frames and with animation frames suspended. Both check the following button press and enforce a sub-second result.
+
+## Selection commands
+
+Register selection actions through `useWorkshopCommands` like other commands. Use the `SelectionCommand` type from `panels/core-parts.tsx`, set `group: "selection"`, and choose `chip: "quick"` or `chip: "menu"`. Supply an `unavailable` predicate for contextual actions. The selection chip and outliner read the same registry. Shift+F10 opens the selected part's actions when the viewport has focus. The outliner opens its actions with Shift+F10 or a context click.
+
+For an action that reveals an inspector drill-in, switch to its stage and tab and set `store.set({ inspectorSection: { id: "registered-section-id" } })`. Agent actions that edit the document use the command's supplied `commit` and keep any asynchronous preparation in the same action.
+
+## Trace reply subscription
+
+Trace listens to `ctx.api.onArt` and refreshes when `notice.artId` matches the request. It reads the current reply after subscribing, which also covers replies sent while the request was opening. Closing the workbench or changing sheets aborts the request and removes the listener.
+
+## Core editing verification
+
+Run these gates after changing the core panels, viewport tool settings or edit attribution.
+
+```powershell
+pnpm --filter @irudd/desktop test:ui
+pnpm --filter @irudd/desktop qa --executable $packagedExecutable
+pnpm --filter @irudd/desktop qa:character --executable $packagedExecutable --only shape,surface,display,motion
+```
+
+The UI suite covers session attribution without starting Electron. The packaged checks use the real host, deterministic starters, hardware WebGL and pointer or keyboard gestures. The character gate captures the composited canvas with the surrounding controls hidden for the duration of each capture. Use it for model changes such as dragging a spine point, growing plates, applying a material or saving a pose, where a component test cannot validate the resulting geometry.
+
+The pointer transform callback keeps the trusted pointer-up event until Three.js reports that the drag ended. Clearing it in a microtask could remove the event between the capture and target listeners. The base gate checks that a pointer drag creates one revision and that a competing revision cancels an active drag.
+
+The UI coverage runs the Start, Parts and Surface, Shape and Trace, and Display and Test fixtures in separate workers. It checks visible names, captured edit requests and the absence of person commits for agent steps. The Start fixture loads the real adult pack. Its two runs took 5.96 and 5.76 seconds end to end, with the Create test taking 3.68 and 3.69 seconds. The full reviewed suite took 21.24 seconds and 18.77 seconds on the repeat. Some packaged checks were running in parallel. Run the focused UI file during edits to its controls and the full suite after changing session attribution or command registration.
+
+The packaged gates ran on Windows with ANGLE and an RTX 5070 Ti. Each run used a fresh project and Electron profile. A build and packaging run took 8.91 and 5.68 seconds respectively. The repeat took 15.07 and 3.34 seconds with other checks active. With the package built, base QA took 37.71 seconds and 34.02 seconds on the repeat. The four selected character checks took 254.78 seconds with other graphics checks running. The first visible and hidden shell gates took 91.87 and 174.22 seconds. A visible shell repeat took 80.89 seconds. The viewport gate took 40.52 seconds and the design-system fixture took 5.49 seconds.
+
+Use `qa:window-shell` after changes to keyboard routing, panel layout or the docked frame. It counts hit-tested controls at 1440×900 and 1024×700 and checks the 100-entry snapshot limit. The 52-part human produced 26 snapshot entries with branches collapsed and 27 with branches expanded. The Parts Tree entry described all 52 rows. At 1440×900 in the host window, Start, Draft, Refine, Test and Export had 11, 19, 19, 18 and 18 fixed-frame controls. Their total counts were 26, 25, 47, 27 and 27. Toasts count toward the total while visible and sit outside the fixed frame.
 
 ## Artwork requests and refinements
 
@@ -92,7 +122,7 @@ The renderer sends a refinement with `art.request` and an `ArtBrief` whose `kind
 
 ## Collaboration mounts
 
-Keep the shared provider in `workshop-context.ts`, including its `api` field. The shell controls the character and file Popover with `state.characterMenuOpen`. Its trigger has the accessible name **Character and file actions**, and the menu renders registered commands `character-save`, `character-open` and `tab-library` plus the `characterMenu` slot. The stage and draft transitions clear the open state. The remaining legacy project fields need `keepMounted` until project controls move to React.
+Keep the shared provider in `workshop-context.ts`, including its `api` field. The shell controls the character and file Popover with `state.characterMenuOpen`. Its trigger has the accessible name **Character and file actions**, and the menu renders registered commands `start-new`, `character-save`, `character-open` and `tab-library` plus the `characterMenu` slot. The stage and draft transitions clear the open state. The remaining legacy project fields need `keepMounted` until project controls move to React.
 
 Register `collaborationCommands` and `collaborationPanels` once in the renderer entry. `SteeringChat`, `WorkshopUpdates`, `DraftControls`, `Timeline` and `RevisionHistory`, `Agents`, and `VariationSettings` replace the legacy mounts `mountSteering`, `mountUpdates`, `mountProposals`, `mountHistory`, `mountAgents`, and `mountVariation`. The editor owns `createArtwork`, `createProposalReview`, `createVariation`, and `personHistory` for its lifetime. Keep those controllers when removing legacy mounts. The Library player is scoped to the workshop window and pauses while its panel is hidden.
 
