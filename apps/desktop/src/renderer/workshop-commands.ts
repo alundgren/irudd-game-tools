@@ -15,19 +15,69 @@ import { visibleInspectorPanels, workshopPanels } from "./panel-registry.js";
 import { cameraPresets, type Tool } from "./viewport.js";
 
 export const transformTools = [
-  { id: "tool-select", label: "Select", shortcut: "Q", tool: "select" },
-  { id: "tool-move", label: "Move", shortcut: "G", tool: "translate" },
-  { id: "tool-rotate", label: "Rotate", shortcut: "R", tool: "rotate" },
-  { id: "tool-scale", label: "Scale", shortcut: "S", tool: "scale" },
-] as const satisfies readonly { id: string; label: string; shortcut: string; tool: Tool }[];
+  {
+    id: "tool-select",
+    description: "Pick a part in the viewport.",
+    label: "Select",
+    shortcut: "Q",
+    tool: "select",
+  },
+  {
+    id: "tool-move",
+    description: "Translate the selected part.",
+    label: "Move",
+    shortcut: "G",
+    tool: "translate",
+  },
+  {
+    id: "tool-rotate",
+    description: "Turn the selected part.",
+    label: "Rotate",
+    shortcut: "R",
+    tool: "rotate",
+  },
+  {
+    id: "tool-scale",
+    description: "Resize the selected part.",
+    label: "Scale",
+    shortcut: "S",
+    tool: "scale",
+  },
+] as const satisfies readonly {
+  id: string;
+  label: string;
+  shortcut: string;
+  description: string;
+  tool: Tool;
+}[];
 
 export const sculptTools = [
-  { id: "pull", label: "Pull", shortcut: "P" },
-  { id: "draw", label: "Draw", shortcut: "D" },
-  { id: "place", label: "Place branch", shortcut: "A" },
-  { id: "mark", label: "Mark", shortcut: "M" },
-  { id: "cage", label: "Cage", shortcut: "K" },
-] as const satisfies readonly { id: string; label: ShapeMode; shortcut: string }[];
+  {
+    id: "pull",
+    description: "Pull the surface of the selected part.",
+    label: "Pull",
+    shortcut: "P",
+  },
+  { id: "draw", description: "Draw a shape on the character.", label: "Draw", shortcut: "D" },
+  {
+    id: "place",
+    description: "Attach a new branch to the selected part.",
+    label: "Place branch",
+    shortcut: "A",
+  },
+  { id: "mark", description: "Mark a spot on the surface.", label: "Mark", shortcut: "M" },
+  {
+    id: "cage",
+    description: "Edit the control cage of the selected part.",
+    label: "Cage",
+    shortcut: "K",
+  },
+] as const satisfies readonly {
+  id: string;
+  label: ShapeMode;
+  shortcut: string;
+  description: string;
+}[];
 
 export function reveal(context: CommandContext, tab: InspectorTab, target?: string, item?: string) {
   const { store } = context;
@@ -59,25 +109,34 @@ const noCharacter = ({ state }: CommandContext) =>
   state.document ? undefined : "Open a character first.";
 
 const builtIn: WindowCommand[] = [
-  ...transformTools.map(({ id, label, shortcut, tool }): WindowCommand => ({
+  ...transformTools.map(({ id, label, shortcut, tool, description }): WindowCommand => ({
     id,
     label,
     shortcut,
     viewportShortcut: true,
     home: "Tool rail",
+    category: "Shape",
+    description,
     tier: 2,
     exposure: "look",
     run: ({ editor }) => editor?.setTool(tool),
   })),
   ...[
     ...sculptTools,
-    { id: "sculpt-skin", label: "Sculpt skin", shortcut: "Shift+P" } as const,
-  ].map(({ id, label, shortcut }): WindowCommand => ({
+    {
+      id: "sculpt-skin",
+      description: "Adjust connected skin directly in the viewport.",
+      label: "Sculpt skin",
+      shortcut: "Shift+P",
+    } as const,
+  ].map(({ id, label, shortcut, description }): WindowCommand => ({
     id,
     label,
     shortcut,
     viewportShortcut: true,
     home: "Tool rail › Sculpt",
+    category: "Shape",
+    description,
     tier: 2,
     exposure: "look",
     unavailable:
@@ -96,6 +155,9 @@ const builtIn: WindowCommand[] = [
   ...cameraPresets.map(({ angle, label, key }): WindowCommand => ({
     id: `camera-${angle}`,
     label: `${label} camera`,
+    drawerLabel: `Set ${label.toLowerCase()} camera`,
+    category: "Shape",
+    description: "Switch to a fixed camera angle.",
     shortcut: key,
     viewportShortcut: true,
     home: "Viewport › Camera",
@@ -106,6 +168,8 @@ const builtIn: WindowCommand[] = [
   })),
   {
     id: "focus-selection",
+    category: "Shape",
+    description: "Centre the camera on the selection.",
     label: "Focus view",
     shortcut: "F",
     viewportShortcut: true,
@@ -117,6 +181,8 @@ const builtIn: WindowCommand[] = [
   },
   {
     id: "display",
+    category: "Shape",
+    description: "Switch between viewport shading modes.",
     label: "Cycle shading",
     shortcut: "V",
     viewportShortcut: true,
@@ -131,6 +197,8 @@ const builtIn: WindowCommand[] = [
   },
   {
     id: "body-handles",
+    category: "Shape",
+    description: "Show or hide the body plan handles.",
     label: "Toggle body plan handles",
     shortcut: "H",
     viewportShortcut: true,
@@ -142,6 +210,10 @@ const builtIn: WindowCommand[] = [
   },
   {
     id: "outliner-toggle",
+    category: "Shape",
+    description: "Show or hide the list of character parts.",
+    navigation: "Outliner",
+    drawerLabel: "Toggle outliner",
     label: "Outliner",
     shortcut: "O",
     viewportShortcut: true,
@@ -152,6 +224,10 @@ const builtIn: WindowCommand[] = [
   },
   {
     id: "inspector-toggle",
+    category: "Shape",
+    description: "Show or hide the editing panels.",
+    navigation: "Inspector",
+    drawerLabel: "Toggle inspector",
     label: "Inspector",
     shortcut: "I",
     viewportShortcut: true,
@@ -164,6 +240,10 @@ const builtIn: WindowCommand[] = [
   },
   {
     id: "start-new",
+    category: "Character",
+    description: "Choose a form on the launchpad.",
+    navigation: "Start",
+    drawerLabel: "Start a new character",
     label: "New character",
     shortcut: "Mod+N",
     tier: 1,
@@ -177,6 +257,8 @@ const builtIn: WindowCommand[] = [
   },
   {
     id: "shuffle",
+    category: "Shape",
+    description: "Draw a new shape within the chosen scope.",
     label: "Shuffle body",
     home: "Draft › Body plan › Shuffle scope",
     stage: "draft",
@@ -212,6 +294,10 @@ const builtIn: WindowCommand[] = [
   },
   {
     id: "limbs",
+    category: "Shape",
+    description: "Work on body plan, limbs and anatomy.",
+    navigation: "Draft",
+    drawerLabel: "Open limb controls",
     label: "Limbs",
     home: "Draft › Body plan › Limb groups",
     stage: "draft",
@@ -230,6 +316,8 @@ const builtIn: WindowCommand[] = [
   },
   {
     id: "generate-coat",
+    category: "Surface",
+    description: "Try a new coat or look on the current character.",
     label: "Generate coat",
     home: "Refine › Surface › Coat",
     stage: "refine",
@@ -276,6 +364,8 @@ const builtIn: WindowCommand[] = [
   },
   {
     id: "play",
+    category: "Motion",
+    description: "Start or pause the selected clip.",
     label: "Play or pause motion",
     home: "Test › Transport",
     stage: "test",
@@ -344,88 +434,96 @@ export const inspectorHomes: Record<string, readonly [InspectorTab, string, stri
   "63": ["export", "export-settings"],
 };
 
-const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCommand => {
-  const key = number.replace(/[a-z]$/, "");
-  const [tab, target, item] = inspectorHomes[key] ?? ["part", "part-shape"];
-  return {
-    id: `feature-${number}`,
-    label,
-    home,
-    ...(stage ? { stage } : {}),
-    tab,
-    tier,
-    exposure: "look",
-    featureHome: true,
-    ...(home.startsWith("Selection chip") ? { group: "selection" as const } : {}),
-    ...(!["60", "61", "66"].includes(key) && !["10", "49", "51", "57"].includes(key)
-      ? { unavailable: noCharacter }
-      : {}),
-    run(context) {
-      const stores = context.store;
-      if (stage && stage !== context.state.stage) stores.switchStage(stage);
-      const direct = (id: string) => builtIn.find((command) => command.id === id)?.run(context);
-      switch (key) {
-        case "7":
-          return direct(number === "7" ? "pull" : "sculpt-skin");
-        case "8":
-          return direct(number === "8b" ? "place" : "draw");
-        case "21":
-          context.editor?.toggleHandles();
-          return reveal(context, "body", "family-body-plan");
-        case "5":
-          return reveal(
-            context,
-            "body",
-            stores.read().document?.generation?.generator === humanAdultId
-              ? "family-anatomy"
-              : target,
-          );
-        case "20":
-          return stores.read().document?.generation?.generator === humanAdultId
-            ? reveal(context, "wear", "family-adult-wings")
-            : reveal(context, tab, target);
-        case "33":
-          return reveal(context, "part", stores.read().selection ? target : "part-start");
-        case "34":
-          return direct("cage");
-        case "64":
-          return reveal(context, "part", "part-build", "graft");
-        case "10":
-          return context.editor?.viewport.focusSelection();
-        case "49":
-          return document.querySelector<HTMLElement>("#display")?.focus();
-        case "51":
-          return context.store.set({ chatOpen: true });
-        case "57":
-          return context.store.set({ chatOpen: true, artworkOpen: true });
-        case "59":
-        case "63":
-          context.store.switchStage("export");
-          return reveal(context, "export", "export-settings");
-        case "58":
-          return document.querySelector<HTMLElement>('[aria-label="Draft options"]')?.click();
-        case "65":
-          context.store.switchStage("start");
-          requestAnimationFrame(() => {
-            const shelf = document.querySelector<HTMLDetailsElement>("#alternate-shelf");
-            if (shelf) {
-              shelf.open = true;
-              shelf.querySelector("summary")?.focus();
-            }
-          });
-          return;
-        case "60":
-        case "61":
-          return context.store.switchStage("start");
-        case "66":
-          context.store.switchStage("start");
-          requestAnimationFrame(() => document.getElementById("start-studies")?.focus());
-          return;
-        default:
-          return reveal(context, tab, target, item);
-      }
-    },
-  };
-});
+const catalog = featureHomes.map(
+  ([number, label, home, stage, tier, category, description]): WindowCommand => {
+    const key = number.replace(/[a-z]$/, "");
+    const [tab, target, item] = inspectorHomes[key] ?? ["part", "part-shape"];
+    return {
+      id: `feature-${number}`,
+      label,
+      home,
+      ...(stage ? { stage } : {}),
+      tab,
+      tier,
+      exposure: "look",
+      category,
+      description,
+      drawerLabel: label.split(/[;(]/)[0]?.trim() ?? label,
+      navigation: stage ? stage.charAt(0).toUpperCase() + stage.slice(1) : "Controls",
+      featureHome: true,
+      ...(home.startsWith("Selection chip") ? { group: "selection" as const } : {}),
+      ...(!["60", "61", "66"].includes(key) && !["10", "49", "51", "57"].includes(key)
+        ? { unavailable: noCharacter }
+        : {}),
+      run(context) {
+        const stores = context.store;
+        if (stage && stage !== context.state.stage) stores.switchStage(stage);
+        const direct = (id: string) => builtIn.find((command) => command.id === id)?.run(context);
+        switch (key) {
+          case "7":
+            return direct(number === "7" ? "pull" : "sculpt-skin");
+          case "8":
+            return direct(number === "8b" ? "place" : "draw");
+          case "21":
+            context.editor?.toggleHandles();
+            return reveal(context, "body", "family-body-plan");
+          case "5":
+            return reveal(
+              context,
+              "body",
+              stores.read().document?.generation?.generator === humanAdultId
+                ? "family-anatomy"
+                : target,
+            );
+          case "20":
+            return stores.read().document?.generation?.generator === humanAdultId
+              ? reveal(context, "wear", "family-adult-wings")
+              : reveal(context, tab, target);
+          case "33":
+            return reveal(context, "part", stores.read().selection ? target : "part-start");
+          case "34":
+            return direct("cage");
+          case "64":
+            return reveal(context, "part", "part-build", "graft");
+          case "10":
+            return context.editor?.viewport.focusSelection();
+          case "49":
+            return document.querySelector<HTMLElement>("#display")?.focus();
+          case "51":
+            return context.store.set({ chatOpen: true });
+          case "57":
+            return context.store.set({ chatOpen: true, artworkOpen: true });
+          case "59":
+            context.store.switchStage("export");
+            return context.store.set({ checkFileOpen: true, outlinerOpen: false });
+          case "63":
+            context.store.switchStage("export");
+            return reveal(context, "export", "export-settings");
+          case "58":
+            return document.querySelector<HTMLElement>('[aria-label="Draft options"]')?.click();
+          case "65":
+            context.store.switchStage("start");
+            requestAnimationFrame(() => {
+              const shelf = document.querySelector<HTMLDetailsElement>("#alternate-shelf");
+              if (shelf) {
+                shelf.open = true;
+                shelf.querySelector("summary")?.focus();
+              }
+            });
+            return;
+          case "60":
+          case "61":
+            return context.store.switchStage("start");
+          case "66":
+            context.store.switchStage("start");
+            requestAnimationFrame(() => document.getElementById("start-studies")?.focus());
+            return;
+          default:
+            return reveal(context, tab, target, item);
+        }
+      },
+    };
+  },
+);
 
 export const workshopCommands: readonly WindowCommand[] = [...builtIn, ...catalog];

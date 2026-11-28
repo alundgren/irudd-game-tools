@@ -226,8 +226,8 @@ export function mountEditor(
           : null;
     say(
       decision && proposal
-        ? `You ${decision} ${proposal.author.kind === "human" ? "your" : `${proposal.author.name ?? proposal.author.id}’s`} draft · r${result.receipt.revision}`
-        : `${what} · revision ${result.receipt.revision}`,
+        ? `You ${decision} ${proposal.author.kind === "human" ? "your" : `${proposal.author.name ?? proposal.author.id}’s`} draft`
+        : what,
     );
     await loadDocument(command["type"] === "edit");
     if (what === "Shuffle whole creature") viewport.reframeUnmoved();
@@ -876,7 +876,7 @@ export function mountEditor(
       const saved = await api.saveCharacter(documentId);
       if (saved.ok)
         say(
-          `Saved ${saved.label} (revision ${saved.revision}) as ${saved.name}: ${saved.entries} history entries, ${saved.assets} picture(s).`,
+          `Saved ${saved.label} as ${saved.name}: ${saved.entries} history entries, ${saved.assets} picture(s).`,
         );
       else if (!saved.canceled) showBanner("error", `Save failed: ${saved.error.message}`);
     } catch (error) {
@@ -895,7 +895,7 @@ export function mountEditor(
         hideBanner();
         await loadDocuments(opened.documentId);
         say(
-          `Opened ${opened.label} from ${opened.name} at revision ${opened.revision}, with ${opened.entries} history entries and ${opened.assets} picture(s).`,
+          `Opened ${opened.label} from ${opened.name} with ${opened.entries} history entries and ${opened.assets} picture(s).`,
         );
       } else if (!opened.canceled) {
         const details = opened.problems
@@ -956,7 +956,7 @@ export function mountEditor(
               : notice.command === "proposal.discard"
                 ? "withdrew its draft"
                 : "edited the character";
-        say(`${notice.actor.name ?? notice.actor.id} ${action} · r${notice.revision}`);
+        say(`${notice.actor.name ?? notice.actor.id} ${action}`);
       }
       if (!busy) void loadDocument(notice.command === "edit");
     }
@@ -1066,9 +1066,9 @@ export function mountEditor(
     undo: (event?: Event) => editHistory(false, view?.history, event),
     redo: (event?: Event) => editHistory(true, view?.history, event),
     undoRevision: (target: number, event: Event) =>
-      commit({ type: "undo", target }, `Undo revision ${target}`, undefined, event),
+      commit({ type: "undo", target }, "Undid edit", undefined, event),
     restoreRevision: (revision: number, event: Event) =>
-      commit({ type: "restore", revision }, `Restore revision ${revision}`, undefined, event),
+      commit({ type: "restore", revision }, "Restored edit", undefined, event),
     viewport,
     toggleHandles,
     handlesVisible: () => showHandles,

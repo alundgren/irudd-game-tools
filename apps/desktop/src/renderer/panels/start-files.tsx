@@ -31,13 +31,6 @@ export function StartFiles({ children }: { children: ReactNode }) {
         >
           Open project…
         </ActionButton>
-        <ActionButton
-          onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) void editor?.changeProject("untitled");
-          }}
-        >
-          New untitled project
-        </ActionButton>
       </div>
       {state.characters.length > 0 && (
         <>
@@ -46,7 +39,11 @@ export function StartFiles({ children }: { children: ReactNode }) {
             {[...state.characters].reverse().map(({ documentId, label, revision }) => (
               <li key={documentId} data-recent-character={documentId}>
                 <ActionButton
-                  title={String(revision) + " edits saved"}
+                  title={
+                    state.unsavedCharacters.includes(documentId)
+                      ? "Not saved to a file"
+                      : String(revision) + " edits saved"
+                  }
                   onClick={(event) => {
                     if (session.isTrusted(event.nativeEvent))
                       void editor?.chooseCharacter(documentId);

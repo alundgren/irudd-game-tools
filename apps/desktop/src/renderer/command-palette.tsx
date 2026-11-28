@@ -5,21 +5,28 @@ import {
   CommandInput,
   CommandItem,
   CommandList,
+  createCommandController,
 } from "@ui-sdk/react/command";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
-import { runCommand, type CommandContext, type WindowCommand } from "./commands.js";
+import {
+  runCommand,
+  type CommandContext,
+  type CommandCategory,
+  type WindowCommand,
+} from "./commands.js";
 import type { WindowSession } from "./window-session.js";
 import { fillSteering } from "./workshop-commands.js";
 
 const categories = ["Character", "Shape", "Surface", "Motion", "Files", "Agent"] as const;
-type Category = (typeof categories)[number];
+type Category = CommandCategory;
 type Entry = {
   id: string;
   category: Category;
   label: string;
   description: string;
-  navigation?: boolean;
+  navigation?: string;
+  stageRank?: number;
   shortcut?: string;
   keywords?: readonly string[];
   unavailable?: string;
@@ -35,88 +42,6 @@ const icons: Record<Category, string> = {
   Files: "▤",
   Agent: "✦",
 };
-
-const descriptions: Record<string, string> = {
-  "start-new": "Choose a form on the Start stage.",
-  "start-creature": "Use a procedural creature as a starting form.",
-  "start-human": "Use an adult human as a starting form.",
-  "start-figure": "Use an editable figure as a starting form.",
-  "start-create": "Create a character from the settings on Start.",
-  "character-save": "Save this character and its edit history to a file.",
-  "character-open": "Import a character file into this project.",
-  "project-open": "Choose a project folder to work in.",
-  "project-folder": "Create a project in an empty folder.",
-  "project-untitled": "Start a fresh untitled project.",
-  "check-file": "Open an exported or local GLB in the Export player.",
-  export: "Write a game-ready GLB to the exports folder.",
-  undo: "Revert your most recent edit.",
-  redo: "Reapply your most recently undone edit.",
-  chat: "Open the prompt and conversation with the agent.",
-  "agent-access": "Connect an agent or change its editing permissions.",
-  "request-artwork": "Open an artwork request in the agent chat.",
-  shuffle: "Draw a new shape within the chosen shuffle scope.",
-  "draw-variation": "Draw a fresh direction for the current character.",
-  limbs: "Open the controls for limbs and anatomy.",
-  "generate-coat": "Try a new coat or look on the current character.",
-  play: "Start or pause playback of the selected clip.",
-  "focus-selection": "Centre the camera on the selection.",
-  display: "Switch between viewport shading modes.",
-  "body-handles": "Show or hide the body plan handles.",
-  "outliner-toggle": "Show or hide the list of character parts.",
-  "inspector-toggle": "Show or hide the editing panels.",
-  "tool-select": "Pick a part in the viewport.",
-  "tool-move": "Translate the selected part.",
-  "tool-rotate": "Turn the selected part.",
-  "tool-scale": "Resize the selected part.",
-  "sculpt-skin": "Adjust the surface directly in the viewport.",
-  pull: "Pull the surface of the selected part.",
-  draw: "Draw a shape on the character.",
-  place: "Place a new branch on the selected part.",
-  mark: "Mark the selected surface.",
-  cage: "Edit the control cage of the selected part.",
-};
-
-const commandLabels: Record<string, string> = {
-  "start-new": "Start a new character",
-  limbs: "Open limb controls",
-  "inspector-toggle": "Toggle inspector",
-  "outliner-toggle": "Toggle outliner",
-};
-
-const navigationIds = new Set([
-  "start-new",
-  "limbs",
-  "check-file",
-  "chat",
-  "agent-access",
-  "request-artwork",
-  "outliner-toggle",
-  "inspector-toggle",
-]);
-
-function categoryFor(command: WindowCommand): Category {
-  if (
-    ["chat", "agent-access", "request-artwork", "feature-51", "feature-57", "feature-57a"].includes(
-      command.id,
-    )
-  )
-    return "Agent";
-  if (command.group === "files" || command.stage === "export" || command.tab === "export")
-    return "Files";
-  if (command.stage === "test" || command.tab === "motion" || command.tab === "pose")
-    return "Motion";
-  if (
-    command.id === "generate-coat" ||
-    ["surface", "face", "hair", "wear"].includes(command.tab ?? "")
-  )
-    return "Surface";
-  if (
-    command.stage === "start" ||
-    ["undo", "redo", "draw-variation", "feature-65"].includes(command.id)
-  )
-    return "Character";
-  return "Shape";
-}
 
 export function shortcutText(shortcut: string): string {
   const keys = shortcut.split("+");
@@ -135,19 +60,27 @@ export function shortcutText(shortcut: string): string {
     .join("+");
 }
 
-function cardLabel(command: WindowCommand): string {
-  const custom = commandLabels[command.id];
-  if (custom) return custom;
-  if (command.id.startsWith("camera-")) return "Set " + command.label.toLowerCase();
-  if (!command.featureHome) return command.label;
-  const first = command.label.split(/[;(]/)[0]?.trim() ?? command.label;
-  if (
-    /^(add|apply|choose|compare|copy|draw|edit|find|fit|focus|graft|inspect|keep|load|make|mark|move|open|paint|pick|place|play|pose|pull|redo|remove|replay|request|reroll|resize|save|sculpt|select|set|show|soften|test|toggle|turn|undo|use)\b/i.test(
-      first,
-    )
-  )
-    return first;
-  return "Find " + first.charAt(0).toLowerCase() + first.slice(1);
+function words(value: string): string[] {
+  return value.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+}
+
+function score(entry: Entry, tokens: readonly string[]): number {
+  if (entry.id === "ask") return 0;
+  const title = words(entry.label);
+  const searchable = [...title, ...words([entry.description, ...(entry.keywords ?? [])].join(" "))];
+  if (!tokens.every((token) => searchable.some((word) => word.includes(token)))) return -1;
+  const labelMatches = tokens.filter((token) =>
+    title.some((word) => word.startsWith(token)),
+  ).length;
+  const firstWord = title[0];
+  const leading = firstWord && tokens.some((token) => firstWord.startsWith(token));
+  if (!entry.navigation && leading && labelMatches === tokens.length) return 100;
+  if (labelMatches === tokens.length) return 80;
+  return (
+    10 +
+    labelMatches * 3 +
+    tokens.filter((token) => searchable.some((word) => word.startsWith(token))).length
+  );
 }
 
 const help = [
@@ -174,6 +107,8 @@ export function CommandPalette({
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | null>(null);
   const activation = useRef<Event | null>(null);
+  const [controller] = useState(() => createCommandController());
+  if (!open) return null;
   const { state, editor, store } = context;
   const entries: Entry[] = [];
   const prefix = query.trim()[0];
@@ -182,21 +117,17 @@ export function CommandPalette({
 
   if (!mode || mode === ">") {
     for (const command of commands) {
-      const navigation = !!command.featureHome || navigationIds.has(command.id);
+      if (command.featureHome && !query.trim() && !category) continue;
       const unavailable = command.unavailable?.(context);
-      const label = cardLabel(command);
+      const stage =
+        command.stage ?? command.shortcutStage ?? command.home.split(" ›")[0]?.toLowerCase();
       entries.push({
         id: command.id,
-        category: categoryFor(command),
-        label,
-        description:
-          descriptions[command.id] ??
-          (command.featureHome
-            ? command.label
-            : command.id.startsWith("camera-")
-              ? "Switch to a fixed camera angle."
-              : (command.home.split("›").at(-1)?.trim() ?? command.label)),
-        navigation,
+        category: command.category,
+        label: command.drawerLabel ?? command.label,
+        description: command.description,
+        ...(command.navigation ? { navigation: command.navigation } : {}),
+        stageRank: (stage === state.stage ? 2 : 0) + (unavailable ? 0 : 1),
         ...(command.shortcut ? { shortcut: shortcutText(command.shortcut) } : {}),
         keywords: [command.label, command.home, ...(command.synonyms ?? [])],
         ...(unavailable ? { unavailable } : {}),
@@ -214,7 +145,7 @@ export function CommandPalette({
         category: "Shape",
         label: "Select " + part.label,
         description: "Select this part in the character.",
-        navigation: true,
+        navigation: "Selection",
         keywords: [part.id],
         run: () => editor?.selectPart(part.id),
       });
@@ -226,7 +157,7 @@ export function CommandPalette({
         category: "Character",
         label: "Open " + (character.label ?? character.documentId),
         description: "Open this character from the current project.",
-        navigation: true,
+        navigation: "Character",
         run: () => editor?.chooseCharacter(character.documentId),
       });
   }
@@ -249,21 +180,23 @@ export function CommandPalette({
       category: "Agent",
       label: "Ask " + (participant.actor.name ?? participant.actor.id),
       description: query.trim(),
-      navigation: true,
+      navigation: "Agent chat",
       run: (event) => {
         store.set({ chatOpen: true });
         fillSteering(query.trim(), event);
       },
     });
 
-  const filtered = entries.filter(
-    (entry) =>
-      (!category || entry.category === category) &&
-      [entry.label, entry.description, ...(entry.keywords ?? [])]
-        .join(" ")
-        .toLocaleLowerCase()
-        .includes(text),
-  );
+  const tokens = words(text);
+  const filtered = entries
+    .filter((entry) => !category || entry.category === category)
+    .map((entry) => ({
+      entry,
+      rank: tokens.length ? score(entry, tokens) : (entry.stageRank ?? 0),
+    }))
+    .filter(({ rank }) => rank >= 0)
+    .sort((a, b) => b.rank - a.rank)
+    .map(({ entry }) => entry);
 
   function close() {
     onClose();
@@ -284,9 +217,45 @@ export function CommandPalette({
         className="shell-palette"
         initialFocus="#command-search"
         data-agent-hidden
+        data-workshop-modal
         onKeyDownCapture={(event) => {
           if (event.key === "Enter" && session.isTrusted(event.nativeEvent))
             activation.current = event.nativeEvent;
+          const input = event.target;
+          if (
+            input instanceof HTMLInputElement &&
+            input.id === "command-search" &&
+            !event.altKey &&
+            !event.ctrlKey &&
+            !event.metaKey &&
+            !event.shiftKey
+          ) {
+            const list = event.currentTarget.querySelector<HTMLElement>(
+              '[data-slot="command-list"]',
+            );
+            const columns = list ? getComputedStyle(list).gridTemplateColumns.split(" ").length : 1;
+            const index = filtered.findIndex(({ id }) => id === controller.getValue());
+            const collapsed = input.selectionStart === input.selectionEnd;
+            const offset =
+              event.key === "ArrowDown"
+                ? columns
+                : event.key === "ArrowUp"
+                  ? -columns
+                  : event.key === "ArrowRight" &&
+                      collapsed &&
+                      input.selectionEnd === input.value.length
+                    ? 1
+                    : event.key === "ArrowLeft" && collapsed && input.selectionStart === 0
+                      ? -1
+                      : 0;
+            if (offset && columns > 1 && index >= 0) {
+              event.preventDefault();
+              event.stopPropagation();
+              const next = filtered[Math.max(0, Math.min(filtered.length - 1, index + offset))];
+              if (next) controller.setValue(next.id);
+              return;
+            }
+          }
           if (event.key !== "Escape") return;
           event.preventDefault();
           event.stopPropagation();
@@ -299,6 +268,7 @@ export function CommandPalette({
         <DialogTitle>Everything drawer</DialogTitle>
         <Command
           aria-label="Workshop commands"
+          controller={controller}
           query={query}
           onQueryChange={setQuery}
           filter={false}
@@ -346,11 +316,13 @@ export function CommandPalette({
                 <span className="shell-command-copy">
                   <strong>{entry.label}</strong>
                   <small title={entry.unavailable ?? entry.description}>
-                    {entry.navigation ? "→ " : ""}
                     {entry.unavailable ?? entry.description}
                   </small>
                 </span>
                 {entry.shortcut && <kbd>{entry.shortcut}</kbd>}
+                {entry.navigation && (
+                  <span className="shell-command-destination">Opens {entry.navigation} ›</span>
+                )}
               </CommandItem>
             ))}
           </CommandList>

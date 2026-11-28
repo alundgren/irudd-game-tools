@@ -46,7 +46,7 @@ export async function exportGlb({
   if (!documentId || !inspect || !document || state.exporting) return;
   const wardrobe = allOutfits && outfitCount(state) > 0;
   const staticMesh = !includeMotion;
-  store.set({ exporting: true, status: `Exporting revision ${inspect.revision} at ${preset}…` });
+  store.set({ exporting: true, status: `Exporting ${preset} GLB…` });
   try {
     const exported = await host.call("review.export", {
       documentId,
@@ -68,6 +68,7 @@ export async function exportGlb({
     });
     if (store.read().project !== project) return;
     store.markExported(documentId);
+    if (store.read().stage === "export") store.set({ inspectorOpen: true, outlinerOpen: false });
     store.set({
       savedExport: entry,
       status: `Exported ${entry.name}${exported.wardrobe ? ` with outfits ${exported.wardrobe.looks.join(", ")}` : ""}.`,

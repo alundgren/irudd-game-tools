@@ -378,7 +378,8 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       accessView
         .filter(isJsonObject)
         .every(
-          ({ label }) => label !== "Agent edits need your approval" && label !== "Pair an agent",
+          ({ label }) =>
+            label !== "Agent edits need your approval" && label !== "Other agents (advanced)",
         ),
     );
     await page.keyboard.press("Escape");

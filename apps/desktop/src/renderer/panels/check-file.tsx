@@ -15,9 +15,10 @@ import {
 } from "@irudd/player";
 import type { LibraryEntry, LibraryFile } from "../../shared/api.js";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton, SwitchField, ValueSlider } from "../ui/controls.js";
+import { ActionButton, ValueSlider } from "../ui/controls.js";
 import { Choice } from "./choice.js";
 import { toBase64 } from "../art-files.js";
+import { GameExportInspection } from "./export-settings.js";
 import { failure } from "./context.js";
 
 const fileSize = (entry: LibraryEntry) =>
@@ -29,7 +30,16 @@ export function ExportResult() {
   if (!entry) return null;
   return (
     <section className="shell-export-result" aria-label="Export result" data-agent-hidden>
-      <strong>Exported {entry.name}</strong>
+      <div className="shell-export-result-heading">
+        <strong>Exported {entry.name}</strong>
+        <ActionButton
+          size="hud"
+          aria-label="Dismiss export result"
+          onClick={() => store.set({ savedExport: null })}
+        >
+          ×
+        </ActionButton>
+      </div>
       <p title={entry.path}>
         {entry.path} · {fileSize(entry)}
       </p>
@@ -47,10 +57,10 @@ export function ExportResult() {
         <ActionButton
           onClick={(event) => {
             if (!session.isTrusted(event.nativeEvent)) return;
-            store.set({ checkFileOpen: true, checkFileId: entry.id });
+            store.set({ checkFileOpen: true, checkFileId: entry.id, outlinerOpen: false });
           }}
         >
-          Check in player
+          Check file
         </ActionButton>
       </div>
     </section>
@@ -100,7 +110,7 @@ export function CheckFile() {
             !store.read().checkFileOpen
           )
             return;
-          if (result) store.set({ checkedFile: result });
+          if (result) store.set({ checkedFile: result, checkFileId: result.entry.id });
           else if (missing) setNote(missing);
         })
         .catch((error: unknown) => {
@@ -121,8 +131,9 @@ export function CheckFile() {
 
   useEffect(() => {
     const id = state.checkFileId;
-    if (id) void loadFile(() => api.readLibrary(id), "The exported file could not be read.");
-  }, [api, state.checkFileId, loadFile]);
+    if (id && store.read().checkedFile?.entry.id !== id)
+      void loadFile(() => api.readLibrary(id), "The exported file could not be read.");
+  }, [api, state.checkFileId, loadFile, store]);
 
   const info = model?.info?.name === file?.entry.name ? model?.info : undefined;
 
@@ -258,7 +269,7 @@ export function CheckFile() {
           size="hud"
           onClick={() => store.set({ checkFileOpen: false })}
         >
-          Close file check
+          Close Check file
         </ActionButton>
       </header>
       <aside className="panel">
@@ -286,6 +297,7 @@ export function CheckFile() {
             <ul className="entries">{rows(opened)}</ul>
           </>
         )}
+        <GameExportInspection key={state.documentId} />
       </aside>
       <section className="shell-file-preview" aria-label="Player">
         <h3 title={file?.entry.name}>{file ? `Player · ${file.entry.name}` : "Player"}</h3>
@@ -420,11 +432,9 @@ export function CheckFile() {
                       })),
                     ]}
                   />
-                  <SwitchField
-                    label="Play"
-                    checked={model.playing}
-                    onCheckedChange={(value) => player.setPlaying(value)}
-                  />
+                  <ActionButton onClick={() => player.setPlaying(!model.playing)}>
+                    {model.playing ? "Pause" : "Play"}
+                  </ActionButton>
                   <ValueSlider
                     label="Clip time"
                     min={0}

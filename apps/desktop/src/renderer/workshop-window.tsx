@@ -32,7 +32,7 @@ import {
 import { WorkshopUpdates, useWorkshopUpdates } from "./workshop-updates.js";
 import { RevisionHistory, activitySentence } from "./panels/timeline.js";
 import { VisibleDraftChanges, NameEdit } from "./draft-fields.js";
-import { CommandPalette } from "./command-palette.js";
+import { CommandPalette, shortcutText } from "./command-palette.js";
 import { runCommand, type CommandRegistry } from "./commands.js";
 import type { Editor } from "./editor.js";
 import { ShellMenu } from "./shell-menu.js";
@@ -43,8 +43,7 @@ import { SelectionActions } from "./panels/core-parts.js";
 import { ExportPreset } from "./panels/export-settings.js";
 import { StartFiles } from "./panels/start-files.js";
 import { AgentPresence } from "./panels/agent-presence.js";
-import { ProjectConfirmation } from "./project-confirmation.js";
-import { shortcutText } from "./command-palette.js";
+import { hasOpenModal, ProjectConfirmation } from "./project-confirmation.js";
 import { FamilyPanels } from "./panels/family-registration.js";
 import { ActionButton } from "./ui/controls.js";
 import { WorkshopBanner, WorkshopStatus, WorkshopToasts } from "./ui/feedback.js";
@@ -230,7 +229,7 @@ export function WorkshopWindow({
         event.defaultPrevented ||
         event.isComposing ||
         !session.isTrusted(event) ||
-        document.querySelector("[data-project-confirm][data-open]")
+        (hasOpenModal() && !paletteRef.current)
       )
         return;
       const state = store.read();
@@ -260,6 +259,10 @@ export function WorkshopWindow({
           currentEditor?.peekDraft("keyboard", true);
           store.set({ comparingCurrent: true });
         }
+        return;
+      }
+      if (paletteRef.current) {
+        if (mod && ["n", "o", "s"].includes(key)) event.preventDefault();
         return;
       }
       if (mod && (key === "k" || (event.shiftKey && key === "p"))) {
@@ -489,9 +492,16 @@ export function WorkshopWindow({
           <span
             className="shell-character-title"
             data-current-character={state.documentId ?? ""}
-            title={state.inspect ? String(state.inspect.revision) + " edits saved" : undefined}
+            title={
+              state.documentId && state.unsavedCharacters.includes(state.documentId)
+                ? "Not saved to a file · " + shortcutText("Mod+S")
+                : state.inspect
+                  ? String(state.inspect.revision) + " edits saved"
+                  : undefined
+            }
           >
             {state.document?.label}
+            {state.documentId && state.unsavedCharacters.includes(state.documentId) && " · Unsaved"}
           </span>
           <Tabs<ShellStage>
             value={activeStage}
@@ -524,12 +534,19 @@ export function WorkshopWindow({
             </TabsList>
           </Tabs>
           <div className="shell-header-actions">
-            {showingCharacter && (
-              <Toolbar aria-label="Edit history" className="shell-history-actions">
-                {commandButton("undo", "↶", undefined, true)}
-                {commandButton("redo", "↷", undefined, true)}
-              </Toolbar>
-            )}
+            <Toolbar aria-label="Workshop shortcuts" className="shell-history-actions">
+              <ActionButton
+                render={<ToolbarButton />}
+                size="hud"
+                yoursOnly
+                aria-keyshortcuts={shortcutText("Mod+K")}
+                onClick={() => setPaletteOpen(true)}
+              >
+                Everything <span className="shell-everything-key">· {shortcutText("Mod+K")}</span>
+              </ActionButton>
+              {showingCharacter && commandButton("undo", "↶", undefined, true)}
+              {showingCharacter && commandButton("redo", "↷", undefined, true)}
+            </Toolbar>
           </div>
         </header>
         <p className="shell-stage-purpose">{stagePurpose[activeStage]}</p>
@@ -542,7 +559,7 @@ export function WorkshopWindow({
             data-shell-region
             tabIndex={-1}
           >
-            {showingCharacter && !state.checkFileOpen && state.document && (
+            {showingCharacter && state.document && (
               <>
                 <ShellMenu
                   inToolbar
@@ -597,7 +614,7 @@ export function WorkshopWindow({
                 data-shell-keymap="viewport"
                 tabIndex={-1}
                 aria-label={activeStage === "start" ? "Launchpad" : "Viewport area"}
-                inert={state.checkFileOpen}
+                data-file-check={state.checkFileOpen || undefined}
               >
                 <WorkshopViewport
                   api={api}
@@ -631,7 +648,7 @@ export function WorkshopWindow({
                   </p>
                 )}
                 <WorkshopBanner banner={state.banner} dismiss={() => store.set({ banner: null })} />
-                {activeStage === "export" && slot("exportResult")}
+                {state.checkFileOpen && slot("checkFile")}
                 {showingCharacter && (
                   <div className="shell-deck">
                     {draft && slot("draft") ? (
@@ -735,7 +752,7 @@ export function WorkshopWindow({
                   </div>
                 )}
               </section>
-              {showingCharacter && state.inspectorOpen && !state.checkFileOpen && (
+              {showingCharacter && state.inspectorOpen && (
                 <div
                   className="shell-inspector-resize"
                   role="separator"
@@ -779,8 +796,8 @@ export function WorkshopWindow({
                 panels={panels}
                 hidden={!showingCharacter || !state.inspectorOpen}
                 onResize={setMeasuredInspectorWidth}
+                exportResult={activeStage === "export" ? slot("exportResult") : null}
               />
-              {state.checkFileOpen && slot("checkFile")}
             </div>
           </main>
           <div
@@ -803,6 +820,16 @@ export function WorkshopWindow({
                 Close chat
               </ActionButton>
             </div>
+            {!name && (
+              <ActionButton
+                yoursOnly
+                onClick={() => {
+                  store.set({ chatOpen: false, accessRequested: true });
+                }}
+              >
+                Connect Claude Code / Codex
+              </ActionButton>
+            )}
             {slot("chat")}
           </div>
         </div>
@@ -1010,6 +1037,7 @@ export function Inspector({
   store,
   session,
   panels,
+  exportResult,
   hidden,
   onResize,
 }: {
@@ -1017,6 +1045,7 @@ export function Inspector({
   store: WindowStore;
   session: WindowSession;
   panels: readonly PanelRegistration[];
+  exportResult?: ReactNode;
   hidden: boolean;
   onResize?: (width: number) => void;
 }) {
@@ -1065,6 +1094,7 @@ export function Inspector({
       data-shell-region
       tabIndex={-1}
     >
+      {exportResult}
       <Tabs<InspectorTab>
         value={tab ?? null}
         onValueChange={(next) => {

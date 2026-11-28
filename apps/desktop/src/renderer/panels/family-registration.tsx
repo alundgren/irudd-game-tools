@@ -388,6 +388,8 @@ const regionCommands = [
 export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
   {
     id: "toggle-base-shape",
+    category: "Surface",
+    description: "Show the underlying anatomy or restore the outfit.",
     label: "Toggle base shape",
     home: "Refine › Wear",
     tier: 2,
@@ -413,6 +415,9 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
   },
   {
     id: "cut-garment-here",
+    category: "Surface",
+    description: "Start a garment using the selected region.",
+    navigation: "Refine",
     label: "Cut garment here",
     home: "Refine › Wear › Garments",
     group: "selection",
@@ -430,6 +435,9 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
   },
   {
     id: "painted-edit",
+    category: "Agent",
+    description: "Brief the agent on a painted change to the selected part.",
+    navigation: "Agent chat",
     label: "Painted edit",
     home: "Refine › Chat › Artwork",
     group: "selection",
@@ -450,6 +458,9 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
     id,
     label,
     home: "Draft › Part",
+    category: "Shape",
+    description: "Open the body plan controls for the selected region.",
+    navigation: "Draft",
     group: "selection",
     chip: "menu",
     tier: 2,
@@ -465,6 +476,9 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
   })),
   {
     id: "creature-region-coat",
+    category: "Surface",
+    description: "Choose colours and markings for the selected part.",
+    navigation: "Refine",
     label: "Edit creature coat",
     home: "Refine › Surface › Coat",
     group: "selection",
@@ -477,6 +491,8 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
   },
   {
     id: "shuffle-creature-region",
+    category: "Shape",
+    description: "Generate a new shape for the selected region.",
     label: "Shuffle region",
     home: "Draft › Body plan › Shuffle",
     tier: 2,
@@ -507,6 +523,9 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
   },
   {
     id: "ask-agent-for-variation",
+    category: "Agent",
+    description: "Brief the agent on a different direction.",
+    navigation: "Agent chat",
     label: "Ask agent for a variation",
     home: "Draft › Variation",
     tier: 2,
@@ -518,6 +537,9 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
   },
   {
     id: "replay-variation-direction",
+    category: "Character",
+    description: "Use a saved code to restore a variation.",
+    navigation: "Draft",
     label: "Replay variation direction",
     home: "Draft › Variation › Direction code",
     tier: 3,

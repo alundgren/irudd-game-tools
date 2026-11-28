@@ -213,12 +213,27 @@ export type FileAction =
   | "save-character";
 export type LeaveChoice = "save" | "discard" | "keep";
 
+export type AgentRegistrationAction = "status" | "connect" | "disconnect" | "restore";
+export type AgentRegistration = {
+  client: string;
+  status: "set-up" | "not-set-up" | "not-installed" | "other" | "error";
+  message?: string;
+  matchesLauncher?: boolean;
+};
+export type AgentRegistrationStatus = {
+  clients: readonly AgentRegistration[];
+  launcher?: { path: string; kind: "checkout" | "installed" };
+  installed?: string;
+  message?: string;
+};
+
 export interface DesktopApi extends SessionApi {
-  connectAgents(): Promise<string>;
+  agentRegistration(action: AgentRegistrationAction): Promise<AgentRegistrationStatus>;
   fileActionsReady(ready: boolean): Promise<void>;
   respondToLeave(id: string, choice: LeaveChoice): Promise<void>;
   onLeaveProject(listener: (id: string | null) => void): () => void;
   onFileAction(listener: (action: FileAction) => void): () => void;
+  onUnsavedCharacters(listener: (ids: readonly string[]) => void): () => void;
   onFileProblem(listener: (message: string) => void): () => void;
   captureViewport(
     requestId: string,
@@ -258,6 +273,7 @@ export type PreloadApi = {
       | "onLeaveProject"
       | "onFileAction"
       | "onFileProblem"
+      | "onUnsavedCharacters"
       | "onSessionEvent"
       | "onSessionRequest"
       | "onCommit"
@@ -269,7 +285,12 @@ export type PreloadApi = {
   ]: (...args: Parameters<DesktopApi[K]>) => Promise<unknown>;
 } & Pick<
   DesktopApi,
-  "onLeaveProject" | "onFileAction" | "onFileProblem" | "onSessionEvent" | "onSessionRequest"
+  | "onLeaveProject"
+  | "onFileAction"
+  | "onFileProblem"
+  | "onUnsavedCharacters"
+  | "onSessionEvent"
+  | "onSessionRequest"
 > & {
     readonly onTorsoStudy: (listener: () => void) => () => void;
     readonly onCommit: (listener: (notice: unknown) => void) => () => void;
@@ -279,11 +300,12 @@ export type PreloadApi = {
   };
 
 export const channels = {
-  connectAgents: "workshop:connect-agents",
+  agentRegistration: "workshop:agent-registration",
   fileActionsReady: "workshop:file-actions-ready",
   leaveProject: "workshop:leave-project",
   respondToLeave: "workshop:respond-to-leave",
   fileAction: "workshop:file-action",
+  unsavedCharacters: "workshop:unsaved-characters",
   fileProblem: "workshop:file-problem",
   copyDirection: "workshop:copy-direction",
   app: "workshop:app",

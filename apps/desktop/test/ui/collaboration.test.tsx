@@ -33,7 +33,11 @@ import { workshop } from "../../src/renderer/bridge.js";
 import type { DesktopApi } from "../../src/shared/api.js";
 import type { SteeringMessage } from "@irudd/workshop/wire";
 import { Agents } from "../../src/renderer/panels/agent-controls.js";
-import { ExportPreset, ExportSettings } from "../../src/renderer/panels/export-settings.js";
+import {
+  ExportPreset,
+  ExportSettings,
+  GameExportInspection,
+} from "../../src/renderer/panels/export-settings.js";
 import { ExportResult } from "../../src/renderer/panels/check-file.js";
 import { personHistory } from "../../src/renderer/panels/person-history.js";
 import type { HistoryItem } from "@irudd/workshop/contract";
@@ -477,6 +481,7 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
         <Agents />
         <ExportPreset />
         <ExportSettings />
+        <GameExportInspection />
         <ExportResult />
       </main>,
     );
@@ -488,15 +493,14 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
         "Adjust draft",
         "Compose artwork brief",
         "Prepare updated brief",
-        "Inspect game export",
       ]),
     );
     expect(first).not.toContain("Accept draft");
     expect(
       screen.getByRole("button", { name: "Accept draft" }).hasAttribute("data-agent-hidden"),
     ).toBe(true);
-    expect(first).not.toContain("Pair an agent");
-    await f.press("Pair an agent", "press", undefined, 0);
+    expect(first).not.toContain("Other agents (advanced)");
+    await f.press("Other agents (advanced)", "press", undefined, 0);
     expect(first).not.toContain("Save brief");
     await f.press("Show edit 2 for Shape crest");
     expect(f.store.read().historyFocus).toEqual({ revision: 2 });
@@ -565,7 +569,8 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
     await f.press("Attachment role", "setValue", ["back"]);
     await f.press("Export preset", "setValue", ["game"]);
     expect(f.store.read().exportOptions.preset).toBe("game");
-    await f.press("Inspect game export");
+    fireEvent.click(screen.getByText("Check the current character"));
+    await f.press("Inspect Game preset");
     await screen.findByText(/128 triangles/);
     expect(f.commit).not.toHaveBeenCalled();
     const { inspect, refinement } = f.store.read();
@@ -928,7 +933,7 @@ test("redo clears after a new person edit and undo forwards the keyboard event",
     await undo(true, [created, undone, entry], event);
     expect(commit).toHaveBeenCalledWith(
       { type: "undo", target: 3 },
-      "Redo revision 2",
+      "Redid edit",
       undefined,
       event,
     );

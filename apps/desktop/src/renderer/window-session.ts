@@ -186,7 +186,7 @@ export function createWindowSession(
       highlight: editing ? state.viewportHighlight : null,
       tool: editing ? (state.shapeMode === "Select" ? state.tool : state.shapeMode) : null,
       camera: editing ? camera : null,
-      tab: editing && state.inspectorOpen ? state.tab : null,
+      tab: state.checkFileOpen ? "check-file" : editing && state.inspectorOpen ? state.tab : null,
       control: state.control,
       pendingConfirm: state.session?.pendingConfirm ?? null,
       preview: editing ? sessionPreview(state) : null,

@@ -9,14 +9,26 @@ const project = ({ state }: CommandContext) =>
 export const collaborationCommands: readonly WindowCommand[] = [
   ...(
     [
-      ["project-untitled", "Create untitled project", "untitled"],
-      ["project-folder", "Create folder project", "folder"],
-      ["project-open", "Open project", "open"],
+      [
+        "project-untitled",
+        "Create untitled project",
+        "untitled",
+        "Start a fresh project before choosing a folder.",
+      ],
+      [
+        "project-folder",
+        "Create folder project",
+        "folder",
+        "Choose an empty folder for a new workshop.",
+      ],
+      ["project-open", "Open project", "open", "Choose an existing workshop folder."],
     ] as const
-  ).map(([id, label, kind]): WindowCommand => ({
+  ).map(([id, label, kind, description]): WindowCommand => ({
     id,
     label,
     home: "File menu",
+    category: "Files",
+    description,
     tier: 2,
     exposure: "person",
     group: "files",
@@ -24,6 +36,9 @@ export const collaborationCommands: readonly WindowCommand[] = [
   })),
   {
     id: "agent-access",
+    category: "Agent",
+    description: "Connect an agent or edit its permissions.",
+    navigation: "Workshop access",
     label: "Open agent access",
     home: "Agent console",
     tier: 2,
@@ -32,6 +47,8 @@ export const collaborationCommands: readonly WindowCommand[] = [
   },
   {
     id: "character-save",
+    category: "Files",
+    description: "Write the character and its edit history to a file.",
     label: "Save character",
     home: "File menu › Save character",
     exposure: "person",
@@ -43,6 +60,8 @@ export const collaborationCommands: readonly WindowCommand[] = [
   },
   {
     id: "character-open",
+    category: "Files",
+    description: "Import a character file into this project.",
     label: "Open character",
     home: "Start › Open character",
     exposure: "person",
@@ -54,6 +73,8 @@ export const collaborationCommands: readonly WindowCommand[] = [
   },
   {
     id: "export",
+    category: "Files",
+    description: "Write a game-ready GLB to the exports folder.",
     label: "Export GLB",
     home: "Export › Export bay",
     exposure: "person",
@@ -71,6 +92,9 @@ export const collaborationCommands: readonly WindowCommand[] = [
   },
   {
     id: "check-file",
+    category: "Files",
+    description: "Play and inspect a GLB inside the Export stage.",
+    navigation: "Export",
     label: "Check file",
     home: "Export › Check file",
     exposure: "person",
@@ -80,11 +104,13 @@ export const collaborationCommands: readonly WindowCommand[] = [
     group: "files",
     run: ({ store }) => {
       store.switchStage("export");
-      store.set({ checkFileOpen: true });
+      store.set({ checkFileOpen: true, outlinerOpen: false });
     },
   },
   {
     id: "undo",
+    category: "Character",
+    description: "Revert your most recent edit.",
     label: "Undo",
     home: "Workshop menu › Revision history",
     exposure: "person",
@@ -95,6 +121,8 @@ export const collaborationCommands: readonly WindowCommand[] = [
   },
   {
     id: "redo",
+    category: "Character",
+    description: "Reapply your most recently undone edit.",
     label: "Redo",
     home: "Workshop menu › Revision history",
     exposure: "person",
@@ -105,6 +133,8 @@ export const collaborationCommands: readonly WindowCommand[] = [
   },
   {
     id: "draw-variation",
+    category: "Character",
+    description: "Draw a fresh direction for the current character.",
     label: "Draw variation",
     home: "Draft › Variation",
     exposure: "look",
@@ -121,6 +151,9 @@ export const collaborationCommands: readonly WindowCommand[] = [
   },
   {
     id: "request-artwork",
+    category: "Agent",
+    description: "Start an artwork brief for the agent.",
+    navigation: "Agent chat",
     label: "Request artwork",
     home: "Refine › Chat drawer › Artwork",
     exposure: "look",
@@ -138,6 +171,9 @@ export const collaborationCommands: readonly WindowCommand[] = [
   },
   {
     id: "chat",
+    category: "Agent",
+    description: "Open the prompt and conversation.",
+    navigation: "Agent chat",
     label: "Open agent chat",
     home: "Console › Agent prompt",
     exposure: "look",

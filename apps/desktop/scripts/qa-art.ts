@@ -511,7 +511,7 @@ try {
 
   await step("pair the agent and bind its inbox", async () => {
     await page.getByRole("button", { name: "Workshop presence and access" }).click();
-    await page.getByRole("button", { name: "Agent pairing", exact: true }).click();
+    await page.getByRole("button", { name: "Other agents (advanced)", exact: true }).click();
     await page.getByRole("textbox", { name: "Agent ID" }).fill("claude");
     await page.getByRole("button", { name: "Pair", exact: true }).click();
     await page.waitForSelector("#agents p:has-text('Paired claude')");

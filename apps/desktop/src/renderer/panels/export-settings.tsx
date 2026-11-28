@@ -12,7 +12,7 @@ import { artifactBytes, outfitCount } from "./export-files.js";
 
 export const presets = [
   { value: "clay", label: "Clay" },
-  { value: "full", label: "Colour" },
+  { value: "full", label: "Full" },
   { value: "game", label: "Game" },
   { value: "portrait", label: "Portrait" },
 ] as const;
@@ -20,33 +20,56 @@ export const presets = [
 export function ExportPreset() {
   const { state, store, session } = useWorkshopWindow();
   return (
-    <SegmentedControl<ReviewPreset>
-      aria-label="Export preset"
-      value={state.exportOptions.preset}
-      onValueChange={(preset, details) => {
-        if (details.source !== "agent" && !session.isTrusted(details.event)) {
-          details.cancel();
-          return;
-        }
-        if (preset) store.set({ exportOptions: { ...store.read().exportOptions, preset } });
-      }}
-    >
-      <SegmentedControlIndicator />
-      {presets.map(({ value, label }) => (
-        <SegmentedControlItem key={value} value={value}>
-          {label}
-        </SegmentedControlItem>
-      ))}
-    </SegmentedControl>
+    <div className="shell-export-preset">
+      <span aria-hidden="true">Export preset</span>
+      <SegmentedControl<ReviewPreset>
+        aria-label="Export preset"
+        value={state.exportOptions.preset}
+        onValueChange={(preset, details) => {
+          if (details.source !== "agent" && !session.isTrusted(details.event)) {
+            details.cancel();
+            return;
+          }
+          if (preset) store.set({ exportOptions: { ...store.read().exportOptions, preset } });
+        }}
+      >
+        <SegmentedControlIndicator />
+        {presets.map(({ value, label }) => (
+          <SegmentedControlItem key={value} value={value}>
+            {label}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+    </div>
   );
 }
 
 export function ExportSettings() {
-  const { state } = useWorkshopWindow();
-  return <ExportOptions key={JSON.stringify([state.project?.directory, state.documentId])} />;
+  const { state, store } = useWorkshopWindow();
+  const { exportOptions } = state;
+  function update(values: Partial<typeof exportOptions>) {
+    store.set({ exportOptions: { ...store.read().exportOptions, ...values } });
+  }
+  return (
+    <div id="export-options" className="collab-fields">
+      <SwitchField
+        id="export-motion"
+        label="Include skeleton and motion in exports"
+        checked={exportOptions.includeMotion}
+        onCheckedChange={(includeMotion) => update({ includeMotion })}
+      />
+      <SwitchField
+        id="export-outfits"
+        label="All saved outfits as scenes"
+        checked={outfitCount(state) > 0 && exportOptions.allOutfits}
+        disabled={outfitCount(state) === 0}
+        onCheckedChange={(allOutfits) => update({ allOutfits })}
+      />
+    </div>
+  );
 }
 
-function ExportOptions() {
+export function GameExportInspection() {
   const { state, store, editor, session } = useWorkshopWindow();
   const [report, setReport] = useState<{
     summary: string;
@@ -58,10 +81,6 @@ function ExportOptions() {
   const { exportOptions, documentId, project, inspect } = state;
 
   useEffect(() => () => report?.images.forEach(({ url }) => URL.revokeObjectURL(url)), [report]);
-
-  function update(values: Partial<typeof exportOptions>) {
-    store.set({ exportOptions: { ...store.read().exportOptions, ...values } });
-  }
 
   async function inspectGame() {
     if (!editor || !documentId || !inspect || working) return;
@@ -102,30 +121,19 @@ function ExportOptions() {
   }
 
   return (
-    <div id="export-options" className="collab-fields">
-      <SwitchField
-        id="export-motion"
-        label="Include skeleton and motion in exports"
-        checked={exportOptions.includeMotion}
-        onCheckedChange={(includeMotion) => update({ includeMotion })}
-      />
-      <SwitchField
-        id="export-outfits"
-        label="All saved outfits as scenes"
-        checked={outfitCount(state) > 0 && exportOptions.allOutfits}
-        disabled={outfitCount(state) === 0}
-        onCheckedChange={(allOutfits) => update({ allOutfits })}
-      />
+    <details className="shell-game-preflight">
+      <summary>Check the current character</summary>
+      <p>Preview the Game preset before writing a file.</p>
       <ActionButton
         id="inspect-game"
-        disabled={working}
+        disabled={working || !documentId || !inspect}
         onClick={(event) => {
           void session
             .runEdit(inspectGame, { event: event.nativeEvent }, false)
             .catch((error: unknown) => setStatus(failure(error)));
         }}
       >
-        Inspect game export
+        Inspect Game preset
       </ActionButton>
       {status && <p role="status">{status}</p>}
       {report && (
@@ -141,6 +149,6 @@ function ExportOptions() {
           ))}
         </section>
       )}
-    </div>
+    </details>
   );
 }

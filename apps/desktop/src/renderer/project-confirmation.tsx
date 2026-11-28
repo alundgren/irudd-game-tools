@@ -14,9 +14,22 @@ import { failure } from "./panels/context.js";
 
 type FileBridge = Pick<
   DesktopApi,
-  "fileActionsReady" | "respondToLeave" | "onLeaveProject" | "onFileAction" | "onFileProblem"
+  | "onUnsavedCharacters"
+  | "fileActionsReady"
+  | "respondToLeave"
+  | "onLeaveProject"
+  | "onFileAction"
+  | "onFileProblem"
 >;
 type FileEditor = Pick<Editor, "openCharacter" | "saveCharacter" | "changeProject">;
+
+export function hasOpenModal(): boolean {
+  return Boolean(
+    document.querySelector(
+      'dialog[open], [aria-modal="true"][data-open], [data-workshop-modal][data-open]',
+    ),
+  );
+}
 
 export function ProjectConfirmation({
   api,
@@ -28,6 +41,7 @@ export function ProjectConfirmation({
   store: WindowStore;
 }) {
   const [request, setRequest] = useState<string | null>(null);
+  const [name, setName] = useState<string>();
   const save = useRef<HTMLButtonElement>(null);
   const currentEditor = useRef(editor);
   useEffect(() => {
@@ -35,11 +49,17 @@ export function ProjectConfirmation({
   }, [editor]);
 
   useEffect(() => {
-    const offLeave = api.onLeaveProject(setRequest);
+    const offLeave = api.onLeaveProject((id) => {
+      const { document, documentId, unsavedCharacters } = store.read();
+      setName(documentId && unsavedCharacters.includes(documentId) ? document?.label : undefined);
+      setRequest(id);
+    });
+    const offUnsaved = api.onUnsavedCharacters((ids) => store.set({ unsavedCharacters: ids }));
     const offProblem = api.onFileProblem((message) =>
       store.set({ banner: { kind: "error", message, details: [] } }),
     );
     const offFile = api.onFileAction((action) => {
+      if (hasOpenModal()) return;
       const current = currentEditor.current;
       if (action === "new-character") store.switchStage("start");
       else if (action === "save-character") void current?.saveCharacter();
@@ -52,6 +72,7 @@ export function ProjectConfirmation({
       offFile();
       offProblem();
       offLeave();
+      offUnsaved();
       void api.fileActionsReady(false).catch(report);
     };
   }, [api, store]);
@@ -72,12 +93,15 @@ export function ProjectConfirmation({
       <AlertDialogContent
         className="shell-confirm"
         data-project-confirm
+        data-workshop-modal
         data-agent-hidden
         initialFocus={() => save.current}
       >
         <AlertDialogTitle>Save changes before leaving?</AlertDialogTitle>
         <AlertDialogDescription>
-          Save your work to character files before leaving this untitled project.
+          {name
+            ? `Save changes to ${name}${store.read().unsavedCharacters.length > 1 ? " and other characters" : ""} before leaving this untitled project.`
+            : "Save your work to character files before leaving this untitled project."}
         </AlertDialogDescription>
         <div className="row-actions">
           <AlertDialogClose ref={save} value="save" data-variant="solid">

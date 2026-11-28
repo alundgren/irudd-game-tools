@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import type { AgentRegistrationAction, AgentRegistrationStatus } from "../../shared/api.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import type { WindowState } from "../window-state.js";
 import { ActionButton, SwitchField } from "../ui/controls.js";
@@ -19,28 +20,74 @@ export function AgentPresence({
 }) {
   const { api, editor, state, session, store } = useWorkshopWindow();
   const [open, setOpen] = useState(false);
-  const [working, setWorking] = useState(false);
-  const [result, setResult] = useState("");
+  const [working, setWorking] = useState<AgentRegistrationAction>();
+  const [result, setResult] = useState<{
+    action: AgentRegistrationAction;
+    status: AgentRegistrationStatus;
+  }>();
   const name = connected?.actor.name ?? connected?.actor.id;
   const policy = state.inspect?.policy;
 
-  async function connect() {
-    setWorking(true);
-    setResult("");
+  const shown = open || !!state.accessRequested;
+  const request = useRef(0);
+  async function run(action: AgentRegistrationAction) {
+    const id = ++request.current;
+    setWorking(action);
     try {
-      setResult(await api.connectAgents());
+      const status = await api.agentRegistration(action);
+      if (id === request.current) setResult({ action, status });
     } catch (error) {
-      setResult(failure(error));
+      if (id === request.current)
+        setResult({ action, status: { clients: [], message: failure(error) } });
     } finally {
-      setWorking(false);
+      if (id === request.current) setWorking(undefined);
     }
   }
 
+  useEffect(() => {
+    if (!shown) return;
+    const action = "status";
+    const id = ++request.current;
+    void api.agentRegistration(action).then(
+      (status) => {
+        if (id === request.current) setResult({ action, status });
+      },
+      (error: unknown) => {
+        if (id === request.current)
+          setResult({ action, status: { clients: [], message: failure(error) } });
+      },
+    );
+  }, [api, shown]);
+
+  const status = result?.status;
+  const successfulSetup =
+    (result?.action === "connect" || result?.action === "restore") &&
+    status?.clients.some((client) => client.status === "set-up" && client.matchesLauncher);
+  const canRemove = status?.clients.some((client) => client.status === "set-up");
+  const operationLabels = {
+    status: "Reading registration status…",
+    connect: "Setting up installed clients…",
+    disconnect: "Removing registration…",
+    restore: "Restoring the installed launcher…",
+  };
+  const statusLabels = {
+    "set-up": "set up ✓",
+    "not-set-up": "not set up",
+    "not-installed": "not installed",
+    other: "another server is registered",
+    error: "could not check or update",
+  };
+
   return (
     <Popover
-      open={open || !!state.accessRequested}
+      open={shown}
       onOpenChange={(shown) => {
         setOpen(shown);
+        if (!shown) {
+          request.current++;
+          setWorking(undefined);
+          setResult(undefined);
+        }
         if (state.accessRequested) store.set({ accessRequested: false });
       }}
     >
@@ -59,6 +106,7 @@ export function AgentPresence({
         ) : (
           "No agent connected"
         )}
+        <span aria-hidden="true">⌄</span>
       </PopoverTrigger>
       <PopoverContent className="shell-menu shell-access" keepMounted data-agent-hidden>
         <PopoverTitle>Workshop access</PopoverTitle>
@@ -84,20 +132,63 @@ export function AgentPresence({
             }}
           />
         )}
+        <div role="status" className="shell-agent-result">
+          {shown && (working || !status) && <p>{operationLabels[working ?? "status"]}</p>}
+          {status && (
+            <>
+              <p>
+                {status.clients
+                  .map(({ client, status }) => `${client}: ${statusLabels[status]}`)
+                  .join(" · ")}
+              </p>
+              {status.clients.map(
+                ({ client, message }) =>
+                  message && (
+                    <p key={client}>
+                      {client} · {message}
+                    </p>
+                  ),
+              )}
+              {status.message && <p>{status.message}</p>}
+              {status.launcher && result.action !== "status" && result.action !== "disconnect" && (
+                <p className="shell-agent-launcher">
+                  {status.launcher.kind === "checkout" ? "This checkout" : "Installed launcher"} ·{" "}
+                  {status.launcher.path}
+                </p>
+              )}
+              {successfulSetup && (
+                <p>Start a new agent session and ask it to use Irudd Workshop.</p>
+              )}
+            </>
+          )}
+        </div>
         <ActionButton
-          disabled={working}
+          disabled={!status || !!working}
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) void connect();
+            if (session.isTrusted(event.nativeEvent)) void run("connect");
           }}
         >
-          {working ? "Connecting…" : "Connect Claude Code / Codex"}
+          Connect Claude Code / Codex
         </ActionButton>
-        {working && <p role="status">Registering Irudd Workshop with installed agents…</p>}
-        {result && (
-          <div role="status" className="shell-agent-result">
-            <p>{result}</p>
-            <p>Start a new agent session and ask it to use Irudd Workshop.</p>
-          </div>
+        {canRemove && (
+          <ActionButton
+            disabled={!status || !!working}
+            onClick={(event) => {
+              if (session.isTrusted(event.nativeEvent)) void run("disconnect");
+            }}
+          >
+            Remove from Claude Code / Codex
+          </ActionButton>
+        )}
+        {status?.launcher?.kind === "checkout" && status.installed && (
+          <ActionButton
+            disabled={!status || !!working}
+            onClick={(event) => {
+              if (session.isTrusted(event.nativeEvent)) void run("restore");
+            }}
+          >
+            Restore installed launcher
+          </ActionButton>
         )}
         {connected && (
           <ActionButton

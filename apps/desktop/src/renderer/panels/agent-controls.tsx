@@ -72,7 +72,7 @@ function Pairing({ controller }: { controller: ArtworkController }) {
         <p>Claude Code and Codex on this computer pair when they open the workshop.</p>
       )}
       <Collapsible className="core-section">
-        <CollapsibleTrigger>Agent pairing</CollapsibleTrigger>
+        <CollapsibleTrigger>Other agents (advanced)</CollapsibleTrigger>
         <CollapsiblePanel className="collab-fields">
           <TextField label="Agent ID" value={id} onValueChange={setId} placeholder="e.g. claude" />
           <ActionButton

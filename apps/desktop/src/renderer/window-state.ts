@@ -48,6 +48,7 @@ export interface WindowState {
   tool: Tool;
   shapeMode: ShapeMode;
   checkFileOpen: boolean;
+  unsavedCharacters: readonly string[];
   checkFileId: string | null;
   historyFocus: { revision?: number; activity?: string } | null;
   comparingCurrent: boolean;
@@ -106,6 +107,7 @@ export function createWindowStore() {
     tool: "select",
     shapeMode: "Select",
     checkFileOpen: false,
+    unsavedCharacters: [],
     checkFileId: null,
     historyFocus: null,
     comparingCurrent: false,
@@ -150,11 +152,12 @@ export function createWindowStore() {
       return;
     if (next.project !== state.project) {
       next.checkedFile = null;
+      next.checkFileId = null;
       next.savedExport = null;
       next.checkFileOpen = false;
     }
     if (next.stage !== "export") next.checkFileOpen = false;
-    if (!next.checkFileOpen) next.checkFileId = null;
+    if (!next.checkFileOpen) next.checkedFile = null;
     if (
       next.stage === "refine" &&
       next.selection !== state.selection &&

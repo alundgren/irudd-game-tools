@@ -38,7 +38,7 @@ import {
   type ViewportCaptureResult,
   updateActions,
 } from "../shared/api.js";
-import { connectAgents } from "./agent-registration.js";
+import { agentRegistration } from "./agent-registration.js";
 import { humanHosting, humanPackPaths, type HumanHosting } from "./human.js";
 import { bitmapSize, captureRect, fitLongEdge } from "./capture-geometry.js";
 import { isGlb, Library, maxGlbBytes, safeName } from "./library.js";
@@ -128,6 +128,18 @@ let fileActionsReady = false;
 let leaveRequest: { id: string; answer: (choice: LeaveChoice | null) => void } | undefined;
 let leaving: Promise<boolean> | undefined;
 let opening = false;
+let quitPending = false;
+
+function sendUnsavedCharacters() {
+  if (fileActionsReady && window && !window.isDestroyed())
+    window.webContents.send(channels.unsavedCharacters, [...unsaved.keys()]);
+}
+
+function enableFileItems(enabled: boolean) {
+  const file = Menu.getApplicationMenu()?.getMenuItemById("workshop-file");
+  for (const item of file?.submenu?.items ?? [])
+    if (item.type !== "separator") item.enabled = enabled;
+}
 
 async function askToLeave(): Promise<LeaveChoice | null> {
   const active = window;
@@ -162,13 +174,17 @@ async function confirmLeave(closing: boolean): Promise<boolean> {
   const active = window;
   let answer = await askToLeave();
   if (answer === null && closing) {
+    const hasWindow = Boolean(active && !active.isDestroyed());
     const options = {
       type: "none" as const,
+      title: "Irudd Workshop",
       message: "Save changes before leaving?",
       detail: "Save your work to character files before leaving this untitled project.",
-      buttons: ["Save character…", "Discard", "Keep editing"],
+      buttons: hasWindow
+        ? ["Save character…", "Discard", "Keep editing"]
+        : ["Save character…", "Discard"],
       defaultId: 0,
-      cancelId: 2,
+      ...(hasWindow ? { cancelId: 2 } : { noLink: true }),
     };
     const { response } =
       active && !active.isDestroyed()
@@ -191,15 +207,19 @@ async function confirmLeave(closing: boolean): Promise<boolean> {
 
 function canLeaveProject(closing = false): Promise<boolean> {
   if (!untitled || unsaved.size === 0) return Promise.resolve(true);
-  leaving ??= confirmLeave(closing)
-    .catch((error: unknown) => {
-      const message = error instanceof Error ? error.message : String(error);
-      window?.webContents.send(channels.fileProblem, message);
-      return false;
-    })
-    .finally(() => {
-      leaving = undefined;
-    });
+  if (!leaving) {
+    enableFileItems(false);
+    leaving = confirmLeave(closing)
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        if (window && !window.isDestroyed()) window.webContents.send(channels.fileProblem, message);
+        return false;
+      })
+      .finally(() => {
+        leaving = undefined;
+        enableFileItems(true);
+      });
+  }
   return leaving;
 }
 
@@ -210,15 +230,16 @@ function installMenu() {
     accelerator?: string,
   ): Electron.MenuItemConstructorOptions => ({
     label,
-    ...(accelerator ? { accelerator } : {}),
+    ...(accelerator ? { accelerator, registerAccelerator: false } : {}),
     click: () => {
-      if (fileActionsReady) window?.webContents.send(channels.fileAction, action);
+      if (fileActionsReady && !leaving) window?.webContents.send(channels.fileAction, action);
     },
   });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
       ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
       {
+        id: "workshop-file",
         label: "File",
         submenu: [
           file("New character", "new-character", "CommandOrControl+N"),
@@ -233,9 +254,28 @@ function installMenu() {
       },
       {
         label: "Edit",
-        submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],
+        submenu: [
+          { role: "undo", registerAccelerator: false },
+          { role: "redo", registerAccelerator: false },
+          { type: "separator" },
+          { role: "cut" },
+          { role: "copy" },
+          { role: "paste" },
+          { role: "delete" },
+          { role: "selectAll" },
+        ],
       },
-      { role: "viewMenu" },
+      {
+        label: "View",
+        submenu: [
+          { role: "resetZoom" },
+          { role: "zoomIn" },
+          { role: "zoomOut" },
+          { type: "separator" },
+          { role: "togglefullscreen" },
+          ...(!app.isPackaged ? [{ role: "toggleDevTools" as const }] : []),
+        ],
+      },
       { role: "windowMenu" },
     ]),
   );
@@ -300,6 +340,7 @@ async function closeProject(): Promise<void> {
   link = undefined;
   untitled = false;
   unsaved.clear();
+  sendUnsavedCharacters();
   library.setProject(undefined);
   await closeWindowSession();
   await current?.close();
@@ -347,7 +388,10 @@ async function openDirectory(
     library.setProject(exportDirectory());
     if (!inMemory) remember(resolved);
     const offCommit = link.onCommit((notice) => {
-      if (inMemory) unsaved.set(notice.documentId, ++generation);
+      if (inMemory && notice.command !== "document.open") {
+        unsaved.set(notice.documentId, ++generation);
+        sendUnsavedCharacters();
+      }
       window?.webContents.send(channels.commit, notice);
     });
     const offArt = link.onArt((notice) => window?.webContents.send(channels.art, notice));
@@ -362,6 +406,7 @@ async function openDirectory(
     lastError = error instanceof Error ? error.message : String(error);
   } finally {
     opening = false;
+    if (quitPending) requestQuit();
   }
   return state();
 }
@@ -631,7 +676,12 @@ async function saveCharacter(documentId: string): Promise<CharacterFileOutcome> 
     const savedGeneration = unsaved.get(documentId);
     const report = await current.characterFile("document.save", { documentId, path: written });
     if (replace) fs.renameSync(written, target);
-    if (current === link && savedGeneration === unsaved.get(documentId)) unsaved.delete(documentId);
+    if (
+      current === link &&
+      savedGeneration === unsaved.get(documentId) &&
+      unsaved.delete(documentId)
+    )
+      sendUnsavedCharacters();
     return {
       ok: true,
       action: "saved",
@@ -713,10 +763,24 @@ function registerBridge(build: string): void {
     return clipboard.writeText(code);
   });
   handle(channels.app, () => info);
-  handle(channels.connectAgents, () => connectAgents(dist));
+  handle(channels.agentRegistration, (action) => {
+    if (
+      action !== "status" &&
+      action !== "connect" &&
+      action !== "disconnect" &&
+      action !== "restore"
+    )
+      throw new Error("Unknown agent registration action.");
+    return agentRegistration(
+      dist,
+      action,
+      qaSession ? process.env["IRUDD_AGENT_COMMAND"] : undefined,
+    );
+  });
   handle(channels.fileActionsReady, (ready) => {
     fileActionsReady = ready === true;
-    if (!fileActionsReady) leaveRequest?.answer(null);
+    if (fileActionsReady) sendUnsavedCharacters();
+    else leaveRequest?.answer(null);
   });
   handle(channels.respondToLeave, (id, choice) => {
     if (
@@ -967,7 +1031,12 @@ let quitting = false;
 let closingProject = false;
 
 function requestQuit() {
-  if (closingProject || opening) return;
+  if (closingProject) return;
+  if (opening) {
+    quitPending = true;
+    return;
+  }
+  quitPending = false;
   closingProject = true;
   void canLeaveProject(true)
     .then(async (leave) => {
@@ -986,7 +1055,7 @@ function requestQuit() {
 }
 
 app.on("before-quit", (event) => {
-  if (quitting || !link) return;
+  if (quitting || (!link && !opening)) return;
   event.preventDefault();
   requestQuit();
 });

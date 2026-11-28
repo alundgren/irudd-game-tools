@@ -854,6 +854,8 @@ test("registries preserve the first ID and reject a fourth deck move or a second
   const move = (id: string, primary = false): WindowCommand => ({
     id,
     label: id,
+    category: "Shape",
+    description: "Perform a test edit.",
     home: "Draft",
     exposure: "look",
     tier: 1,

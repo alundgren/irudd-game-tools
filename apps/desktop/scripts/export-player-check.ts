@@ -52,7 +52,7 @@ export async function checkExportPlayer(executable: string, output?: string): Pr
         .getAttribute("aria-selected"),
       "true",
     );
-    await resultCard.getByRole("button", { name: "Check in player" }).click();
+    await resultCard.getByRole("button", { name: "Check file" }).click();
     await page.getByText("Workshop export:", { exact: false }).waitFor({ timeout: 30_000 });
     assert.match(await page.locator("#status").innerText(), /^Exported .+\.glb\.$/);
     assert.match(await page.getByRole("heading", { name: /^Player ·/ }).innerText(), /\.glb$/);
@@ -72,6 +72,9 @@ export async function checkExportPlayer(executable: string, output?: string): Pr
       stateDir,
     });
     const read = await waitForIdle(agent);
+    assert.equal(read.state.tab, "check-file");
+    assert.equal(read.state.stage, "export");
+    assert.ok(await page.getByRole("toolbar", { name: "Action deck" }).isVisible());
     const names = Array.isArray(read.snapshot)
       ? read.snapshot.filter(isJsonObject).map((entry) => entry["label"])
       : [];
@@ -103,7 +106,7 @@ export async function checkExportPlayer(executable: string, output?: string): Pr
       mkdirSync(directory, { recursive: true });
       await page.screenshot({ path: join(directory, "export-check-1440x900.png") });
     }
-    const close = page.getByRole("button", { name: "Close file check" });
+    const close = page.getByRole("button", { name: "Close Check file" });
     await close.click();
     const editorCanvas = await page.locator("#viewport canvas").elementHandle();
     assert.ok(editorCanvas);

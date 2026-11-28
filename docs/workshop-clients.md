@@ -3,15 +3,22 @@
 ## Connect an agent
 
 1. Open a character in the desktop workshop.
-2. Start Claude Code or Codex and ask it to read the workshop.
-3. Open **Agent chat**, choose its name and send a message. Review any changes
-   in the draft bar.
+2. Beside **Open agent chat**, open the presence menu and choose **Connect Claude
+   Code / Codex**. The menu shows which installed clients are set up. You can
+   also reach the connection menu from the empty chat.
+3. Start a new agent session and ask it to use Irudd Workshop. Open **Agent
+   chat** to talk to the agent and review any changes in the draft bar.
 
-The installer registers the workshop MCP server for your Claude Code and
-Codex sessions. New sessions connect to the project open in the desktop app.
+The installer sets up Claude Code and Codex when it finds them. Use the presence
+menu to repeat or remove setup, or open **Other agents (advanced)** to pair
+another client. An installed app registers a stable launcher through updates.
+From a source run, the menu shows the checkout path and offers **Restore
+installed launcher** when one is available.
 
-```
-irudd agents connect      # what the installer runs; repeat it after installing an agent
+If you cannot use the desktop menu, run these through the installed launcher.
+
+```text
+irudd agents connect
 irudd agents status
 irudd agents disconnect
 ```
@@ -132,6 +139,10 @@ and edit operations.
 | `session_query` | Find controls by label or context. |
 | `session_act` | Run viewport and live form steps with `state.stamp`. Look for labels in the step results to see what happened. The Viewport entry lists positional arguments. A pin takes a part ID, a part-local point `[x,y,z]` in metres, and a note. |
 | `session_wait` | Wait for a steering message or another session event after the cursor from your latest result. |
+
+While the person checks a file, the session reports `state.stage: "export"`
+and `state.tab: "check-file"`. Use the available player controls to inspect the
+GLB. The character viewport capture is unavailable while the player is open.
 
 Read the session first. After a step, wait with the latest cursor. A delivered
 steering event contains the message, so use its message ID to acknowledge it.

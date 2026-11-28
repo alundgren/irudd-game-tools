@@ -77,7 +77,7 @@ absent.
 | 56 | Add visual references | Refine › Refs › Pictures (drop zone, role) | `qa:character` |
 | 57 | Request and apply painted edits | REQUEST ARTWORK split button (kind menu) → brief in chat; selection chip › Painted edit; reply arrives in the draft bar (see 57a–57c) | `qa:art` |
 | 58 | Refine a proposal, compare it or keep an alternate | Draft bar › Adjust, Compare (hold B), ⋯ Keep as alternate, Earlier proposals, Export or Import refinement (see 58a–58b) | `qa:art`, `qa:agent-drafts` |
-| 59 | Inspect a game export | Export bay (renders + metrics); Proposal export review for a pending draft (see 59a) | `qa:review`, `qa:player` |
+| 59 | Inspect a game export | Export › Check file for a GLB or the Game preset preview; Proposal export review for a pending draft (see 59a) | `qa:review`, `qa:player` |
 | 60 | Generate a starting form by archetype, colouring and family, dealt from the browser's family deck and biomes | Start launchpad cards; the creature drawer adds Biome (see 60a) | `qa:character` |
 | 61 | Trace artwork manually to build a character | Launchpad › Trace from artwork → Trace workbench (see 61a–61f) | `qa:portraits` |
 | 62 | Reuse a turnaround on other regions | Trace workbench / Refs › Tracing › Reuse turnaround (see 62a) | `qa:portraits` |
@@ -356,7 +356,7 @@ Launch the installed app with fresh app state for someone who has never used the
 workshop. Give only this task sentence. “Make a winged creature, give it longer
 wings, watch it fly and export a GLB.” Watch quietly and record any hesitation.
 Record whether Export shows the file name, path and size, and whether the person
-finds **Check in player**. Then ask them to connect Claude Code or Codex. Observe
+finds **Check file**. Then ask them to connect Claude Code or Codex. Observe
 whether they find **Connect Claude Code / Codex** in the presence menu and can
 start a fresh client session and ask it to use Irudd Workshop. Afterwards ask
 what the big buttons did, where they would change wing membrane colour and what

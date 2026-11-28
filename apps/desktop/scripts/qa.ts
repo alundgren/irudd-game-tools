@@ -311,7 +311,7 @@ try {
 
   await step("pair an agent and connect it", async () => {
     await page.getByRole("button", { name: "Workshop presence and access" }).click();
-    await press(page, "Agent pairing");
+    await press(page, "Other agents (advanced)");
     await page.getByRole("textbox", { name: "Agent ID" }).fill("qa-agent");
     await press(page, "Pair");
     await page.getByRole("status").filter({ hasText: "Paired qa-agent" }).waitFor();
@@ -766,7 +766,10 @@ try {
   await step("export the head as a clay GLB and play it", async () => {
     await page.getByRole("tab", { name: "Export", exact: true }).click();
     await press(page, "Export GLB");
-    await press(page, "Check in player");
+    await page
+      .getByRole("region", { name: "Export result" })
+      .getByRole("button", { name: "Check file", exact: true })
+      .click();
     await page.getByRole("region", { name: "Check file" }).waitFor();
     await page
       .getByRole("status")
@@ -805,7 +808,7 @@ try {
   });
 
   const finalRevision = await step("use the selection keyboard commands", async () => {
-    await press(page, "Close file check");
+    await press(page, "Close Check file");
     await tab(page, "Refine");
     const id = await namedPart(page, /\btail\b/i);
     await selectPart(page, id);

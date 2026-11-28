@@ -318,6 +318,8 @@ export const corePanels: readonly PanelRegistration[] = [
 export const corePanelCommands: readonly SelectionCommand[] = [
   {
     id: "show-joints",
+    category: "Motion",
+    description: "Show or hide the rig in the viewport.",
     label: "Toggle joint guides",
     home: "Test › Motion",
     stage: "test",
@@ -337,6 +339,8 @@ export const corePanelCommands: readonly SelectionCommand[] = [
     ] as const
   ).map(([tool, label, shortcut]): SelectionCommand => ({
     id: "motion-" + tool,
+    category: "Motion",
+    description: "Pick a joint in the viewport to guide it to a target.",
     label,
     home: "Test › Pose › Guide",
     stage: "test",
@@ -357,6 +361,10 @@ export const corePanelCommands: readonly SelectionCommand[] = [
   })),
   ...([true, false] as const).map((pin): SelectionCommand => ({
     id: pin ? "part-plate-tip" : "unpin-plate-tip",
+    category: "Shape",
+    description: pin
+      ? "Try another tip while keeping the rest of the field."
+      : "Allow the tip to follow the next field variation.",
     label: pin ? "Reroll this tip" : "Unpin plate tip",
     home: "Refine › Part › Spine plates",
     group: "selection",
@@ -381,6 +389,9 @@ export const corePanelCommands: readonly SelectionCommand[] = [
   })),
   {
     id: "edit-cage-face",
+    category: "Shape",
+    description: "Work with the faces of the selected control cage.",
+    navigation: "Refine",
     label: "Cage face operations",
     home: "Refine › Tool › Cage",
     group: "selection",

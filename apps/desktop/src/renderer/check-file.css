@@ -1,0 +1,182 @@
+[data-stage="export"] .shell-workspace[data-inspector="open"] {
+  grid-template-columns: minmax(0, 1fr) var(--inspector-width);
+}
+
+[data-stage="export"] .shell-workspace[data-inspector="open"] .shell-inspector {
+  position: relative;
+  inset: auto;
+  width: auto;
+  max-width: none;
+  min-width: 0;
+}
+
+[data-stage="export"] .shell-workspace .shell-inspector-resize {
+  inset-block: 0;
+}
+
+.shell-viewport[data-file-check] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.shell-viewport[data-file-check] > #viewport {
+  display: none;
+}
+
+.shell-viewport[data-file-check] > .shell-deck,
+.shell-viewport[data-file-check] > .shell-deck:has(> .shell-moves[aria-label="Action deck"]) {
+  position: static;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  background: var(--void);
+  border-block-start: 1px solid var(--line);
+}
+
+.shell-export-preset {
+  display: grid;
+  gap: 4px;
+  text-align: start;
+  padding: 4px 8px;
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+
+.shell-game-preflight {
+  margin-block-start: 12px;
+}
+
+.shell-game-preflight > summary {
+  color: var(--you);
+  cursor: pointer;
+}
+
+#game-results img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.shell-export-result {
+  margin-block: 0 12px;
+  padding: 12px;
+  color: var(--text);
+  background: var(--s1);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-drawer);
+}
+
+.shell-export-result-heading {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  overflow-wrap: anywhere;
+  gap: 8px;
+}
+
+.shell-export-result p {
+  max-width: 65ch;
+  overflow-wrap: anywhere;
+  margin-block: 6px 10px;
+  color: var(--text-2);
+}
+
+.shell-check-file {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(120px, 1fr) minmax(0, 2.6fr) minmax(196px, 1.35fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--s1);
+  color: var(--text);
+}
+
+.shell-check-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.shell-check-heading :is(h2, p) {
+  margin: 0;
+}
+
+.shell-check-heading p {
+  margin-block-start: 4px;
+  color: var(--text-2);
+}
+
+.shell-check-file > .panel {
+  overflow: auto;
+  overflow-wrap: anywhere;
+  min-width: 0;
+  padding: 12px;
+}
+
+#player-controls {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#player-controls [data-slot="select-trigger"] {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.shell-check-file .entries {
+  padding: 0;
+  list-style: none;
+}
+
+.shell-check-file .entries li {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding-block: 5px;
+}
+
+.shell-check-file .entries .selected .muted {
+  color: var(--text-2);
+}
+
+.shell-file-preview {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-inline: 1px solid var(--line);
+  background: var(--void);
+}
+
+.shell-file-preview h3,
+.shell-file-preview p {
+  margin: 0;
+  padding: 10px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-file-preview #player {
+  position: relative;
+  min-height: 0;
+  height: 100%;
+}
+
+@media (width < 850px) {
+  .shell-check-file {
+    grid-template-columns: minmax(108px, 1fr) minmax(0, 2fr);
+    grid-template-rows: auto minmax(160px, 1fr) auto;
+    overflow-y: auto;
+  }
+
+  .shell-check-file > .side {
+    grid-column: 1 / -1;
+  }
+}

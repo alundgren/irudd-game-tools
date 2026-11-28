@@ -914,7 +914,10 @@ try {
       assert.equal(str(stamp, "digest"), expect.digest);
       assert.equal(str(stamp, "preset"), "game");
       assert.deepEqual(field(stamp, "wardrobe", "looks"), looks, "the stamp names the outfits");
-      await page.getByRole("button", { name: "Check in player" }).click();
+      await page
+        .getByRole("region", { name: "Export result" })
+        .getByRole("button", { name: "Check file", exact: true })
+        .click();
       await page.waitForSelector(`.pl-status:has-text('${saved[0] ?? ""}')`);
       await page.getByRole("combobox", { name: "Scene", exact: true }).click();
       const second = looks[1];

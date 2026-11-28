@@ -49,17 +49,20 @@ Two exceptions behave like modes, because the screen itself changes:
 - **Export** turns the viewport into the export bay. Its turntable is still a live view, and the view toolbar still works.
 
 Export keeps the character in view after writing a GLB. Its result card shows
-the file name, path and size. **Show in folder** reveals it on disk. **Check in
-player** opens the **Check file** panel in Export and loads the saved file.
-Choose another item under **Exported files** or use **Open GLB…** for a file
-from elsewhere. The player title names the file it has loaded. **Close file
-check** or Escape returns focus to Export.
+the file name, path and size in the Export inspector. **Show in folder** reveals
+it on disk. **Check file** opens a player panel in the viewport area and loads
+the saved file. The stage rail, action deck and inspector remain available.
+Choose another item under **Exported files** or use **Open GLB…** for a file from
+elsewhere. **Check the current character** previews the Game preset before you
+write a file. The player title names the loaded file. **Close Check file** or
+Escape returns focus to the export deck. Dismiss the result card with **×**.
 
 Start groups form creation, file opening, recent characters and projects,
 and saved variations. Use the native **File** menu to open or save a character
 or create or open a project folder. When you leave an untitled project with
 unsaved changes, the workshop asks whether to save, discard or keep editing.
-The save action is focused when the dialog opens.
+The save action is focused when the dialog opens. The title shows **Unsaved**
+until a changed untitled character has been saved to a file.
 
 **Proposal export review** is also a view. Open it from the draft bar's ⋯ menu while a draft is pending. It shows the export bay's renders and metrics for the drafted character, with a segmented control for **This proposal** and **Earlier export**, another for **At rest** and **In motion**, and a **Garment coverage** accordion in the inspector. The draft bar stays at the bottom, so you can accept, adjust or discard from the review. Escape returns you to the stage you came from.
 
@@ -91,7 +94,7 @@ Rules:
 
 | Always visible | Contextual (appears with its trigger) | On demand (only when asked) |
 | --- | --- | --- |
-| Stage rail, character title, Undo and Redo | Selection chip: appears with any selection, positioned beside the part's screen bounds, and moves away from the agent's pins | Command palette (Ctrl+K) |
+| Stage rail, character title, Everything, Undo and Redo | Selection chip: appears with any selection, positioned beside the part's screen bounds, and moves away from the agent's pins | Command palette (Ctrl+K) |
 | Tool rail | Handles: body hover or open Body plan in Draft, or H; joints: Test, or J; trails: Test; wrist and limb-tip targets: Test, while Guide wrist or Guide limb tip is on | Outliner drawer outside Refine (O) |
 | Viewport view toolbar: shading, camera (Front, Portrait, Side, Back, Three-quarter), focus, and scale in Draft | Draft bar and amber ghost: while a draft is pending. It replaces the action deck | Chat drawer (/ or a click on the prompt) |
 | Action deck, or transport bar in Test | Pins and agent pointer: while the agent is pointing | Portrait workbench, Fitting room, Trace workbench (dialogs) |
@@ -326,11 +329,14 @@ Each renderer file added since 4660b25 goes to the plan item that owns its home 
 
 ### Everything drawer
 
-- **Ctrl+K** or **Ctrl+Shift+P** opens the drawer. Use the Character, Shape,
-  Surface, Motion, Files and Agent filters with search or on their own.
-- Command cards show a verb, a description and their assigned shortcut.
-  Dashed cards with an arrow open a stage, panel or control. Arrow keys choose
-  a card and Enter runs it.
+- Choose **Everything** in the top bar, or press **Ctrl+K** or **Ctrl+Shift+P**.
+  The default order follows the active stage. Use the Character, Shape, Surface,
+  Motion, Files and Agent filters with search or on their own.
+- Command cards show what they do and the assigned shortcut. Tinted cards with
+  an **Opens** chip take you to a stage, panel or control. Arrow keys move among
+  cards, and Enter runs the selected command.
+- Search matches words in any order. For example, **glb export** finds **Export
+  GLB**. Actions whose labels begin with a matching word appear first.
 - Search by command, or prefix your search with **@** for parts, **#** for
   characters, **?** for keyboard help or **>** for commands only.
 
@@ -361,10 +367,12 @@ Shortcuts appear in tooltips and palette rows, as small key labels in the tool r
 ### Consent and permissions
 
 The presence button beside the chat prompt shows the active agent or **No agent
-connected**. Its menu contains **Connect Claude Code / Codex**, connection status,
-and the **Agent edits need your approval** switch. Start a fresh session in a
-registered client and ask it to use Irudd Workshop. The menu also provides
-manual pairing and disconnect controls.
+connected**. The menu shows which clients are set up and has **Connect Claude
+Code / Codex**, **Remove from Claude Code / Codex**, and the **Agent edits need
+your approval** switch. A source run identifies its checkout launcher and offers
+to restore the installed launcher when available. After setup, start a fresh
+agent session and ask it to use Irudd Workshop. Pair another client under **Other
+agents (advanced)**.
 
 | Level | What the agent can do | How it shows | Your action |
 | --- | --- | --- | --- |

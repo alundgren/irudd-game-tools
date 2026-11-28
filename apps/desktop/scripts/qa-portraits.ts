@@ -347,7 +347,10 @@ try {
   await save("Depth study");
   await tab(page, "Export");
   await section(page, "Game export");
-  await press(page, "Inspect game export");
+  await page.keyboard.press("Control+l");
+  const fileCheck = page.getByRole("region", { name: "Check file", exact: true });
+  await fileCheck.getByText("Check the current character", { exact: true }).click();
+  await fileCheck.getByRole("button", { name: "Inspect Game preset", exact: true }).click();
   await page.locator("#game-results img").first().waitFor({ timeout: 90000 });
   assert.match(await page.locator("#game-results").innerText(), /triangles.*joints/);
   await tab(page, "Start");

@@ -1,12 +1,9 @@
 @layer workshop-base, ui-sdk, workshop;
 @import "./ui/workshop.css";
+@import "./frame.css";
+@import "./check-file.css";
 
 @layer workshop-base {
-  #game-results img {
-    display: block;
-    max-width: 100%;
-    height: auto;
-  }
   .shape-overlay {
     position: absolute;
     inset: 0;
@@ -1523,104 +1520,6 @@ html[data-workshop-theme] body {
   list-style: none;
 }
 
-.shell-export-result {
-  position: absolute;
-  z-index: 2;
-  inset: auto 12px 92px;
-  margin-inline: auto;
-  width: fit-content;
-  max-width: calc(100% - 24px);
-  padding: 12px;
-  color: var(--text);
-  background: var(--s1);
-  border: 1px solid var(--edge);
-  border-radius: var(--r-drawer);
-}
-
-.shell-export-result p {
-  max-width: 65ch;
-  overflow-wrap: anywhere;
-  margin-block: 6px 10px;
-  color: var(--text-2);
-}
-
-.shell-check-file {
-  position: absolute;
-  z-index: 4;
-  inset: 0;
-  display: grid;
-  grid-template-columns: minmax(160px, 1fr) minmax(0, 2.6fr) minmax(236px, 1.2fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  background: var(--s1);
-  color: var(--text);
-}
-
-.shell-check-heading {
-  grid-column: 1 / -1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--line);
-}
-
-.shell-check-heading :is(h2, p) {
-  margin: 0;
-}
-
-.shell-check-heading p {
-  margin-block-start: 4px;
-  color: var(--text-2);
-}
-
-.shell-check-file > .panel {
-  overflow: auto;
-  min-width: 0;
-  padding: 12px;
-}
-
-.shell-check-file .entries {
-  padding: 0;
-  list-style: none;
-}
-
-.shell-check-file .entries li {
-  display: grid;
-  justify-items: start;
-  gap: 4px;
-  padding-block: 5px;
-}
-
-.shell-check-file .entries .selected .muted {
-  color: var(--text-2);
-}
-
-.shell-file-preview {
-  position: relative;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  min-width: 0;
-  min-height: 0;
-  border-inline: 1px solid var(--line);
-  background: var(--void);
-}
-
-.shell-file-preview h3,
-.shell-file-preview p {
-  margin: 0;
-  padding: 10px 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.shell-file-preview #player {
-  position: relative;
-  min-height: 0;
-  height: 100%;
-}
-
 .shell-console > #status {
   font: 500 11px/1.35 var(--f-mono);
   color: var(--text-3);
@@ -1698,102 +1597,6 @@ html[data-workshop-theme] body {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 8px;
-}
-
-.shell-backdrop {
-  background: rgb(0 0 0 / 0.64);
-}
-
-:is(.shell-palette, .shell-confirm):is(
-  [data-slot="dialog-content"],
-  [data-slot="alert-dialog-content"]
-) {
-  width: min(580px, calc(100vw - 32px));
-  max-width: none;
-  border: 1px solid var(--edge);
-  background: var(--s1);
-  border-radius: var(--r-drawer);
-  box-shadow: 6px 6px var(--ink);
-}
-
-.shell-palette[data-slot="dialog-content"] {
-  width: min(880px, calc(100vw - 48px));
-}
-
-.shell-palette [data-slot="command"] {
-  width: 100%;
-  max-width: none;
-  gap: 8px;
-}
-
-.shell-palette [data-slot="toggle-group"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.shell-palette [data-slot="command-list"] {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-content: start;
-  gap: 6px;
-  max-height: min(55vh, 500px);
-  overflow: auto;
-  padding: 3px;
-}
-
-.shell-palette [data-slot="command-item"] {
-  display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 6px;
-  min-height: 58px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r-control);
-  padding: 8px;
-}
-
-.shell-palette [data-slot="command-item"][data-navigation] {
-  border-style: dashed;
-}
-
-.shell-palette [data-highlighted] {
-  outline: 2px solid var(--you);
-  outline-offset: -2px;
-}
-
-.shell-command-icon {
-  color: var(--you);
-  font-size: 16px;
-  line-height: 1.1;
-}
-
-.shell-command-copy strong {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-  line-height: 1.15;
-}
-
-.shell-command-copy small {
-  display: block;
-  color: var(--text-3);
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: 12px;
-}
-
-.shell-palette [data-unavailable] {
-  color: var(--text-3);
-}
-
-.shell-confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  align-items: center;
 }
 
 .shell-inspector header h2 button {

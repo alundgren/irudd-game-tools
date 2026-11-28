@@ -21,9 +21,15 @@ export type CommandTier =
   | { tier: 1; stage: Stage; deck: DeckMove }
   | { tier: 1 | 2 | 3; stage?: Stage; deck?: never };
 
+export type CommandCategory = "Character" | "Shape" | "Surface" | "Motion" | "Files" | "Agent";
+
 export type WindowCommand = {
   id: string;
   label: string;
+  category: CommandCategory;
+  description: string;
+  navigation?: string;
+  drawerLabel?: string;
   synonyms?: readonly string[];
   home: string;
   tab?: InspectorTab;

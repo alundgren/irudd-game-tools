@@ -1,5 +1,6 @@
 import type { MethodParams, MethodResults, SessionState } from "@irudd/workshop/wire";
 import type {
+  AgentRegistrationStatus,
   AppInfo,
   ArtNotice,
   CallOutcome,
@@ -23,11 +24,12 @@ function isPreload(value: unknown): value is PreloadApi {
   if (!isRecord(value)) return false;
   return [
     "app",
-    "connectAgents",
+    "agentRegistration",
     "fileActionsReady",
     "respondToLeave",
     "onLeaveProject",
     "onFileAction",
+    "onUnsavedCharacters",
     "onFileProblem",
     "projectState",
     "call",
@@ -119,11 +121,11 @@ export function bridge(): DesktopApi {
     throw new Error("The workshop bridge is missing; this page runs only in the desktop app.");
   const api = raw;
   return {
-    connectAgents: async () =>
+    agentRegistration: async (action) =>
       check(
-        await api.connectAgents(),
-        (v): v is string => typeof v === "string",
-        "agent connection status",
+        await api.agentRegistration(action),
+        (v): v is AgentRegistrationStatus => isRecord(v) && Array.isArray(v["clients"]),
+        "agent registration status",
       ),
     fileActionsReady: async (ready) => {
       await api.fileActionsReady(ready);
@@ -132,6 +134,10 @@ export function bridge(): DesktopApi {
       await api.respondToLeave(id, choice);
     },
     onLeaveProject: (listener) => api.onLeaveProject(listener),
+    onUnsavedCharacters: (listener) =>
+      api.onUnsavedCharacters((ids) => {
+        if (Array.isArray(ids) && ids.every((id) => typeof id === "string")) listener(ids);
+      }),
     onFileAction: (listener) => api.onFileAction(listener),
     onFileProblem: (listener) => api.onFileProblem(listener),
     copyDirection: async (code) => {
