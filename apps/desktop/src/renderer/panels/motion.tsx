@@ -1,6 +1,6 @@
 import { useCoreEdit } from "./core-edit.js";
 import { useActField, useActInput } from "../act-field.js";
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { bendElbow, poseClipName, recutSleeves, type ElbowDirection } from "@irudd/character";
 import { humanAdultId } from "@irudd/character/human";
 import { motionHold, motionPoses } from "@irudd/document";
@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/r
 import { ActionButton, SwitchField, TextField, ValueSlider } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { ChoiceField, ColorField, NumberField } from "./core-fields.js";
+import { jointNames } from "../joint-names.js";
 
 const poseTools = [
   { value: "rotate", label: "Rotate" },
@@ -90,6 +91,7 @@ export function MotionClips() {
         label="Show joints"
         aria-label="Show joints"
         checked={playback.bones}
+        disabled={!!preview?.playing}
         onCheckedChange={(value) => motion.showJoints(value)}
       />
       <Popover>
@@ -192,110 +194,116 @@ export function MotionFace() {
 }
 
 export function PoseJoints() {
-  const { editor, state, motion, playback } = useMotion();
+  const { editor, motion, playback } = useMotion();
   const [axis, setAxis] = useState<"x" | "y" | "z">("x");
   const [amount, setAmount] = useState(15);
   const preview = playback?.preview;
+  const rig = preview?.rig;
+  const joints = useMemo(
+    () => (rig ? [...jointNames(rig)].map(([value, { label }]) => ({ value, label })) : []),
+    [rig],
+  );
   const joint = playback?.session;
   if (!editor || !motion || !playback || !preview || !joint) return null;
   const direction: ElbowDirection = joint.elbow;
   const roll = joint.roll;
-  const joints = [...preview.rig.bindings].map(([value, { address }]) => ({
-    value,
-    label: address.part
-      ? `${state.document?.parts.find(({ id }) => id === address.part)?.label ?? address.part} · ${address.digit ?? "joint"} ${address.station + 1}`
-      : "Whole skeleton",
-  }));
   return (
     <div className="core-fields">
       <ChoiceField
         label="Joint"
         items={joints}
         value={playback.joint}
+        placeholder="Pick a joint"
+        disabled={preview.playing}
         onChange={(value) => motion.selectJoint(value)}
       />
-      <ChoiceField
-        label="Joint adjustment"
-        items={poseTools.map((item) => ({
-          ...item,
-          disabled:
-            item.value === "reach"
-              ? !playback.choice?.canReach
-              : item.value === "tip"
-                ? !playback.choice?.canTip
-                : false,
-        }))}
-        value={playback.tool}
-        onChange={(value) => {
-          motion.tool(value);
-          setAmount(value === "rotate" ? 15 : 0.025);
-        }}
-      />
-      <ActionButton onClick={() => editor.viewport.setAngle("front")}>Front view</ActionButton>
-      <ChoiceField
-        label="Pose together"
-        items={
-          playback.choice?.scopes.map((value) => ({ value, label: joint.scopeLabel(value) })) ?? []
-        }
-        value={playback.scope}
-        disabled={(playback.choice?.scopes.length ?? 0) < 2}
-        onChange={(value) => motion.scope(value)}
-      />
-      <SwitchField
-        label="Keep the other feet planted"
-        aria-label="Keep the other feet planted"
-        checked={playback.plant ?? false}
-        disabled={!playback.choice?.canPlant}
-        onCheckedChange={(value) => motion.plant(value)}
-      />
-      {playback.tool === "reach" && (
+      {playback.choice && !preview.playing && (
         <>
-          <ActionButton aria-pressed={playback.picking} onClick={() => motion.pick()}>
-            Choose a point on the model
-          </ActionButton>
           <ChoiceField
-            label="Point elbow"
-            items={elbowDirections}
-            value={direction}
-            onChange={(value) => motion.elbow(value, roll)}
-          />
-          <NumberField
-            label="Elbow turn in degrees"
-            min={-180}
-            max={180}
-            step={1}
-            value={roll}
-            onValueChange={(value) => {
-              if (value !== null) motion.elbow(direction, value);
+            label="Joint adjustment"
+            items={poseTools.map((item) => ({
+              ...item,
+              disabled:
+                item.value === "reach"
+                  ? !playback.choice?.canReach
+                  : item.value === "tip"
+                    ? !playback.choice?.canTip
+                    : false,
+            }))}
+            value={playback.tool}
+            onChange={(value) => {
+              motion.tool(value);
+              setAmount(value === "rotate" ? 15 : 0.025);
             }}
           />
+          <ActionButton onClick={() => editor.viewport.setAngle("front")}>Front view</ActionButton>
+          <ChoiceField
+            label="Pose together"
+            items={
+              playback.choice?.scopes.map((value) => ({ value, label: joint.scopeLabel(value) })) ??
+              []
+            }
+            value={playback.scope}
+            disabled={(playback.choice?.scopes.length ?? 0) < 2}
+            onChange={(value) => motion.scope(value)}
+          />
+          <SwitchField
+            label="Keep the other feet planted"
+            aria-label="Keep the other feet planted"
+            checked={playback.plant ?? false}
+            disabled={!playback.choice?.canPlant}
+            onCheckedChange={(value) => motion.plant(value)}
+          />
+          {playback.tool === "reach" && (
+            <>
+              <ActionButton aria-pressed={playback.picking} onClick={() => motion.pick()}>
+                Choose a point on the model
+              </ActionButton>
+              <ChoiceField
+                label="Point elbow"
+                items={elbowDirections}
+                value={direction}
+                onChange={(value) => motion.elbow(value, roll)}
+              />
+              <NumberField
+                label="Elbow turn in degrees"
+                min={-180}
+                max={180}
+                step={1}
+                value={roll}
+                onValueChange={(value) => {
+                  if (value !== null) motion.elbow(direction, value);
+                }}
+              />
+            </>
+          )}
+          <ChoiceField
+            label="Joint axis"
+            items={[
+              { value: "x", label: "X" },
+              { value: "y", label: "Y" },
+              { value: "z", label: "Z" },
+            ]}
+            value={axis}
+            onChange={setAxis}
+          />
+          <NumberField
+            label="Joint step (degrees or metres)"
+            min={0.001}
+            max={180}
+            step={0.001}
+            value={amount}
+            onValueChange={(value) => value !== null && setAmount(value)}
+          />
+          <ActionButton onClick={() => motion.adjust(axis, -amount)}>Decrease joint</ActionButton>
+          <ActionButton onClick={() => motion.adjust(axis, amount)}>Increase joint</ActionButton>
+          <ActionButton onClick={() => motion.adjust(axis, 0)}>Relax joint</ActionButton>
+          <ActionButton onClick={() => motion.undo()} disabled={!joint.undoable}>
+            Undo pose edit
+          </ActionButton>
+          {joint.note && <output>{joint.note}</output>}
         </>
       )}
-      <ChoiceField
-        label="Joint axis"
-        items={[
-          { value: "x", label: "X" },
-          { value: "y", label: "Y" },
-          { value: "z", label: "Z" },
-        ]}
-        value={axis}
-        onChange={setAxis}
-      />
-      <NumberField
-        label="Joint step (degrees or metres)"
-        min={0.001}
-        max={180}
-        step={0.001}
-        value={amount}
-        onValueChange={(value) => value !== null && setAmount(value)}
-      />
-      <ActionButton onClick={() => motion.adjust(axis, -amount)}>Decrease joint</ActionButton>
-      <ActionButton onClick={() => motion.adjust(axis, amount)}>Increase joint</ActionButton>
-      <ActionButton onClick={() => motion.adjust(axis, 0)}>Relax joint</ActionButton>
-      <ActionButton onClick={() => motion.undo()} disabled={!joint.undoable}>
-        Undo pose edit
-      </ActionButton>
-      {joint.note && <output>{joint.note}</output>}
     </div>
   );
 }

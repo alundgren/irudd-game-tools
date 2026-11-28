@@ -704,9 +704,19 @@ function NudgeFields({ part }: { part: Part }) {
 }
 
 export function PartBuild({ empty = false }: { empty?: boolean } = {}) {
-  const { editor, state, session } = useWorkshopWindow();
-  const { ops } = useCoreEdit();
+  const { editor, state, session, store } = useWorkshopWindow();
+  const { ops, report } = useCoreEdit();
   const [shape, setShape, draft] = useActInput<(typeof detailShapes)[number]>(session, "ellipsoid");
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const viewport = editor?.viewport;
+  const placing = state.detailPlacement;
+  const placementLabel = "Placing… Esc to cancel";
+  useEffect(
+    () => () => {
+      viewport?.cancelDetailPlacement();
+    },
+    [viewport, state.stage, shape],
+  );
   const fields = (
     <>
       <ChoiceField
@@ -721,29 +731,68 @@ export function PartBuild({ empty = false }: { empty?: boolean } = {}) {
         tone="primary"
         size="compact"
         disabled={!state.document}
+        aria-pressed={placing}
+        aria-description="Place the shape on the selected part, or on the main part when no part is selected. Keyboard and agent activation attach it at the surface nearest the view centre."
         onClick={(event) => {
-          let id: string;
-          void ops(
-            event.nativeEvent,
-            `Add ${shape}`,
-            () => {
-              const part = addDetail(selection(state), shape);
-              id = part.id;
-              return [{ op: "part.add", part }];
-            },
-            () => editor?.selectPart(id),
-          );
+          const current = store.read();
+          const parent =
+            selection(current) ?? current.document?.parts.find(({ parent }) => parent === null);
+          const source = event.nativeEvent;
+          if (placing && session.isTrusted(source) && viewport?.cancelDetailPlacement()) return;
+          const attach = (part: Part, input: Event) =>
+            void ops(
+              input,
+              `Add ${shape}`,
+              () => [{ op: "part.add", part }],
+              () => editor?.selectPart(part.id),
+            );
+          try {
+            if (parent && viewport && source.detail > 0 && session.isTrusted(source)) {
+              viewport.cancelDetailPlacement();
+              editor?.setShapeMode("Select");
+              const name = parent.label.charAt(0).toUpperCase() + parent.label.slice(1);
+              const status = `Click on ${name} to place the ${shape}`;
+              const previous = store.read().status;
+              viewport.beginDetailPlacement(parent, shape, attach, () => {
+                const current = store.read().status;
+                const ownsStatus =
+                  current === status ||
+                  current?.startsWith(`No front-facing surface on ${parent.label}`);
+                store.set({ detailPlacement: false, ...(ownsStatus ? { status: previous } : {}) });
+              });
+              store.set({ status, detailPlacement: true });
+            } else {
+              attach(
+                parent && viewport
+                  ? viewport.detailAtViewCentre(parent, shape)
+                  : addDetail(parent, shape),
+                source,
+              );
+            }
+            setPickerOpen(false);
+          } catch (error) {
+            report(error);
+          }
         }}
       >
-        {empty ? "Create part" : "Add part"}
+        {placing ? placementLabel : empty ? "Create part" : "Add part"}
       </ActionButton>
     </>
   );
   if (empty)
     return (
-      <Popover>
-        <PopoverTrigger render={<ActionButton tier={1} tone="primary" size="compact" />}>
-          Add part
+      <Popover
+        open={pickerOpen}
+        onOpenChange={(open) => {
+          if (open && placing && viewport?.cancelDetailPlacement()) return;
+          setPickerOpen(open);
+        }}
+      >
+        <PopoverTrigger
+          render={<ActionButton tier={1} tone="primary" size="compact" />}
+          aria-pressed={placing}
+        >
+          {placing ? placementLabel : "Add part"}
         </PopoverTrigger>
         <PopoverContent className="shell-menu">
           <PopoverTitle>New part</PopoverTitle>
