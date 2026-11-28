@@ -124,13 +124,18 @@
   color: var(--text-2);
 }
 
-.shell-lane .timeline-mark[data-slot="button"] {
+.shell-lane .timeline-mark {
   width: 17px;
   height: 17px;
   padding: 0;
   position: relative;
   flex: none;
   color: var(--you);
+}
+
+.shell-lane span.timeline-mark {
+  display: grid;
+  place-items: center;
 }
 
 .shell-lane .timeline-mark[data-author="agent"] {
