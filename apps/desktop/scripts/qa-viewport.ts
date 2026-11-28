@@ -466,7 +466,9 @@ try {
   await choose(page, "Colour range", "Natural");
   await createCreature(page, 8);
   await page.locator('[data-stage="draft"]').waitFor();
-  await page.locator("#viewport").press("h");
+  const interactiveViewport = page.locator("#viewport:not([inert])");
+  await interactiveViewport.waitFor();
+  await interactiveViewport.press("h");
   await page.locator(".creature-handle").first().waitFor();
   const creatureTail = await namedPart(page, /\btail\b/i);
   await quiet();
