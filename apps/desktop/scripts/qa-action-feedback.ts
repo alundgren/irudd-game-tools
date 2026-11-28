@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Page } from "@playwright/test";
@@ -13,21 +13,30 @@ const shots = resolve(directory);
 mkdirSync(shots, { recursive: true });
 const scratch = mkdtempSync(join(tmpdir(), "irudd-action-qa-"));
 const problems: string[] = [];
+const baseline = mode === "baseline";
+const state = join(scratch, "state");
 const app = await launchEditor(
   resolve(executable),
-  ["--project", join(scratch, "project"), "--create", "--force-device-scale-factor=1"],
+  [
+    ...(baseline ? ["--project", join(scratch, "project"), "--create"] : []),
+    "--force-device-scale-factor=1",
+  ],
   join(scratch, "profile"),
-  appEnvironment({ IRUDD_STATE_DIR: join(scratch, "state"), IRUDD_QA_SESSION: "1" }),
+  appEnvironment({ IRUDD_STATE_DIR: state, IRUDD_QA_SESSION: "1" }),
   problems,
   undefined,
   true,
 );
 const { page } = app;
-const baseline = mode === "baseline";
 
 function measure(page: Page) {
   return page.evaluateHandle(() => {
     const gaps: number[] = [];
+    const tasks: number[] = [];
+    const observer = new PerformanceObserver((list) => {
+      for (const task of list.getEntries()) tasks.push(task.duration);
+    });
+    observer.observe({ type: "longtask" });
     let last = performance.now();
     let request = 0;
     function frame() {
@@ -39,7 +48,13 @@ function measure(page: Page) {
     request = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(request);
-      return { longestGapMs: Math.round(Math.max(0, ...gaps)), frames: gaps.length };
+      for (const task of observer.takeRecords()) tasks.push(task.duration);
+      observer.disconnect();
+      return {
+        longestGapMs: Math.round(Math.max(0, ...gaps)),
+        longestTaskMs: Math.round(Math.max(0, ...tasks)),
+        frames: gaps.length,
+      };
     };
   });
 }
@@ -86,6 +101,8 @@ try {
         await group.click();
       await page.getByRole("slider", { name: "Wing rise", exact: true }).press("ArrowRight");
     }
+    if (!baseline && name === "Generate coat")
+      await page.locator("[data-workshop-done]").first().waitFor({ state: "hidden" });
     const button = page.getByRole("button", { name, exact: true });
     await button.hover();
     if (!baseline && name === "Generate coat") {
@@ -109,8 +126,6 @@ try {
         idle && pending && Math.abs(idle.width - pending.width) <= 1,
         name + " resized while busy.",
       );
-      if (name === "Shuffle body")
-        await page.screenshot({ path: join(shots, "shuffle-busy.png"), scale: "css" });
     }
     await button.locator("[data-workshop-done]").waitFor({ timeout: 30_000 });
     const result = { action: name, ...(await meter.evaluate((stop) => stop())) };
@@ -119,10 +134,25 @@ try {
     console.log(JSON.stringify(result));
     if (!baseline) {
       assert.ok(result.frames >= 3, name + " should paint throughout the operation.");
-      assert.ok(result.longestGapMs < 950, name + " should split the hide bake across frames.");
+      if (name === "Generate coat") {
+        await page.screenshot({ path: join(shots, "coat-done.png"), scale: "css" });
+        await page.getByText("Hold B to see before", { exact: false }).first().waitFor();
+        await button.locator("[data-workshop-done]").waitFor({ state: "hidden" });
+        await page.screenshot({ path: join(shots, "coat-after.png"), scale: "css" });
+        await page.keyboard.down("b");
+        await page.screenshot({ path: join(shots, "coat-before.png"), scale: "css" });
+        await page.keyboard.up("b");
+      }
     }
   }
   if (!baseline) {
+    await tab(page, "Draft");
+    const shuffle = page.getByRole("button", { name: "Shuffle body", exact: true });
+    await shuffle.click();
+    await shuffle.locator("[data-workshop-spinner]").waitFor();
+    await page.screenshot({ path: join(shots, "shuffle-busy.png"), scale: "css" });
+    await shuffle.locator("[data-workshop-done]").waitFor({ timeout: 30_000 });
+
     await page.setViewportSize({ width: 1024, height: 700 });
     await tab(page, "Export");
     await page.locator("#export").click();
@@ -137,9 +167,27 @@ try {
     await page.screenshot({ path: join(shots, "export-progress-1024.png"), scale: "css" });
     await cancel.click();
     await page.getByText("Export cancelled", { exact: true }).waitFor();
+    const exports = join(state, "exports");
+    const exportFiles = () =>
+      existsSync(exports)
+        ? readdirSync(exports, { recursive: true, encoding: "utf8" }).filter((file) =>
+            file.endsWith(".glb"),
+          )
+        : [];
+    assert.deepEqual(exportFiles(), []);
+    await page.locator("#export").click();
+    await page
+      .locator("[role=status]")
+      .filter({ hasText: /Exported .*exports.*\.glb/ })
+      .first()
+      .waitFor();
+    assert.equal(exportFiles().length, 1);
   }
-  assert.deepEqual(problems, []);
   writeFileSync(join(shots, "frame-gaps.json"), JSON.stringify(results, null, 2) + "\n");
+  assert.deepEqual(problems, []);
+  if (!baseline)
+    for (const { action, longestGapMs } of results)
+      assert.ok(longestGapMs < 950, action + " should split the mesh build across frames.");
 } finally {
   await app.close();
 }

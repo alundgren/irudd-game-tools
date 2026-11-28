@@ -15,6 +15,7 @@ export function EditButton({
   editor,
   character,
   previewLabel,
+  previewVersion,
   title,
   disabled,
   ...props
@@ -22,6 +23,7 @@ export function EditButton({
   editor?: EditPreview | null | undefined;
   character?: CharacterDocument | undefined;
   previewLabel?: string | undefined;
+  previewVersion?: number | undefined;
   prepare?: (() => PreparedEdit | undefined) | undefined;
   run: (event: Event, edit?: PreparedEdit) => unknown;
 }) {
@@ -32,10 +34,12 @@ export function EditButton({
   const [preview, setPreview] = useState<{
     prepared: PreparedEdit;
     character: typeof character;
+    version: typeof previewVersion;
     unchanged: boolean;
     label: string | undefined;
   }>();
-  const current = preview?.character === character ? preview : undefined;
+  const current =
+    preview?.character === character && preview?.version === previewVersion ? preview : undefined;
 
   useEffect(() => {
     const owner = source.current;
@@ -44,7 +48,7 @@ export function EditButton({
       if (outlined.current) editor?.viewport.previewAffectedParts([], owner);
       outlined.current = false;
     };
-  }, [editor, character]);
+  }, [editor, character, previewVersion]);
 
   function update(kind: "pointer" | "focus", held: boolean) {
     const before = active.current.pointer || active.current.focus;
@@ -76,6 +80,7 @@ export function EditButton({
           setPreview({
             prepared,
             character,
+            version: previewVersion,
             unchanged: predicted.unchanged,
             label: whole
               ? "Whole body"
@@ -101,7 +106,8 @@ export function EditButton({
       onPointerLeave={() => update("pointer", false)}
       onFocus={() => update("focus", true)}
       onBlur={() => update("focus", false)}
-      onClick={(event) => {
+      onClick={(event, details) => {
+        if (details.source === "agent") return run(event.nativeEvent);
         clearTimeout(timer.current);
         if (outlined.current) editor?.viewport.previewAffectedParts([], source.current);
         outlined.current = false;

@@ -64,11 +64,16 @@ test("edit receipts and live reads report affected parts and active operations",
   const { host, agent, person, parts } = await sessionRig(t);
   const part = parts.at(-1);
   assert.ok(part);
+  const policy = await person.call("apply", {
+    request: request(1, { type: "policy.set", agentDirectEdit: true }),
+  });
+  assert.equal(policy.kind, "committed");
   const operations = [{ label: "Building GLB", cancellable: true }];
-  let view = { ...makeView("affected"), operations };
+  let view: SessionView = { ...makeView("affected"), operations };
   const local = host.registerWindow({
     request(job) {
-      if (job.kind === "read") return local.respond(reply(job, { kind: "read", view }));
+      if (job.kind === "read")
+        return local.respond(reply(job, { kind: "read", view, snapshot: 1 }));
       if (job.kind !== "act") return true;
       return local.respond(
         reply(
@@ -78,7 +83,7 @@ test("edit receipts and live reads report affected parts and active operations",
               requestId: requestId("affected"),
               command: {
                 type: "edit",
-                ops: [{ op: "part.set", part: part, set: { color: "#7236bf" } }],
+                ops: [{ op: "part.set", part, set: { color: "#7236bf" } }],
               },
             },
           ]),
@@ -86,13 +91,11 @@ test("edit receipts and live reads report affected parts and active operations",
       );
     },
     event({ change }) {
-      if (change.kind === "state") view = { ...view, stamp: change.state.stamp };
+      if (change.kind === "state" && change.state.stamp?.documentId === docId)
+        view = { ...view, stamp: change.state.stamp };
     },
   });
   local.publish({ windowId: local.windowId, view });
-  await person.call("apply", {
-    request: request(1, { type: "policy.set", agentDirectEdit: true }),
-  });
   const result = await agent.call("session.act", { stamp, steps, intent: "draft" });
   const receipt = result.applied[0];
   assert.ok(receipt?.kind === "committed");

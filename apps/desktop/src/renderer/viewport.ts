@@ -186,7 +186,7 @@ export class EditorViewport {
   private flashedParts = new Set<string>();
   private flashTimer: ReturnType<typeof setTimeout> | undefined;
   private comparisonDocument: CharacterDocument | undefined;
-  private comparisonOptions: (() => BuildOptions) | undefined;
+  private comparingEdit = false;
   private comparison: ReturnType<typeof buildCharacter> | undefined;
   private draftGhost: ReturnType<typeof buildDraftGhost> | undefined;
   private draftGhostVisible = true;
@@ -585,7 +585,9 @@ export class EditorViewport {
       this.studio.clear();
       this.fan?.dispose();
       this.fan = undefined;
-      this.built.dispose();
+      if (this.doc !== doc && this.doc === this.comparisonDocument && doc)
+        this.comparison = this.built;
+      else this.built.dispose();
       this.built = undefined;
     }
     this.doc = doc;
@@ -658,22 +660,24 @@ export class EditorViewport {
 
   rememberComparison(before?: CharacterDocument) {
     this.peekBeforeEdit(false);
+    this.comparison?.dispose();
+    this.comparison = undefined;
     this.comparisonDocument = before;
-    this.comparisonOptions = before ? this.buildOptions : undefined;
   }
 
   peekBeforeEdit(held: boolean) {
-    if (held && this.comparisonDocument && this.comparisonOptions && !this.comparison) {
-      this.comparison = buildCharacter(this.comparisonDocument, this.comparisonOptions());
-      this.scene.add(this.comparison.group);
-      if (this.built) this.built.group.visible = false;
-    } else if (!held && this.comparison) {
-      this.comparison.group.removeFromParent();
-      this.comparison.dispose();
-      this.comparison = undefined;
-      if (this.built && !this.planPreview) this.built.group.visible = true;
+    if (this.comparison && held !== this.comparingEdit) {
+      this.comparingEdit = held;
+      if (held) {
+        this.comparison.group.visible = true;
+        this.scene.add(this.comparison.group);
+        if (this.built) this.built.group.visible = false;
+      } else {
+        this.comparison.group.removeFromParent();
+        if (this.built && !this.planPreview) this.built.group.visible = true;
+      }
+      this.request();
     }
-    this.request();
   }
 
   private characterOptions(

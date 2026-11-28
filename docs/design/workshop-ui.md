@@ -435,6 +435,16 @@ Rules: at most one decorative animation at a time. Nothing decorative loops, exc
 
 Use `data-workshop-motion="camera-crossfade"` on the camera overlay for the reduced-motion crossfade.
 
+### Action feedback
+
+Reserve space for the spinner, check mark and action verb so controls do not
+move between idle and busy states. Long operations show their current step
+above the visible viewport. Export can stop before saving and shows elapsed
+seconds during the build. A successful edit flashes its affected parts and the
+new timeline step. Hover and keyboard focus use a dashed amber outline alongside
+selection. Whole-body operations show a tooltip instead of outlining every
+part. Focused Apply controls explain when their form has no changes.
+
 ### Styling within the CSP
 
 Keep `<meta property="csp-nonce" />` in the renderer head. The empty marker tells ui-sdk to use constructed stylesheets for its behavior rules under `style-src 'self'`.

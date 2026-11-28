@@ -144,12 +144,16 @@ are absent.
 
 ### Edit feedback
 
-Hover or focus **Generate coat** in Refine to outline the coat-bearing parts.
+Hover or focus **Generate coat** in Refine for a dashed outline and the names
+of the coat-bearing parts. **Shuffle body** shows **Whole body** when the
+shuffle scope covers the character.
 Activate it to see the button work, then show a check mark, flash those parts
 and pulse the new edit in History. Hold **B** to see the previous coat.
 On an untouched form, hovering **Apply** says **No changes to apply**.
 A longer export shows **Building GLB**, **Packing GLB** and **Saving GLB** as the
-work reaches those steps. **Cancel** is available before saving begins.
+work reaches those steps. **Building GLB** shows elapsed seconds. **Cancel**
+waits for the current build or read to finish and stops before saving. Untitled
+projects launched with `IRUDD_STATE_DIR` use its `exports` directory.
 
 ## Run the gates locally
 
@@ -271,6 +275,7 @@ changing fitting, reference inputs or studio-head export.
 | `qa:design-system` | 1.86 (0) | 2.83 (0) | 2.32 (0) |
 | `qa:window-shell` | 135.90 (0) | 100.16 (0) | 159.78 (0) |
 | `qa:viewport` | 71.16 (0) | 74.11 (0) | 62.58 (0) |
+| `qa:action-feedback` | `<exe> <directory>` | Busy and done states, renderer frame gaps, affected parts and export cancellation at 1024 by 700 |
 | `qa:agent-drafts` | 121.59 (0) | 105.34 (0) | 112.39 (0) |
 | `qa:reference-parity` | 832.23 (0) | 644.76 (0) | 760.56 (0) |
 | Workshop `test` | 7.30 (0) | 6.76 (0) | 13.94 (0) |

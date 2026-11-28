@@ -858,6 +858,7 @@ function* buildFigureSteps(
     object.add(shell);
   };
   for (const part of view.parts) {
+    if (shouldPause()) yield;
     const piece = pieceOf(part);
     const fit = piece ? undefined : regionFit(view, part);
     const object: T.Object3D = piece ?? partMesh(part, fit);
@@ -905,7 +906,9 @@ function* buildFigureSteps(
       seatHair(object, lining, head.object, head.part.sweep.knots, part.hairCap);
   }
   fitGarments(view, host ? new Map([...host.parts, ...built]) : built, reliefs);
+  if (shouldPause()) yield;
   const blendOwners = blendSkin(view, built, options.materials);
+  if (shouldPause()) yield;
   const warp = view.build && warpBuild(group, view.build, built, blendOwners);
   for (const { part, object } of built.values()) {
     if (part.piece?.cranialProfile !== "adult" || part.frontFits.length || part.profileFit)
@@ -933,12 +936,14 @@ function* buildFigureSteps(
     if (part.profileFit && !part.profileFit.stage)
       fitHeadProfile(face, part.profileFit, faces.get(face));
   }
+  if (shouldPause()) yield;
   fitSurfaceJoins(
     view.parts,
     new Map([...built].map(([id, b]) => [id, b.object])),
     { owners: blendOwners, cageFaces },
     Boolean(options.game),
   );
+  if (shouldPause()) yield;
   const eyeMaterial = options.finish ? null : options.materials("#adb4ad", "plain");
   const fitEyes = (finish: boolean): void => {
     for (const { part, object } of built.values()) {
@@ -990,6 +995,7 @@ function* buildFigureSteps(
       );
     }
   fitEyes(true);
+  if (shouldPause()) yield;
   fitSurfaceJoins(
     view.parts,
     new Map([...built].map(([id, b]) => [id, b.object])),
@@ -997,6 +1003,7 @@ function* buildFigureSteps(
     Boolean(options.game),
     true,
   );
+  if (shouldPause()) yield;
   const cleared = new Set<string>();
   for (const part of view.parts) {
     const parent = part.parent;
@@ -1032,6 +1039,7 @@ function* buildFigureSteps(
       return fibreMaterial;
     },
   });
+  if (shouldPause()) yield;
   if (options.finish) {
     const objectOf = (id: string): T.Object3D | undefined => built.get(id)?.object;
     const skinShows = (part: BuildPart): boolean => {
@@ -1060,6 +1068,7 @@ function* buildFigureSteps(
         : new Set<string>();
     const coat = plan && creatureCoatField(plan, view.parts, objectOf);
     for (const { part, object } of built.values()) {
+      if (shouldPause()) yield;
       if (hidden.has(part.id) || !isMesh(object) || !object.visible || !skinShows(part)) continue;
       const tint = limbTints.get(part.id);
       if (

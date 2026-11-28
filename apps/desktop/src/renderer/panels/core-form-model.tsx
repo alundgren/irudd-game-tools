@@ -31,6 +31,7 @@ export function makeFields(
     prepare: (run: () => void) => PreparedEdit | undefined;
     editor: EditPreview | null;
     character: CharacterDocument | undefined;
+    version: number;
   },
 ) {
   const rows: ReactNode[] = [];
@@ -257,6 +258,7 @@ export function makeFields(
         title={!modified ? "No changes to apply" : undefined}
         editor={editPreview?.editor}
         character={editPreview?.character}
+        previewVersion={editPreview?.version}
         prepare={editPreview && (() => editPreview.prepare(run))}
         run={(event, prepared) => invoke(event, run, prepared)}
       >

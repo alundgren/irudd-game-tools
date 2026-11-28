@@ -14,7 +14,7 @@ export function useCoreForm(
     values: new Map(),
   }));
   if (memory.scope !== scope) setMemory({ scope, values: new Map() });
-  const [, refresh] = useReducer((n: number) => n + 1, 0);
+  const [version, refresh] = useReducer((n: number) => n + 1, 0);
   const { ops, report } = useCoreEdit();
   const { session, state, editor } = useWorkshopWindow();
   const preview = useRef<{ edit?: PreparedEdit } | undefined>(undefined);
@@ -53,6 +53,7 @@ export function useCoreForm(
       {
         editor,
         character: state.document,
+        version,
         prepare(run) {
           preview.current = {};
           try {

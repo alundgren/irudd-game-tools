@@ -211,7 +211,8 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
     await edit(core, [["New limb kind", "tentacle"]], "Add limb group");
     for (const trigger of document.querySelectorAll<HTMLElement>(
       '[data-creature-section="limbs"] [data-slot="collapsible-trigger"][aria-expanded="false"]',
-    )) fireEvent.click(trigger);
+    ))
+      fireEvent.click(trigger);
     const placement = [
       ["Pairs", 2],
       ["Sides", "both"],
@@ -267,7 +268,8 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
     await core.drive("Add wing group", "press", undefined, 1);
     for (const trigger of document.querySelectorAll<HTMLElement>(
       '[data-creature-section="wings"] [data-slot="collapsible-trigger"][aria-expanded="false"]',
-    )) fireEvent.click(trigger);
+    ))
+      fireEvent.click(trigger);
     await edit(
       core,
       [

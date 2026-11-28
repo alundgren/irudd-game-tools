@@ -201,7 +201,10 @@ export function mountEditor(
       Array.isArray(ops) &&
       ops.some(
         (op: unknown) =>
-          isJson(op) && isJsonObject(op) && String(op["op"]).startsWith("generation."),
+          isJson(op) &&
+          isJsonObject(op) &&
+          typeof op["op"] === "string" &&
+          op["op"].startsWith("generation."),
       )
     )
       return false;
