@@ -193,13 +193,17 @@ try {
           )
         : [];
     assert.deepEqual(exportFiles(), []);
-    await page.locator("#export").click();
+    await tab(page, "Refine");
+    await page.keyboard.press("Control+k");
+    await page.getByRole("combobox", { name: "Search workshop commands" }).fill("Export GLB");
+    await page.keyboard.press("Enter");
     await page
       .locator("[role=status]")
       .filter({ hasText: /Exported .*exports.*\.glb/ })
       .first()
       .waitFor();
     assert.equal(exportFiles().length, 1);
+    assert.equal(await page.locator("[data-workshop-toasts]").getByText("Export GLB").count(), 0);
   }
   writeFileSync(join(shots, "frame-gaps.json"), JSON.stringify(results, null, 2) + "\n");
   assert.deepEqual(problems, []);
