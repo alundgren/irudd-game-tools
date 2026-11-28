@@ -13,4 +13,12 @@ irudd send artist "Widen the shoulders" --doc doc-character
 
 The host requires the paired agent to be connected when you send a message or an artwork brief. The agent reads its inbox, acknowledges the request and links its edit or proposal. A proposal takes effect when you accept it.
 
+The agent can use `session_read` to find the selection and part IDs in
+`state.parts`. It reads the current edit policy and revision with
+`read_document`, adding `partId` if it needs the sculpt or mesh details for
+one part. When review is required it uses `propose_change` and shows the
+proposal with `Viewport.showDraft`. Live form actions return labelled steps
+and a `draftId` when they make a draft. After it reports the request with
+`report_applied`, it can wait again with the latest cursor.
+
 For a Claude session already running with the workshop MCP channel, `irudd recipients` lists its live channel instance. Bind it with `irudd route artist --claude-channel <instance>` to receive notifications on that connection.

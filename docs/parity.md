@@ -6,6 +6,11 @@ launchpad. Fixtures are public examples. The [design specification](design/works
 also maps the desktop's common surfaces, including history, pairing, policy and
 the GLB Library.
 
+The shared-session checks use `state.stamp` and `state.parts` from
+`session_read`, the advertised positional Viewport actions and labelled
+results from `session_act`. The MCP clients gate covers document summaries,
+full reads, part-scoped reads and rejection of an unavailable part ID.
+
 The **Packaged suite** column names the suite with the closest matching desktop
 exercise. **Gap** identifies an absent or partial exercise. Coverage requires a
 passing run against the package under review.

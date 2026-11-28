@@ -94,16 +94,19 @@ What an agent can do:
 
 `irudd pairs` lists paired agents.
 
-## Share the live workshop
+## Work in the live workshop
 
 The live session exposes the workshop's current selection, camera, preview and
-controls. Agents in Claude Code and Codex use the following MCP tools.
+controls as soon as the agent connects. Open chat from the console to talk to
+the agent, and open the presence menu to view its status or change its access.
+Any input from the person takes control back. Agents in Claude Code and Codex
+use the following MCP tools.
 
 | MCP tool | What it does |
 | --- | --- |
 | `session_read` | Read the live state and controls. Use `state.parts` for part IDs. Pass `capture: true` for the viewport PNG with visible overlays and any draft. Minimized windows return the rendered scene. Use `capture: "scene"` to request that view explicitly. |
 | `session_query` | Find controls by label or context. |
-| `session_act` | Run viewport and live form steps with the document stamp. The Viewport entry lists positional arguments. A pin takes a part ID, a part-local point `[x,y,z]`, and a note. |
+| `session_act` | Run viewport and live form steps with `state.stamp`. Look for labels in the step results to see what happened. The Viewport entry lists positional arguments. A pin takes a part ID, a part-local point `[x,y,z]` in metres, and a note. |
 | `session_wait` | Wait for a steering message or another session event after the cursor from your latest result. |
 
 Read the session first. After a step, wait with the latest cursor. A delivered
@@ -114,12 +117,20 @@ person takes control, wait for them to release it. When an act returns
 to replace your pending draft. The host checks the revision when submitting
 edits.
 
-Use `read_document` to check the policy and revision. Use `edit_document` for
-direct edits when allowed, or `propose_change` for review. Show a proposal with
+Use `read_document` for the revision, edit policy, generator parameters and
+part summaries. For complete data on one part, pass
+`{"documentId":"doc-marsh01","partId":"p-tail"}`. The result includes that
+`part` and its document revision and policy. Whole-document `detail: "full"`
+may exceed the client's output limit. Use `partId` for detailed reads in chat.
+
+Use `edit_document` for direct edits when allowed, or `propose_change` for
+review. The edit tools advertise operation names and keys. Use
+`ops_reference` with `{"op":"part.rename"}` for a single operation's schema,
+or `{"schema":"document"}` for the replacement document schema. Show a proposal with
 `Viewport.showDraft` using its proposal ID or the `draftId` returned by a live
 form edit. Capture the viewport to show that draft. `inspect_character` renders
-committed revisions. Use `ops_reference` for the full operation or replacement
-document schema.
+committed revisions. The person accepts, adjusts or discards drafts. Hold
+**B** in the workshop to compare with the current character.
 
 Each MCP wait lasts up to 50 seconds. Codex wakes only while waiting inside a
 tool call. After a host restart, read the session again to get a fresh cursor.
@@ -132,7 +143,7 @@ A shell-based agent uses these commands with its `--credential <file>`.
 irudd session read --capture
 irudd session read --capture-scene
 irudd session query '{"text":"Wing span"}'
-irudd session act '[{"ref":"wing-scale","action":"set","args":[1.3]}]' --document doc-marsh01 --revision 1 --intent draft
+irudd session act '[{"ref":"Viewport","action":"setCameraPreset","args":["threequarter"]}]' --document doc-marsh01 --revision 1 --intent look
 irudd session wait <cursor>
 irudd session image <capture-id> --capture-file viewport.png
 ```
