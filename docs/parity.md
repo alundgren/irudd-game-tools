@@ -175,6 +175,7 @@ measurements. Each QA runner launches its own project and state.
 | `qa:review` | `--packaged <bundle-directory>` | Offscreen render comparisons, export formats and wardrobe scenes |
 | `qa:player` | `--packaged <exe>` | GLB player, project export or Library changes |
 | `qa:window-shell`, `qa:viewport`, `qa:agent-drafts` | `<exe> <temporary-output>` | Shell, capture, live session or draft review changes |
+| `qa:action-feedback` | `<exe> <directory>` | Busy and done states, renderer frame gaps, affected parts and export cancellation at 1024 by 700 |
 | `qa:design-system` | Build desktop first. Set `IRUDD_QA_VISIBLE=1`. | Tokens, keyboard behavior, fonts, reduced motion or CSP changes |
 | `vp test run --project desktop-ui` | Repository root | Named controls, agent requests, keyboard interaction and renderer state |
 | `vp test run --project desktop-fitting-ui` | Repository root | Staged fitting and transfer across reference meshes, run when changing either workflow |
@@ -275,7 +276,6 @@ changing fitting, reference inputs or studio-head export.
 | `qa:design-system` | 1.86 (0) | 2.83 (0) | 2.32 (0) |
 | `qa:window-shell` | 135.90 (0) | 100.16 (0) | 159.78 (0) |
 | `qa:viewport` | 71.16 (0) | 74.11 (0) | 62.58 (0) |
-| `qa:action-feedback` | `<exe> <directory>` | Busy and done states, renderer frame gaps, affected parts and export cancellation at 1024 by 700 |
 | `qa:agent-drafts` | 121.59 (0) | 105.34 (0) | 112.39 (0) |
 | `qa:reference-parity` | 832.23 (0) | 644.76 (0) | 760.56 (0) |
 | Workshop `test` | 7.30 (0) | 6.76 (0) | 13.94 (0) |

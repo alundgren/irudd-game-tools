@@ -443,7 +443,7 @@ above the visible viewport. Export can stop before saving and shows elapsed
 seconds during the build. A successful edit flashes its affected parts and the
 new timeline step. Hover and keyboard focus use a dashed amber outline alongside
 selection. Whole-body operations show a tooltip instead of outlining every
-part. Focused Apply controls explain when their form has no changes.
+part. Untouched forms explain why Apply is disabled.
 
 ### Styling within the CSP
 

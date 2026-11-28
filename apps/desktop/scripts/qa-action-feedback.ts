@@ -101,8 +101,6 @@ try {
         await group.click();
       await page.getByRole("slider", { name: "Wing rise", exact: true }).press("ArrowRight");
     }
-    if (!baseline && name === "Generate coat")
-      await page.locator("[data-workshop-done]").first().waitFor({ state: "hidden" });
     const button = page.getByRole("button", { name, exact: true });
     await button.hover();
     if (!baseline && name === "Generate coat") {
@@ -142,6 +140,9 @@ try {
         await page.keyboard.down("b");
         await page.screenshot({ path: join(shots, "coat-before.png"), scale: "css" });
         await page.keyboard.up("b");
+      } else {
+        await button.locator("[data-workshop-done]").waitFor({ state: "hidden" });
+        await page.waitForTimeout(75);
       }
     }
   }
