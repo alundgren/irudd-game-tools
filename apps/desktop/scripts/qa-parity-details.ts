@@ -401,10 +401,7 @@ try {
   assert.ok(isJson(proposed) && isJsonObject(proposed) && proposed["kind"] === "committed");
   await page.locator("[data-workshop-draft-bar]").waitFor();
   await press(page, "Draft options");
-  await page.keyboard.press("Control+l");
-  const fileCheck = page.getByRole("region", { name: "Check file", exact: true });
-  await fileCheck.getByText("Check the current character", { exact: true }).click();
-  await fileCheck.getByRole("button", { name: "Inspect Game preset", exact: true }).click();
+  await press(page, "Inspect game export");
   const review = page.getByRole("region", { name: "Proposal export review", exact: true });
   const rest = review.getByRole("img", { name: /^Rest \// }).first();
   await rest.waitFor({ timeout: 90_000 });
