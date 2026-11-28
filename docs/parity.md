@@ -350,6 +350,20 @@ moment the person cannot explain the agent's state or action. At the end ask
 “How often did you need the terminal?”, “When did you lose track of what the
 agent was doing?” and “How did this compare with your usual workflow?”
 
+### Viewport and posing
+
+- In Test, turn on Joints (J) and select a joint from the chip or the character.
+  Check its affected surface, pivot, label and rotation rings. Move over a
+  different joint to preview it while the selected tint stays visible. Press
+  `[` or `]` to change levels and add Shift to step through siblings.
+  Play Fly and check that the overlays disappear. Pause and check that the same
+  joint returns. With a stage button focused and the pointer over the viewport,
+  press J to hide the guides and their handle.
+- In Refine, select Body and click Add part. Check the pressed placement button
+  and the contact ring. Move off Body and check that the ghost snaps to its
+  camera-facing surface. Cancel with Escape, then repeat and click to commit.
+  Activate the button with Enter to place the shape nearest the view centre.
+
 ### First run
 
 Launch the installed app with fresh app state for someone who has never used the

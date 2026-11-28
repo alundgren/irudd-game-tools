@@ -327,7 +327,12 @@ export const corePanelCommands: readonly SelectionCommand[] = [
     shortcut: "J",
     viewportShortcut: true,
     exposure: "look",
-    unavailable: ({ state }) => (state.stage === "test" ? undefined : "Open Test first."),
+    unavailable: ({ state, editor }) =>
+      state.stage !== "test"
+        ? "Open Test first."
+        : editor?.motion.get().preview?.playing
+          ? "Pause motion to show joints."
+          : undefined,
     run: ({ editor }) => {
       if (editor) editor.motion.showJoints(!editor.motion.get().bones);
     },

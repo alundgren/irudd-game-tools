@@ -10,7 +10,8 @@ import {
   isJson,
   isJsonObject,
 } from "@irudd/document";
-import { adultWardrobeParams } from "@irudd/character";
+import { adultWardrobeParams, buildCharacter, clayMaterials } from "@irudd/character";
+import { Mesh, Quaternion, Triangle, Vector3, type Object3D } from "three";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,6 +33,10 @@ import {
 import { appEnvironment } from "./electron.js";
 import { callEditor, launchEditor } from "./editor-session.js";
 import { changedPixels, viewportScreenshot } from "./display-check.js";
+
+function isMesh(node: Object3D): node is Mesh {
+  return node instanceof Mesh;
+}
 
 const executable = process.argv.find((_, i, args) => args[i - 1] === "--executable");
 if (!executable) throw new Error("Pass --executable with the packaged desktop path.");
@@ -313,7 +318,38 @@ try {
     assert.ok((await changedPixels(page, before, await viewportScreenshot(page))) > 30);
     assert.ok(await page.getByRole("button", { name: "Undo pose edit", exact: true }).isEnabled());
   }
-  await selectJoint(/^left forearm · joint 1$/i);
+  await selectJoint(/^left elbow$/i);
+  const jointToggle = page.getByRole("button", { name: "Joints (J)", exact: true });
+  const view = await canvas.boundingBox();
+  assert.ok(view);
+  const testTab = page.getByRole("tab", { name: "Test", exact: true });
+  await testTab.focus();
+  await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2);
+  assert.equal(await jointToggle.getAttribute("aria-pressed"), "true");
+  await page.keyboard.press("j");
+  assert.equal(await jointToggle.getAttribute("aria-pressed"), "false");
+  await page.locator('input[aria-label="Joint step (degrees or metres)"]').focus();
+  await page.keyboard.press("j");
+  assert.equal(await jointToggle.getAttribute("aria-pressed"), "false");
+  await testTab.focus();
+  await page.keyboard.press("j");
+  assert.equal(await jointToggle.getAttribute("aria-pressed"), "true");
+  const cameraMenu = page.getByRole("button", { name: "Camera angles", exact: true });
+  await page.getByRole("button", { name: "Shading", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await cameraMenu.evaluate((button) => document.activeElement === button), true);
+  await cameraMenu.click();
+  assert.equal(await cameraMenu.getAttribute("aria-expanded"), "true");
+  await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2);
+  await page.keyboard.press("j");
+  assert.equal(await jointToggle.getAttribute("aria-pressed"), "true");
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("dialog", { name: "Camera angles", exact: true })
+    .waitFor({ state: "hidden" });
+  console.log(
+    "PASS J works over the viewport with button focus, except in fields and while Camera is open",
+  );
   await choose(page, "Joint adjustment", "Guide wrist");
   await dragTarget(-14);
   await page
@@ -331,7 +367,7 @@ try {
   console.log(
     "PASS 48a a wrist target drag preserves hand orientation and the viewport accepts a surface target",
   );
-  await selectJoint(/^left shin · joint 1$/i);
+  await selectJoint(/^left knee$/i);
   await choose(page, "Joint adjustment", "Guide limb tip");
   await dragTarget(-18);
   await page.getByText("The limb tip reached the target.", { exact: true }).waitFor();
@@ -491,6 +527,90 @@ try {
   console.log(
     "PASS 57b calibrated portrait and clean scalp briefs target the head and include its source sheet",
   );
+
+  const closeChat = page.getByRole("button", { name: "Close chat", exact: true });
+  if (await closeChat.isVisible()) await closeChat.click();
+  await createCreature(page, 4242, "glider");
+  await page.locator('[data-stage="draft"]').waitFor();
+  await tab(page, "Refine");
+  const placing = page.getByRole("button", { name: "Placing… Esc to cancel", exact: true });
+  await page.getByText("Click a part to shape it", { exact: true }).waitFor();
+  await press(page, "Add part");
+  await press(page, "Create part");
+  assert.equal(await placing.getAttribute("aria-pressed"), "true");
+  await page.getByText("Click on Body to place the ellipsoid", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await placing.waitFor({ state: "hidden" });
+  console.log("PASS empty Refine opens a shape picker and enters Body placement");
+  const body = await namedPart(page, /^body$/i);
+  await selectPart(page, body);
+  await camera(page, "Three-quarter");
+  await press(page, "Focus view");
+  await section(page, "Part construction");
+  const original = await loadedDocument();
+  await press(page, "Add part");
+  assert.equal(await placing.getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator("[data-part-chip]").count(), 0);
+  await cameraMenu.click();
+  assert.equal(await cameraMenu.getAttribute("aria-expanded"), "true");
+  await page.keyboard.press("Escape");
+  assert.equal(await placing.getAttribute("aria-pressed"), "true");
+  const placementCanvas = await canvas.boundingBox();
+  assert.ok(placementCanvas);
+  const contactX = placementCanvas.x + placementCanvas.width * 0.48;
+  const contactY = placementCanvas.y + placementCanvas.height * 0.5;
+  await page.mouse.move(contactX, contactY);
+  await afterEdit(() => page.mouse.click(contactX, contactY));
+  const placed = (await loadedDocument()).parts.find(
+    ({ id }) => !original.parts.some((part) => part.id === id),
+  );
+  assert.ok(placed && placed.parent === body);
+  const built = buildCharacter(original, { materials: clayMaterials() });
+  try {
+    built.group.updateMatrixWorld(true);
+    const host = built.parts.get(body);
+    assert.ok(host);
+    const origin = host.mount.localToWorld(new Vector3(...placed.position));
+    const up = new Vector3(0, 1, 0)
+      .applyQuaternion(new Quaternion(...placed.rotation))
+      .transformDirection(host.mount.matrixWorld);
+    const triangle = new Triangle();
+    const closest = new Vector3();
+    const normal = new Vector3();
+    let onSurface = false;
+    built.group.traverseVisible((node) => {
+      if (!isMesh(node) || onSurface) return;
+      const owners = built.blendOwners.get(node);
+      let root: Object3D | null = node;
+      while (root && typeof root.userData["partId"] !== "string") root = root.parent;
+      if (root !== host.object && !owners?.ids.includes(body)) return;
+      const index = node.geometry.index;
+      const vertices = node.geometry.getAttribute("position").count;
+      for (let i = 0; i + 2 < (index?.count ?? vertices); i += 3) {
+        node.getVertexPosition(index?.getX(i) ?? i, triangle.a).applyMatrix4(node.matrixWorld);
+        node
+          .getVertexPosition(index?.getX(i + 1) ?? i + 1, triangle.b)
+          .applyMatrix4(node.matrixWorld);
+        node
+          .getVertexPosition(index?.getX(i + 2) ?? i + 2, triangle.c)
+          .applyMatrix4(node.matrixWorld);
+        if (
+          triangle.closestPointToPoint(origin, closest).distanceToSquared(origin) < 1e-10 &&
+          triangle.getNormal(normal).dot(up) > 0.9999
+        ) {
+          onSurface = true;
+          return;
+        }
+      }
+    });
+    assert.ok(
+      onSurface,
+      "The clicked attachment origin lies on a Body triangle and local +Y follows its normal.",
+    );
+  } finally {
+    built.dispose();
+  }
+  console.log("PASS Add part attaches to the clicked Body surface and follows its normal");
 
   const renderer = await page
     .locator("#viewport canvas")

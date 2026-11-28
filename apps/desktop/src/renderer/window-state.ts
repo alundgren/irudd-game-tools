@@ -50,6 +50,7 @@ export interface WindowState {
   checkFileOpen: boolean;
   unsavedCharacters: readonly string[];
   checkFileId: string | null;
+  detailPlacement: boolean;
   historyFocus: { revision?: number; activity?: string } | null;
   comparingCurrent: boolean;
   draftComparison: readonly [Uint8Array, Uint8Array] | null;
@@ -109,6 +110,7 @@ export function createWindowStore() {
     checkFileOpen: false,
     unsavedCharacters: [],
     checkFileId: null,
+    detailPlacement: false,
     historyFocus: null,
     comparingCurrent: false,
     draftComparison: null,
