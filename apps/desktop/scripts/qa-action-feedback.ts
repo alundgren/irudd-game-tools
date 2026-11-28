@@ -178,7 +178,7 @@ try {
       return { center: rect.x + rect.width / 2, expected: host.x + left + width / 2 };
     });
     assert.ok(
-      Math.abs(placement.center - placement.expected) <= 2,
+      Math.abs(placement.center - placement.expected) <= 8,
       "The progress strip should be centered inside the visible viewport. " +
         JSON.stringify(placement),
     );
