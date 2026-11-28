@@ -334,11 +334,13 @@ work. A host restart invalidates all session cursors.
 - **Read and query.** `session.read` returns current state and a fresh window
   snapshot. Pass `capture: true` to capture the viewport without taking the
   act lock. `session.query` forwards a fresh query to the window.
+  When no window is registered, a read returns `window: "closed"`, a null
+  snapshot and a hint to open the workshop.
 - **Act.** `session.act` takes a stamp and at most 64 KiB of JSON steps.
-  The window checks the live document ID before acting. Look and point
-  actions can omit the revision. The host checks the
-  document revision before applying returned document requests as the original
-  agent. Edit requests accumulate in that agent's pending draft for the
+  The live document ID is checked before acting. Use `look` for the camera
+  and view, `point` for pins and pointing, or `draft` to submit character edits.
+  The host checks the revision only when it applies returned document
+  requests as the original agent. Edit requests accumulate in that agent's pending draft for the
   character unless direct editing is enabled. `newDraft: true` explicitly
   drafts the edits and replaces any pending content in the same proposal.
   Replacement is atomic and the person must review the new version. Results
@@ -354,14 +356,23 @@ work. A host restart invalidates all session cursors.
   submits no requests. Only the asking agent receives the act event. The window
   may send `act-progress` to report steps completed before cancellation.
 - **Wait.** `session.wait` takes an opaque cursor and waits up to 50 seconds.
-  Its `for` filter defaults to `steer`, `takeover`, `confirm` and `act`. Include
-  `state` to receive the latest view and presence. State updates coalesce and
-  leave the separate 64-entry steering history intact. A timeout returns the
-  current cursor and no event. Subscribers receive session events through
-  `subscribe`, including one session event per steering change addressed to them.
+  Use the cursor from the latest result. The default wakes on steering,
+  takeover, confirmation, acts from another connection of the same agent,
+  window registration changes or when the person releases control. An
+  explicit `for: ["state"]` receives ordinary view and presence changes too.
+  State updates coalesce and leave the separate 64-entry steering history
+  intact. A timeout or a replacement wait on the same connection resolves the
+  old wait with the current cursor and no event. A caller can supply a
+  `waitId` and cancel only that wait with `session.cancelWait`. Subscribers
+  receive session events separately through `subscribe`.
 - **Images.** `session.image` reads a capture by ID and byte offset, up to
-  1 MiB per call. Agent tools fetch the chunks in separate calls. References
-  belong to the asking connection and expire after 60 seconds.
+  1 MiB per call. Read and act jobs carry `captureLongEdge: 1568` so
+  the window can cap the PNG's longest edge at 1568 pixels. Capture references
+  include width, height and byte length. An agent can fetch a capture with the
+  same authenticated pairing on a separate connection. A person's captures
+  use their authenticated identity. References expire after 60 seconds, or
+  when a newer capture for that identity displaces them or the window closes.
+  MCP inlines PNGs up to 3,750,000 bytes. The CLI saves PNGs to a file.
 
 Window jobs have a 45-second deadline. Canceled act results report the
 reason (`PersonTookControl`, `WindowLost`, or `SessionTimeout`), completed steps

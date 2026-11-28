@@ -1,5 +1,5 @@
 import { type CharacterDocument, type Operation, type Json } from "@irudd/document";
-import { actions } from "@irudd/workshop/actions";
+import { actions, liveEditInstructions } from "@irudd/workshop/actions";
 import { envelope, steerOperation, WorkshopError } from "@irudd/workshop/client";
 import type { ApplyResult } from "@irudd/workshop/contract";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -74,7 +74,7 @@ export function documentTools(host: HostConnection) {
     actionTool(actions.document, async (args) => {
       const view = await host.call("current", { documentId: args.documentId });
       return json(
-        `${view.documentId} is at revision ${view.revision}. Direct agent edits are ${view.policy.agentDirectEdit ? "on" : "off; propose changes instead"}.`,
+        `${view.documentId} is at revision ${view.revision}. Direct agent edits are ${view.policy.agentDirectEdit ? "on" : "off"}. ${liveEditInstructions("mcp")}`,
         view,
       );
     }),
@@ -179,14 +179,14 @@ export function documentTools(host: HostConnection) {
       const inbox = await host.call("inbox.read", args.all === true ? { all: true } : {});
       return json(
         inbox.messages.length === 0
-          ? `No unacknowledged messages for ${inbox.agent}.`
+          ? `No unacknowledged messages for ${inbox.agent}. In a live workshop, call ${actions.sessionRead.name} and then ${actions.sessionWait.name} with its cursor. Keep your turn open and wait in the tool.`
           : `${inbox.messages.length} message(s) for ${inbox.agent} (pairing ${inbox.pairingId}).`,
         inbox,
       );
     }),
     actionTool(actions.acknowledge, async (args) => {
       const acked = await host.call("inbox.ack", { messageId: args.messageId });
-      return json(`Acknowledged ${acked.messageId}.`, acked);
+      return json(`Acknowledged ${acked.messageId}. ${liveEditInstructions("mcp")}`, acked);
     }),
     actionTool(actions.applied, async (args) => {
       const done = await host.call("inbox.applied", {

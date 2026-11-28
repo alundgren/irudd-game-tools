@@ -5,6 +5,7 @@ import { SteerEvent } from "./steering.js";
 
 export const sessionStepsBytes = 64 * 1024;
 export const sessionWaitMs = 50_000;
+export const sessionCaptureLongEdge = 1568;
 export const sessionRequestMs = 45_000;
 export const sessionPersonQuietMs = 1_500;
 export const sessionAgentIdleMs = 30_000;
@@ -125,6 +126,8 @@ const Image = Schema.Struct({
   id: Id,
   mediaType: Schema.Literal("image/png"),
   byteLength: NumberIndex,
+  width: NumberIndex,
+  height: NumberIndex,
 });
 export type SessionImage = typeof Image.Type;
 
@@ -196,6 +199,7 @@ export const SessionWaitRequest = Schema.Struct({
   timeoutMs: Schema.optionalKey(
     Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: sessionWaitMs })),
   ),
+  waitId: Schema.optionalKey(Id),
 });
 export type SessionWaitRequest = typeof SessionWaitRequest.Type;
 
@@ -209,9 +213,20 @@ export const SessionRequest = Schema.Struct({
   t: Schema.Literal("event"),
   event: Schema.Literal("session-request"),
   job: Schema.Union([
-    Schema.Struct({ ...requestFields, kind: Schema.Literal("read"), capture: Schema.Boolean }),
+    Schema.Struct({
+      ...requestFields,
+      kind: Schema.Literal("read"),
+      capture: Schema.Boolean,
+      captureLongEdge: Schema.Literal(sessionCaptureLongEdge),
+    }),
     Schema.Struct({ ...requestFields, kind: Schema.Literal("query"), query: QueryRequest }),
-    Schema.Struct({ ...requestFields, kind: Schema.Literal("act"), actId: Id, act: ActRequest }),
+    Schema.Struct({
+      ...requestFields,
+      kind: Schema.Literal("act"),
+      actId: Id,
+      act: ActRequest,
+      captureLongEdge: Schema.Literal(sessionCaptureLongEdge),
+    }),
     Schema.Struct({ requestId: Id, windowId: Id, kind: Schema.Literal("cancel") }),
   ]),
 });
@@ -278,6 +293,7 @@ export const sessionParams = {
   "session.query": QueryRequest,
   "session.act": ActRequest,
   "session.wait": SessionWaitRequest,
+  "session.cancelWait": Schema.Struct({ waitId: Id }),
   "session.image": Schema.Struct({ id: Id, offset: NumberIndex }),
   "session.serve": Schema.Struct({}),
   "session.unserve": Schema.Struct({ windowId: Id }),
@@ -290,6 +306,7 @@ export const sessionAgentMethods = [
   "session.query",
   "session.act",
   "session.wait",
+  "session.cancelWait",
   "session.image",
 ] as const;
 
@@ -298,10 +315,13 @@ export interface SessionMethodResults {
     readonly state: SessionState;
     readonly snapshot: typeof JsonValue.Type;
     readonly image?: SessionImage;
+    readonly window?: "closed";
+    readonly hint?: string;
   };
   readonly "session.query": { readonly result: typeof JsonValue.Type };
   readonly "session.act": ActResult;
   readonly "session.wait": { readonly cursor: string; readonly event: SessionEvent | null };
+  readonly "session.cancelWait": { readonly canceled: boolean };
   readonly "session.image": SessionImage & {
     readonly offset: number;
     readonly base64: string;

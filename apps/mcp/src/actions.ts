@@ -28,9 +28,13 @@ export interface BoundAction {
 
 function propertyDescriptions(properties: object): Record<string, object> {
   return Object.fromEntries(
-    Object.entries(properties).map(([key, field]: [string, unknown]): [string, object] => {
-      if (typeof field !== "object" || field === null)
+    Object.entries(properties).map(([key, property]: [string, unknown]): [string, object] => {
+      if (typeof property !== "object" || property === null)
         throw new Error(`Expected an object schema for MCP parameter ${key}.`);
+      const field =
+        "type" in property && property.type === "array" && !("items" in property)
+          ? { ...property, items: {} }
+          : property;
       if (!("allOf" in field) || !Array.isArray(field.allOf)) return [key, field];
       const { allOf, ...shape } = field;
       const annotation = allOf.find(

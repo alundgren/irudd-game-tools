@@ -1,5 +1,18 @@
-import { connect, runningHosts, WorkshopError, type WorkshopClient } from "@irudd/workshop/client";
-import type { MethodName, MethodParams, MethodResults, SteeringHost } from "@irudd/workshop/wire";
+import {
+  connect,
+  runningHosts,
+  waitForSession,
+  WorkshopError,
+  type WorkshopClient,
+} from "@irudd/workshop/client";
+import {
+  sessionWaitMs,
+  type MethodName,
+  type MethodParams,
+  type MethodResults,
+  type SessionWaitRequest,
+  type SteeringHost,
+} from "@irudd/workshop/wire";
 
 export interface LocalAgent {
   readonly id: string;
@@ -119,6 +132,46 @@ export class HostConnection {
     return client.call(method, params);
   }
 
+  async wait(input: SessionWaitRequest, signal: AbortSignal) {
+    const timeoutMs = input.timeoutMs ?? sessionWaitMs;
+    const deadline = performance.now() + timeoutMs;
+    const client = await this.open();
+    try {
+      return await this.waitOnConnection(client, input, signal);
+    } catch (error) {
+      if (
+        signal.aborted ||
+        !client.isClosed() ||
+        !(error instanceof WorkshopError) ||
+        error._tag !== "ConnectionLost"
+      )
+        throw error;
+      return this.waitOnConnection(
+        await this.open(),
+        { ...input, timeoutMs: Math.max(0, Math.floor(deadline - performance.now())) },
+        signal,
+      );
+    }
+  }
+
+  private async waitOnConnection(
+    client: WorkshopClient,
+    input: SessionWaitRequest,
+    signal: AbortSignal,
+  ) {
+    signal.throwIfAborted();
+    const waitId = randomUUID();
+    const cancel = () => {
+      void client.call("session.cancelWait", { waitId }).catch(() => undefined);
+    };
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      return await waitForSession(client, { ...input, waitId });
+    } finally {
+      signal.removeEventListener("abort", cancel);
+    }
+  }
+
   async whoami(): Promise<WorkshopClient["welcome"]> {
     return (await this.open()).welcome;
   }
@@ -129,3 +182,4 @@ export class HostConnection {
 }
 
 export { WorkshopError };
+import { randomUUID } from "node:crypto";

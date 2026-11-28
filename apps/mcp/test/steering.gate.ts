@@ -163,10 +163,17 @@ test(
       assert.ok(
         field(client.getServerCapabilities(), "experimental", "claude/channel") !== undefined,
       );
-      for (const name of ["read_inbox", "ack_steering", "report_applied"])
+      const { tools } = await client.listTools();
+      for (const action of [
+        actions.inbox,
+        actions.acknowledge,
+        actions.applied,
+        actions.sessionRead,
+        actions.sessionWait,
+      ])
         assert.ok(
-          (await client.listTools()).tools.some((x) => x.name === name),
-          name,
+          tools.some(({ name }) => name === action.name),
+          action.name,
         );
 
       t = Date.now();
@@ -213,6 +220,11 @@ test(
       assert.equal(pushes[0]?.meta["message_id"], messageId);
       assert.match(pushes[0]?.content ?? "", /Build on my foreleg rename\./);
       const prompt = pushes[0]?.content ?? "";
+      assert.ok(prompt.includes(`${actions.sessionRead.name} {}`));
+      assert.ok(prompt.includes(`${actions.sessionWait.name} {"after":"<cursor>"}`));
+      assert.match(prompt, /Read the live workshop again when an event arrives/);
+      assert.match(prompt, /Use session_act with intent draft for live edits/);
+      assert.match(prompt, /Use propose_change only when the window is closed/);
       assert.ok(prompt.includes(`${actions.acknowledge.name} ${JSON.stringify({ messageId })}`));
       assert.ok(prompt.includes(`${actions.document.name} ${JSON.stringify({ documentId: doc })}`));
       assert.ok(

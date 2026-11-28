@@ -13,6 +13,14 @@ import type {
   SessionWindowResult,
 } from "@irudd/workshop/wire";
 import { docId, generate, human, requestId, tempDir } from "./fixtures.js";
+import { png } from "./png.js";
+
+export function sessionPngBytes(minimum = 0): Buffer {
+  const bytes = Buffer.from(png(64, 64, [50, 60, 70]));
+  return minimum <= bytes.length
+    ? bytes
+    : Buffer.concat([bytes, Buffer.alloc(minimum - bytes.length)]);
+}
 
 export const marker = "session-only-lantern-";
 export const sculptor = { kind: "agent", id: "sculptor", name: "Sculptor" } as const;

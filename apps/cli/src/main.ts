@@ -88,9 +88,13 @@ function verbHelp(verb: Verb, subcommand?: string): string {
     verb.subcommands?.find((action) => action.name === `${verb.name} ${subcommand}`) ?? verb;
   const description =
     selected.action?.cliDescription ?? selected.action?.description ?? selected.summary;
+  const options =
+    selected === verb && verb.subcommands?.every((action) => action.options !== undefined)
+      ? {}
+      : (selected.options ?? verb.options);
   return [
     ...wrapCliText(
-      `Usage: irudd ${`${selected.name} ${selected.args}`.trimEnd()}${Object.keys(verb.options).length > 0 ? " [options]" : ""}`,
+      `Usage: irudd ${`${selected.name} ${selected.args}`.trimEnd()}${Object.keys(options).length > 0 ? " [options]" : ""}`,
     ),
     "",
     ...wrapCliText(description.endsWith(".") ? description : `${description}.`),
@@ -103,7 +107,7 @@ function verbHelp(verb: Verb, subcommand?: string): string {
           ),
         ]
       : []),
-    ...(Object.keys(verb.options).length > 0 ? ["", "Options:", ...optionLines(verb.options)] : []),
+    ...(Object.keys(options).length > 0 ? ["", "Options:", ...optionLines(options)] : []),
     "",
     "Global options:",
     ...optionLines(global),
