@@ -496,7 +496,8 @@ try {
     "PASS 57b calibrated portrait and clean scalp briefs target the head and include its source sheet",
   );
 
-  await pickCharacter(page, beforeSpan.id);
+  await createCreature(page, 4242, "glider");
+  await page.locator('[data-stage="draft"]').waitFor();
   await tab(page, "Refine");
   const body = await namedPart(page, /^body$/i);
   await selectPart(page, body);

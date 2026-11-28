@@ -81,7 +81,7 @@ Rules:
 | Always visible | Contextual (appears with its trigger) | On demand (only when asked) |
 | --- | --- | --- |
 | Stage rail, character switcher, presence chips, Undo and Redo | Selection chip: appears with any selection, positioned beside the part's screen bounds, and moves away from the agent's pins | Command palette (Ctrl+K) |
-| Tool rail | Handles: body hover or open Body plan in Draft, or H; joints: Test, or J; trails: Test; wrist and limb-tip targets: Test, while Guide wrist or Guide limb tip is on | Outliner drawer outside Refine (O) |
+| Tool rail | Handles: body hover or open Body plan in Draft, or H; joints: enable Joints (J) in Test; trails: Test; wrist and limb-tip targets: Test, while Guide wrist or Guide limb tip is on | Outliner drawer outside Refine (O) |
 | Viewport view toolbar: shading, camera (Front, Portrait, Side, Back, Three-quarter), focus, and scale in Draft | Draft bar and amber ghost: while a draft is pending. It replaces the action deck | Chat drawer (/ or a click on the prompt) |
 | Action deck, or transport bar in Test | Pins and agent pointer: while the agent is pointing | Portrait workbench, Fitting room, Trace workbench (dialogs) |
 | Inspector header and the stage tabs | Inspector sections that depend on the part kind (Hand, Plates, Spine plates, Cage, Garment) | Drill-ins: decks editor, garment cut, tailored layer, limb group, plate field, graft source |
