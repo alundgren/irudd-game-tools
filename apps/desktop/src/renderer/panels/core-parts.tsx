@@ -23,6 +23,7 @@ import {
   type Vec3,
 } from "@irudd/document";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from "@ui-sdk/react/tree";
 import { useWorkshopWindow } from "../workshop-context.js";
@@ -50,7 +51,11 @@ const canCopy = (
 function openPart(context: Pick<ReturnType<typeof useWorkshopWindow>, "store">, id: string) {
   context.store.switchStage("refine");
   revealInspector(context.store, "part");
-  context.store.set({ inspectorSection: { id } });
+  context.store.set({
+    inspectorSection: {
+      id: id === "part-build" && !context.store.read().selection ? "part-start" : id,
+    },
+  });
 }
 
 type SelectionCommand = WindowCommand & { chip?: "quick" | "menu" };
@@ -698,19 +703,22 @@ function NudgeFields({ part }: { part: Part }) {
   );
 }
 
-export function PartBuild() {
+export function PartBuild({ empty = false }: { empty?: boolean } = {}) {
   const { editor, state, session, store } = useWorkshopWindow();
   const { ops, report } = useCoreEdit();
   const [shape, setShape, draft] = useActInput<(typeof detailShapes)[number]>(session, "ellipsoid");
+  const [pickerOpen, setPickerOpen] = useState(false);
   const viewport = editor?.viewport;
+  const placing = state.detailPlacement;
+  const placementLabel = "Placing… Esc to cancel";
   useEffect(
     () => () => {
       viewport?.cancelDetailPlacement();
     },
     [viewport, state.stage, shape],
   );
-  return (
-    <div className="core-fields">
+  const fields = (
+    <>
       <ChoiceField
         label="New part shape"
         draft={draft}
@@ -723,17 +731,14 @@ export function PartBuild() {
         tone="primary"
         size="compact"
         disabled={!state.document}
-        aria-pressed={state.detailPlacement}
-        aria-description="Place the shape on the selected part. Keyboard and agent activation attach it at the selected surface nearest the view centre."
+        aria-pressed={placing}
+        aria-description="Place the shape on the selected part, or on the main part when no part is selected. Keyboard and agent activation attach it at the surface nearest the view centre."
         onClick={(event) => {
-          const parent = selection(store.read());
+          const current = store.read();
+          const parent =
+            selection(current) ?? current.document?.parts.find(({ parent }) => parent === null);
           const source = event.nativeEvent;
-          if (
-            state.detailPlacement &&
-            session.isTrusted(source) &&
-            viewport?.cancelDetailPlacement()
-          )
-            return;
+          if (placing && session.isTrusted(source) && viewport?.cancelDetailPlacement()) return;
           const attach = (part: Part, input: Event) =>
             void ops(
               input,
@@ -764,18 +769,44 @@ export function PartBuild() {
                 source,
               );
             }
+            setPickerOpen(false);
           } catch (error) {
             report(error);
           }
         }}
       >
-        {state.detailPlacement ? "Placing… Esc to cancel" : "Add part"}
+        {placing ? placementLabel : empty ? "Create part" : "Add part"}
       </ActionButton>
-      {partCommands
-        .filter(({ id }) => ["part-duplicate", "part-mirror", "part-remove"].includes(id))
-        .map((command) => (
-          <PartCommandButton key={command.id} command={command} />
-        ))}
+    </>
+  );
+  if (empty)
+    return (
+      <Popover
+        open={pickerOpen}
+        onOpenChange={(open) => {
+          if (open && placing && viewport?.cancelDetailPlacement()) return;
+          setPickerOpen(open);
+        }}
+      >
+        <PopoverTrigger
+          render={<ActionButton tier={1} tone="primary" size="compact" />}
+          aria-pressed={placing}
+        >
+          {placing ? placementLabel : "Add part"}
+        </PopoverTrigger>
+        <PopoverContent className="shell-menu">
+          <PopoverTitle>New part</PopoverTitle>
+          <div className="core-fields">{fields}</div>
+        </PopoverContent>
+      </Popover>
+    );
+  return (
+    <div className="core-fields">
+      {fields}
+      {state.selection &&
+        partCommands
+          .filter(({ id }) => ["part-duplicate", "part-mirror", "part-remove"].includes(id))
+          .map((command) => <PartCommandButton key={command.id} command={command} />)}
     </div>
   );
 }

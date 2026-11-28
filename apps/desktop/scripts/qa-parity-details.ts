@@ -143,8 +143,11 @@ try {
     );
   }
 
-  await section(page, "Wings");
-  await section(page, "Edit selected group");
+  await selectPart(page, await namedPart(page, /^left wing 1$/i));
+  assert.equal(
+    await page.getByRole("tab", { name: "Part", exact: true }).getAttribute("aria-selected"),
+    "true",
+  );
   const spanSlider = page.getByRole("slider", { name: "Wing length", exact: true });
   await spanSlider.scrollIntoViewIfNeeded();
   const canvas = page.locator("#viewport canvas").first();
@@ -157,6 +160,26 @@ try {
   await afterEdit(() => page.mouse.up());
   assert.notDeepEqual((await loadedDocument()).generation, beforeSpan.generation);
   console.log("PASS 20a wing length previews while held and commits on release");
+
+  const revisionBeforeKeys = Number(/revision (\d+)/.exec(await revisionStatus.innerText())?.[1]);
+  await afterEdit(async () => {
+    await spanSlider.focus();
+    for (let step = 0; step < 10; step++) await page.keyboard.press("ArrowRight");
+  });
+  assert.match(
+    await revisionStatus.innerText(),
+    new RegExp(`revision ${revisionBeforeKeys + 1}\\b`),
+  );
+  console.log("PASS repeated Wing length keys commit one edit");
+
+  const beforeCancelledLength = await loadedDocument();
+  const wingThumb = await grab(spanSlider);
+  await page.mouse.move(wingThumb.x + 30, wingThumb.y, { steps: 8 });
+  await page.keyboard.press("Escape");
+  await page.locator("[data-part-chip]").waitFor({ state: "hidden" });
+  await page.mouse.up();
+  assert.deepEqual((await loadedDocument()).generation, beforeCancelledLength.generation);
+  console.log("PASS wing length cancels when the selection changes during a drag");
 
   await openExample(page, "moraine-highcrest");
   await page.locator('[data-stage="draft"]').waitFor();
@@ -172,7 +195,7 @@ try {
   assert.ok(beforePlaces.length > 0);
   await selectPart(page, carrier.id);
   await camera(page, "Side");
-  await section(page, "Shape");
+  await section(page, "Sculpt");
   await page.locator('[aria-label="Shape mode"]').getByText("Spine", { exact: true }).click();
   const point = await grab(page.getByRole("button", { name: "Spine point 2", exact: true }));
   await page.mouse.move(point.x + 14, point.y - 26, { steps: 8 });
@@ -426,7 +449,7 @@ try {
   assert.ok(painted?.paint);
   await selectPart(page, painted.id);
   await tab(page, "Refs");
-  await section(page, "Trace");
+  await section(page, "Tracing");
   await press(page, "Trace another region");
   await choose(page, "Region shape", "Curved centreline");
   for (const name of ["Front outline marks", "Profile outline marks"]) {
@@ -499,14 +522,22 @@ try {
   await createCreature(page, 4242, "glider");
   await page.locator('[data-stage="draft"]').waitFor();
   await tab(page, "Refine");
+  const placing = page.getByRole("button", { name: "Placing… Esc to cancel", exact: true });
+  await page.getByText("Click a part to shape it", { exact: true }).waitFor();
+  await press(page, "Add part");
+  await press(page, "Create part");
+  assert.equal(await placing.getAttribute("aria-pressed"), "true");
+  await page.getByText("Click on Body to place the ellipsoid", { exact: true }).waitFor();
+  await page.keyboard.press("Escape");
+  await placing.waitFor({ state: "hidden" });
+  console.log("PASS empty Refine opens a shape picker and enters Body placement");
   const body = await namedPart(page, /^body$/i);
   await selectPart(page, body);
   await camera(page, "Three-quarter");
   await press(page, "Focus view");
-  await section(page, "Build parts");
+  await section(page, "Part construction");
   const original = await loadedDocument();
   await press(page, "Add part");
-  const placing = page.getByRole("button", { name: "Placing… Esc to cancel", exact: true });
   assert.equal(await placing.getAttribute("aria-pressed"), "true");
   assert.equal(await page.locator("[data-part-chip]").count(), 0);
   await cameraMenu.click();

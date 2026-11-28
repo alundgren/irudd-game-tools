@@ -151,7 +151,7 @@ export function TailoredPieces({ params }: { params: HumanAdultParams }) {
         draft={selectionDraft}
         onChange={select}
       />
-      <CoreSection title="Edit selected layer">
+      <CoreSection title="Layer details">
         {Object.entries(piece.fields).map(([key, spec]) => (
           <TailorField
             key={selected + ":" + key}

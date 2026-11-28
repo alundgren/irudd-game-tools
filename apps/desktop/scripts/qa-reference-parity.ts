@@ -986,7 +986,7 @@ async function studio() {
   await web.locator("#human-delta").press("End");
   await web.click("#human-apply");
   await tab(desk, "Draft");
-  await tab(desk, "Body");
+  await tab(desk, "Body plan");
   await section(desk, "Anatomy");
   await chooseControl(desk, "Region", "Face");
   await chooseControl(desk, "Measurement", "Jaw");

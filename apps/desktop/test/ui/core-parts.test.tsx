@@ -238,7 +238,12 @@ test("person takeover clears in-flight nudge values", async () => {
 test("surface materials and markings on a figure draft through the bridge", async () => {
   const core = await coreFixture(character("figure-42"));
   try {
-    core.render(<SurfacePanel group="surface" />);
+    const view = core.render(
+      <>
+        <SurfacePanel group="partSurface" />
+        <SurfacePanel group="surface" />
+      </>,
+    );
     await core.drive("Material and roles", "setOpen", [true]);
     await core.drive("Part colour", "setValue", ["#416c81"]);
     await core.drive("Surface finish", "setValue", ["metal"]);
@@ -260,6 +265,7 @@ test("surface materials and markings on a figure draft through the bridge", asyn
     await core.drive("Skin texture", "setValue", ["scales"]);
     await core.drive("Join body surfaces", "press", undefined, 1);
     await core.drive("Join shared skin", "press", undefined, 1);
+    view.unmount();
   } finally {
     core.session.dispose();
     cleanup();
@@ -302,7 +308,7 @@ test("deck and selection commands draft on a generated creature", async () => {
 test("agent form values stay available to Apply during the act and clear before a person edit", async () => {
   const core = await coreFixture(character("figure-42"));
   try {
-    core.render(<SurfacePanel group="surface" />);
+    core.render(<SurfacePanel group="partSurface" />);
     await core.drive("Surface markings", "setOpen", [true]);
     const input = screen.getByLabelText<HTMLInputElement>("Mark spacing");
     const committed = input.value;
@@ -345,7 +351,7 @@ test("fitted eyes, groom, attachments, hand and seat are agent-editable", async 
   const press = (ref: string) => ({ ref, action: "press" });
   try {
     act(() => core.store.set({ selection: head.id }));
-    const face = core.render(<SurfacePanel group="face" />);
+    const face = core.render(<SurfacePanel group="fit" />);
     await core.drive("Movable eyes", "setOpen", [true]);
     await core.driveAct(
       [
@@ -368,7 +374,7 @@ test("fitted eyes, groom, attachments, hand and seat are agent-editable", async 
       3,
     );
     face.unmount();
-    const hair = core.render(<SurfacePanel group="hair" />);
+    const hair = core.render(<SurfacePanel group="fit" />);
     await core.drive("Hair groom", "setOpen", [true]);
     await core.driveAct(
       [
@@ -442,7 +448,7 @@ test("fitted eyes, groom, attachments, hand and seat are agent-editable", async 
     const plate = plates.parts.find(({ id }) => id === "p-breast-keel-plate-1-1");
     assert.ok(plate);
     act(() => core.store.set({ document: { ...doc, parts: plates.parts }, selection: plate.id }));
-    await core.drive("Seat on parent", "setOpen", [true]);
+    await core.drive("Parent attachment", "setOpen", [true]);
     await core.driveAct(
       [
         ...fields([
@@ -471,7 +477,7 @@ test("fitted eyes, groom, attachments, hand and seat are agent-editable", async 
     act(() =>
       core.store.set({ document: { ...doc, parts: conductor.parts }, selection: guide.id }),
     );
-    core.render(<SurfacePanel group="hair" />);
+    core.render(<SurfacePanel group="fit" />);
     await core.drive("Guide strands", "setOpen", [true]);
     await core.driveAct(
       [
