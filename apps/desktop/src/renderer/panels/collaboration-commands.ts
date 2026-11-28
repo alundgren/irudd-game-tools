@@ -115,6 +115,7 @@ export const collaborationCommands: readonly WindowCommand[] = [
     unavailable: character,
     run: ({ editor, store }) => {
       editor?.variation.drawDirection();
+      store.switchStage("draft");
       store.set({ inspectorOpen: true, tab: "variation" });
     },
   },

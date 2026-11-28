@@ -20,13 +20,17 @@ export function isStage(value: unknown): value is Stage {
 
 export const stageTabs = {
   start: [],
-  draft: ["body", "variation", "scale"],
+  draft: ["body", "variation", "scale", "part"],
   refine: ["part", "surface", "face", "hair", "wear", "refs"],
   test: ["motion", "pose", "face", "review"],
   export: ["export"],
 } as const satisfies Record<Stage, readonly string[]>;
 
 export type InspectorTab = (typeof stageTabs)[Stage][number] | "all";
+
+export function inspectorScope(tab: InspectorTab | undefined): "character" | "part" {
+  return tab === "part" ? "part" : "character";
+}
 
 export type DraftChoice = { proposalId: string; version: number };
 

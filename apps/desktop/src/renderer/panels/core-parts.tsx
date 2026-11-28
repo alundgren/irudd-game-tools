@@ -23,6 +23,7 @@ import {
   type Vec3,
 } from "@irudd/document";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from "@ui-sdk/react/tree";
 import { useWorkshopWindow } from "../workshop-context.js";
@@ -50,7 +51,11 @@ const canCopy = (
 function openPart(context: Pick<ReturnType<typeof useWorkshopWindow>, "store">, id: string) {
   context.store.switchStage("refine");
   revealInspector(context.store, "part");
-  context.store.set({ inspectorSection: { id } });
+  context.store.set({
+    inspectorSection: {
+      id: id === "part-build" && !context.store.read().selection ? "part-start" : id,
+    },
+  });
 }
 
 type SelectionCommand = WindowCommand & { chip?: "quick" | "menu" };
@@ -698,12 +703,12 @@ function NudgeFields({ part }: { part: Part }) {
   );
 }
 
-export function PartBuild() {
+export function PartBuild({ empty = false }: { empty?: boolean } = {}) {
   const { editor, state, session } = useWorkshopWindow();
   const { ops } = useCoreEdit();
   const [shape, setShape, draft] = useActInput<(typeof detailShapes)[number]>(session, "ellipsoid");
-  return (
-    <div className="core-fields">
+  const fields = (
+    <>
       <ChoiceField
         label="New part shape"
         draft={draft}
@@ -730,13 +735,29 @@ export function PartBuild() {
           );
         }}
       >
-        Add part
+        {empty ? "Create part" : "Add part"}
       </ActionButton>
-      {partCommands
-        .filter(({ id }) => ["part-duplicate", "part-mirror", "part-remove"].includes(id))
-        .map((command) => (
-          <PartCommandButton key={command.id} command={command} />
-        ))}
+    </>
+  );
+  if (empty)
+    return (
+      <Popover>
+        <PopoverTrigger render={<ActionButton tier={1} tone="primary" size="compact" />}>
+          Add part
+        </PopoverTrigger>
+        <PopoverContent className="shell-menu">
+          <PopoverTitle>New part</PopoverTitle>
+          <div className="core-fields">{fields}</div>
+        </PopoverContent>
+      </Popover>
+    );
+  return (
+    <div className="core-fields">
+      {fields}
+      {state.selection &&
+        partCommands
+          .filter(({ id }) => ["part-duplicate", "part-mirror", "part-remove"].includes(id))
+          .map((command) => <PartCommandButton key={command.id} command={command} />)}
     </div>
   );
 }

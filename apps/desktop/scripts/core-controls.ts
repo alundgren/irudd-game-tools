@@ -8,6 +8,22 @@ export const tab = (page: Page, name: string) =>
 export const press = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).click();
 
+export async function pinInspectorWidth(page: Page) {
+  const workspace = page.locator(".shell-workspace");
+  const grip = page.getByRole("separator", { name: "Inspector width" });
+  if (!(await grip.isVisible())) await page.locator("#viewport").press("i");
+  if ((await grip.getAttribute("aria-valuenow")) === "448") return;
+  const bounds = await grip.boundingBox();
+  const stage = await workspace.boundingBox();
+  assert.ok(bounds && stage);
+  const y = bounds.y + bounds.height / 2;
+  await page.mouse.move(bounds.x + bounds.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(stage.x + stage.width - 448, y);
+  await page.mouse.up();
+  await page.locator('.shell-workspace[data-inspector-width="448"]').waitFor();
+}
+
 export async function choose(page: Page, name: string, label: string | RegExp) {
   if (name === "Export preset") {
     const option = label === "Full" ? "Colour" : label;
@@ -35,11 +51,6 @@ export async function section(page: Page, title: string) {
     !(await page.locator('.workshop-shell[data-stage="start"]').count())
   )
     await page.locator("#viewport").press("i");
-  const gate = page.locator(".shell-inspector-fold:not([open]):visible");
-  if (await gate.count()) {
-    const concealed = gate.locator("button, summary").filter({ hasText: title });
-    if (await concealed.count()) await gate.locator(":scope > summary").click();
-  }
   const summary = page
     .locator("summary")
     .and(page.getByText(title, { exact: true }))

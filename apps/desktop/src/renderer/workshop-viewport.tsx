@@ -54,13 +54,6 @@ function ViewIcon({ kind }: { kind: keyof typeof viewPaths }) {
   );
 }
 
-function readableName(label: string) {
-  const name = /^[a-z0-9]+(?:[-_.][a-z0-9]+)+$/.test(label)
-    ? label.replace(/^p-/, "").replace(/[-_.]/g, " ")
-    : label;
-  return name.charAt(0).toLocaleUpperCase() + name.slice(1);
-}
-
 export function WorkshopViewport({
   api,
   runtime,
@@ -361,7 +354,7 @@ export function WorkshopViewport({
             >
               <span aria-hidden="true" />
               {agentSelected && <small>{author.name ?? author.id} selected</small>}
-              <b data-part-name>{readableName(part.label)}</b>
+              <b data-part-name>{part.label}</b>
               {selectionActions}
             </div>
           )}
@@ -515,7 +508,7 @@ function positionAnchors(
   }
 
   if (chip && partId) {
-    const bounds = viewport.projectPartBounds(partId);
+    const bounds = viewport.projectSelectionBounds(partId);
     if (bounds && width && height && width + 20 <= right - left && height + 20 <= bottom - top) {
       const center = bounds.getCenter(bounds.min.clone());
       const candidates = [
@@ -524,6 +517,11 @@ function positionAnchors(
         fit(center.x - width / 2, bounds.min.y - height - 12, width, height),
         fit(center.x - width / 2, bounds.max.y + 12, width, height),
       ];
+      const outside = ([x, y]: readonly [number, number]) =>
+        x + width < bounds.min.x ||
+        x > bounds.max.x ||
+        y + height < bounds.min.y ||
+        y > bounds.max.y;
       const clear = ([x, y]: readonly [number, number]) =>
         occupied.every(
           (box) =>
@@ -532,7 +530,15 @@ function positionAnchors(
             box.bottom + 6 < y ||
             box.top - 6 > y + height,
         );
-      const point = candidates.find(clear) ?? candidates[0];
+      const outsideCandidates = candidates.filter(outside);
+      const above = [
+        clamp(center.x - width / 2, left + 10, right - width - 10),
+        Math.max(4, top - height - 4),
+      ] as const;
+      const point =
+        outsideCandidates.find(clear) ??
+        outsideCandidates[0] ??
+        (outside(above) ? above : (candidates.find(clear) ?? candidates[0]));
       if (point) placements.push({ node: chip, point });
     } else delete chip.dataset["positioned"];
   }

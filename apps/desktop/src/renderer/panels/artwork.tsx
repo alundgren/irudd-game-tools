@@ -509,7 +509,7 @@ function ArtComposer({
       )}
       {(kind === "turnaround" || kind === "depth") && (
         <Collapsible>
-          <CollapsibleTrigger>Nudge before fitting</CollapsibleTrigger>
+          <CollapsibleTrigger>Fitting adjustments</CollapsibleTrigger>
           <CollapsiblePanel className="collab-fields">
             <p>Size and facial features use percent, moves use centimetres, turns use degrees.</p>
             {axes.map((axis) => (

@@ -13,10 +13,10 @@ The viewport is the hero, and everything else is arranged by how big a decision 
 | Top bar | 56 px tall | yes | Brand menu, character title, stage rail, Undo and Redo |
 | Tool rail | 56 px wide | yes | Select, Move, Rotate, Scale; Pull, Draw, Place, Mark, Cage; outliner toggle; settings |
 | Viewport | rest | yes | The character, view toolbar (shading, camera, focus, scale), breadcrumb, selection chip, action deck or transport bar or draft bar, pins, agent pointer |
-| Inspector | 364 px, resizable 320–480, collapsible with I | yes, except on the Start launchpad | Header for the selection or character, stage tabs, sections |
+| Inspector | 448 px in Draft and Refine, 320 px in Test and Export, resizable 320–480, collapsible with I | yes, except on the Start launchpad | Header for the selection or character, stage tabs, sections |
 | Console | 60 px tall under the viewport | yes | Timeline with Edits and Agent lanes, and the agent prompt, which opens into the chat drawer |
 
-The outliner is a drawer on the tool rail. In Refine it opens when no part is selected. Press O to open it with a selection. Below 1280 px, it shares the overlay position with the inspector. The chat drawer opens up from the prompt over the right of the viewport and closes with Escape.
+The outliner is a drawer on the tool rail. In Refine it opens when no part is selected. Press O to open it with a selection. The drawer grows with its rows and scrolls when it reaches the bottom of the viewport. The inspector docks beside the viewport at compact widths. The outliner can stay open over the viewport. The chat drawer opens up from the prompt over the right of the viewport and closes with Escape.
 
 While a sculpt tool (Pull, Draw, Place, Mark or Cage) is active, the inspector pins a **Tool** section above the stage tabs with that tool's options, such as reach, mirroring, drag direction, appendage kind or branch placement. It closes when you return to Select. Tool options never sit in the viewport, so the character stays clear while you sculpt.
 
@@ -34,12 +34,12 @@ While a sculpt tool (Pull, Draw, Place, Mark or Cage) is active, the inspector p
 
 ### Stages set emphasis. They are not modes.
 
-The line under the stage rail describes the current stage. Refine with no selection prompts you to choose a part in the viewport or outliner. A stage decides four things: which moves the action deck shows, which inspector tabs and sections open first, which viewport overlays are on by default (handles, joints, trails, ruler), and when the outliner opens. A stage never removes a capability. You can rotate a joint in Draft or paint markings in Test through the selection chip, the inspector's **All** tab or the palette.
+The line under the stage rail describes the current stage. Refine with no selection prompts you to choose a part in the viewport or outliner. A stage decides four things: which moves the action deck shows, which inspector tabs and sections open first, which viewport overlays are on by default (handles, joints, trails, ruler), and when the outliner opens. The selection chip and command palette link to the relevant inspector tab when an edit belongs to another stage.
 
 Why emphasis rather than modes:
 
 - **Character work loops.** People jump from a surface pass back to a body shuffle and then to a quick walk test. Modes would make each jump a context switch and bring back the "where did it go?" problem the redesign is meant to solve.
-- **Selection is the stronger signal.** When you select a garment, its controls appear in every stage. The stage only orders what comes first.
+- **Selection is the stronger signal.** Selecting a generated creature region in Draft or a part in Refine opens the Part tab.
 - **The agent needs one shared vocabulary.** The agent addresses parts, tools and commands that always exist. It never has to switch your mode to do something.
 - **Hierarchy comes from tiers, not hiding.** Clutter is solved by tier 3 disclosure, not by taking tools away.
 
@@ -103,21 +103,24 @@ Rules:
 
 ## 5. Inspector tabs by stage
 
-The inspector header always names what you are editing. A cyan "Your selection" label shows the selection; with nothing selected, it shows the character. The tab set changes with the stage. Selecting a part switches to the tab that owns it. An **All** entry at the end of each tab list shows every section for the selection in one scroll, so no capability depends on the stage.
+Each inspector tab has a scope. Character tabs show the character name and **Whole character** even when a part is selected. The **Part** tab shows the part name under **Your selection**. The viewport chip and outliner continue showing the selection while the inspector is on a character tab.
+
+Tabs display their sections immediately. Draft Body plan uses summary cards that expand in place. Tier 3 disclosures use noun titles with a chevron on the left. Expanded sections indent their controls inside a tinted panel with an accent rail. Actions use verb labels and button styling. Every capability is reachable from its tab or the palette. Draft and Refine start at 448 px, and the other stages start at 320 px. The inspector stays docked at 1024 px and keeps its width across tabs and disclosures. Drag the divider to adjust the stage width or double-click it to reset. The default camera fits the character when the viewport width changes.
 
 | Stage | Tabs | Sections (closed ones in brackets) |
 | --- | --- | --- |
 | Draft (creature) | Body plan · Variation · Scale | Family, biome, colour range, spine sliders, limb groups (drill-in per group), drag handles (diamonds for girth, rounds for limb placement, arrow keys nudge the focused handle) · Shuffle scope and strength · [Head and tail] · [Wings: membrane, ribs, colours] · [Back growth and equipment] · [Variation decks] |
-| Draft (adult human) | Body · Variation · Scale | Anatomy: region, measurement, reroll region · archetype · [stature] |
+| Draft (selected creature part) | Part | Body, limb, wing, head, tail or back controls for the selected region. Wing shape starts with Wing length, rise and sweep. The scope line and viewport outline identify the wing group affected by an edit. |
+| Draft (adult human) | Body plan · Variation · Scale | Anatomy: region, measurement, reroll region · archetype · [stature] |
 | Draft | Variation | Range (Subtle, Exploratory, Radical), Draw direction, cue results with pins, decks (drill-in editor), direction code (copy, replay, clear), Ask agent for a variation brief, Keep current variation |
 | Draft | Scale | World height, pin height for comparison, compare characters |
-| Refine | Part | Name, parent, colour · Transform (exact move, turn, size, Apply) · Shape (Face, Build, Cloth, Spine) · Nudge (small reroll, Reset, Apply) · Build parts (add, duplicate, mirror, remove; Graft drill-in with source, donor branch and mode) · contextual: Hand, Cage face operations, Plates, Spine plates (on a carrier sweep or one of its plates), Accessories, Seat or release · [Skin corrections: Remove surface corrections, on an adult body] · Keep shape in AI edits |
-| Refine | Surface | Material and role · Markings · Shared skin · Coat (creature, with shell whorls, cartilage, contour feathers and dress livery) |
-| Refine | Face | Face family or studio head · [Head from a mesh family: opens the Fitting room] · Appearance (skin, eyes, facial detail) · Eyes (fit movable eyes) · Face marks · Individual styling or cast look |
-| Refine | Hair | Hairstyle or family hairstyle, fringe, brows, facial hair · Groom · Strands along guides |
+| Refine | Part | With no selection, “Click a part to shape it” and Add part, which opens the shape picker. For a selected part, Transform (exact move, turn, size, Apply) · Sculpt (Face, Build, Cloth, Spine) · Precise placement (small reroll, Reset, Apply) · Part construction (add, duplicate, mirror, remove, graft from a saved part) · Fitted details (hand, movable eyes, hair groom, guide strands, accessories, parent attachment) · Contextual plates and skin corrections · Wing shape and attachment for a selected creature wing |
+| Refine | Surface | Material and roles and Surface markings under Your selection · Body markings · Shared skin · Coat (creature, with shell whorls, cartilage, contour feathers and dress livery) |
+| Refine | Face | Face family or studio head · [Head from a mesh family: opens the Fitting room] · Appearance (skin, eyes, facial detail) · Face marks · Individual styling or cast look |
+| Refine | Hair | Hairstyle or family hairstyle, fringe, brows, facial hair |
 | Refine | Wear | Base outfit · Show base shape · Styling (main and secondary cloth design, jewellery, accessories) · [Character artwork: original figure and its compatible garments] · Tailored pieces (armour set or current clothing colour, up to 12 layers in wearing order, cuirass device, heavier shoulder, mantle shoulder and clasp) · Garments (cut cape, poncho, tabard, skirt; skirt trace) · Layers (visibility, overdye, order) · Saved outfits · Adult wings · Accessories (earrings, bags, fan, hats) |
-| Refine | Refs | Pictures and their role (face, body silhouette, garment, colour and surface) · Fit to reference (Quick fit for an upright mesh; Open the Fitting room) · Portrait (opens the workbench) · Trace (Trace another region, Reuse turnaround) · Start editable copy from plan |
-| Test | Motion · Pose · Face · Review | Clip list, play state · Joint (rotate or move, Relax joint, Undo pose edit) · Guide (Guide wrist, Guide limb tip, Choose a point on the model, Point elbow, Elbow turn, Pose together, Keep the other feet planted) · Arms (bend elbow, carry pose, recut sleeves) · Posture · Save named pose · gaze pad, expressions · review renders |
+| Refine | Refs | Pictures and their role (face, body silhouette, garment, colour and surface) · Fit to reference (Quick fit for an upright mesh; Open the Fitting room) · Portrait (opens the workbench) · Tracing (Trace another region, Reuse turnaround) · Start editable copy from plan |
+| Test | Motion · Pose · Face · Review | Clip list, play state · Joint (rotate or move, Relax joint, Undo pose edit) · Guide (Guide wrist, Guide limb tip, Choose a point on the model, Point elbow, Elbow turn, Pose together, Keep the other feet planted) · Arms (bend elbow, carry pose, recut sleeves) · Posture · Named poses · gaze pad, expressions · review renders |
 | Export | Export · Check file | Skeleton, motion and outfit scenes, the export result, exported files and the GLB player |
 | Any (tool active) | Tool (pinned above the tabs) | Pull: one part or Sculpt skin, reach in centimetres, mirror, Screen plane or Normal, Soften corrections · Draw: horn, tail, fin or walking limb, radius, colour, mirror · Place: Copy or Move branch, size, turn axis, angle, seating depth, match destination height · Mark: location name · Cage: face operation |
 
@@ -139,15 +142,15 @@ Every panel and control group in today's `index.html` and its panel modules, and
 | Viewport toolbar: Undo, Redo | Top bar right (Ctrl+Z, Ctrl+Shift+Z). Yours only | Any stage | T2 |
 | Viewport toolbar: export preset, All outfits, Export GLB | Export bay: preset segmented control beside the EXPORT GLB action | Export | T1 |
 | Outliner | Outliner drawer on the tool rail (O); opens by default in Refine without a selection | Refine | T3 |
-| Properties (name, parent, colour, agent policy, small reroll) | Inspector › Part header and Nudge section; agent policy moves to the presence menu (yours only) | Refine | T2 |
+| Properties (name, parent, colour, agent policy, small reroll) | Inspector › Part header and Precise placement; agent policy moves to the presence menu (yours only) | Refine | T2 |
 | Reference studies (studies, example forms, original scan link, rigged torso comparison) | Start launchpad › Starters and studies; each study card's ⋯ menu has View the original scan and Compare with a rigged reference | Start | T2 |
 | Portraits and references | Inspector › Refs lens › Portrait and Fit to reference; marking opens the Portrait workbench dialog | Refine | T3 |
 | Portraits and references › Fit 3D reference (the fitting room: reference-room, reference-viewport, reference-template) | **Fitting room** dialog, opened from Refs › Fit to reference and Face › Head from a mesh family | Refine | T3 |
 | Game export | Export bay (renders, metrics, include skeleton and motion) | Export | T1 |
 | Proposals › Inspect proposal game export (export-review) | Proposal export review view, from the draft bar ⋯ menu | Any stage | T3 |
-| Shape tools | Tool rail sculpt modes (Pull, Draw, Place, Mark, Cage) with their options in the inspector's Tool section + Inspector › Part › Shape and Plates | Refine | T2 |
+| Shape tools | Tool rail sculpt modes (Pull, Draw, Place, Mark, Cage) with their options in the inspector's Tool section + Inspector › Part › Sculpt and Plates | Refine | T2 |
 | Shape tools › Spine plates (spine-plates) | Inspector › Part › Spine plates, shown on a carrier sweep or one of its plates; a plate's tip reroll and pin also on the selection chip | Refine | T2 |
-| Shape tools › Graft a saved part (graft shelf of thirteen donor components) | Part › Build parts › Graft drill-in; source Combobox grouped as Project characters, Shelf components and From a file | Refine | T3 |
+| Shape tools › Graft a saved part (graft shelf of thirteen donor components) | Part › Part construction › Graft drill-in; source Combobox grouped as Project characters, Shelf components and From a file | Refine | T3 |
 | Parts and surface details | Inspector › Part lens and Surface lens; quick actions on the selection chip | Refine | T2 |
 | Variation | Draft › Inspector › Variation section; DRAW VARIATION in the action deck | Draft | T1 |
 | Motion and poses | Test stage: transport bar + Inspector › Motion, Pose, Face | Test | T1 |
@@ -171,10 +174,10 @@ Every panel and control group in today's `index.html` and its panel modules, and
 | # | Feature | New home | Comes forward in |
 | --- | --- | --- | --- |
 | 1 | Resize, move or turn a part and apply | Tool rail Move/Rotate/Scale; exact values in Inspector › Part › Transform | Refine |
-| 2 | Face, Build, Cloth and Spine shape modes; spine points | Inspector › Part › Shape segmented control; points drag in the viewport | Refine |
-| 3 | Small reroll or reset the shape | Selection chip › Nudge; Inspector › Part › Nudge (Apply / Reset) | Refine |
-| 4 | Adult body measurement by region | Draft › Inspector › Body › Anatomy (region, measurement, reroll region) | Draft |
-| 5 | Reroll body, face, limbs or portrait | SHUFFLE split button scope menu (action deck) | Draft |
+| 2 | Face, Build, Cloth and Spine shape modes; spine points | Inspector › Part › Sculpt segmented control; points drag in the viewport | Refine |
+| 3 | Small reroll or reset the shape | Selection chip › Nudge; Inspector › Part › Precise placement (Apply / Reset) | Refine |
+| 4 | Adult body measurement by region | Draft › Inspector › Body plan › Anatomy (region, measurement, reroll region) | Draft |
+| 5 | Reroll body, face, limbs or portrait | Creature deck › Shuffle body › Scope; Adult › Body plan › Anatomy › Reroll region; Portrait › Variations | Draft |
 | 6 | Fit a character to a 3D reference | Refine › Refs › Fit to reference: Quick fit, or the Fitting room dialog (see 6a–6c) | Refine |
 | 7 | Sculpt by pulling the surface | Tool rail › Pull (P); Sculpt skin (Shift+P) for connected adult regions (see 7a–7b) | Refine |
 | 8 | Draw an appendage or place a branch | Tool rail › Draw (D) and Place (A), options in the Tool section (see 8a–8b) | Refine |
@@ -197,19 +200,19 @@ Every panel and control group in today's `index.html` and its panel modules, and
 | 25 | Attach rigid accessories | Inspector › Part › Accessories (pivot, clearance) | Refine |
 | 26 | Shape a face from a side portrait | Portrait workbench › Profile trace | Refine |
 | 27 | Portrait depth | Portrait workbench › Depth map and strength | Refine |
-| 28 | Fit movable eyes | Refine › Face › Eyes | Refine |
-| 29 | Groom tools | Refine › Hair › Groom | Refine |
-| 30 | Grow strands along guides | Refine › Hair › Strands (on a selected sweep) | Refine |
+| 28 | Fit movable eyes | Refine › Part › Fitted details › Movable eyes | Refine |
+| 29 | Groom tools | Refine › Part › Fitted details › Hair groom | Refine |
+| 30 | Grow strands along guides | Refine › Part › Fitted details › Guide strands (on a selected sweep) | Refine |
 | 31 | Join organic surfaces | Refine › Surface › Shared skin | Refine |
-| 32 | Paint markings | Refine › Surface › Markings | Refine |
-| 33 | Add, duplicate, mirror, remove parts | Selection chip; outliner context menu; Part › Build parts | Refine |
+| 32 | Paint markings | Refine › Surface › Surface markings | Refine |
+| 33 | Add, duplicate, mirror, remove parts | Selection chip; outliner context menu; Part › Part construction | Refine |
 | 34 | Control cage | Tool rail › Cage (K); face operations in the chip | Refine |
 | 35 | Elbow bend, sleeve recut, carry pose | Test › Pose › Arms | Test |
 | 36 | Finger count, curl, spread | Inspector › Part › Hand (appears when a hand is selected) | Refine |
 | 37 | Seat a surface on its parent or release it | Selection chip › Seat / Release | Refine |
 | 38 | Grow a field of plates | Inspector › Part › Spine plates › Plate field (drill-in) (see 38a–38b) | Refine |
 | 39 | Repeat plates along a spine | Inspector › Part › Spine plates › Repeat plates (see 39a) | Refine |
-| 40 | Clothing region, movement role, finish, colour | Refine › Surface › Material and role | Refine |
+| 40 | Clothing region, movement role, finish, colour | Refine › Surface › Material and roles | Refine |
 | 41 | Choose an outfit | Refine › Wear › Outfit | Refine |
 | 42 | Cut a cape, poncho, tabard or skirt | Selection chip › Cut garment here; Wear › Garments | Refine |
 | 43 | Show, hide, overdye, reorder layers | Refine › Wear › Layers (reorderable list) | Refine |
@@ -231,9 +234,9 @@ Every panel and control group in today's `index.html` and its panel modules, and
 | 59 | Inspect a game export | Export bay (renders + metrics); Proposal export review for a pending draft (see 59a) | Export |
 | 60 | Starting form by archetype, colouring, family | Start launchpad cards; the creature drawer adds Biome (see 60a) | Start |
 | 61 | Trace artwork to build a character | Launchpad › Trace from artwork → Trace workbench (see 61a–61f) | Start |
-| 62 | Reuse a turnaround on other regions | Trace workbench / Refs › Trace › Reuse turnaround (see 62a) | Refine |
+| 62 | Reuse a turnaround on other regions | Trace workbench / Refs › Tracing › Reuse turnaround (see 62a) | Refine |
 | 63 | Save and open form files; export options | Native File menu; Export settings | Export |
-| 64 | Graft a part from a saved form | Part › Build parts › Graft drill-in; outliner context menu (see 64a–64b) | Refine |
+| 64 | Graft a part from a saved form | Part › Part construction › Graft drill-in; outliner context menu (see 64a–64b) | Refine |
 | 65 | Save and revisit variations and alternates | Start › Variations and alternates; draft bar ⋯ Keep (see 65a) | Any stage |
 | 66 | Open reference studies | Start launchpad › Starters and studies (see 66a–66b) | Start |
 
@@ -255,7 +258,7 @@ Phases 9-1 to 9-7 finished 24 rows of the checklist without adding new rows. The
 | 15a | Transfer a head from a mesh family's neutral and member as measurements, a fine layer, or both; remove the fine layer | Fitting room › Head from a mesh family, reached from Face › Face family | Refine | T3 |
 | 17a | Start tailoring from the current clothing colour or one of four armour sets; order up to twelve pieces, such as boots before trousers | Wear › Tailored pieces drill-in: armour set Select, reorderable piece list | Refine | T2 |
 | 17b | Cuirass device, heavier plates on one shoulder, mantle shoulder and clasp, knee-length layered skirt cuts | Tailored layer drill-in | Refine | T3 |
-| 20a | Creature wings with plan membrane, ribs and colours; adult wings follow both shoulder blades | Body plan › Wings; Wear › Adult wings | Draft | T2 |
+| 20a | Creature wings with plan membrane, ribs and colours; adult wings follow both shoulder blades | Draft › select a creature wing › Part › Wing shape › Length; Body plan › Wings for all groups; Wear › Adult wings | Draft | T2 |
 | 21a | Handles on the spine frame and limb sockets: diamonds for girth, rounds to slide a limb group, a live preview while held, Escape cancels, arrow keys nudge | Viewport handles and edge-on hint. H toggles visibility while the Viewport has focus | Draft | T2 |
 | 23a | Coat patterns from the plan builder: shell whorls, nostril and ear cartilage, contour feathers, dress livery | Refine › Surface › Coat | Refine | T2 |
 | 38a | Plate field layout: rows, columns, face, colour, crest height, overlap, relief, start and end along the spine, wrap, tip direction; reroll layout or tips; update the field | Spine plates › Plate field drill-in | Refine | T3 |
@@ -275,11 +278,11 @@ Phases 9-1 to 9-7 finished 24 rows of the checklist without adding new rows. The
 | 60a | Creatures dealt from the plan builder's family deck and biomes, so a seed gives the same creature everywhere | Launchpad creature drawer › Family and Biome; seed field | Start | T2 |
 | 61a | Trace on a registered or imported four-view sheet, with a dashed height guide and a subject height | Trace workbench › Sheet and outlines (Undo point, Clear outlines) | Start | T3 |
 | 61b | Curved centreline from matched points; use the whole silhouette when outlines are empty | Trace workbench › Region shape (Rounded loft, Solid hull, Thin membrane, Curved centreline) | Start | T3 |
-| 61c | Trace another region and attach it to the selected region | Refs › Trace › Trace another region → Trace workbench | Refine | T3 |
+| 61c | Trace another region and attach it to the selected region | Refs › Tracing › Trace another region → Trace workbench | Refine | T3 |
 | 61d | On a traced head, mark five facial landmarks or match a feature in both views for a depth point | Trace workbench › Head (Mark facial landmarks, Match front and profile) | Refine | T3 |
 | 61e | Fit a whole biped; build, import or save a part map | Trace workbench › Part map | Start | T3 |
 | 61f | Ask the paired agent to fit separate parts, with optional steering | Trace workbench › Fit with agent; the reply fills the part map as an amber draft | Start | T3 |
-| 62a | Reuse a turnaround with chosen regions, sheet, matching edges and direction | Reuse turnaround drill-in in the Trace workbench and Refs › Trace | Refine | T3 |
+| 62a | Reuse a turnaround with chosen regions, sheet, matching edges and direction | Reuse turnaround drill-in in the Trace workbench and Refs › Tracing | Refine | T3 |
 | 64a | Graft from a project character, a shelf component or a saved character file | Graft drill-in › Source Combobox (Project characters, Shelf components, From a file) | Refine | T3 |
 | 64b | Attach the donor branch, replace the part or its whole branch, wear it in the current outfit, recut its garment pattern | Graft drill-in › Mode segmented control and Wear switch | Refine | T3 |
 | 65a | Compare a saved alternate with the open character, or remove it | Start › Variations and alternates › Compare, Remove (Alert Dialog) | Any stage | T2 |
@@ -290,7 +293,7 @@ Phases 9-1 to 9-7 finished 24 rows of the checklist without adding new rows. The
 
 - **Portrait features 19, 24, 26 and 27** are multi-step image workflows with marking on two pictures. They do not fit inspector sections, so they share one **Portrait workbench** dialog, opened from Refine › Refs. The dialog keeps the live viewport visible beside the photo.
 - **Trace artwork (61) and reuse turnaround (62)** are both a way to start and a refinement tool. Trace appears on the launchpad and in Refs, and both open the same **Trace workbench**.
-- **Graft from a saved form (64)** can draw on another project character, a shelf component or a saved file. It lives in Part › Build parts › Graft and in the outliner context menu, and its source picker is one Combobox grouped by those three sources, so no second character has to be open.
+- **Graft from a saved form (64)** can draw on another project character, a shelf component or a saved file. It lives in Part › Part construction › Graft and in the outliner context menu, and its source picker is one Combobox grouped by those three sources, so no second character has to be open.
 - **World scale and comparison (50)** matters in Draft and again in Test. Its home is the Draft Scale tab. The scale chip in the view toolbar opens the same popover in every stage.
 - **Variation brief (51)** overlaps with chat. Both send the same structured brief, carrying the draw, pictures and locked part IDs. The Variation tab's button pre-fills the prompt with that brief.
 - **Posture (16)** shapes the body but belongs to motion. It lives in Test › Pose, with a shortcut row in the Draft Body tab for adults.
@@ -317,7 +320,7 @@ Each renderer file added since 4660b25 goes to the plan item that owns its home 
 | panels/spine-plates.ts | panels-core | Spine plates is a Part tab section mounted from shape.ts, part of the shape tools panels-core ports |
 | panels/trace-guides.ts | panels-core | The outline guides belong to the Trace workbench, built from sheet-tools in panels-core |
 | panels/trace-agent.ts | panels-core | Fit with agent is a Trace workbench control; it sends through panels-collab's typed art request and host events instead of polling |
-| graft-shelf.json | panels-core | The donor shelf feeds the Graft drill-in in Part › Build parts, loaded by shape.ts |
+| graft-shelf.json | panels-core | The donor shelf feeds the Graft drill-in in Part › Part construction, loaded by shape.ts |
 
 ## 7. Keyboard and command palette
 

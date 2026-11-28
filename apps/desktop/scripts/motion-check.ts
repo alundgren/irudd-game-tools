@@ -150,7 +150,7 @@ export async function verifyMotion(
       (await changedPixels(page, before, after)) > 20,
       "Joint adjustment moves the surface",
     );
-    await section(page, "Save named pose");
+    await section(page, "Named poses");
     await control("Pose name").fill(title);
     await edit(() => click("Save pose"));
     await tab(page, "Motion");

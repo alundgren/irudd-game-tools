@@ -2,6 +2,7 @@ import {
   pickCharacter,
   characterChoices,
   choose,
+  createCreature,
   namedPart,
   openExample,
   partItems,
@@ -231,6 +232,17 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           await page.keyboard.press("Escape");
         }
         if (mode === "host" && stage === "Refine") {
+          await page.getByText("Click a part to shape it", { exact: true }).waitFor();
+          const addPart = page.getByRole("button", { name: "Add part", exact: true });
+          await addPart.click();
+          const shape = page.getByRole("combobox", { name: "New part shape", exact: true });
+          await shape.waitFor();
+          await addPart.click();
+          await shape.waitFor({ state: "hidden" });
+          assert.equal(
+            (await countControls(page)).controls.includes("Selected part controls"),
+            false,
+          );
           const partId = await partItems(page).first().getAttribute("data-part-id");
           assert.ok(partId);
           await selectPart(page, partId);
@@ -239,8 +251,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           if (visible) {
             await page.locator("#viewport").press("o");
             await page.locator("#outliner").waitFor();
-            if (width < 1280)
-              assert.equal(await page.locator(".shell-inspector").isVisible(), false);
+            await page.locator(".shell-inspector").waitFor();
             await picture(running, `outliner-tree-${width}`, width, height);
             await page.locator("#viewport").press("o");
             await page.locator("#viewport").press("Shift+F10");
@@ -628,6 +639,59 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.deepEqual(await observed(), { requests: [], violations: [] });
     assert.deepEqual(problems, []);
     if (visible && mode === "host") {
+      await running.sizeWindow(1024, 700);
+      await createCreature(page, 4242, "glider");
+      await tab(page, "Body plan");
+      const grip = page.getByRole("separator", { name: "Inspector width" });
+      await expect(grip).toHaveAttribute("aria-valuenow", "448");
+      const bounds = await grip.boundingBox();
+      const workspace = await page.locator(".shell-workspace").boundingBox();
+      assert.ok(bounds && workspace);
+      const y = bounds.y + bounds.height / 2;
+      await page.mouse.move(bounds.x + bounds.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(workspace.x + workspace.width - 320, y);
+      await page.mouse.up();
+      await expect(grip).toHaveAttribute("aria-valuenow", "320");
+      const camera = async () => {
+        await quiet(agent);
+        return (await agent.call("session.read", {})).state.camera;
+      };
+      const narrow = await camera();
+      await grip.dblclick();
+      await expect(grip).toHaveAttribute("aria-valuenow", "448");
+      await expect.poll(camera).not.toEqual(narrow);
+      const wide = await camera();
+      await section(page, "Wings");
+      await tab(page, "Scale");
+      await expect(grip).toHaveAttribute("aria-valuenow", "448");
+      assert.deepEqual(await camera(), wide);
+      const canvas = await page.locator("#viewport").boundingBox();
+      const inspector = await page.locator(".shell-inspector").boundingBox();
+      assert.ok(canvas && inspector && canvas.x + canvas.width <= inspector.x + 1);
+
+      const leftWing = await namedPart(page, /^left wing 1$/i);
+      await page.locator("#viewport").press("i");
+      await quiet(agent);
+      const draftState = await agent.call("session.read", {});
+      const selected = await agent.call("session.act", {
+        stamp: draftState.state.stamp,
+        steps: [{ ref: "Viewport", action: "selectPart", args: [leftWing] }],
+      });
+      assert.equal(selected.completedSteps, 1, JSON.stringify(selected));
+      await expect(page.locator(".shell-inspector")).toBeHidden();
+      await page.locator("#viewport").press("i");
+      await expect(page.getByRole("tab", { name: "Scale", exact: true })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await selectPart(page, await namedPart(page, /^right wing 1$/i));
+      await expect(page.getByRole("tab", { name: "Part", exact: true })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await expect(page.locator(".core-group-scope")).toContainText("both wings (wing group 1)");
+
       await running.sizeWindow(1440, 900);
       await tab(page, "Start");
       await press(page, "Choose Creature");
@@ -645,10 +709,8 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await viewport.press("Shift+F10");
       await page.getByRole("menu", { name: "Part actions" }).waitFor();
       await page.getByRole("menuitem", { name: "Edit limb group", exact: true }).click();
-      await page.locator('[data-inspector-section="family-limbs"] :focus').waitFor();
-      await expect(page.getByRole("combobox", { name: "Limb group", exact: true })).toContainText(
-        /Leg group [2-9]/,
-      );
+      await page.locator('[data-inspector-section="part-creature-limbs"] :focus').waitFor();
+      await expect(page.locator(".core-group-scope")).toContainText(/Leg group [2-9]/);
       const limbs = await countControls(page);
       console.log("Family Draft limb group", limbs);
       await picture(running, "family-limb-group-landing", 1440, 900);

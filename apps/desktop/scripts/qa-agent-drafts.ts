@@ -163,7 +163,6 @@ run: try {
     await page.locator('[data-stage="draft"]').waitFor();
     await camera(page, "Three-quarter");
     await section(page, "Wings");
-    await section(page, "Edit selected group");
     const credential = await pair("draft-qa", "Quill", "codex");
     const agent = openMcp(credential, env, "codex", mcpPath);
     try {
@@ -406,7 +405,7 @@ run: try {
       assert.match(await values.innerText(), /left ear.*Turn Z/i);
       assert.match(await values.innerText(), /→/);
       if (phase === "highlight") {
-        await press(page, "Nudge");
+        await press(page, "Precise placement");
         await page.locator(".shell-inspector").evaluate((element) => {
           element.scrollTop = 0;
         });
