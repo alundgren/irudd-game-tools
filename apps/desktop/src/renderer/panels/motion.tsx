@@ -1,6 +1,6 @@
 import { useCoreEdit } from "./core-edit.js";
 import { useActField, useActInput } from "../act-field.js";
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { bendElbow, poseClipName, recutSleeves, type ElbowDirection } from "@irudd/character";
 import { humanAdultId } from "@irudd/character/human";
 import { motionHold, motionPoses } from "@irudd/document";
@@ -9,6 +9,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/r
 import { ActionButton, SwitchField, TextField, ValueSlider } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { ChoiceField, ColorField, NumberField } from "./core-fields.js";
+import { jointNames } from "../joint-names.js";
 
 const poseTools = [
   { value: "rotate", label: "Rotate" },
@@ -193,20 +194,19 @@ export function MotionFace() {
 }
 
 export function PoseJoints() {
-  const { editor, state, motion, playback } = useMotion();
+  const { editor, motion, playback } = useMotion();
   const [axis, setAxis] = useState<"x" | "y" | "z">("x");
   const [amount, setAmount] = useState(15);
   const preview = playback?.preview;
+  const rig = preview?.rig;
+  const joints = useMemo(
+    () => (rig ? [...jointNames(rig)].map(([value, { label }]) => ({ value, label })) : []),
+    [rig],
+  );
   const joint = playback?.session;
   if (!editor || !motion || !playback || !preview || !joint) return null;
   const direction: ElbowDirection = joint.elbow;
   const roll = joint.roll;
-  const joints = [...preview.rig.bindings].map(([value, { address }]) => ({
-    value,
-    label: address.part
-      ? `${state.document?.parts.find(({ id }) => id === address.part)?.label ?? address.part} · ${address.digit ?? "joint"} ${address.station + 1}`
-      : "Whole skeleton",
-  }));
   return (
     <div className="core-fields">
       <ChoiceField

@@ -1,6 +1,8 @@
 import * as T from "three";
 import type { MotionPreview } from "@irudd/character";
 
+export const jointHoverDelay = 75;
+
 function isSkinnedMesh(node: T.Object3D): node is T.SkinnedMesh {
   return node instanceof T.SkinnedMesh;
 }
@@ -10,7 +12,7 @@ export class JointHighlight {
   private readonly meshes: T.SkinnedMesh[] = [];
   private readonly materials = new Map<T.Material, T.Material>();
   private readonly originals = new Map<T.SkinnedMesh, T.Material | T.Material[]>();
-  private readonly accent = new T.Color("#a5dca2");
+  private readonly accent = new T.Color("#24d484");
   private readonly weights: Uint8Array;
   private readonly rig: MotionPreview["rig"];
   private current: T.Bone | undefined;
@@ -77,7 +79,10 @@ export class JointHighlight {
         "uniform vec3 jointAccent; varying float jointInfluence;\n" +
         shader.fragmentShader.replace(
           "#include <opaque_fragment>",
-          "outgoingLight = mix(outgoingLight, jointAccent, jointInfluence * 0.32);\n#include <opaque_fragment>",
+          `float jointStrength = clamp(jointInfluence, 0.0, 1.0);
+          outgoingLight = mix(outgoingLight * mix(0.86, 1.0, jointStrength), jointAccent, jointStrength * 0.55)
+            + jointAccent * jointStrength * 0.12;
+          #include <opaque_fragment>`,
         );
     };
     this.materials.set(source, material);

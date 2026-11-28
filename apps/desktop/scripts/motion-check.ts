@@ -175,7 +175,7 @@ export async function verifyMotion(
   await page.getByRole("switch", { name: "Show joints" }).click();
   await shot("46-joints");
   await page.getByRole("switch", { name: "Show joints" }).click();
-  await namedPose("Raised shoulder", /upper arm.*joint 1/i);
+  await namedPose("Raised shoulder", /^left shoulder$/i);
   await edit(() => undo(page));
   await page.getByRole("combobox", { name: "Pose or clip" }).click();
   assert.equal(await page.getByRole("option", { name: /Raised shoulder/ }).count(), 0);
@@ -216,7 +216,7 @@ export async function verifyMotion(
   await clip("Walk");
   await play();
   await pause();
-  await namedPose("Folded wing", /left arm.*joint 1/i);
+  await namedPose("Folded wing", /^left (?:arm )?shoulder$/i);
   await save("Creature motion", revision);
   await contactSheet(page, directory, rows);
   await pickCharacter(page, originalDocument);

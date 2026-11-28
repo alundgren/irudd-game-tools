@@ -2,6 +2,7 @@ import { poseClipName, type ElbowDirection, type PoseTool, type PoseScope } from
 import { currentCreature } from "@irudd/character/creature";
 import { motionPoses, type CharacterDocument } from "@irudd/document";
 import type { EditorViewport } from "../viewport.js";
+import { jointNavigation, type JointDirection } from "../joint-navigation.js";
 
 export function createMotionControls(viewport: EditorViewport) {
   let docId: string | undefined;
@@ -13,6 +14,8 @@ export function createMotionControls(viewport: EditorViewport) {
   let plant: boolean | undefined;
   let version = 0;
   let document: CharacterDocument | undefined;
+  let bindings: NonNullable<EditorViewport["motion"]>["rig"]["bindings"] | undefined;
+  let navigation: ReturnType<typeof jointNavigation> | undefined;
   let choice: ReturnType<ReturnType<NonNullable<EditorViewport["motion"]>["posing"]>["choose"]>;
   const listeners = new Set<() => void>();
   const update = () => {
@@ -42,26 +45,13 @@ export function createMotionControls(viewport: EditorViewport) {
     const preview = viewport.motion;
     if (!preview?.rig.bindings.has(value) || preview.playing) return;
     joint = value;
+    navigation?.select(value);
     bones = true;
     viewport.showJoints(true);
     attach();
     update();
   };
-  const adjacentJoint = (direction: "parent" | "child") => {
-    const bindings = viewport.motion?.rig.bindings;
-    const bone = bindings?.get(joint)?.bone;
-    if (!bone || !bindings) return;
-    let parent = bone.parent;
-    if (direction === "parent") {
-      while (parent) {
-        const match = [...bindings].find(([, binding]) => binding.bone === parent);
-        if (match) return match[0];
-        parent = parent.parent;
-      }
-      return;
-    }
-    return [...bindings].find(([, binding]) => binding.bone.parent === bone)?.[0];
-  };
+  const adjacentJoint = (direction: JointDirection) => navigation?.adjacent(joint, direction);
   return {
     sync(doc: CharacterDocument | undefined, test: boolean) {
       document = doc;
@@ -82,6 +72,11 @@ export function createMotionControls(viewport: EditorViewport) {
       }
       const preview = viewport.preview();
       if (!preview) return;
+      if (bindings !== preview.rig.bindings) {
+        bindings = preview.rig.bindings;
+        navigation = jointNavigation(bindings);
+        navigation.select(joint);
+      }
       if (!["Rest", "Fitting pose", ...preview.clips.map(({ name }) => name)].includes(clip))
         clip =
           preview.clips.find(
@@ -163,7 +158,7 @@ export function createMotionControls(viewport: EditorViewport) {
     },
     selectJoint,
     adjacentJoint,
-    stepJoint(direction: "parent" | "child") {
+    stepJoint(direction: JointDirection) {
       if (!viewport.jointsVisible()) return;
       const next = adjacentJoint(direction);
       if (next) selectJoint(next);

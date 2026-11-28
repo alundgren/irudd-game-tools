@@ -1,6 +1,15 @@
 import { figureEyes, figureHand, figureGroom, figurePiece, outfitWear } from "@irudd/document";
 import { addDetail, buildCharacter, clayMaterials } from "@irudd/character";
-import { Mesh, PerspectiveCamera, Raycaster, Triangle, Vector3, type Object3D } from "three";
+import {
+  Matrix3,
+  Mesh,
+  PerspectiveCamera,
+  Quaternion,
+  Raycaster,
+  Triangle,
+  Vector3,
+  type Object3D,
+} from "three";
 import { creatureGenerator, randomCreature } from "@irudd/character/creature";
 import {
   Outliner,
@@ -47,11 +56,22 @@ test("the default detail origin lies on the rendered parent surface", () => {
       host.mount.localToWorld(new Vector3(...detail.position)).distanceTo(hit.point),
     ).toBeLessThan(1e-6);
     expect(detail.parent).toBe(parent.id);
+    const up = new Vector3(0, 1, 0)
+      .applyQuaternion(new Quaternion(...detail.rotation))
+      .transformDirection(host.mount.matrixWorld);
+    const normal = hit.face.normal
+      .clone()
+      .applyNormalMatrix(new Matrix3().getNormalMatrix(hit.object.matrixWorld));
+    expect(up.dot(normal)).toBeCloseTo(1, 6);
     expect(detail.size[1]).toBeCloseTo(0.24 * Math.max(...parent.size));
     camera.lookAt(0.8, 0, 0);
     camera.updateMatrixWorld(true);
     const edge = viewport.detailAtViewCentre(parent, "ellipsoid");
     const point = host.mount.localToWorld(new Vector3(...edge.position));
+    const edgeUp = new Vector3(0, 1, 0)
+      .applyQuaternion(new Quaternion(...edge.rotation))
+      .transformDirection(host.mount.matrixWorld);
+    expect(edgeUp.dot(camera.position.clone().sub(point))).toBeGreaterThan(0);
     const triangles = host.object.geometry.index;
     assert.ok(triangles);
     const triangle = new Triangle();

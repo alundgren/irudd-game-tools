@@ -723,10 +723,17 @@ export function PartBuild() {
         tone="primary"
         size="compact"
         disabled={!state.document}
+        aria-pressed={state.detailPlacement}
         aria-description="Place the shape on the selected part. Keyboard and agent activation attach it at the selected surface nearest the view centre."
         onClick={(event) => {
           const parent = selection(store.read());
           const source = event.nativeEvent;
+          if (
+            state.detailPlacement &&
+            session.isTrusted(source) &&
+            viewport?.cancelDetailPlacement()
+          )
+            return;
           const attach = (part: Part, input: Event) =>
             void ops(
               input,
@@ -742,9 +749,13 @@ export function PartBuild() {
               const status = `Click on ${name} to place the ${shape}`;
               const previous = store.read().status;
               viewport.beginDetailPlacement(parent, shape, attach, () => {
-                if (store.read().status === status) store.set({ status: previous });
+                const current = store.read().status;
+                const ownsStatus =
+                  current === status ||
+                  current?.startsWith(`No front-facing surface on ${parent.label}`);
+                store.set({ detailPlacement: false, ...(ownsStatus ? { status: previous } : {}) });
               });
-              store.set({ status });
+              store.set({ status, detailPlacement: true });
             } else {
               attach(
                 parent && viewport
@@ -758,7 +769,7 @@ export function PartBuild() {
           }
         }}
       >
-        Add part
+        {state.detailPlacement ? "Placing… Esc to cancel" : "Add part"}
       </ActionButton>
       {partCommands
         .filter(({ id }) => ["part-duplicate", "part-mirror", "part-remove"].includes(id))

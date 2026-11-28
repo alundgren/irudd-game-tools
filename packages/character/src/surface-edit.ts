@@ -62,14 +62,10 @@ export function addDetail(
   shape: DetailShape,
   contact?: DetailAttachment,
 ): Part {
-  const hostSize = parent && (figureAssembly.read(parent.features)?.frameSize ?? parent.size);
-  const scale = contact?.span ?? (hostSize ? Math.max(...hostSize) : 1);
+  const scale = contact?.span ?? 1;
   const base: Vec3 = shape === "sweep" || shape === "head" ? [1, 1, 1] : [0.14, 0.24, 0.14];
   const size: Vec3 = [base[0] * scale, base[1] * scale, base[2] * scale];
-  const depth = hostSize?.[2] ?? 0;
-  const position: Vec3 =
-    contact?.point ??
-    (parent ? [0, 0, depth * (parent.shape === "cone" ? 0.25 : 0.5)] : [0, 0.9, 0.25]);
+  const position: Vec3 = contact?.point ?? (parent ? [0, 0.14, 0.06] : [0, 0.9, 0.25]);
   const rotation = contact
     ? new T.Quaternion()
         .setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(...contact.normal).normalize())

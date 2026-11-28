@@ -42,6 +42,7 @@ export interface WindowState {
   selectionAuthor: Actor | null;
   tool: Tool;
   shapeMode: ShapeMode;
+  detailPlacement: boolean;
   libraryOpen: boolean;
   libraryVisited: boolean;
   characterMenuOpen: boolean;
@@ -100,6 +101,7 @@ export function createWindowStore() {
     selectionAuthor: null,
     tool: "select",
     shapeMode: "Select",
+    detailPlacement: false,
     libraryOpen: false,
     libraryVisited: false,
     characterMenuOpen: false,

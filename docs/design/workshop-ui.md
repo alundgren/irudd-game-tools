@@ -93,13 +93,16 @@ Rules:
 In Test the Joints (J) HUD control starts off. Turn it on to follow the rig and
 preview joints by moving across the character or the joint list. Pick a joint to
 show its name, pivot, affected surface and bone-sized rotation rings. The joint
-chip opens the full list and steps to a parent or child with ▲ and ▼ or `[` and
-`]`. Playback hides the posing overlays and pause brings back the previous
+chip opens the list by limb. ▲ and ▼ or `[` and `]` step to a parent or child,
+and Shift with either bracket steps to a sibling. A hover preview leaves the
+selected surface tint in place. Playback hides the posing overlays and pause brings back the previous
 selection. The Camera menu and the HUD's `?` show how to orbit, pan and zoom.
 
-In Refine, Add part previews the chosen shape on the selected surface. Click to
-attach it at the cursor or press Escape to cancel. With the keyboard or an agent,
-Add part attaches at the selected surface point nearest the view centre.
+In Refine, Add part previews the chosen shape on the selected surface. The contact
+ring and tick show its origin and direction. Off the part, the preview snaps to
+its nearest camera-facing surface. Click to attach or press Escape to cancel.
+With the keyboard or an agent, Add part uses the selected surface point nearest
+the view centre.
 
 ## 5. Inspector tabs by stage
 

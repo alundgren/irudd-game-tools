@@ -9,6 +9,7 @@ import {
 import { humanAdultGenerator, postureStyleNames, seededHumanAdult } from "@irudd/character/human";
 import { Bone, PerspectiveCamera, SkeletonHelper } from "three";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
+import { jointNavigation } from "../../src/renderer/joint-navigation.js";
 import { cameraPresets, type CameraAngle, type DisplayMode } from "../../src/renderer/viewport.js";
 import { PartCommandButton } from "../../src/renderer/panels/core-parts.js";
 import {
@@ -32,6 +33,45 @@ import {
   viewportFixture,
   coreFixture,
 } from "./core-fixture.js";
+
+test("joint navigation traverses unbound bones and remembers every limb branch", () => {
+  const root = new Bone();
+  const binding = (bone: Bone) => ({
+    bone,
+    address: { part: null, station: 0 },
+    position: bone.position.clone(),
+    rotation: bone.quaternion.clone(),
+  });
+  const keys = ["Left leg", "Right leg", "Left wing", "Right wing", "Tail", "Head"];
+  const rig = new Map([["Body", binding(root)]]);
+  for (const key of keys) {
+    const spacer = new Bone(),
+      start = new Bone(),
+      tip = new Bone();
+    root.add(spacer);
+    spacer.add(start);
+    start.add(tip);
+    rig.set(key, binding(start));
+    rig.set(key + " tip", binding(tip));
+  }
+  const walk = jointNavigation(rig);
+  let joint = walk.adjacent("Body", "child");
+  const reached = [];
+  for (const key of keys) {
+    expect(joint).toBe(key);
+    if (!joint) throw new Error("Missing limb.");
+    const tip = walk.adjacent(joint, "child");
+    expect(tip).toBe(key + " tip");
+    expect(walk.adjacent(tip ?? "", "child")).toBeUndefined();
+    walk.select(tip ?? "");
+    expect(walk.adjacent(joint, "parent")).toBe("Body");
+    expect(walk.adjacent("Body", "child")).toBe(joint);
+    reached.push(tip);
+    joint = walk.adjacent(joint, "next sibling");
+  }
+  expect(reached).toEqual(keys.map((key) => key + " tip"));
+  expect(joint).toBe(keys[0]);
+});
 
 test("visibility detaches the gizmo and only an explicit joint choice can restore it", () => {
   const viewport = viewportFixture();
@@ -194,6 +234,9 @@ test("Test transport operates through the session without committing a person ed
   const poseUndo = vi.fn();
   const reguide = vi.fn();
   const frameMotion = vi.fn();
+  const root = new Bone();
+  const child = new Bone();
+  root.add(child);
   Object.defineProperty(pose, "undoable", { value: true });
   Object.assign(pose, {
     elbow: "original",
@@ -252,8 +295,8 @@ test("Test transport operates through the session without committing a person ed
     setFace,
     rig: {
       bindings: new Map([
-        ["root", { address: { part: null, station: 0 } }],
-        ["child", { address: { part: doc.parts[0]?.id, station: 0 } }],
+        ["root", { bone: root, address: { part: null, station: 0 } }],
+        ["child", { bone: child, address: { part: doc.parts[0]?.id, station: 0 } }],
       ]),
     },
     posing: () => pose,

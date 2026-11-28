@@ -85,7 +85,10 @@ export function WorkshopViewport({
   const pins = state.viewportPins;
   const viewport = editor?.viewport;
   const playback = useViewportMotion(state.stage === "test" ? editor : undefined);
-  const showPartChip = !playback?.preview?.playing && !(playback?.bones && playback.joint);
+  const jointRow =
+    !!playback?.bones && !playback.preview?.playing && !!playback.preview?.rig.bindings.size;
+  const showPartChip =
+    !state.detailPlacement && !playback?.preview?.playing && !(playback?.bones && playback.joint);
   const cue = state.agentCue;
   const author = state.selectionAuthor;
   const agentSelected = author?.kind === "agent";
@@ -145,13 +148,17 @@ export function WorkshopViewport({
     const element = host.current;
     if (!viewport || !element || !showing) return;
     const section = element.closest<HTMLElement>(".shell-viewport");
-    return observeViewportArea(element, (area) => {
-      availableArea.current = area;
-      viewport.setVisibleArea(area);
-      section?.style.setProperty("--viewport-safe-left", `${area.left}px`);
-      section?.style.setProperty("--viewport-safe-top", `${area.top}px`);
-      section?.style.setProperty("--viewport-safe-width", `${area.right - area.left}px`);
-    });
+    return observeViewportArea(
+      element,
+      (area) => {
+        availableArea.current = area;
+        viewport.setVisibleArea(area);
+        section?.style.setProperty("--viewport-safe-left", `${area.left}px`);
+        section?.style.setProperty("--viewport-safe-top", `${area.top}px`);
+        section?.style.setProperty("--viewport-safe-width", `${area.right - area.left}px`);
+      },
+      jointRow,
+    );
   }, [
     viewport,
     showing,
@@ -159,6 +166,7 @@ export function WorkshopViewport({
     state.shapeMode,
     state.outlinerOpen,
     state.inspectorOpen,
+    jointRow,
     pending?.id,
   ]);
 
@@ -332,6 +340,11 @@ export function WorkshopViewport({
       </div>
       {showing && (
         <div className="viewport-anchors" ref={anchors} data-panel-interior>
+          {state.detailPlacement && (
+            <div className="viewport-placement-hint" role="status">
+              Placing… Esc to cancel
+            </div>
+          )}
           {pins.map((pin, index) => (
             <PinMarker key={pin.id} pin={pin} number={index + 1} runtime={runtime} />
           ))}
@@ -515,7 +528,17 @@ function positionAnchors(
             box.bottom + 6 < y ||
             box.top - 6 > y + height,
         );
-      const point = candidates.find(clear) ?? candidates[0];
+      const point =
+        candidates.find(
+          ([x, y]) =>
+            clear([x, y]) &&
+            (x + width <= bounds.min.x ||
+              x >= bounds.max.x ||
+              y + height <= bounds.min.y ||
+              y >= bounds.max.y),
+        ) ??
+        candidates.find(clear) ??
+        candidates[0];
       if (point) placements.push({ node: chip, point });
     } else delete chip.dataset["positioned"];
   }

@@ -15,6 +15,8 @@ export function nearestPartContact(
   const barycentric = new T.Vector3();
   const centre = new T.Vector3(aim.x * camera.aspect, aim.y, 0);
   const view = new T.Vector3();
+  const eye = camera.getWorldPosition(new T.Vector3());
+  const normal = new T.Vector3();
   let best = Infinity;
   let contact: { world: T.Vector3; normal: T.Vector3 } | undefined;
   for (const mesh of meshes) {
@@ -35,6 +37,7 @@ export function nearestPartContact(
         }
       }
       if (Math.min(depth.x, depth.y, depth.z) <= 0) continue;
+      if (surface.getNormal(normal).dot(view.subVectors(eye, surface.a)) <= 0) continue;
       screen.closestPointToPoint(centre, closest);
       const distance = closest.distanceToSquared(centre);
       if (distance >= best || !screen.getBarycoord(closest, barycentric)) continue;
@@ -43,7 +46,7 @@ export function nearestPartContact(
       if (!(total > 0)) continue;
       contact = {
         world: new T.Vector3(),
-        normal: surface.getNormal(new T.Vector3()),
+        normal: normal.clone(),
       };
       for (const [j, vertex] of vertices.entries())
         contact.world.addScaledVector(vertex, barycentric.getComponent(j) / total);

@@ -294,27 +294,24 @@ export function WorkshopWindow({
         regions[(index + (event.shiftKey ? -1 : 1) + regions.length) % regions.length]?.focus();
         return;
       }
+      const popupOpen =
+        state.characterMenuOpen ||
+        document.querySelector(
+          'dialog[open], [data-slot="dialog-content"][data-open], [data-slot="popover-content"][data-open], [data-slot="select-content"][data-open], [data-slot="menu-content"][data-open]',
+        ) ||
+        [...document.querySelectorAll('[role="listbox"], [role="menu"]')].some(
+          (popup) => popup.getClientRects().length > 0 && !popup.closest("[hidden]"),
+        ) ||
+        (target instanceof Element &&
+          target.closest(
+            '[role="menu"], [role="listbox"], [data-slot="select-trigger"][aria-expanded=true]',
+          ));
       if (event.key === "Escape") {
+        if (paletteRef.current || state.session?.pendingConfirm || popupOpen) return;
         if (currentEditor?.viewport.cancelDetailPlacement()) {
           event.preventDefault();
           return;
         }
-        if (
-          paletteRef.current ||
-          state.session?.pendingConfirm ||
-          document.querySelector("dialog[open]") ||
-          (target instanceof Element &&
-            target.closest(
-              '[data-slot="select-content"], [data-slot="select-trigger"][aria-expanded=true]',
-            ))
-        )
-          return;
-        if (
-          state.characterMenuOpen ||
-          (target instanceof Element && target.closest('[role="menu"]')) ||
-          document.querySelector('[data-slot="menu-content"][data-open]')
-        )
-          return;
         if (state.proposalReviewOwner) store.set({ proposalReviewOwner: null });
         else if (state.chatOpen) store.set({ chatOpen: false });
         else if (state.historyFocus) store.set({ historyFocus: null });
@@ -325,7 +322,8 @@ export function WorkshopWindow({
       if (paletteRef.current || state.session?.pendingConfirm) return;
       const viewportFocused =
         target instanceof HTMLElement && target.closest("[data-shell-keymap='viewport']");
-      const viewportKeys = active && (viewportFocused || viewportHovered);
+      const viewportKeys = active && !popupOpen && (viewportFocused || viewportHovered);
+      const bracket = key === "{" ? "[" : key === "}" ? "]" : key;
       if (
         viewportKeys &&
         key === "v" &&
@@ -354,11 +352,19 @@ export function WorkshopWindow({
         !state.libraryOpen &&
         !mod &&
         !event.altKey &&
-        (key === "[" || key === "]") &&
+        (bracket === "[" || bracket === "]") &&
         currentEditor?.viewport.jointsVisible()
       ) {
         event.preventDefault();
-        currentEditor.motion.stepJoint(key === "[" ? "parent" : "child");
+        currentEditor.motion.stepJoint(
+          event.shiftKey
+            ? bracket === "["
+              ? "previous sibling"
+              : "next sibling"
+            : bracket === "["
+              ? "parent"
+              : "child",
+        );
         return;
       }
       const chord = `${mod ? "mod+" : ""}${event.altKey ? "alt+" : ""}${event.shiftKey ? "shift+" : ""}${key === " " ? "space" : key}`;
