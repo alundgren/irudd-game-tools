@@ -179,7 +179,7 @@ Every panel and control group in today's `index.html` and its panel modules, and
 | 18 | Freckles, scars, moles | Refine › Face › Face marks | Refine |
 | 19 | Portrait on an adult's own head | Refine › Refs › Portrait → Portrait workbench | Refine |
 | 20 | Mount wings on an adult; plan wings on a creature | + LIMBS action menu › Adult wings or Wings; creature wing membrane, ribs and colours in Body plan › Wings (see 20a) | Draft |
-| 21 | Body plan drag handles | Draft viewport handles (H) on the spine frame and limb sockets + Inspector › Body plan (see 21a) | Draft |
+| 21 | Body plan drag handles | The Viewport shows handles on the spine frame and limb sockets by default in Draft. H toggles them in any editing stage. See 21a and Inspector › Body plan | Draft |
 | 22 | Shuffle a chosen part of a creature, rebuilt by the plan builder | SHUFFLE scope menu; selection chip › Shuffle region | Draft |
 | 23 | Creature coat and markings | Refine › Surface › Coat; GENERATE COAT action (see 23a) | Refine |
 | 24 | Match a face to portrait landmarks | Portrait workbench › Landmarks | Refine |
@@ -245,7 +245,7 @@ Phases 9-1 to 9-7 finished 24 rows of the checklist without adding new rows. The
 | 17a | Start tailoring from the current clothing colour or one of four armour sets; order up to twelve pieces, such as boots before trousers | Wear › Tailored pieces drill-in: armour set Select, reorderable piece list | Refine | T2 |
 | 17b | Cuirass device, heavier plates on one shoulder, mantle shoulder and clasp, knee-length layered skirt cuts | Tailored layer drill-in | Refine | T3 |
 | 20a | Creature wings with plan membrane, ribs and colours; adult wings follow both shoulder blades | Body plan › Wings; Wear › Adult wings | Draft | T2 |
-| 21a | Handles on the spine frame and limb sockets: diamonds for girth, rounds to slide a limb group, a live preview while held, Escape cancels, arrow keys nudge | Draft viewport handles (H) | Draft | T2 |
+| 21a | Handles on the spine frame and limb sockets: diamonds for girth, rounds to slide a limb group, a live preview while held, Escape cancels, arrow keys nudge | Viewport handles and edge-on hint. H toggles visibility while the Viewport has focus | Draft | T2 |
 | 23a | Coat patterns from the plan builder: shell whorls, nostril and ear cartilage, contour feathers, dress livery | Refine › Surface › Coat | Refine | T2 |
 | 38a | Plate field layout: rows, columns, face, colour, crest height, overlap, relief, start and end along the spine, wrap, tip direction; reroll layout or tips; update the field | Spine plates › Plate field drill-in | Refine | T3 |
 | 38b | Reroll one plate's tip and pin it; unpin it | Selection chip on a plate › Reroll this tip; Spine plates › Individual tip | Refine | T2 |

@@ -2,11 +2,13 @@ import { useEffect } from "react";
 import type { Editor } from "./editor.js";
 import type { ActionSource, DocumentCommit, WindowSession } from "./window-session.js";
 import type { InspectorTab, Stage, WindowState, WindowStore } from "./window-state.js";
+import type { DisplayMode } from "./viewport.js";
 
 export interface CommandContext {
   state: WindowState;
   store: WindowStore;
   editor: Editor | null;
+  viewAction?: { signal?: AbortSignal; display?: DisplayMode };
   offerStage?: (label: string, stage: Stage) => void;
 }
 
@@ -100,7 +102,17 @@ export function runCommand(
     (commit, agent) => {
       if (agent && (command.exposure === "person" || command.legacy))
         throw new Error("This command needs a person.");
-      const result = command.run({ ...context, commit });
+      const text = command.id.startsWith("camera-")
+        ? `turned the camera to ${command.label.replace(/ camera$/, "")}`
+        : command.id === "focus-selection"
+          ? "focused the view"
+          : undefined;
+      const signal = agent && text ? session.beginCameraCommand(text) : undefined;
+      const result = command.run({
+        ...context,
+        ...(signal ? { viewAction: { ...context.viewAction, signal } } : {}),
+        commit,
+      });
       const stage = command.stage;
       if (agent || !stage || stage === context.state.stage || command.tier !== 1) return result;
       return Promise.resolve(result).then(() => {

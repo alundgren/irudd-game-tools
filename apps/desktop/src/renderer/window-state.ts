@@ -1,4 +1,4 @@
-import type { CharacterDocument } from "@irudd/document";
+import type { Actor, CharacterDocument } from "@irudd/document";
 import type { InspectView } from "@irudd/workshop/contract";
 import type { SessionState, SessionView } from "@irudd/workshop/wire";
 import type { ProjectState, SteerNotice } from "../shared/api.js";
@@ -31,6 +31,7 @@ export interface WindowState {
   project: ProjectState["project"];
   characters: readonly { documentId: string; label?: string | null }[];
   selection: string | null;
+  selectionAuthor: Actor | null;
   tool: Tool;
   shapeMode: ShapeMode;
   libraryOpen: boolean;
@@ -38,6 +39,10 @@ export interface WindowState {
   inspectorOpen: boolean;
   chatOpen: boolean;
   session: SessionState | null;
+  viewportPins: SessionView["pins"];
+  viewportHighlight: SessionView["highlight"];
+  draftGhost: { proposalId: string; version: number } | null;
+  agentCue: { actor: Actor; text: string; partId?: string } | null;
   steer: SteerNotice | null;
   agentStage: Stage | null;
   control: SessionView["control"];
@@ -54,6 +59,7 @@ export function createWindowStore() {
     project: null,
     characters: [],
     selection: null,
+    selectionAuthor: null,
     tool: "select",
     shapeMode: "Select",
     libraryOpen: false,
@@ -61,6 +67,10 @@ export function createWindowStore() {
     inspectorOpen: true,
     chatOpen: false,
     session: null,
+    viewportPins: [],
+    viewportHighlight: null,
+    draftGhost: null,
+    agentCue: null,
     steer: null,
     agentStage: null,
     control: "idle",
@@ -72,6 +82,22 @@ export function createWindowStore() {
     const next = { ...state, ...update };
     if (Object.entries(update).every(([key, value]) => Object.is(Reflect.get(state, key), value)))
       return;
+    if (next.documentId !== state.documentId) {
+      next.viewportPins = [];
+      next.viewportHighlight = null;
+      next.selectionAuthor = null;
+    }
+    if (next.inspect !== state.inspect || next.documentId !== state.documentId) {
+      const previous = state.inspect?.proposals.find(({ status }) => status === "draft");
+      const pending = next.inspect?.proposals.find(({ status }) => status === "draft");
+      if (
+        next.documentId !== state.documentId ||
+        pending?.id !== previous?.id ||
+        pending?.version !== previous?.version
+      )
+        next.draftGhost = pending ? { proposalId: pending.id, version: pending.version } : null;
+      if (!pending && previous) next.viewportHighlight = null;
+    }
     state = next;
     listeners.forEach((listener) => listener());
   }

@@ -30,13 +30,14 @@ import {
 import { DraftChanges, NameEdit } from "./draft-fields.js";
 import { CommandPalette } from "./command-palette.js";
 import { runCommand, type CommandContext, type CommandRegistry } from "./commands.js";
-import { mountEditor, type Editor } from "./editor.js";
+import type { Editor } from "./editor.js";
+import { ShellMenu } from "./shell-menu.js";
+import { WorkshopViewport } from "./workshop-viewport.js";
 import {
   LegacyAgents,
   LegacyCharacter,
   LegacyChat,
   LegacyDialog,
-  LegacyDisplay,
   LegacyExportControls,
   LegacyHistory,
   LegacyLaunch,
@@ -116,9 +117,12 @@ export function WorkshopWindow({
   const panels = useSyncExternalStore(panelRegistry.subscribe, panelRegistry.read);
   const slot = (name: WorkshopSlot) => renderSlot(panels, name);
   const [accessOpen, setAccessOpen] = useState(false);
-  const viewportRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const onEditor = useCallback((instance: Editor | null) => {
+    editorRef.current = instance;
+    setEditor(instance);
+  }, []);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [inspectorWidth, setInspectorWidth] = useState(364);
@@ -147,26 +151,6 @@ export function WorkshopWindow({
       toaster("You have the camera", { type: "info", data: { author: "person" } });
     previousControl.current = state.control;
   }, [state.control, toaster]);
-
-  useLayoutEffect(() => {
-    const viewport = viewportRef.current;
-    if (!viewport) return;
-    let canceled = false;
-    queueMicrotask(() => {
-      if (canceled) return;
-      const instance = mountEditor(api, viewport, store, session);
-      editorRef.current = instance;
-      setEditor(instance);
-      void instance.ready.catch((error: unknown) => {
-        if (!canceled) store.set({ status: String(error) });
-      });
-    });
-    return () => {
-      canceled = true;
-      editorRef.current?.dispose();
-      editorRef.current = null;
-    };
-  }, [api, session, store]);
 
   const paletteRef = useRef(paletteOpen);
   useLayoutEffect(() => {
@@ -256,7 +240,7 @@ export function WorkshopWindow({
     .sort((left, right) => (left.deck?.order ?? 0) - (right.deck?.order ?? 0));
   const primaryMove = deck.find((entry) => entry.deck?.primary) ?? deck[0];
 
-  function commandButton(id: string, label?: string, selected?: boolean) {
+  function commandButton(id: string, label?: ReactNode, selected?: boolean) {
     const command = commands.find((item) => item.id === id);
     if (!command) return null;
     return (
@@ -267,6 +251,7 @@ export function WorkshopWindow({
         yoursOnly={command.exposure === "person"}
         {...(command.legacy ? { "data-agent-hidden": "" } : {})}
         aria-label={command.label}
+        aria-keyshortcuts={command.viewportShortcut ? command.shortcut : undefined}
         aria-pressed={selected}
         disabled={Boolean(command.unavailable?.(runtime))}
         title={command.shortcut}
@@ -293,7 +278,11 @@ export function WorkshopWindow({
 
   return (
     <context.Provider value={runtime}>
-      <div className="workshop-shell" data-stage={activeStage}>
+      <div
+        className="workshop-shell"
+        data-stage={activeStage}
+        data-selection-author={state.selectionAuthor?.kind ?? "person"}
+      >
         <header
           className="shell-header"
           data-shell-region
@@ -400,7 +389,10 @@ export function WorkshopWindow({
                     disabled={state.inspect.access.mode !== "writable"}
                     onClick={(event) => {
                       if (session.isTrusted(event.nativeEvent))
-                        void editor?.setAgentPolicy(!state.inspect?.policy.agentDirectEdit);
+                        void editor?.setAgentPolicy(
+                          !state.inspect?.policy.agentDirectEdit,
+                          event.nativeEvent,
+                        );
                     }}
                   >
                     Allow direct agent edits
@@ -486,39 +478,15 @@ export function WorkshopWindow({
                 tabIndex={-1}
                 aria-label={activeStage === "start" ? "Launchpad" : "Viewport area"}
               >
-                <div
-                  id="viewport"
-                  className="viewport"
-                  ref={viewportRef}
-                  tabIndex={activeStage === "start" ? -1 : 0}
-                  aria-label="Character viewport"
-                  aria-hidden={activeStage === "start" || undefined}
+                <WorkshopViewport
+                  api={api}
+                  runtime={runtime}
+                  onEditor={onEditor}
+                  stageName={stageNames[activeStage]}
+                  toolbar={slot("viewToolbar")}
+                  overlay={slot("viewportOverlay")}
+                  commandButton={commandButton}
                 />
-                {showingCharacter && (
-                  <div className="shell-view-finish" key={activeStage} aria-hidden="true" />
-                )}
-                <div className="shell-hud" hidden={activeStage === "start"}>
-                  <div className="shell-crumb">
-                    {state.document?.label ?? "Workshop"} <span>›</span> {stageNames[activeStage]}
-                  </div>
-                  <div className="shell-view-controls" aria-label="Viewport controls">
-                    <div hidden data-agent-hidden>
-                      <LegacyDisplay />
-                    </div>
-                    {commandButton("display", "Shading")}
-                    <ShellMenu label="Camera angles" text="Camera">
-                      {[
-                        ["front", "F"],
-                        ["side", "S"],
-                        ["back", "B"],
-                        ["threequarter", "¾"],
-                        ["portrait", "P"],
-                      ].map(([angle, key]) => commandButton(`camera-${angle}`, key))}
-                    </ShellMenu>
-                    {commandButton("focus-selection", "Focus")}
-                    {slot("viewToolbar")}
-                  </div>
-                </div>
                 <div
                   className="shell-launchpad"
                   data-panel-interior
@@ -545,7 +513,6 @@ export function WorkshopWindow({
                   </div>
                   {slot("launchpad")}
                 </div>
-                {slot("viewportOverlay")}
                 <div
                   className="shell-outliner"
                   hidden={!state.outlinerOpen || activeStage === "start"}
@@ -555,18 +522,6 @@ export function WorkshopWindow({
                   </div>
                   {slot("outliner")}
                 </div>
-                {showingCharacter && state.control === "agent" && name && (
-                  <div className="shell-handoff" role="status">
-                    {name} has the camera · move to take it back
-                  </div>
-                )}
-                {showingCharacter && state.selection && (
-                  <div className="shell-selection">
-                    <span>Your selection</span>
-                    {state.document?.parts.find((part) => part.id === state.selection)?.label ??
-                      state.selection}
-                  </div>
-                )}
                 <div id="banner" className="banner" hidden data-agent-hidden />
                 <div data-agent-hidden>
                   <LegacyDialog />
@@ -785,43 +740,6 @@ function renderSlot(panels: readonly PanelRegistration[], name: WorkshopSlot) {
   return items.length ? items.map(({ id, component: Panel }) => <Panel key={id} />) : undefined;
 }
 
-function ShellMenu({
-  label,
-  text,
-  children,
-  hiddenFromAgent,
-}: {
-  label: string;
-  text: string;
-  children: ReactNode;
-  hiddenFromAgent?: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        aria-label={label}
-        title={label}
-        className="shell-menu-trigger"
-        {...(hiddenFromAgent ? { "data-agent-hidden": "" } : {})}
-      >
-        {text}
-      </PopoverTrigger>
-      <PopoverContent
-        className="shell-menu shell-control-menu"
-        aria-label={label}
-        onClick={(event) => {
-          if (event.target instanceof Element && event.target.closest("button")) setOpen(false);
-        }}
-        {...(hiddenFromAgent ? { "data-agent-hidden": "" } : {})}
-      >
-        <PopoverTitle data-workshop-sr-only>{label}</PopoverTitle>
-        {children}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 function InspectorSection({
   item,
   stage,
@@ -960,7 +878,11 @@ function Inspector({
     >
       <header>
         <small>
-          {part ? "Your selection" : "Character"}
+          {part
+            ? state.selectionAuthor?.kind === "agent"
+              ? `${state.selectionAuthor.name ?? state.selectionAuthor.id} selected`
+              : "Your selection"
+            : "Character"}
           <ActionButton
             tier={3}
             data-agent-hidden

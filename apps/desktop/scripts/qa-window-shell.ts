@@ -10,7 +10,9 @@ import { callEditor, launchEditor, type Running } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
 import type { Page } from "@playwright/test";
 
-const [executable, captureDirectory] = process.argv.slice(2).filter((arg) => arg !== "--");
+const args = process.argv.slice(2);
+const visible = !args.includes("--hidden");
+const [executable, captureDirectory] = args.filter((arg) => arg !== "--" && arg !== "--hidden");
 if (!executable) throw new Error("Pass the packaged workshop executable.");
 const root = mkdtempSync(join(tmpdir(), "irudd-window-shell-"));
 const stateDir = join(root, "state");
@@ -456,7 +458,7 @@ try {
       env,
       problems,
       undefined,
-      true,
+      visible,
     );
     await verify(running, "host", problems);
   } finally {
@@ -473,7 +475,7 @@ try {
       env,
       problems,
       undefined,
-      true,
+      visible,
     );
     await verify(running, "attached", problems);
   } finally {

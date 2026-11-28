@@ -299,22 +299,33 @@ export function mountShape(
         world = viewport.planePoint(e.clientX, e.clientY, origin);
         place();
         if (Math.hypot(world[0] - origin[0], world[1] - origin[1], world[2] - origin[2]) > 0.00001)
-          edit("Move " + label, () => {
-            const to = viewport.partPoint(id, world, "local");
-            if (control.kind === "Spine" && doc) return moveSpine(doc, selected, control.index, to);
-            return [moveControl(selected, control.kind, control.index, to)];
-          });
+          edit(
+            "Move " + label,
+            () => {
+              const to = viewport.partPoint(id, world, "local");
+              if (control.kind === "Spine" && doc)
+                return moveSpine(doc, selected, control.index, to);
+              return [moveControl(selected, control.kind, control.index, to)];
+            },
+            undefined,
+            e,
+          );
       };
     }
     if (!panel.open) return;
-    function edit(summary: string, make: () => readonly object[], select?: () => string | null) {
+    function edit(
+      summary: string,
+      make: () => readonly object[],
+      select?: () => string | null,
+      event?: Event,
+    ) {
       if (pending) return;
       try {
         const ops = make();
         pending = true;
         panel.inert = true;
         void ctx
-          .commit({ type: "edit", summary, ops }, summary, base)
+          .commit({ type: "edit", summary, ops }, summary, base, event)
           .then((ok) => {
             if (ok && select) ctx.selectPart(select());
           })
@@ -528,6 +539,7 @@ export function mountShape(
             mode = "Select";
             return result.id;
           },
+          e,
         );
       };
     }
@@ -691,7 +703,12 @@ export function mountShape(
           finish: (event) => {
             sample(event);
             if (tool === "Mark")
-              return edit("Mark " + name.value, () => [markLocation(q, name.value, at)]);
+              return edit(
+                "Mark " + name.value,
+                () => [markLocation(q, name.value, at)],
+                undefined,
+                event,
+              );
             if (stroke && branch && colour && stroke.points.length > 1) {
               const parts = drawBranches(
                 doc,
@@ -709,20 +726,25 @@ export function mountShape(
                   "Draw appendage",
                   () => parts.map((part) => ({ op: "part.add", part })),
                   () => first.id,
+                  event,
                 );
             } else if (brush && fieldReach && Math.hypot(...delta) > 0.0001)
               edit(
                 "Pull " + q.label,
                 () => [pullPart(q, at, delta, fieldReach, brush.mirrorX)],
                 () => q.id,
+                event,
               );
             else if (adult && fit) {
               const value = fit.controls.length ? humanCorrections.json(fit) : null;
               if (jsonEqual(doc.features[humanCorrections.id] ?? null, value))
                 return ctx.say("No surface correction changed.");
-              edit("Sculpt " + q.label, () => [
-                { op: "feature.set", feature: humanCorrections.id, value },
-              ]);
+              edit(
+                "Sculpt " + q.label,
+                () => [{ op: "feature.set", feature: humanCorrections.id, value }],
+                undefined,
+                event,
+              );
             }
           },
         };

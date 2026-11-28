@@ -57,6 +57,9 @@ export const SessionView = Schema.Struct({
   stamp: Schema.NullOr(RevisionStamp),
   stage: Schema.NullOr(Schema.Literals(["start", "draft", "refine", "test", "export"])),
   selection: Schema.NullOr(JsonValue),
+  highlight: Schema.NullOr(
+    Schema.Struct({ partId: Text, author: Actor, createdAt: Schema.Finite }),
+  ),
   camera: Schema.NullOr(JsonValue),
   tool: Schema.NullOr(Text),
   tab: Schema.NullOr(Text),
@@ -274,6 +277,13 @@ const ActProgress = Schema.Struct({
   actId: Id,
   completedSteps: NumberIndex,
   result: Schema.optionalKey(JsonValue),
+  activity: Schema.optionalKey(
+    Schema.Struct({
+      label: Text,
+      targetPartId: Schema.NullOr(Text),
+      camera: Schema.NullOr(JsonValue),
+    }),
+  ),
 });
 export const SessionResponse = Schema.Union([WindowReply, ActSettled, ActProgress]);
 export type SessionResponse = typeof SessionResponse.Encoded;

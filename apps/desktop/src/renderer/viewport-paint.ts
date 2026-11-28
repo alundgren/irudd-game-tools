@@ -16,6 +16,15 @@ import {
 import type { CharacterDocument, Digest } from "@irudd/document";
 import { readImageChunks } from "./art-files.js";
 import type { Workshop } from "./bridge.js";
+import type { Object3D } from "three";
+
+export function partOwner(object: Object3D) {
+  for (let current: Object3D | null = object; current; current = current.parent) {
+    const id: unknown = current.userData["partId"];
+    if (typeof id === "string") return id;
+  }
+  return undefined;
+}
 
 interface StudioPaint {
   readonly kit: SurfaceKit;

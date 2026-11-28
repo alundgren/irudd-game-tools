@@ -10,7 +10,7 @@ import {
 import { featureHomes } from "./feature-homes.js";
 import type { ShapeMode } from "./panels/shape.js";
 import { stageTabs, type InspectorTab } from "./window-state.js";
-import { displayModes, type CameraAngle, type Tool } from "./viewport.js";
+import { cameraPresets, type Tool } from "./viewport.js";
 
 export const transformTools = [
   { id: "tool-select", label: "Select", shortcut: "Q", tool: "select" },
@@ -26,14 +26,6 @@ export const sculptTools = [
   { id: "mark", label: "Mark", shortcut: "M" },
   { id: "cage", label: "Cage", shortcut: "K" },
 ] as const satisfies readonly { id: string; label: ShapeMode; shortcut: string }[];
-
-const angles = [
-  ["front", "Front"],
-  ["side", "Side"],
-  ["back", "Back"],
-  ["threequarter", "Three-quarter"],
-  ["portrait", "Portrait"],
-] as const satisfies readonly (readonly [CameraAngle, string])[];
 
 function reveal(context: CommandContext, tab: InspectorTab = "all", target?: string) {
   const available: readonly InspectorTab[] = stageTabs[context.state.stage];
@@ -127,15 +119,16 @@ const builtIn: WindowCommand[] = [
       reveal(context, "part", "shape-editor");
     },
   })),
-  ...angles.map(([angle, label], index): WindowCommand => ({
+  ...cameraPresets.map(({ angle, label, key }): WindowCommand => ({
     id: `camera-${angle}`,
     label: `${label} camera`,
-    shortcut: String(index + 1),
+    shortcut: key,
     viewportShortcut: true,
     home: "Viewport › Camera",
     tier: 2,
     exposure: "look",
-    run: ({ editor }) => editor?.viewport.setAngle(angle),
+    unavailable: noCharacter,
+    run: ({ editor, viewAction }) => editor?.viewport.setAngle(angle, viewAction?.signal),
   })),
   {
     id: "focus-selection",
@@ -145,7 +138,8 @@ const builtIn: WindowCommand[] = [
     home: "Viewport › Camera",
     tier: 2,
     exposure: "look",
-    run: ({ editor }) => editor?.viewport.focusSelection(),
+    unavailable: noCharacter,
+    run: ({ editor, viewAction }) => editor?.viewport.focusSelection(viewAction?.signal),
   },
   {
     id: "display",
@@ -155,11 +149,22 @@ const builtIn: WindowCommand[] = [
     home: "Viewport › Shading",
     tier: 2,
     exposure: "look",
-    run: ({ editor }) => {
-      if (!editor) return;
-      const current = displayModes.indexOf(editor.viewport.sessionCamera().shading);
-      editor.viewport.setDisplay(displayModes[(current + 1) % displayModes.length] ?? "studio");
+    unavailable: noCharacter,
+    run: ({ editor, viewAction }) => {
+      if (viewAction?.display) editor?.viewport.setDisplay(viewAction.display);
+      else editor?.viewport.cycleDisplay();
     },
+  },
+  {
+    id: "body-handles",
+    label: "Toggle body plan handles",
+    shortcut: "H",
+    viewportShortcut: true,
+    home: "Viewport › Body plan",
+    tier: 2,
+    exposure: "look",
+    unavailable: noCharacter,
+    run: ({ editor }) => editor?.toggleHandles(),
   },
   {
     id: "outliner-toggle",
@@ -416,7 +421,7 @@ const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCom
         case "10":
           return context.editor?.viewport.focusSelection();
         case "49":
-          return document.querySelector<HTMLElement>("#display-mode")?.focus();
+          return document.querySelector<HTMLElement>("#display")?.focus();
         case "51":
         case "57":
           return context.store.set({ chatOpen: true });

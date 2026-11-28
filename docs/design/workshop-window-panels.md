@@ -36,6 +36,28 @@ onValueChange={(label, details) => {
 }}
 ```
 
+## Viewport
+
+The live `Viewport` component exposes these `session_act` steps. Use the document stamp from the latest `session_read`.
+
+| Action | Arguments |
+| --- | --- |
+| `selectPart`, `highlight` | Part ID, or `null` to clear |
+| `setCameraPreset` | `front`, `side`, `back`, `threequarter` or `portrait` |
+| `setCameraPose` | One object containing `position` and `target`, each a three-coordinate world vector in metres |
+| `focus` | None. Frames the selection or the whole character |
+| `setTool` | Tool label such as `Move` or `Pull`, or the matching command ID |
+| `setDisplayMode` | `studio`, `clay` or `silhouette` |
+| `pin` | Part ID, three-coordinate part-local point, note text and optional chat message ID |
+| `showDraft` | Optional proposal ID and version. Omit the ID for the pending draft or pass `null` to clear the ghost |
+| `capture` | None. Uses the host request's 1568-pixel limit |
+
+Draft review can call `editor.showDraftGhost(proposalId?, version?, signal?)` to load the full proposal preview with the editor's paint and assets, or clear it by omitting the ID. `viewport.peekBeforeDraft(boolean)` supports hold-to-compare. Call `await viewport.afterFrame(signal)` when a consumer needs to wait for the rendered change.
+
+The live capture path calls `viewport.captureLive(longEdge)` for PNG bytes from the existing WebGL context. The Viewport `capture` step returns the same PNG through the act result image path. The WebGL frame includes the ghost and selection and highlight outlines. For live-view-capture, compose the DOM projection layer separately to include the part chip, agent pointer and pins. Pin anchors have `data-viewport-pin` and optional `data-message-id`.
+
+The Viewport owns the canvas, view HUD, selection chip, anchor layer, camera banner, body handles and their H shortcut. Panel items should leave those regions in place. Use the `viewToolbar` and `viewportOverlay` slots for added controls or overlays, and keep body-plan settings in the inspector.
+
 ## Local verification
 
 Run `pnpm --filter @irudd/desktop test:ui` for edit attribution, takeover, concurrent acts, confirmation timing, and draft field isolation. Package and run the visible Electron gate after changing shell layout, startup or the session bridge.
@@ -43,8 +65,15 @@ Run `pnpm --filter @irudd/desktop test:ui` for edit attribution, takeover, concu
 ```powershell
 pnpm --filter @irudd/desktop package --out $packageDirectory
 pnpm --filter @irudd/desktop qa:window-shell -- $packagedExecutable $screenshotDirectory
+pnpm --filter @irudd/desktop qa:viewport -- $packagedExecutable $screenshotDirectory
 ```
 
 The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, counts hit-tested controls in every stage, and samples the same viewport canvas at Start → Draft and draft arrival. Counts distinguish the fixed shell from the inspector and launchpad interiors. It also verifies CSP, bundled fonts, guarded stages, the draft path and a 2× viewport capture capped at a 1568-pixel long edge.
 
 On Windows with an RTX 5070 Ti, the cold run took 56.13 seconds including build and packaging. The gate itself took 43.92 seconds. A warm run reused the package with a fresh profile and project and took 32.31 seconds.
+
+Run `qa:viewport` after viewport or session-action changes. The visible packaged gate compares real MCP acts with mouse input to catch handler drift. It also interrupts an in-flight camera move with trusted input to catch takeover regressions and checks selection and capture while minimized. The original viewport gate took 71.5 seconds with a prepared package and fresh profile, and 83 seconds including build and packaging, on the RTX 5070 Ti.
+
+The minimized check verifies Electron's native window state. On an isolated Windows desktop, Chromium can omit the page visibility change. In that case the QA harness supplies the hidden flag to exercise the synchronous frame path and reports that it did so.
+
+Reproduce the Windows hidden-shell issue with `pnpm --filter @irudd/desktop qa:window-shell -- $packagedExecutable $screenshotDirectory --hidden`. The hidden renderer reaches the camera and capture checks, then the ui-sdk `Character name` `setValue` step waits for the host deadline with zero completed steps and no draft request. That edit runs through the field redirect and is outside the viewport frame wait. Use the default visible mode for this gate. The minimized viewport selection and capture checks are in `qa:viewport`.

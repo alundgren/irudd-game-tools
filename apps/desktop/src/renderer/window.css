@@ -398,7 +398,6 @@ details > .shell-menu {
 }
 
 .shell-crumb,
-.shell-selection,
 .shell-handoff {
   padding: 6px 10px;
   border: 1px solid var(--edge);
@@ -406,8 +405,7 @@ details > .shell-menu {
   background: var(--s1);
 }
 
-.shell-crumb span,
-.shell-selection span {
+.shell-crumb span {
   color: var(--you);
 }
 
@@ -499,19 +497,15 @@ details > .shell-menu {
   border: 0;
 }
 
-.shell-selection,
 .shell-handoff {
   position: absolute;
-  top: 60px;
-  right: 12px;
-  display: flex;
-  gap: 8px;
-}
-
-.shell-handoff {
-  top: auto;
-  bottom: 80px;
+  z-index: 4;
+  left: calc(var(--viewport-safe-left, 0px) + 12px);
+  top: calc(var(--viewport-safe-top, 52px) + 10px);
+  max-width: min(420px, calc(var(--viewport-safe-width, 100%) - 24px));
+  border-color: var(--agent);
   color: var(--agent);
+  pointer-events: none;
 }
 
 .shell-viewport .banner {

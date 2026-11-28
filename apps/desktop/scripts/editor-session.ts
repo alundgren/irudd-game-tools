@@ -11,7 +11,11 @@ export interface Running {
   ): Promise<Buffer>;
   answerDialogs(answers: { save?: string; open?: string }): Promise<void>;
   sizeWindow(width: number, height: number): Promise<void>;
+  minimize(minimized: boolean): Promise<{ visibilityEmulated: boolean }>;
   observeReload(): Promise<() => Promise<{ requests: string[]; violations: string[] }>>;
+  pauseAfterActStep(
+    step: number,
+  ): Promise<{ wait: () => Promise<void>; resume: () => Promise<void> }>;
   close(): Promise<void>;
 }
 
@@ -179,6 +183,87 @@ export async function launchEditor(
             return violations.map(String);
           }),
         });
+      },
+      async pauseAfterActStep(step) {
+        await evaluateInMain(
+          inspector,
+          `(() => {
+          const qa = globalThis.iruddQaSession;
+          if (!qa || qa.progress) throw new Error("The session QA hook is unavailable.");
+          let signal, release;
+          const reached = new Promise(resolve => { signal = resolve; });
+          const paused = new Promise(resolve => { release = resolve; });
+          qa.progress = async (completed) => {
+            if (completed === ${step}) {
+              signal();
+              await paused;
+            }
+          };
+          globalThis.viewportProgressGate = {
+            reached,
+            resume: () => {
+              delete qa.progress;
+              delete globalThis.viewportProgressGate;
+              release();
+            }
+          };
+        })()`,
+        );
+        return {
+          async wait() {
+            assert.equal(
+              await evaluateInMain(
+                inspector,
+                `Promise.race([
+              globalThis.viewportProgressGate.reached.then(() => true),
+              new Promise(resolve => setTimeout(resolve, 8_000, false))
+            ])`,
+              ),
+              true,
+              `act reached step ${step}`,
+            );
+          },
+          async resume() {
+            await evaluateInMain(inspector, "globalThis.viewportProgressGate?.resume()");
+          },
+        };
+      },
+      async minimize(minimized) {
+        const native = await evaluateInMain(
+          inspector,
+          `(async () => {
+          const win = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith("/renderer/index.html"));
+          if (!win) throw new Error("The workshop window is unavailable.");
+          win.${minimized ? "minimize" : "restore"}();
+          for (let attempt = 0; attempt < 20; attempt++) {
+            if (win.isMinimized() === ${minimized}) return true;
+            await new Promise(resolve => setTimeout(resolve, 50));
+          }
+          return false;
+        })()`,
+        );
+        assert.equal(native, true, "Electron reported the requested native window state");
+        await page.evaluate(() => {
+          if (Object.getOwnPropertyDescriptor(document, "hidden")?.configurable)
+            Reflect.deleteProperty(document, "hidden");
+        });
+        const observed = await page
+          .waitForFunction((state) => document.hidden === state, minimized, {
+            polling: 50,
+            timeout: 600,
+          })
+          .then(
+            () => true,
+            () => false,
+          );
+        if (observed) return { visibilityEmulated: false };
+        return page.evaluate((state) => {
+          const visibilityEmulated = document.hidden !== state;
+          if (visibilityEmulated)
+            Object.defineProperty(document, "hidden", { value: state, configurable: true });
+          if (visibilityEmulated || !state) document.dispatchEvent(new Event("visibilitychange"));
+          return { visibilityEmulated };
+        }, minimized);
       },
       async close() {
         await page.evaluate(() => window.close()).catch(() => undefined);

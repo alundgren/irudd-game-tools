@@ -56,6 +56,7 @@ const emptyView: SessionView = {
   stamp: null,
   stage: null,
   selection: null,
+  highlight: null,
   camera: null,
   tool: null,
   tab: null,
@@ -156,6 +157,7 @@ interface ActiveAct {
   result: ActResult["result"];
   requests: ActResult["requests"];
   completedSteps: number;
+  viewSteps: { labels: string[]; camera: SessionView["camera"] };
   targetPartId: string | null;
 }
 
@@ -311,7 +313,15 @@ export class LiveSession {
         return false;
       if (response.value.kind === "act-progress") {
         if (active.phase !== "driving") return false;
+        const previous = active.completedSteps;
         this.progress(active, response.value.completedSteps, response.value.result);
+        const activity = response.value.activity;
+        if (activity && active.completedSteps > previous) {
+          const labels = active.viewSteps.labels;
+          if (labels.length < 8 && labels.at(-1) !== activity.label) labels.push(activity.label);
+          active.viewSteps.camera = activity.camera;
+          active.targetPartId = activity.targetPartId;
+        }
         return true;
       }
       if (active.phase !== "confirming" || !active.confirmation) return false;
@@ -427,6 +437,7 @@ export class LiveSession {
       result: null,
       requests: [],
       completedSteps: 0,
+      viewSteps: { labels: [], camera: null },
       targetPartId: focusPart(this.view),
     };
     this.activeAct = active;
@@ -709,12 +720,14 @@ export class LiveSession {
             : applied?.applied.some((value) => value.kind !== "rejected")
               ? "edit"
               : "look";
+      const steps = active.viewSteps.labels.join(" · ");
       this.record(
         active.actor,
         kind,
-        label ?? reason?.message ?? "Acted in the workshop",
+        reason?.message ?? (kind === "look" && steps ? steps : (label ?? "Acted in the workshop")),
         active.targetPartId,
         applied?.draftId ?? null,
+        kind === "look" && steps ? active.viewSteps.camera : this.view.camera,
       );
       this.changed();
     } else if (presenceChanged) this.changed();
@@ -887,6 +900,7 @@ export class LiveSession {
     label: string,
     targetPartId = focusPart(this.view),
     proposalId: string | null = null,
+    camera = this.view.camera,
   ): void {
     this.activity = [
       ...this.activity.slice(1 - activityLimit),
@@ -898,7 +912,7 @@ export class LiveSession {
         targetPartId,
         proposalId,
         revision: this.view.stamp?.revision ?? null,
-        camera: this.view.camera,
+        camera,
       },
     ];
   }
@@ -1076,7 +1090,7 @@ export class LiveSession {
         this.cancelAct(
           new SessionError(
             "PersonTookControl",
-            "The person took control. Read the workshop again before retrying.",
+            "The person is driving the workshop. Read the workshop again before retrying.",
           ),
         );
     }
