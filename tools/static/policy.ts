@@ -2,6 +2,7 @@ import { builtinModules } from "node:module";
 
 export interface ProgramPolicy {
   readonly tsconfig: string;
+  readonly jsx?: "react-jsx";
   readonly lib: RegExp;
   readonly entries?: readonly string[];
   readonly types: readonly string[];
@@ -83,6 +84,20 @@ const electronTypes = {
     /(?:^|\/)node_modules\/electron\/electron\.d\.ts\(\d+,\d+\): error TS2304: Cannot find name '(?:VideoFrame|HTMLElement|HTMLElementEventMap|EventListenerOrEventListenerObject)'\.$/,
 };
 
+const mainTypes = {
+  owner: "desktop",
+  reason:
+    "Electron 46 alpha names four browser types in its shared electron.d.ts, and @types/three names Web APIs that the creature generator's Vector3 math never touches in the main process.",
+  removal:
+    "Remove when Electron supplies main declarations that compile with Node types alone and @types/three checks under lib es2024.",
+  allowedDiagnostic: new RegExp(
+    [
+      electronTypes.allowedDiagnostic.source,
+      String.raw`(?:^|\/)node_modules\/\.pnpm\/@types\+(?:three|webxr)@[^/]+\/node_modules\/@types\/(?:three|webxr)\/[^(]+\.d\.ts\(\d+,\d+\): error TS(?:2304|2552|2749): (?:Cannot find name '[A-Za-z0-9]+'\.(?: Did you mean '[A-Za-z0-9]+'\?)?|'WebGLShader' refers to a value, but is being used as a type here\. Did you mean 'typeof WebGLShader'\?)$`,
+    ].join("|"),
+  ),
+};
+
 export const projects: readonly ProjectPolicy[] = [
   {
     dir: "packages/document",
@@ -130,8 +145,8 @@ export const projects: readonly ProjectPolicy[] = [
       { ...testProgram, lib: esAndDom, ambient: "node+dom" },
     ],
     dependencies: ["@irudd/character", "@irudd/document", "three"],
-    devDependencies: ["@playwright/test", "@types/node", "@types/three", "esbuild"],
-    entries: ["src/gate.ts"],
+    devDependencies: ["@types/node", "@types/three"],
+    entries: ["src/prepare.ts", "src/inspect.ts"],
   },
   {
     dir: "tools/static",
@@ -187,7 +202,7 @@ export const projects: readonly ProjectPolicy[] = [
     programs: [
       {
         tsconfig: "tsconfig.main.json",
-        skipLibCheck: electronTypes,
+        skipLibCheck: mainTypes,
         entries: ["src/main/main.ts", "src/main/headless.ts"],
         lib: esOnly,
         types: ["node"],
@@ -203,10 +218,18 @@ export const projects: readonly ProjectPolicy[] = [
       },
       {
         tsconfig: "tsconfig.renderer.json",
-        entries: ["src/renderer/main.ts"],
+        jsx: "react-jsx",
+        entries: ["src/renderer/main.tsx"],
         lib: esAndDom,
         types: [],
         ambient: "dom",
+      },
+      {
+        tsconfig: "tsconfig.ui-test.json",
+        jsx: "react-jsx",
+        lib: esAndDom,
+        types: ["node", "vite-plus/test"],
+        ambient: "node+dom",
       },
       { tsconfig: "scripts/tsconfig.json", lib: esAndDom, types: ["node"], ambient: "node+dom" },
       { tsconfig: "qa/tsconfig.json", lib: esAndDom, types: ["node"], ambient: "node+dom" },
@@ -216,11 +239,26 @@ export const projects: readonly ProjectPolicy[] = [
       "@irudd/workshop",
       "@irudd/character",
       "@irudd/player",
+      "@ui-sdk/core",
+      "@ui-sdk/react",
       "effect",
       "electron",
+      "react",
+      "react-dom",
       "three",
     ],
-    devDependencies: ["@types/node", "@types/three", "@playwright/test", "vite-plus"],
+    devDependencies: [
+      "@playwright/test",
+      "@testing-library/dom",
+      "@testing-library/react",
+      "@types/node",
+      "@types/react",
+      "@types/react-dom",
+      "@types/three",
+      "axe-core",
+      "jsdom",
+      "vite-plus",
+    ],
   },
   {
     dir: "apps/cli",
@@ -269,7 +307,7 @@ export const projects: readonly ProjectPolicy[] = [
 
 export const privilegedAdapters: readonly { readonly path: string; readonly reason: string }[] = [
   {
-    path: "^apps/desktop/scripts/(launch|qa|qa-player|qa-review|package|rehearse)\\.ts$",
+    path: "^apps/desktop/scripts/(launch|qa|qa-design-system|qa-player|qa-review|package|rehearse)\\.ts$",
     reason: "Build, launch and verify the desktop distribution and its installer.",
   },
   { path: "^tools/", reason: "Local tooling starts compilers and linters." },
@@ -302,7 +340,7 @@ export const bundleProbes = [
   {
     name: "renderer",
     output: "apps/desktop/dist/renderer/index.html",
-    entry: "apps/desktop/src/renderer/main.ts",
+    entry: "apps/desktop/src/renderer/main.tsx",
     allowedSource:
       /^(apps\/desktop\/src\/(renderer|shared)|packages\/(document|character|player)\/src)\//,
   },
@@ -334,7 +372,7 @@ export const packagedBundleProbes = [
     output: "apps/desktop/dist/clients/irudd-host.mjs",
     entry: "apps/desktop/src/main/headless.ts",
     allowedSource:
-      /^(?:packages\/(?:document|workshop|hosts)\/src\/|packages\/character\/src\/(?:human\/|creature\/(?:generator|index|draw|body|forms)\.ts$|library\/anchors\.ts$|random\.ts$|(?:assets|paint\/(?:repaint|art-fit|panel|trace-build|trace))\.ts$)|apps\/desktop\/src\/main\/(?:headless|human|art)\.ts$)/,
+      /^(?:packages\/(?:document|workshop|hosts)\/src\/|packages\/character\/src\/(?:human\/|creature\/(?:(?:generator|index|draw|body|forms)\.ts$|plan\/[a-z-]+\.ts$)|rig\/chain-reach\.ts$|surfaces\/(?:wing|plate-shape|sweep)\.ts$|library\/anchors\.ts$|random\.ts$|(?:assets|paint\/(?:repaint|art-fit|panel|trace-build|trace))\.ts$)|apps\/desktop\/src\/main\/(?:headless|human|art)\.ts$)/,
   },
   {
     name: "activate",

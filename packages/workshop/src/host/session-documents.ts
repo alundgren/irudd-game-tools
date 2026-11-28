@@ -96,6 +96,11 @@ export async function applySessionDocuments(
     );
   for (const { command } of commands) {
     if (command.type !== "proposal.refine") continue;
+    if (newDraft && command.content.kind === "draft-ops")
+      throw new SessionError(
+        "InvalidArgument",
+        "Starting a fresh draft needs edits or replacement content prepared against the document.",
+      );
     const own = ownDrafts.find((draft) => draft.id === command.proposal);
     if (!own)
       throw new SessionError(
@@ -123,24 +128,26 @@ export async function applySessionDocuments(
       const content =
         command.type === "edit" ? ({ kind: "ops", ops: command.ops } as const) : command.content;
       const summary = command.summary ?? "Workshop edit";
-      next = draft
-        ? {
-            type: "proposal.refine",
-            proposal: draft.id,
-            version: draft.version,
-            content,
-            summary,
-            ...(replace ? {} : { accumulate: true }),
-          }
-        : {
-            type: "proposal.create",
-            proposal:
-              command.type === "proposal.create"
-                ? command.proposal
-                : `prop-session-${randomUUID()}`,
-            content,
-            summary,
-          };
+      if (draft) {
+        next = {
+          type: "proposal.refine",
+          proposal: draft.id,
+          version: draft.version,
+          content,
+          summary,
+          ...(replace ? {} : { accumulate: true }),
+        };
+      } else {
+        if (content.kind === "draft-ops")
+          throw new SessionError("SessionDraftConflict", "Draft operations need an open draft.");
+        next = {
+          type: "proposal.create",
+          proposal:
+            command.type === "proposal.create" ? command.proposal : `prop-session-${randomUUID()}`,
+          content,
+          summary,
+        };
+      }
     }
     const result = await apply(
       {

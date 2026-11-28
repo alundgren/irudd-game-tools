@@ -4,8 +4,11 @@
     <meta charset="utf-8" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src blob:"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self' blob: data:; worker-src blob:"
     />
+    <meta property="csp-nonce" />
+    <link rel="stylesheet" href="./fonts/fonts.css" />
+    <link rel="stylesheet" href="./panels/reference-room.css" />
     <title>Irudd Workshop</title>
   </head>
   <body>
@@ -136,6 +139,12 @@
           <div id="properties"></div>
           <details id="study-shelf">
             <summary>Reference studies</summary>
+            <a id="study-source" target="_blank" rel="noopener" hidden
+              >View the original body scan</a
+            >
+            <a id="study-rig" href="./rig-study.html" target="_blank" rel="noopener" hidden
+              >Compare the editable torso with a rigged 3D reference</a
+            >
             <select id="study-choice" aria-label="Reference study"></select
             ><button id="open-study">Open study</button>
           </details>
@@ -276,7 +285,7 @@
             </button>
           </div>
           <div class="display-controls" role="group" aria-label="Camera angle">
-            <button id="camera-front">Front</button>
+            <button id="camera-front">Front</button><button id="camera-portrait">Portrait</button>
             <button id="camera-side">Side</button>
             <button id="camera-back">Back</button>
             <button id="camera-threequarter">Three-quarter</button>
@@ -287,6 +296,7 @@
           <div id="proposals"></div>
           <label>Variation name<input id="variation-name" maxlength="120" /></label
           ><button id="save-variation">Keep current variation</button>
+          <div id="alternate-shelf"></div>
         </section>
         <section>
           <h2>History</h2>
@@ -337,6 +347,6 @@
       <span id="update" class="update" hidden></span>
       <span id="status-right"></span>
     </footer>
-    <script type="module" src="./main.ts"></script>
+    <script type="module" src="./main.tsx"></script>
   </body>
 </html>

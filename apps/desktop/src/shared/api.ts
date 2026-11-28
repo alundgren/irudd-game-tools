@@ -161,6 +161,7 @@ export type CharacterFileOutcome =
   | {
       readonly ok: true;
       readonly action: "opened";
+      readonly document?: unknown;
       readonly name: string;
       readonly documentId: string;
       readonly label: string;
@@ -191,17 +192,20 @@ export interface DesktopApi extends SessionApi {
   openProject(directory?: string): Promise<ProjectState>;
   createProject(kind?: "untitled"): Promise<ProjectState>;
   call(method: WindowMethod, params: unknown): Promise<CallOutcome>;
+  onTorsoStudy(listener: () => void): () => void;
   onCommit(listener: (notice: CommitNotice) => void): () => void;
   onSteer(listener: (notice: SteerNotice) => void): () => void;
   library(): Promise<ReadonlyArray<LibraryEntry>>;
   bundledImage(digest: string): Promise<Uint8Array>;
+  referenceModels(): Promise<string[]>;
+  referenceModel(id: string): Promise<Uint8Array>;
   humanPack(file: string): Promise<Uint8Array>;
   readLibrary(id: string): Promise<LibraryFile | null>;
   openGlb(): Promise<LibraryFile | null>;
   saveExport(request: ExportRequest): Promise<LibraryEntry>;
   saveInspection(request: InspectionSave): Promise<string>;
   saveCharacter(documentId: string): Promise<CharacterFileOutcome>;
-  openCharacter(): Promise<CharacterFileOutcome>;
+  openCharacter(donor?: boolean): Promise<CharacterFileOutcome>;
   update(action: UpdateAction): Promise<UpdateStatus>;
   onUpdate(listener: (status: UpdateStatus) => void): () => void;
 }
@@ -210,10 +214,11 @@ export type PreloadApi = {
   readonly [
     K in Exclude<
       keyof DesktopApi,
-      "onSessionEvent" | "onSessionRequest" | "onCommit" | "onSteer" | "onUpdate"
+      "onSessionEvent" | "onSessionRequest" | "onCommit" | "onSteer" | "onUpdate" | "onTorsoStudy"
     >
   ]: (...args: Parameters<DesktopApi[K]>) => Promise<unknown>;
 } & Pick<SessionApi, "onSessionEvent" | "onSessionRequest"> & {
+    readonly onTorsoStudy: (listener: () => void) => () => void;
     readonly onCommit: (listener: (notice: unknown) => void) => () => void;
     readonly onSteer: (listener: (notice: unknown) => void) => () => void;
     readonly onUpdate: (listener: (status: unknown) => void) => () => void;
@@ -226,6 +231,7 @@ export const channels = {
   openProject: "workshop:open-project",
   createProject: "workshop:create-project",
   call: "workshop:call",
+  torsoStudy: "workshop:torso-study",
   commit: "workshop:commit",
   steer: "workshop:steer",
   sessionReady: "workshop:session-ready",
@@ -235,6 +241,8 @@ export const channels = {
   sessionRequest: "workshop:session-request",
   library: "workshop:library",
   bundledImage: "workshop:bundled-image",
+  referenceModels: "workshop:reference-models",
+  referenceModel: "workshop:reference-model",
   humanPack: "workshop:human-pack",
   readLibrary: "workshop:read-library",
   openGlb: "workshop:open-glb",

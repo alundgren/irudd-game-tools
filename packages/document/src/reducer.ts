@@ -377,17 +377,14 @@ function proposalTarget(
   base: CharacterDocument,
   content: ProposalContent,
   env: Environment,
+  startingDocument = base,
   previous?: Proposal,
 ):
   | { readonly ok: true; readonly changes: ReadonlyArray<Change> }
   | { readonly ok: false; readonly diagnostics: ReadonlyArray<Diagnostic> } {
-  const preview = previous
-    ? applyChanges(base, previous.changes)
-    : ({ ok: true, value: base } as const);
-  if (!preview.ok) return { ok: false, diagnostics: preview.diagnostics };
   let candidate: CharacterDocument;
   if (content.kind === "ops") {
-    const applied = applyOperations(preview.value, content.ops, context(state, envelope, env));
+    const applied = applyOperations(startingDocument, content.ops, context(state, envelope, env));
     if (!applied.ok) return { ok: false, diagnostics: applied.diagnostics };
     candidate = applied.value;
   } else {
@@ -408,7 +405,7 @@ function proposalTarget(
       const incoming = diff(base, candidate).filter(
         (change) => !alreadyDrafted.has(canonicalJson(change)),
       );
-      const merged = applyChanges(preview.value, incoming);
+      const merged = applyChanges(startingDocument, incoming);
       if (!merged.ok) return { ok: false, diagnostics: merged.diagnostics };
       candidate = merged.value;
     }
@@ -694,8 +691,25 @@ export function reduce(state: DocumentState, input: unknown, env: Environment): 
       const base = documentAtRevision(state, envelope.expectedRevision);
       if (!base)
         return rejectOne(state, "unknown-revision", ["expectedRevision"], "Unknown base revision.");
+      const applyingToDraft = c.content.kind === "draft-ops";
       const accumulated = c.type === "proposal.refine" && c.accumulate ? existing : undefined;
-      const target = proposalTarget(state, envelope, base, c.content, env, accumulated);
+      if (
+        applyingToDraft &&
+        !accumulated &&
+        (!existing || existing.baseRevision !== envelope.expectedRevision)
+      )
+        return rejectOne(
+          state,
+          "stale-revision",
+          ["expectedRevision"],
+          "Use the base revision of the proposal being refined.",
+        );
+      const previous = accumulated ?? (applyingToDraft ? existing : undefined);
+      const prior = previous ? applyChanges(base, previous.changes) : undefined;
+      if (prior && !prior.ok) return reject(state, prior.diagnostics);
+      const content =
+        c.content.kind === "draft-ops" ? { kind: "ops" as const, ops: c.content.ops } : c.content;
+      const target = proposalTarget(state, envelope, base, content, env, prior?.value, accumulated);
       if (!target.ok) return reject(state, target.diagnostics);
       const proposal: Proposal = {
         id: c.proposal,

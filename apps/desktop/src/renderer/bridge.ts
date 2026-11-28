@@ -122,6 +122,7 @@ export function bridge(): DesktopApi {
       check(await api.sessionRespond(response), isBoolean, "session response acknowledgment"),
     onSessionEvent: (listener) => api.onSessionEvent(listener),
     onSessionRequest: (listener) => api.onSessionRequest(listener),
+    onTorsoStudy: (listener) => api.onTorsoStudy(listener),
     onCommit: (listener) =>
       api.onCommit((notice) => {
         if (isNotice(notice)) listener(notice);
@@ -142,6 +143,18 @@ export function bridge(): DesktopApi {
         (v): v is Uint8Array => v instanceof Uint8Array,
         "bundled image",
       ),
+    referenceModels: async () =>
+      check(
+        await api.referenceModels(),
+        (v): v is string[] => Array.isArray(v) && v.every((id) => typeof id === "string"),
+        "reference catalogue",
+      ),
+    referenceModel: async (id) =>
+      check(
+        await api.referenceModel(id),
+        (v): v is Uint8Array => v instanceof Uint8Array,
+        "reference mesh",
+      ),
     humanPack: async (file) =>
       check(await api.humanPack(file), (v): v is Uint8Array => v instanceof Uint8Array, "pack"),
     readLibrary: async (id) =>
@@ -157,8 +170,8 @@ export function bridge(): DesktopApi {
       check(await api.saveInspection(request), (v): v is string => typeof v === "string", "path"),
     saveCharacter: async (documentId) =>
       check(await api.saveCharacter(documentId), isCharacterOutcome, "character save"),
-    openCharacter: async () =>
-      check(await api.openCharacter(), isCharacterOutcome, "character open"),
+    openCharacter: async (donor) =>
+      check(await api.openCharacter(donor), isCharacterOutcome, "character open"),
     update: async (action) => check(await api.update(action), isUpdate, "update status"),
     onUpdate: (listener) =>
       api.onUpdate((status) => {

@@ -196,7 +196,11 @@ export const methodParams = {
     by: Schema.optionalKey(Schema.Literals(["human", "agent"])),
   }),
   diff: Schema.Struct({ documentId: DocumentId, from: Revision, to: Revision }),
-  draft: Schema.Struct({ documentId: DocumentId, proposalId: ProposalId }),
+  draft: Schema.Struct({
+    documentId: DocumentId,
+    proposalId: ProposalId,
+    version: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
+  }),
   receipt: Schema.Struct({ documentId: DocumentId, requestId: RequestId }),
   apply: Schema.Struct({ request: JsonValue }),
   start: Schema.Struct({
@@ -220,6 +224,7 @@ export const methodParams = {
   "pair.revoke": Schema.Struct({ agent: AgentId }),
   verify: Empty,
   "document.save": Schema.Struct({ documentId: DocumentId, path: FilePath }),
+  "document.donor": Schema.Struct({ path: FilePath }),
   "document.open": Schema.Struct({ path: FilePath }),
   ...steeringParams,
   ...reviewParams,
@@ -345,6 +350,10 @@ export interface MethodResults extends ReviewMethodResults, ArtMethodResults, Se
   readonly "pair.revoke": { readonly agent: string; readonly revoked: boolean };
   readonly verify: VerifyReport;
   readonly "document.save": CharacterSaveReport;
+  readonly "document.donor": {
+    readonly document: import("@irudd/document").CharacterDocument;
+    readonly revision: number;
+  };
   readonly "document.open": ImportReport;
   readonly "recipient.bind": Recipient;
   readonly "recipient.unbind": { readonly agent: string; readonly unbound: boolean };

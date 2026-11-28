@@ -97,11 +97,17 @@ const cleanFiles: Files = {
     { lib: ["es2024"], types: ["node"], skipLibCheck: true },
     ["src/preload"],
   ),
-  "apps/desktop/tsconfig.renderer.json": tsconfig({ lib: ["es2024", "dom"], types: [] }, [
-    "src/renderer",
-  ]),
+  "apps/desktop/tsconfig.renderer.json": tsconfig(
+    { jsx: "react-jsx", lib: ["es2024", "dom"], types: [] },
+    ["src/renderer"],
+  ),
+  "apps/desktop/tsconfig.ui-test.json": tsconfig(
+    { jsx: "react-jsx", lib: ["es2024", "dom"], types: ["node", "vite-plus/test"] },
+    ["test/ui"],
+  ),
+  "apps/desktop/test/ui/controls.test.tsx": "export {};\n",
   "apps/desktop/src/preload/preload.ts": "export {};\n",
-  "apps/desktop/src/renderer/main.ts": "export {};\n",
+  "apps/desktop/src/renderer/main.tsx": "export {};\n",
   "apps/desktop/src/main/headless.ts": "export {};\n",
   "apps/desktop/src/main/main.ts":
     'import { platform } from "node:os";\n\nexport const describe = (): string => platform();\n',
@@ -469,6 +475,11 @@ const scenarios: readonly Scenario[] = [
       step: "types",
       pattern: /generateTrace is outside the read-only compiler option policy/,
     },
+  },
+  {
+    name: "jsx outside the desktop UI",
+    files: { "packages/document/tsconfig.json": docTs({ jsx: "react-jsx" }) },
+    expect: { step: "types", pattern: /jsx is only allowed in desktop UI programs/ },
   },
   {
     name: "replacement standard libraries",

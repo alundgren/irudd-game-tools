@@ -1,0 +1,63 @@
+@font-face {
+  font-family: Bungee;
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("./bungee-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: Barlow;
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+  src: url("./barlow-400.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: Barlow;
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+  src: url("./barlow-500.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: Barlow;
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("./barlow-600.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: Barlow;
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("./barlow-700.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("./barlow-condensed-600.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Barlow Condensed";
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+  src: url("./barlow-condensed-700.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-weight: 400 600;
+  font-style: normal;
+  font-display: swap;
+  src: url("./jetbrains-mono-400-600.woff2") format("woff2");
+}

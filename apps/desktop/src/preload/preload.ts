@@ -26,6 +26,13 @@ const api: PreloadApi = {
   sessionRespond: (response) => invoke(channels.sessionRespond, response),
   onSessionEvent: (listener) => listen(channels.sessionEvent, listener),
   onSessionRequest: (listener) => listen(channels.sessionRequest, listener),
+  onTorsoStudy(listener) {
+    const notify = () => listener();
+    ipcRenderer.on(channels.torsoStudy, notify);
+    return () => {
+      ipcRenderer.removeListener(channels.torsoStudy, notify);
+    };
+  },
   onCommit(listener) {
     const forward = (_event: unknown, notice: unknown): void => listener(notice);
     ipcRenderer.on(channels.commit, forward);
@@ -42,13 +49,15 @@ const api: PreloadApi = {
   },
   library: () => invoke(channels.library),
   bundledImage: (digest) => invoke(channels.bundledImage, digest),
+  referenceModels: () => invoke(channels.referenceModels),
+  referenceModel: (id) => invoke(channels.referenceModel, id),
   humanPack: (file) => invoke(channels.humanPack, file),
   readLibrary: (id) => invoke(channels.readLibrary, id),
   openGlb: () => invoke(channels.openGlb),
   saveExport: (request) => invoke(channels.saveExport, request),
   saveInspection: (request) => invoke(channels.saveInspection, request),
   saveCharacter: (documentId) => invoke(channels.saveCharacter, documentId),
-  openCharacter: () => invoke(channels.openCharacter),
+  openCharacter: (donor) => invoke(channels.openCharacter, donor),
   update: (action) => invoke(channels.update, action),
   onUpdate(listener) {
     const forward = (_event: unknown, status: unknown): void => listener(status);

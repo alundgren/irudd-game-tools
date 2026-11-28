@@ -1,0 +1,752 @@
+{
+  "measuredCommit": "5666d316c8ab12b3b40854a3dff301b50da6d6d8",
+  "desktopBuild": "5666d316c8ab12b3b40854a3dff301b50da6d6d8",
+  "toolset": "baseline",
+  "claudeVersion": "2.1.332 (Claude Code)",
+  "model": "claude-sonnet-4-6",
+  "effort": "low",
+  "maxTurns": 12,
+  "timeoutMs": 180000,
+  "startedAt": "2026-11-28T08:03:47.505Z",
+  "repetitions": 3,
+  "system": "You are assisting a person in Irudd Workshop. Use only the provided workshop MCP tools. Finish the requested task using the workshop when supported. Be concise and say which steps you could complete. Use a side view for the tail and a front view for the shoulder. For review renders use clay, 512 by 512 CSS pixels, pixel ratio 2, studio lighting and animation time 0 (rest pose).",
+  "settings": {
+    "disableAllHooks": true,
+    "autoMemoryEnabled": false
+  },
+  "claudeArgs": [
+    "-p",
+    "--verbose",
+    "--output-format",
+    "stream-json",
+    "--model",
+    "claude-sonnet-4-6",
+    "--effort",
+    "low",
+    "--max-turns",
+    "12",
+    "--no-session-persistence",
+    "--disable-slash-commands",
+    "--setting-sources",
+    "",
+    "--exclude-dynamic-system-prompt-sections",
+    "--system-prompt",
+    "You are assisting a person in Irudd Workshop. Use only the provided workshop MCP tools. Finish the requested task using the workshop when supported. Be concise and say which steps you could complete. Use a side view for the tail and a front view for the shoulder. For review renders use clay, 512 by 512 CSS pixels, pixel ratio 2, studio lighting and animation time 0 (rest pose).",
+    "--strict-mcp-config",
+    "--tools",
+    "",
+    "--allowedTools",
+    "mcp__irudd__*",
+    "--settings",
+    "<settings.json>",
+    "--mcp-config",
+    "<mcp.json>",
+    "--",
+    "<task prompt>"
+  ],
+  "environment": {
+    "platform": "win32",
+    "node": "v26.13.1",
+    "ENABLE_TOOL_SEARCH": "false"
+  },
+  "result": "passed",
+  "blocker": null,
+  "tasks": [
+    {
+      "id": "tail",
+      "starter": "frame-creature",
+      "seed": 42,
+      "prompt": "Make the tail 20% longer and show it from the side.",
+      "runs": [
+        {
+          "repetition": 1,
+          "profile": "cold",
+          "renderer": {
+            "vendor": "",
+            "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+            "software": false
+          },
+          "setupMs": 4364,
+          "claudeMs": 27670,
+          "exitCode": 0,
+          "transcript": "tail-1.jsonl",
+          "transcriptSha256": "5604cffec02a6a0dab64da7c369eee303a4e0492743781ddce9d2f9575f173ad",
+          "resultSubtype": "success",
+          "toolCalls": 6,
+          "toolNames": [
+            "mcp__irudd__read_inbox",
+            "mcp__irudd__list_documents",
+            "mcp__irudd__read_document",
+            "mcp__irudd__edit_document",
+            "mcp__irudd__edit_document",
+            "mcp__irudd__inspect_character"
+          ],
+          "inputTokens": 72471,
+          "outputTokens": 1324,
+          "verified": {
+            "extended": true,
+            "sideShown": true
+          },
+          "completed": true,
+          "wallMs": 32232,
+          "observations": {
+            "images": [
+              {
+                "documentId": "doc-benchmark",
+                "revision": 2,
+                "view": "side",
+                "width": 1024,
+                "height": 1024,
+                "software": false
+              }
+            ],
+            "host": {
+              "before": 0.594216,
+              "after": 0.7130592,
+              "byAgent": true,
+              "revision": 2
+            }
+          },
+          "assistantModels": [
+            "claude-sonnet-4-6"
+          ],
+          "freshInputTokens": 8,
+          "cacheWriteInputTokens": 18463,
+          "cacheReadInputTokens": 54000,
+          "auxiliaryUsage": {
+            "claude-haiku-5-5": {
+              "freshInputTokens": 1181,
+              "cacheWriteInputTokens": 0,
+              "cacheReadInputTokens": 0,
+              "inputTokens": 1181,
+              "outputTokens": 16
+            }
+          },
+          "totalCostUsd": 0.1469881
+        },
+        {
+          "repetition": 2,
+          "profile": "warm",
+          "renderer": {
+            "vendor": "",
+            "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+            "software": false
+          },
+          "setupMs": 8761,
+          "claudeMs": 33166,
+          "exitCode": 0,
+          "transcript": "tail-2.jsonl",
+          "transcriptSha256": "1e37de6634b389b84ce659c217014d1331eaa4b367a5dc232979613a1628f4a5",
+          "resultSubtype": "success",
+          "toolCalls": 6,
+          "toolNames": [
+            "mcp__irudd__read_inbox",
+            "mcp__irudd__list_documents",
+            "mcp__irudd__read_document",
+            "mcp__irudd__edit_document",
+            "mcp__irudd__edit_document",
+            "mcp__irudd__inspect_character"
+          ],
+          "inputTokens": 72179,
+          "outputTokens": 1219,
+          "verified": {
+            "extended": true,
+            "sideShown": true
+          },
+          "completed": true,
+          "wallMs": 42220,
+          "observations": {
+            "images": [
+              {
+                "documentId": "doc-benchmark",
+                "revision": 2,
+                "view": "side",
+                "width": 1024,
+                "height": 1024,
+                "software": false
+              }
+            ],
+            "host": {
+              "before": 0.594216,
+              "after": 0.7130592,
+              "byAgent": true,
+              "revision": 2
+            }
+          },
+          "assistantModels": [
+            "claude-sonnet-4-6"
+          ],
+          "freshInputTokens": 8,
+          "cacheWriteInputTokens": 10443,
+          "cacheReadInputTokens": 61728,
+          "auxiliaryUsage": {
+            "claude-haiku-5-5": {
+              "freshInputTokens": 1181,
+              "cacheWriteInputTokens": 0,
+              "cacheReadInputTokens": 0,
+              "inputTokens": 1181,
+              "outputTokens": 16
+            }
+          },
+          "totalCostUsd": 0.09961149999999999
+        },
+        {
+          "repetition": 3,
+          "profile": "warm",
+          "renderer": {
+            "vendor": "",
+            "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+            "software": false
+          },
+          "setupMs": 7572,
+          "claudeMs": 30680,
+          "exitCode": 0,
+          "transcript": "tail-3.jsonl",
+          "transcriptSha256": "9696bd9f8ba0d04af1dbb3493c66ae20ccda83a0709bfd44247cacb2b15a1a21",
+          "resultSubtype": "success",
+          "toolCalls": 7,
+          "toolNames": [
+            "mcp__irudd__read_inbox",
+            "mcp__irudd__list_documents",
+            "mcp__irudd__read_document",
+            "mcp__irudd__edit_document",
+            "mcp__irudd__edit_document",
+            "mcp__irudd__edit_document",
+            "mcp__irudd__inspect_character"
+          ],
+          "inputTokens": 85139,
+          "outputTokens": 1305,
+          "verified": {
+            "extended": true,
+            "sideShown": true
+          },
+          "completed": true,
+          "wallMs": 40340,
+          "observations": {
+            "images": [
+              {
+                "documentId": "doc-benchmark",
+                "revision": 2,
+                "view": "side",
+                "width": 1024,
+                "height": 1024,
+                "software": false
+              }
+            ],
+            "host": {
+              "before": 0.594216,
+              "after": 0.7130592,
+              "byAgent": true,
+              "revision": 2
+            }
+          },
+          "assistantModels": [
+            "claude-sonnet-4-6"
+          ],
+          "freshInputTokens": 9,
+          "cacheWriteInputTokens": 10716,
+          "cacheReadInputTokens": 74414,
+          "auxiliaryUsage": {
+            "claude-haiku-5-5": {
+              "freshInputTokens": 1181,
+              "cacheWriteInputTokens": 0,
+              "cacheReadInputTokens": 0,
+              "inputTokens": 1181,
+              "outputTokens": 16
+            }
+          },
+          "totalCostUsd": 0.1063483
+        }
+      ],
+      "medians": {
+        "toolCalls": 6,
+        "freshInputTokens": 8,
+        "cacheWriteInputTokens": 10716,
+        "cacheReadInputTokens": 61728,
+        "inputTokens": 72471,
+        "outputTokens": 1305,
+        "setupMs": 7572,
+        "claudeMs": 30680,
+        "wallMs": 40340,
+        "completed": 1,
+        "criteria": {
+          "extended": {
+            "passed": 3,
+            "trials": 3
+          },
+          "sideShown": {
+            "passed": 3,
+            "trials": 3
+          }
+        }
+      },
+      "completions": 3
+    },
+    {
+      "id": "shoulder",
+      "starter": "figure-runner",
+      "edit": {
+        "op": "part.transform",
+        "part": "p-left-upper-arm",
+        "translate": [
+          0.22,
+          0,
+          0
+        ]
+      },
+      "prompt": "Find why the left shoulder shows a gap and point at it in the workshop.",
+      "runs": [
+        {
+          "repetition": 1,
+          "profile": "cold",
+          "renderer": {
+            "vendor": "",
+            "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+            "software": false
+          },
+          "setupMs": 5762,
+          "claudeMs": 48145,
+          "exitCode": 0,
+          "transcript": "shoulder-1.jsonl",
+          "transcriptSha256": "3f64b14b305bf087986706285d15d3c5e3c3a1c70e288d5fc02540586efa51a9",
+          "resultSubtype": "success",
+          "toolCalls": 8,
+          "toolNames": [
+            "mcp__irudd__read_inbox",
+            "mcp__irudd__list_documents",
+            "mcp__irudd__inspect_character",
+            "mcp__irudd__read_document",
+            "mcp__irudd__workshop_status",
+            "mcp__irudd__read_changes",
+            "mcp__irudd__propose_change",
+            "mcp__irudd__propose_change"
+          ],
+          "inputTokens": 150859,
+          "outputTokens": 1945,
+          "verified": {
+            "diagnosis": true,
+            "pinned": false
+          },
+          "completed": false,
+          "wallMs": 54085,
+          "observations": {
+            "host": {}
+          },
+          "assistantModels": [
+            "claude-sonnet-4-6"
+          ],
+          "freshInputTokens": 9,
+          "cacheWriteInputTokens": 21674,
+          "cacheReadInputTokens": 129176,
+          "auxiliaryUsage": {
+            "claude-haiku-5-5": {
+              "freshInputTokens": 1188,
+              "cacheWriteInputTokens": 0,
+              "cacheReadInputTokens": 0,
+              "inputTokens": 1188,
+              "outputTokens": 21
+            }
+          },
+          "totalCostUsd": 0.1981281
+        },
+        {
+          "repetition": 2,
+          "profile": "warm",
+          "renderer": {
+            "vendor": "",
+            "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+            "software": false
+          },
+          "setupMs": 10104,
+          "claudeMs": 43909,
+          "exitCode": 0,
+          "transcript": "shoulder-2.jsonl",
+          "transcriptSha256": "3041ac0a2d4f5acb14a98a2280c45c36d822ac314bd16580e02a3f7395f919cb",
+          "resultSubtype": "success",
+          "toolCalls": 6,
+          "toolNames": [
+            "mcp__irudd__read_inbox",
+            "mcp__irudd__list_documents",
+            "mcp__irudd__inspect_character",
+            "mcp__irudd__read_document",
+            "mcp__irudd__workshop_status",
+            "mcp__irudd__read_changes"
+          ],
+          "inputTokens": 119450,
+          "outputTokens": 1105,
+          "verified": {
+            "diagnosis": true,
+            "pinned": false
+          },
+          "completed": false,
+          "wallMs": 58903,
+          "observations": {
+            "host": {}
+          },
+          "assistantModels": [
+            "claude-sonnet-4-6"
+          ],
+          "freshInputTokens": 8,
+          "cacheWriteInputTokens": 18767,
+          "cacheReadInputTokens": 100675,
+          "auxiliaryUsage": {
+            "claude-haiku-5-5": {
+              "freshInputTokens": 1188,
+              "cacheWriteInputTokens": 0,
+              "cacheReadInputTokens": 0,
+              "inputTokens": 1188,
+              "outputTokens": 17
+            }
+          },
+          "totalCostUsd": 0.1595308
+        },
+        {
+          "repetition": 3,
+          "profile": "warm",
+          "renderer": {
+            "vendor": "",
+            "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+            "software": false
+          },
+          "setupMs": 11069,
+          "claudeMs": 40384,
+          "exitCode": 0,
+          "transcript": "shoulder-3.jsonl",
+          "transcriptSha256": "f419958b25d8557e20ff9e6e8507f24e52fb780e93af82a34fd70e41a6fe1121",
+          "resultSubtype": "success",
+          "toolCalls": 6,
+          "toolNames": [
+            "mcp__irudd__read_inbox",
+            "mcp__irudd__list_documents",
+            "mcp__irudd__inspect_character",
+            "mcp__irudd__read_document",
+            "mcp__irudd__workshop_status",
+            "mcp__irudd__read_changes"
+          ],
+          "inputTokens": 122334,
+          "outputTokens": 1038,
+          "verified": {
+            "diagnosis": true,
+            "pinned": false
+          },
+          "completed": false,
+          "wallMs": 64827,
+          "observations": {
+            "host": {}
+          },
+          "assistantModels": [
+            "claude-sonnet-4-6"
+          ],
+          "freshInputTokens": 8,
+          "cacheWriteInputTokens": 19448,
+          "cacheReadInputTokens": 102878,
+          "auxiliaryUsage": {
+            "claude-haiku-5-5": {
+              "freshInputTokens": 1188,
+              "cacheWriteInputTokens": 0,
+              "cacheReadInputTokens": 0,
+              "inputTokens": 1188,
+              "outputTokens": 21
+            }
+          },
+          "totalCostUsd": 0.1632747
+        }
+      ],
+      "medians": {
+        "toolCalls": 6,
+        "freshInputTokens": 8,
+        "cacheWriteInputTokens": 19448,
+        "cacheReadInputTokens": 102878,
+        "inputTokens": 122334,
+        "outputTokens": 1105,
+        "setupMs": 10104,
+        "claudeMs": 43909,
+        "wallMs": 58903,
+        "completed": 0,
+        "criteria": {
+          "diagnosis": {
+            "passed": 3,
+            "trials": 3
+          },
+          "pinned": {
+            "passed": 0,
+            "trials": 3
+          }
+        }
+      },
+      "completions": 0
+    },
+    {
+      "id": "selected-part",
+      "starter": "frame-creature",
+      "seed": 17,
+      "selectLabel": "Neck",
+      "steering": "Rename the selected part to “Guide”.",
+      "prompt": "Apply the selected-part request I sent you in the workshop.",
+      "runs": [
+        {
+          "repetition": 1,
+          "profile": "cold",
+          "renderer": {
+            "vendor": "",
+            "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+            "software": false
+          },
+          "setupMs": 5714,
+          "claudeMs": 32436,
+          "exitCode": 0,
+          "transcript": "selected-part-1.jsonl",
+          "transcriptSha256": "cddaa2d3652220db70f3d8d36b30552333ab38905825e68a6610d1a3747c8121",
+          "resultSubtype": "success",
+          "toolCalls": 4,
+          "toolNames": [
+            "mcp__irudd__read_inbox",
+            "mcp__irudd__read_document",
+            "mcp__irudd__ack_steering",
+            "mcp__irudd__read_changes"
+          ],
+          "inputTokens": 42397,
+          "outputTokens": 1665,
+          "verified": {
+            "acked": true,
+            "renamed": false,
+            "applied": false
+          },
+          "completed": false,
+          "wallMs": 39581,
+          "observations": {
+            "host": {
+              "byAgent": false,
+              "selectedPartLabel": "Neck",
+              "steeringStatus": "acknowledged",
+              "acknowledged": true
+            }
+          },
+          "steeringRoute": {
+            "transport": "inbox",
+            "host": "claude-code",
+            "environment": "local"
+          },
+          "assistantModels": [
+            "claude-sonnet-4-6"
+          ],
+          "freshInputTokens": 6,
+          "cacheWriteInputTokens": 6449,
+          "cacheReadInputTokens": 35942,
+          "auxiliaryUsage": {
+            "claude-haiku-5-5": {
+              "freshInputTokens": 1183,
+              "cacheWriteInputTokens": 0,
+              "cacheReadInputTokens": 0,
+              "inputTokens": 1183,
+              "outputTokens": 19
+            }
+          },
+          "totalCostUsd": 0.0745974
+        },
+        {
+          "repetition": 2,
+          "profile": "warm",
+          "renderer": {
+            "vendor": "",
+            "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+            "software": false
+          },
+          "setupMs": 12749,
+          "claudeMs": 46232,
+          "exitCode": 0,
+          "transcript": "selected-part-2.jsonl",
+          "transcriptSha256": "29d83b0ad674e2481e288b139101a12c5649cd38f8c8bcda34008111e1f1ab88",
+          "resultSubtype": "success",
+          "toolCalls": 4,
+          "toolNames": [
+            "mcp__irudd__read_inbox",
+            "mcp__irudd__read_document",
+            "mcp__irudd__ack_steering",
+            "mcp__irudd__read_changes"
+          ],
+          "inputTokens": 41783,
+          "outputTokens": 1408,
+          "verified": {
+            "acked": false,
+            "renamed": false,
+            "applied": false
+          },
+          "completed": false,
+          "wallMs": 64471,
+          "observations": {
+            "host": {
+              "byAgent": false,
+              "selectedPartLabel": "Neck",
+              "steeringStatus": "inbox-only",
+              "acknowledged": false
+            }
+          },
+          "steeringRoute": {
+            "transport": "inbox",
+            "host": "claude-code",
+            "environment": "local"
+          },
+          "assistantModels": [
+            "claude-sonnet-4-6"
+          ],
+          "freshInputTokens": 6,
+          "cacheWriteInputTokens": 4958,
+          "cacheReadInputTokens": 36819,
+          "auxiliaryUsage": {
+            "claude-haiku-5-5": {
+              "freshInputTokens": 1183,
+              "cacheWriteInputTokens": 0,
+              "cacheReadInputTokens": 0,
+              "inputTokens": 1183,
+              "outputTokens": 19
+            }
+          },
+          "totalCostUsd": 0.062059500000000004
+        },
+        {
+          "repetition": 3,
+          "profile": "warm",
+          "renderer": {
+            "vendor": "",
+            "renderer": "ANGLE (NVIDIA, NVIDIA GeForce RTX 5070 Ti (0x00002C05) Direct3D11 vs_5_0 ps_5_0, D3D11)",
+            "webgl": "WebGL 2.0 (OpenGL ES 3.0 Chromium)",
+            "software": false
+          },
+          "setupMs": 10856,
+          "claudeMs": 43696,
+          "exitCode": 0,
+          "transcript": "selected-part-3.jsonl",
+          "transcriptSha256": "0dd558b202cd2bdceb5deec4f35671b68e04f0637adb7dad06dc699fbe169727",
+          "resultSubtype": "success",
+          "toolCalls": 3,
+          "toolNames": [
+            "mcp__irudd__read_inbox",
+            "mcp__irudd__read_document",
+            "mcp__irudd__read_changes"
+          ],
+          "inputTokens": 41301,
+          "outputTokens": 1760,
+          "verified": {
+            "acked": false,
+            "renamed": false,
+            "applied": false
+          },
+          "completed": false,
+          "wallMs": 54711,
+          "observations": {
+            "host": {
+              "byAgent": false,
+              "selectedPartLabel": "Neck",
+              "steeringStatus": "inbox-only",
+              "acknowledged": false
+            }
+          },
+          "steeringRoute": {
+            "transport": "inbox",
+            "host": "claude-code",
+            "environment": "local"
+          },
+          "assistantModels": [
+            "claude-sonnet-4-6"
+          ],
+          "freshInputTokens": 6,
+          "cacheWriteInputTokens": 4726,
+          "cacheReadInputTokens": 36569,
+          "auxiliaryUsage": {
+            "claude-haiku-5-5": {
+              "freshInputTokens": 1183,
+              "cacheWriteInputTokens": 0,
+              "cacheReadInputTokens": 0,
+              "inputTokens": 1183,
+              "outputTokens": 19
+            }
+          },
+          "totalCostUsd": 0.0658725
+        }
+      ],
+      "medians": {
+        "toolCalls": 4,
+        "freshInputTokens": 6,
+        "cacheWriteInputTokens": 4958,
+        "cacheReadInputTokens": 36569,
+        "inputTokens": 41783,
+        "outputTokens": 1665,
+        "setupMs": 10856,
+        "claudeMs": 43696,
+        "wallMs": 54711,
+        "completed": 0,
+        "criteria": {
+          "acked": {
+            "passed": 1,
+            "trials": 3
+          },
+          "renamed": {
+            "passed": 0,
+            "trials": 3
+          },
+          "applied": {
+            "passed": 0,
+            "trials": 3
+          }
+        }
+      },
+      "completions": 0
+    }
+  ],
+  "wallMs": 451371,
+  "revalidation": {
+    "captureSummarySha256": "64cfc13b60586e2b3fb863f390983bc6c7037338ef013c22ad3c4a79a5f8d217",
+    "captureResult": "failed",
+    "captureHarnessSha256": null,
+    "captureExitCode": 1,
+    "captureBlocker": "At least one transcript lacked token usage or used an unexpected model."
+  },
+  "harnessSha256": {
+    "run.mjs": "f3ebfb8c69d15b978488e2188762cbf93d1af00d256f91885d2e2248db3b4f92",
+    "fixture.mjs": "5788f56d8454c9e709f8c531d727979804d9be5ac641a355ea979901ea0b9e9e",
+    "evidence.mjs": "e4fdc9069a20303cd210939336292041798fa85f3febf71de01edb0c885c16f9",
+    "adapter": "ac749b310ce255d7c323ff9dc18e53e727b9a6b565f40aa1767fd8039f8f68d8"
+  },
+  "schemaVersion": 2,
+  "windowVisibility": "hidden",
+  "roundTimings": [
+    {
+      "repetition": 1,
+      "profile": "cold",
+      "setupMs": 15840,
+      "claudeMs": 108251,
+      "wallMs": 125898
+    },
+    {
+      "repetition": 2,
+      "profile": "warm",
+      "setupMs": 31614,
+      "claudeMs": 123307,
+      "wallMs": 165594
+    },
+    {
+      "repetition": 3,
+      "profile": "warm",
+      "setupMs": 29497,
+      "claudeMs": 114760,
+      "wallMs": 159878
+    }
+  ],
+  "totals": {
+    "freshInputTokens": 68,
+    "cacheWriteInputTokens": 115644,
+    "cacheReadInputTokens": 632201,
+    "inputTokens": 747913,
+    "outputTokens": 12769,
+    "totalCostUsd": 1.0764109
+  }
+}

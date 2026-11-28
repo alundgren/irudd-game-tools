@@ -218,6 +218,7 @@ time("launchers", () => {
 });
 
 const allowed = /\.(?:m?js|cjs|json|html|css|webp|png|ico|txt|exe|ps1)$|^LICENSE$/;
+const rendererFont = /^dist\/renderer\/assets\/[^/]+\.woff2$/;
 const forbidden =
   /(?:^|[\\/])(?:node_modules|\.git|\.reference-cache|src|scripts|test|verification|examples)(?:[\\/]|$)|\.(?:ts|map|py|glb|sqlite)$/i;
 const files: { path: string; bytes: number }[] = [];
@@ -245,7 +246,9 @@ for (const pack of [...humanPackFiles, humanPaintFile]) {
 const problems = files.filter(
   (file) =>
     forbidden.test(file.path) ||
-    (!humanPacks.has(file.path) && !allowed.test(file.path.replace(/^.*\//, ""))),
+    (!humanPacks.has(file.path) &&
+      !rendererFont.test(file.path) &&
+      !allowed.test(file.path.replace(/^.*\//, ""))),
 );
 if (problems.length > 0)
   throw new Error(`Unexpected files in the package: ${problems.map((p) => p.path).join(", ")}`);

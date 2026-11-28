@@ -3,11 +3,23 @@ import { characterAppearance, characterOrigin } from "./appearance.js";
 import { figureCage } from "./cage.js";
 import { creatureBlend, creatureSkin } from "./creature.js";
 import { creaturePlan } from "./creature-plan.js";
-import { creatureCoatZone, creatureEyeSurface, figureUndercoat } from "./creature-coat.js";
+import {
+  creatureCageFinish,
+  creatureCoatZone,
+  creatureEyeSurface,
+  figureUndercoat,
+} from "./creature-coat.js";
 import { figureWing } from "./wing.js";
 import { creatureLimbChain, creatureOrgan } from "./creature-organ.js";
 import { motionOffer } from "./motion-offer.js";
-import { figureNativePortrait, figureScapulaMount } from "./human.js";
+import {
+  humanCorrections,
+  humanFineHead,
+  humanRegionCopy,
+  humanReferenceRigs,
+  figureNativePortrait,
+  figureScapulaMount,
+} from "./human.js";
 import {
   figureAssembly,
   figureBuild,
@@ -68,6 +80,10 @@ export * from "./motion-offer.js";
 export * from "./human.js";
 
 export const familyFeatures: ReadonlyArray<FeatureDefinition> = [
+  humanCorrections.definition,
+  humanFineHead.definition,
+  humanRegionCopy.definition,
+  humanReferenceRigs.definition,
   figureAssembly.definition,
   figureDrape.definition,
   figureSweep.definition,
@@ -115,6 +131,7 @@ export const familyFeatures: ReadonlyArray<FeatureDefinition> = [
   figureUndercoat.definition,
   creatureCoatZone.definition,
   creatureEyeSurface.definition,
+  creatureCageFinish.definition,
   figureWing.definition,
   creatureOrgan.definition,
   creatureLimbChain.definition,

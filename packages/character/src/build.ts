@@ -1,8 +1,11 @@
+import { applyRadialFit, finishEar, suctionCups } from "./surfaces/study-details.js";
 import * as T from "three";
 import { generatedCreature } from "./creature/generator.js";
 import {
   armAccess,
   canonicalJson,
+  humanRegionCopy,
+  type AdultRegionSource,
   type Appearance,
   type CharacterDocument,
   type Digest,
@@ -45,6 +48,14 @@ import { wingGeometry } from "./surfaces/wing.js";
 import { markingField, paintJoinedCoat, paintMarkings } from "./surfaces/markings.js";
 import { billChart, finishBill, type BillChart, type BillFinishes } from "./creature/bill.js";
 import { finishCreatureEye, type EyeFinish } from "./creature/eye.js";
+import {
+  contourPlumage,
+  featherChart,
+  finishContourFeather,
+  finishWhorl,
+} from "./creature/cage-finish.js";
+import { creaturePlateChart, finishLivery, liveryChart } from "./creature/livery.js";
+import { finishGuards } from "./human/dress/armour-device.js";
 import { bakeCreatureHide } from "./creature/hide.js";
 import { applyCreatureCoat, creatureCoatField } from "./creature/coat.js";
 import { limbPigments, paintLimbPigment, type LimbTint } from "./creature/limb-colour.js";
@@ -73,7 +84,7 @@ import type { HumanPaintSources } from "./human/complexion.js";
 export const presets = ["clay", "full", "game", "portrait"] as const;
 export type Preset = (typeof presets)[number];
 
-export type MaterialSource = (color: string, finish: Finish) => T.Material;
+export type MaterialSource = (color: string, finish: Finish, cutGarment?: boolean) => T.Material;
 
 export type GroomMaterialSource = (color: string, finish: "scalp" | "strands") => T.Material;
 
@@ -94,6 +105,8 @@ export interface BuiltCharacter {
   readonly hands: ReadonlyMap<T.Mesh, ReadonlyArray<Digit>>;
   readonly faces: ReadonlyMap<T.Mesh, HeadSpace | undefined>;
   readonly human?: HumanBuild;
+  readonly regionRig?: HumanBuild;
+  readonly regionSources?: ReadonlyMap<string, HumanBuild>;
   dispose(): void;
 }
 
@@ -169,6 +182,7 @@ function capsuleGeometry([x, y, z]: BuildPart["size"]): T.BufferGeometry {
 }
 
 interface SurfaceNotes {
+  readonly carrier: BuildPart | undefined;
   readonly cageFaces: WeakMap<T.BufferGeometry, ReadonlyArray<number>>;
   readonly reliefs: WeakMap<T.BufferGeometry, Float32Array>;
   readonly game: boolean;
@@ -206,6 +220,7 @@ function authoredGeometry(
       sweepSides(part),
       part.foot,
     );
+    if (part.sweep.radialFit) applyRadialFit(geometry, part.sweep.radialFit);
     const traced = part.anatomy === "face" || part.sourceHair;
     if (traced && part.paint) portraitSurface(geometry, part.paint.trace, part.paint.depth?.field);
     if (part.paint) fitDepth(geometry, part.paint.depth?.pins, part.paint.trace.height);
@@ -221,7 +236,7 @@ function authoredGeometry(
     return surface.geometry;
   }
   if (part.wing) return wingGeometry(part.wing, part.color, { game: surfaces.game });
-  if (part.scute) return scuteGeometry();
+  if (part.scute) return scuteGeometry(part.scute.mount, surfaces.carrier?.sweep?.knots);
   if (part.volume) return volumeGeometry(part.volume.hull);
   if (part.mantle?.kind === "Skirt") {
     const skirt = skirtGeometry(part.mantle);
@@ -373,7 +388,7 @@ function retainSections(view: BuildView, part: BuildPart, geometry: T.BufferGeom
   const jointed = jointedRoles.has(roleOf(part) ?? "");
   const cuff = roleOf(part) === "rigid" && jointedRoles.has(roleOf(parent) ?? "");
   const plated = hasPlatedAxis(part);
-  if (!jointed && !cuff && !plated) return;
+  if (!(part.sweep.retainSections ?? (jointed || cuff)) && !plated) return;
   const bands = (part.sweep.knots.length - 1) * 5;
   const count = geometry.getAttribute("position").count;
   const sides = count / (bands + 1) - 1;
@@ -427,7 +442,14 @@ function blendSkin(
   const common = first
     ? material(view.skin.tint ?? first.color, view.skin.surface ?? "plain")
     : null;
-  for (const [mesh, o] of joinSurfaces(entries, view.skin.softness ?? 0.015, common, null))
+  for (const [mesh, o] of joinSurfaces(
+    entries,
+    view.skin.softness ?? 0.015,
+    common,
+    null,
+    72,
+    false,
+  ))
     owners.set(mesh, o);
   return owners;
 }
@@ -440,18 +462,19 @@ function withHandMadeParts(
   const handMade = doc.parts.filter((p) => !human.parts.has(p.id));
   if (!handMade.length) return human;
   const ids = new Set<string>(handMade.map((p) => p.id));
-  const stray = doc.parts.find(
-    (p) => human.parts.has(p.id) && p.parent !== null && ids.has(p.parent),
-  );
-  if (stray) throw new Error(`The adult's region ${stray.label} hangs from a part added by hand.`);
   const full = buildView(doc);
   const byId = new Map([...full.byId, ...human.view.byId]);
   const added = buildFigure(
     { ...full, byId, parts: full.parts.filter((p) => ids.has(p.id)) },
     options,
     human,
+    generatedCreature(doc),
   );
   const parts = new Map([...human.parts, ...added.parts]);
+  for (const { part, object } of human.parts.values()) {
+    const parent = part.parent && added.parts.get(part.parent);
+    if (parent) parent.mount.add(object);
+  }
   const viewParts = [...human.view.parts, ...handMade.flatMap((p) => full.byId.get(p.id) ?? [])];
   return {
     ...human,
@@ -469,9 +492,59 @@ function withHandMadeParts(
 }
 
 export function buildCharacter(doc: CharacterDocument, options: BuildOptions): BuiltCharacter {
-  if (isHumanDocument(doc)) {
-    if (!options.human) throw new Error("Building an adult human needs the loaded body pack.");
-    return withHandMadeParts(doc, buildHuman(doc, options.human, options), options);
+  const donors = new Map<string, AdultRegionSource>();
+  for (const p of doc.parts) {
+    const source = humanRegionCopy.read(p.features)?.source;
+    if (source) donors.set(canonicalJson(source), source);
+  }
+  if (isHumanDocument(doc) || donors.size) {
+    const body = options.human;
+    if (!body) throw new Error("Building adult regions needs the loaded body pack.");
+    const native = isHumanDocument(doc) ? buildHuman(doc, body, options) : undefined;
+    if (native && !donors.size) return withHandMadeParts(doc, native, options);
+    const regions = [
+      ...(native ? [native] : []),
+      ...Array.from(donors.values(), (source) => buildHuman(doc, body, options, source)),
+    ];
+    const view = buildView(doc),
+      group = new T.Group();
+    const parts = new Map(regions.flatMap((r) => Array.from(r.parts)));
+    const sources = new Map(
+      regions.flatMap((r) =>
+        r.human ? Array.from(r.parts.keys(), (id) => [id, r.human] as const) : [],
+      ),
+    );
+    const first = regions[0]?.human;
+    const regionRig = first && {
+      ...first,
+      bones: new Map(regions.flatMap((r) => Array.from(r.human?.bones ?? []))),
+    };
+
+    for (const { part, object } of parts.values())
+      ((part.parent && parts.get(part.parent)?.mount) || group).add(object);
+    const entries = Array.from(parts.values(), (item) => item.part);
+    return withHandMadeParts(
+      doc,
+      {
+        group,
+        parts,
+        view: { ...view, parts: entries, byId: new Map(entries.map((p) => [p.id, p])) },
+        ...(native ? { human: native.human } : {}),
+        ...(regionRig ? { regionRig } : {}),
+        regionSources: sources,
+        warp: undefined,
+        blendOwners: new Map(),
+        hands: new Map(),
+        faces: new Map(),
+        dispose() {
+          for (const region of regions) {
+            for (const { object } of region.parts.values()) region.group.add(object);
+            region.dispose();
+          }
+        },
+      },
+      options,
+    );
   }
   return buildFigure(buildView(doc), options, undefined, generatedCreature(doc));
 }
@@ -503,6 +576,8 @@ function buildFigure(
   const hands = new Map<T.Mesh, ReadonlyArray<Digit>>();
   const cageFaces = new WeakMap<T.BufferGeometry, ReadonlyArray<number>>();
   const reliefs = new WeakMap<T.BufferGeometry, Float32Array>();
+  let plumage: T.Material | undefined;
+  const liveryMaterials = new Map<string, T.Material>();
   const faces = new Map<T.Mesh, HeadSpace | undefined>();
   const sheets = new Map<string, T.Texture | undefined>();
   const baked = new Map<string, T.Texture | undefined>();
@@ -542,7 +617,8 @@ function buildFigure(
         ? volumeMaterial(texture, part.color)
         : new T.MeshStandardMaterial({ color: part.color });
     }
-    if (!part.paint || !options.finish) return options.materials(part.color, part.finish);
+    if (!part.paint || !options.finish)
+      return options.materials(part.color, part.finish, part.mantle !== undefined);
     const depth = part.paint.depth;
     const binding = { ...part.paint.trace, atlas: part.paint.atlas, ...(depth ? { depth } : {}) };
     return bakedMaterial(
@@ -608,12 +684,18 @@ function buildFigure(
   const partMesh = (part: BuildPart, fit: RegionFit | undefined): T.Mesh => {
     let digits: ReadonlyArray<Digit> | undefined;
     const bill = plan && creatureRaster ? billChart(part, plan.head) : undefined;
+    const dress = creatureRaster ? plan?.dress : undefined;
+    const livery = liveryChart(part, dress);
+    const plated = dress && !livery ? creaturePlateChart(part) : undefined;
+    const parent = part.parent === null ? undefined : view.byId.get(part.parent);
+    const carrier = part.scute?.mount && parent?.paint ? parent : undefined;
     const geometry = partGeometry(part, fit, (d) => (digits = d), {
+      carrier,
       cageFaces,
       reliefs,
       game: Boolean(options.game),
       planned: plan !== undefined,
-      chart: bill?.uv,
+      chart: livery?.uv ?? plated ?? bill?.uv ?? featherChart(part.cageFinish, part.cage),
       toes: view.parts.some(
         (p) =>
           p.parent === part.id &&
@@ -622,7 +704,13 @@ function buildFigure(
       ),
     });
     if (options.game && options.finish) retainSections(view, part, geometry);
-    const object = new T.Mesh(geometry, materialOf(part, fit));
+    const material =
+      carrier && options.finish
+        ? materialOf({ ...carrier, color: part.color }, undefined).clone()
+        : materialOf(part, fit);
+    if (options.finish && carrier && material instanceof T.MeshStandardMaterial)
+      material.emissiveIntensity = 0.24;
+    const object = new T.Mesh(geometry, material);
     if (digits) hands.set(object, digits);
     if (part.mantle) {
       if (options.finish) {
@@ -646,6 +734,53 @@ function buildFigure(
         if (feathered) material.userData["wingLOD"] = true;
         object.material = material;
       } else geometry.deleteAttribute("color");
+    }
+    if (livery && dress && creatureRaster)
+      finishLivery(object, part, dress, livery, liveryMaterials, creatureRaster, textures);
+    else if (plated && dress && creatureRaster) {
+      const uv = geometry.getAttribute("uv");
+      if (uv)
+        finishGuards(
+          object,
+          Array.from(uv.array),
+          { piece: part.label, color: part.color, trim: dress.color, material: "steel" },
+          false,
+          creatureRaster,
+        );
+    }
+    const finish = part.cageFinish;
+    if (part.cage && finish?.finish === "contour feather" && options.finish) {
+      if (!plumage) {
+        plumage = contourPlumage(options.materials("#ffffff", "plain"));
+        if (plumage instanceof T.MeshStandardMaterial && plumage.map) textures.push(plumage.map);
+      }
+      finishContourFeather(object, part.color, plumage);
+    }
+    if (part.cage && finish?.finish === "whorl")
+      finishWhorl(object, part.cage, cageFaces.get(geometry), finish, part.color, !options.finish);
+    if (part.cage && (part.cage.pinna || finish?.finish === "nostril") && options.finish)
+      finishEar(
+        object,
+        part.cage,
+        cageFaces.get(geometry),
+        part.color,
+        finish?.finish === "nostril",
+      );
+    if (part.sweep?.suckerRows) {
+      const cups = suctionCups(
+        part.sweep.knots,
+        part.sweep.suckerRows,
+        part.color,
+        plan?.skin?.pale ?? "#e4c3a3",
+        !!options.game,
+      );
+      const material = options.materials(options.finish ? "#ffffff" : part.color, "plain").clone();
+      material.vertexColors = !!options.finish;
+      if (options.finish && material instanceof T.MeshStandardMaterial) material.roughness = 0.43;
+      const mesh = new T.Mesh(cups, material);
+      mesh.name = part.label + " suction cups";
+      mesh.castShadow = true;
+      object.add(mesh);
     }
     if (part.cage && part.finish === "horn" && options.finish)
       finishPlateSurface(object, part, cageFaces.get(geometry), options.materials);
