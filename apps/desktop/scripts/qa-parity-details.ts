@@ -519,6 +519,8 @@ try {
     "PASS 57b calibrated portrait and clean scalp briefs target the head and include its source sheet",
   );
 
+  const closeChat = page.getByRole("button", { name: "Close chat", exact: true });
+  if (await closeChat.isVisible()) await closeChat.click();
   await createCreature(page, 4242, "glider");
   await page.locator('[data-stage="draft"]').waitFor();
   await tab(page, "Refine");
