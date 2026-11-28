@@ -40,7 +40,10 @@ export function ArtCard({
 
   function perform(work: () => Promise<unknown>) {
     setNote("");
-    void work().catch((error: unknown) => setNote(failure(error)));
+    return session.perform("Updating artwork request\u2026", work).catch((error: unknown) => {
+      setNote(failure(error));
+      return false;
+    });
   }
 
   const label = request.brief.refinement
@@ -109,7 +112,9 @@ export function ArtCard({
           tier={3}
           yoursOnly
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) perform(() => controller.saveBrief(request));
+            return session.isTrusted(event.nativeEvent)
+              ? perform(() => controller.saveBrief(request))
+              : undefined;
           }}
         >
           Save brief
@@ -119,7 +124,9 @@ export function ArtCard({
             tier={3}
             yoursOnly
             onClick={(event) => {
-              if (session.isTrusted(event.nativeEvent)) perform(() => controller.resend(request));
+              return session.isTrusted(event.nativeEvent)
+                ? perform(() => controller.resend(request))
+                : undefined;
             }}
           >
             Send to conversation
@@ -143,7 +150,9 @@ export function ArtCard({
               tone="danger"
               yoursOnly
               onClick={(event) => {
-                if (session.isTrusted(event.nativeEvent)) perform(() => controller.cancel(request));
+                return session.isTrusted(event.nativeEvent)
+                  ? perform(() => controller.cancel(request))
+                  : undefined;
               }}
             >
               Cancel request

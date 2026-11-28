@@ -339,6 +339,7 @@ export function NameEdit({
       <ActionButton
         tier={3}
         disabled={disabled || pending || !value.trim() || value.trim() === label}
+        title={value.trim() === label ? "No changes to apply" : undefined}
         onClick={(event) => {
           if (!pending && session.isTrusted(event.nativeEvent))
             void rename(value, (change) => session.runEdit(change, { event: event.nativeEvent }));

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import type { Operation, PreparedEdit } from "./action-feedback.js";
 import type { Editor } from "./editor.js";
 import type { ActionSource, DocumentCommit, WindowSession } from "./window-session.js";
 import type { InspectorTab, Stage, WindowState, WindowStore } from "./window-state.js";
@@ -34,7 +35,11 @@ export type WindowCommand = {
   shortcutStage?: Stage;
   viewportShortcut?: boolean;
   unavailable?: (context: CommandContext) => string | undefined;
-  run: (context: CommandContext & { commit: DocumentCommit }) => void | Promise<unknown>;
+  prepare?: (context: CommandContext) => PreparedEdit | undefined;
+  busyLabel?: string;
+  run?: (
+    context: CommandContext & { commit: DocumentCommit; operation: Operation },
+  ) => void | Promise<unknown>;
 } & CommandTier;
 
 export function createCommandRegistry() {
@@ -95,6 +100,7 @@ export function runCommand(
   context: CommandContext,
   session: WindowSession,
   source?: ActionSource,
+  prepared?: PreparedEdit,
 ) {
   const unavailable = command.unavailable?.(context);
   if (unavailable) {
@@ -102,7 +108,7 @@ export function runCommand(
     return;
   }
   const action = session.runEdit(
-    (commit, agent) => {
+    (commit, agent, operation) => {
       if (agent && (command.exposure === "person" || command.featureHome))
         throw new Error("This command needs a person.");
       const text = command.id.startsWith("camera-")
@@ -111,19 +117,24 @@ export function runCommand(
           ? "focused the view"
           : undefined;
       const signal = agent && text ? session.beginCameraCommand(text) : undefined;
-      const result = command.run({
+      const edit = prepared ?? command.prepare?.(context);
+      if (edit) return commit(edit.command, edit.summary);
+      const result = command.run?.({
         ...context,
+        operation,
         ...(source?.event ? { event: source.event } : {}),
         ...(signal ? { viewAction: { ...context.viewAction, signal } } : {}),
         commit,
       });
       const stage = command.stage;
       if (agent || !stage || stage === context.state.stage || command.tier !== 1) return result;
-      return Promise.resolve(result).then(() => {
-        if (context.store.read().stage !== stage) context.offerStage?.(command.label, stage);
+      return Promise.resolve(result).then((value) => {
+        if (value === undefined && context.store.read().stage !== stage)
+          context.offerStage?.(command.label, stage);
+        return value;
       });
     },
-    source,
+    { ...source, ...(command.busyLabel ? { busyLabel: command.busyLabel } : {}) },
     command.exposure === "draft",
   );
   return action.catch((error: unknown) => {

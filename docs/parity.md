@@ -143,6 +143,20 @@ The maintained [Fitting room comparison](reference-parity-checklist.md)
 runs against the packaged app and uses bundled fixtures when optional meshes
 are absent.
 
+
+### Edit feedback
+
+Hover or focus **Generate coat** in Refine for a dashed outline and the names
+of the coat-bearing parts. **Shuffle body** shows **Whole body** when the
+shuffle scope covers the character.
+Activate it to see the button work, then show a check mark, flash those parts
+and pulse the new edit in History. Hold **B** to see the previous coat.
+On an untouched form, hovering **Apply** says **No changes to apply**.
+A longer export shows **Building GLB**, **Packing GLB** and **Saving GLB** as the
+work reaches those steps. **Building GLB** shows elapsed seconds. **Cancel**
+waits for the current build or read to finish and stops before saving. Untitled
+projects launched with `IRUDD_STATE_DIR` use its `exports` directory.
+
 ## Run the gates locally
 
 Package the desktop into an OS temporary directory with
@@ -163,9 +177,15 @@ measurements. Each QA runner launches its own project and state.
 | `qa:review` | `--packaged <bundle-directory>` | Offscreen render comparisons, export formats and wardrobe scenes |
 | `qa:player` | `--packaged <exe>` | GLB player, project export or Library changes |
 | `qa:window-shell`, `qa:viewport`, `qa:agent-drafts` | `<exe> <temporary-output>` | Shell, capture, live session or draft review changes |
+| `qa:action-feedback` | `<exe> <directory>` | Busy and done states, renderer frame gaps, affected parts and export cancellation at 1024 by 700 |
 | `qa:design-system` | Build desktop first. Set `IRUDD_QA_VISIBLE=1`. | Tokens, keyboard behavior, fonts, reduced motion or CSP changes |
 | `vp test run --project desktop-ui` | Repository root | Named controls, agent requests, keyboard interaction and renderer state |
 | `vp test run --project desktop-fitting-ui` | Repository root | Staged fitting and transfer across reference meshes, run when changing either workflow |
+
+The packaged action-feedback gate took 47 seconds on a warm run and 76 seconds
+alongside other validation. Run it after changes to edit progress, coat previews
+or the export action. It records the longest renderer frame gap and checks narrow
+export layout, cancellation and the isolated export directory.
 
 ## Control counts and contrast
 

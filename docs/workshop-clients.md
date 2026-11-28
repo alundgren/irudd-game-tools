@@ -195,6 +195,21 @@ and exits 2.
 
 Development gates and timing samples are in [the parity guide](parity.md#run-the-gates-locally).
 
+
+Character edit receipts expose `affectedParts`, an array of stable part IDs.
+The list includes added and removed parts and parts whose geometry, placement,
+colour or surface changed. A metadata-only edit can return an empty list.
+Inspect `session_act.applied[].receipt.affectedParts` for the edit or draft
+you just submitted. In an open workshop, `session_read.state.affectedParts`
+describes the last committed edit at the current revision when available.
+Older saved receipts can omit the field. Receipts are checked against the journal
+entry digest on load. Affected IDs describe the recorded edit for presentation
+and are outside replay and edit-policy decisions.
+
+A live read can include `state.operations`. Each entry carries the current
+`label` and whether it is `cancellable`. A no-op step can report
+`result.unchanged: true` without advancing the revision.
+
 ## Inspect an exported character
 
 With the desktop open on your project, this example creates an editable reef

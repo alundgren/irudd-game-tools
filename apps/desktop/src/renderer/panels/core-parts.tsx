@@ -1,3 +1,4 @@
+import { EditButton } from "../edit-button.js";
 import { useCoreEdit } from "./core-edit.js";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
@@ -549,22 +550,25 @@ export function PartTransform() {
 }
 
 function TransformFields({ part }: { part: Part }) {
-  const { session } = useWorkshopWindow();
-  const { ops } = useCoreEdit();
+  const { editor, state, session } = useWorkshopWindow();
+  const { preview } = useCoreEdit();
   const [size, setSize, sizeDraft] = useActInput<Vec3>(session, part.size);
   const [position, setPosition, positionDraft] = useActInput<Vec3>(session, part.position);
   const [turn, setTurn, turnDraft] = useActInput<Vec3>(session, [0, 0, 0]);
-  const apply = (event: Event) =>
-    ops(event, `Transform ${part.label}`, () => {
-      const rotation = quatMultiply(
-        quatMultiply(
-          quatMultiply(part.rotation, quatFromAxisAngle(units.X, (turn[0] * Math.PI) / 180)),
-          quatFromAxisAngle(units.Y, (turn[1] * Math.PI) / 180),
-        ),
-        quatFromAxisAngle(units.Z, (turn[2] * Math.PI) / 180),
-      );
-      return [{ op: "part.set", part: part.id, set: { size, position, rotation } }];
-    });
+  const dirty =
+    turn.some((value) => value !== 0) ||
+    position.some((value, axis) => value !== part.position[axis]) ||
+    size.some((value, axis) => value !== part.size[axis]);
+  const apply = preview(`Transform ${part.label}`, () => {
+    const rotation = quatMultiply(
+      quatMultiply(
+        quatMultiply(part.rotation, quatFromAxisAngle(units.X, (turn[0] * Math.PI) / 180)),
+        quatFromAxisAngle(units.Y, (turn[1] * Math.PI) / 180),
+      ),
+      quatFromAxisAngle(units.Z, (turn[2] * Math.PI) / 180),
+    );
+    return [{ op: "part.set", part: part.id, set: { size, position, rotation } }];
+  });
   return (
     <div className="core-fields">
       {(
@@ -597,14 +601,15 @@ function TransformFields({ part }: { part: Part }) {
           ))}
         </fieldset>
       ))}
-      <ActionButton
-        onClick={(event) => {
-          if (session.isTrusted(event.nativeEvent) || session.isAgentExecuting())
-            void apply(event.nativeEvent);
-        }}
+      <EditButton
+        {...apply}
+        editor={editor}
+        character={state.document}
+        disabled={!dirty}
+        title={!dirty ? "No changes to apply" : undefined}
       >
         Apply transform
-      </ActionButton>
+      </EditButton>
     </div>
   );
 }
@@ -680,6 +685,8 @@ function NudgeFields({ part }: { part: Part }) {
         tier={1}
         tone="primary"
         size="compact"
+        disabled={amount === 0}
+        title={amount === 0 ? "No changes to apply" : undefined}
         onClick={(event) =>
           void ops(
             event.nativeEvent,

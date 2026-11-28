@@ -9,6 +9,7 @@ import type { DesktopApi } from "../shared/api.js";
 import { captureViewportFrame, watchViewportObstructions } from "./viewport-capture.js";
 import {
   buildCharacter,
+  buildCreatureInSlices,
   addDetail,
   type DetailShape,
   type DetailAttachment,
@@ -193,6 +194,13 @@ export class EditorViewport {
   private agentSelected = false;
   private outlinedParts = new Set<string>();
   private agentPart: string | null = null;
+  private actionPreviews = new Map<symbol, ReadonlySet<string>>();
+  private actionParts: ReadonlySet<string> = new Set();
+  private flashedParts = new Set<string>();
+  private flashTimer: ReturnType<typeof setTimeout> | undefined;
+  private comparisonDocument: CharacterDocument | undefined;
+  private comparingEdit = false;
+  private comparison: ReturnType<typeof buildCharacter> | undefined;
   private draftGhost: ReturnType<typeof buildDraftGhost> | undefined;
   private draftGhostVisible = true;
   private comparingDraft = false;
@@ -799,11 +807,21 @@ export class EditorViewport {
 
   human: HumanBody | undefined;
 
+  prepareCreature(
+    doc: CharacterDocument,
+    studio: Parameters<EditorViewport["characterOptions"]>[0],
+    humanPaint: BuildOptions["humanPaint"],
+    yieldFrame: () => Promise<void>,
+  ) {
+    return buildCreatureInSlices(doc, this.characterOptions(studio, humanPaint), yieldFrame);
+  }
+
   show(
     doc: CharacterDocument | undefined,
     registry: Registry,
     studio?: { readonly kit: SurfaceKit; readonly finish: NonNullable<BuildOptions["finish"]> },
     humanPaint?: BuildOptions["humanPaint"],
+    prepared?: ReturnType<typeof buildCharacter>,
   ): void {
     this.cancelDetailPlacement();
     this.previewPlan();
@@ -816,7 +834,9 @@ export class EditorViewport {
       this.studio.clear();
       this.fan?.dispose();
       this.fan = undefined;
-      this.built.dispose();
+      if (this.doc !== doc && this.doc === this.comparisonDocument && doc)
+        this.comparison = this.built;
+      else this.built.dispose();
       this.built = undefined;
     }
     this.doc = doc;
@@ -825,7 +845,7 @@ export class EditorViewport {
     this.registry = registry;
     if (doc && studio) {
       this.buildOptions = () => this.characterOptions(studio, humanPaint);
-      this.built = buildCharacter(doc, this.buildOptions());
+      this.built = prepared ?? buildCharacter(doc, this.buildOptions());
       this.fan = fanDisplay(this.built);
       this.built.group.traverse((node) => {
         if (isMesh(node)) {
@@ -870,6 +890,45 @@ export class EditorViewport {
   highlightPart(id: string | null) {
     this.agentPart = id;
     this.request();
+  }
+
+  previewAffectedParts(ids: readonly string[], source: symbol) {
+    this.actionPreviews.delete(source);
+    if (ids.length) this.actionPreviews.set(source, new Set(ids));
+    this.actionParts = [...this.actionPreviews.values()].at(-1) ?? new Set();
+    this.request();
+  }
+
+  flashParts(ids: readonly string[]) {
+    clearTimeout(this.flashTimer);
+    this.flashedParts = new Set(ids);
+    this.request();
+    this.flashTimer = setTimeout(() => {
+      this.flashedParts.clear();
+      this.request();
+    }, 950);
+  }
+
+  rememberComparison(before?: CharacterDocument) {
+    this.peekBeforeEdit(false);
+    this.comparison?.dispose();
+    this.comparison = undefined;
+    this.comparisonDocument = before;
+  }
+
+  peekBeforeEdit(held: boolean) {
+    if (this.comparison && held !== this.comparingEdit) {
+      this.comparingEdit = held;
+      if (held) {
+        this.comparison.group.visible = true;
+        this.scene.add(this.comparison.group);
+        if (this.built) this.built.group.visible = false;
+      } else {
+        this.comparison.group.removeFromParent();
+        if (this.built && !this.planPreview) this.built.group.visible = true;
+      }
+      this.request();
+    }
   }
 
   private characterOptions(
@@ -2236,6 +2295,8 @@ export class EditorViewport {
   }
 
   dispose(): void {
+    this.rememberComparison();
+    clearTimeout(this.flashTimer);
     this.disposed = true;
     this.lifetime.abort(new Error("The viewport was disposed before drawing."));
     this.observer.disconnect();
@@ -2308,7 +2369,7 @@ export class EditorViewport {
         this.placement.outlineParts,
         false,
         null,
-        this.placement.outlineColor,
+        { solidColor: this.placement.outlineColor },
       );
     } else if (this.built && !this.planPreview && !this.placement)
       this.outline.render(
@@ -2318,6 +2379,10 @@ export class EditorViewport {
         this.outlinedParts,
         this.agentSelected,
         this.agentPart,
+        {
+          affected: this.flashedParts.size ? this.flashedParts : this.actionParts,
+          flash: this.flashedParts.size > 0,
+        },
       );
   }
 

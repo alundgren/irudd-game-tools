@@ -1,6 +1,7 @@
 export * from "./schema.js";
 export * from "./sha256.js";
 export * from "./geometry.js";
+export * from "./affected-parts.js";
 export * from "./diagnostics.js";
 export * from "./json.js";
 export * from "./registry.js";

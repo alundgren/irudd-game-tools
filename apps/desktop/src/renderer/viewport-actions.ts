@@ -97,7 +97,7 @@ export function performViewportAction(
         const unavailable = entry.unavailable?.(runtime);
         if (unavailable) throw new Error(unavailable);
         await session.runEdit(
-          (commit) => entry.run({ ...runtime, commit }),
+          (commit, _agent, operation) => entry.run?.({ ...runtime, commit, operation }),
           { source: "agent" },
           false,
         );

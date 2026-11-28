@@ -43,7 +43,8 @@ export const collaborationCommands: readonly WindowCommand[] = [
     group: "files",
     unavailable: (context) =>
       context.state.exporting ? "Export in progress." : character(context),
-    run: ({ editor }) => editor?.exportGlb(),
+    busyLabel: "Exporting\u2026",
+    run: ({ editor, operation }) => editor?.exportGlb(operation),
   },
   {
     id: "tab-library",
@@ -78,6 +79,7 @@ export const collaborationCommands: readonly WindowCommand[] = [
   },
   {
     id: "draw-variation",
+    busyLabel: "Drawing variation\u2026",
     label: "Draw variation",
     home: "Draft › Variation",
     exposure: "look",

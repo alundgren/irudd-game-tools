@@ -28,5 +28,11 @@ export function useCoreEdit() {
         after?.();
     });
   }
-  return { edit, ops, report };
+  function preview(summary: string, make: () => readonly object[]) {
+    return {
+      prepare: () => ({ command: { type: "edit", summary, ops: make() }, summary }),
+      run: (event: Event) => ops(event, summary, make),
+    };
+  }
+  return { edit, ops, preview, report };
 }

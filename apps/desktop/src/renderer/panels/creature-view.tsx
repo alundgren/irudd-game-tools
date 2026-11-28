@@ -115,7 +115,7 @@ export function CreatureFields({
         rear = form.numeric("Hip tilt", p.spine.rear, -30, 90),
         arch = form.numeric("Back arch", p.spine.arch, -40, 40),
         tilt = form.numeric("Chest tilt", p.spine.front, -45, 100);
-      form.action("Apply spine", () =>
+      form.commit("Apply spine", () =>
         apply(
           {
             ...p,
@@ -175,59 +175,64 @@ export function CreatureFields({
       const title =
         partRegion === "head" ? "head" : partRegion === "tail" ? "tail" : "head and tail";
       const actions = section("Head and tail actions");
-      actions.action("Apply " + title, () => {
-        const angle = turn(),
-          swing = sway(),
-          mouthKind = snout();
-        apply(
-          {
-            ...p,
-            head:
-              partRegion === "tail"
-                ? p.head
-                : {
-                    mouth: p.head.mouth,
-                    neckGirth: neckGirth(),
-                    eyeSize: eyeSize(),
-                    eyePlace: eyePlace(),
-                    stalks: stalks(),
-                    lids: lids(),
-                    brow: brow(),
-                    jaw: jaw(),
-                    teeth: teeth(),
-                    nostrils: nostrils(),
-                    whiskers: whiskers(),
-                    ...(angle ? { turn: angle } : {}),
-                    ...(crest() === "ears" ? { ear: ear() } : {}),
-                    ...(mouthKind === "bill" || mouthKind === "beak"
-                      ? { billProfile: bill() }
-                      : {}),
-                    ...(mouthKind === "muzzle" ? { muzzleProfile: muzzle() } : {}),
-                    count: heads(),
-                    neck: neck(),
-                    neckPitch: pitch(),
-                    snoutLength: mouth(),
-                    crestSize: crestSize(),
-                    shape: shape(),
-                    size: hsize(),
-                    snout: snout(),
-                    crest: crest(),
-                    eyes: eyes(),
-                  },
-            tail:
-              partRegion === "head"
-                ? p.tail
-                : {
-                    kind: tail(),
-                    length: length(),
-                    girth: girthTail(),
-                    lift: lift(),
-                    ...(swing ? { sway: swing } : {}),
-                  },
-          },
-          "Edit creature " + title,
-        );
-      });
+      actions.commit(
+        "Apply " + title,
+        () => {
+          const angle = turn(),
+            swing = sway(),
+            mouthKind = snout();
+          apply(
+            {
+              ...p,
+              head:
+                partRegion === "tail"
+                  ? p.head
+                  : {
+                      mouth: p.head.mouth,
+                      neckGirth: neckGirth(),
+                      eyeSize: eyeSize(),
+                      eyePlace: eyePlace(),
+                      stalks: stalks(),
+                      lids: lids(),
+                      brow: brow(),
+                      jaw: jaw(),
+                      teeth: teeth(),
+                      nostrils: nostrils(),
+                      whiskers: whiskers(),
+                      ...(angle ? { turn: angle } : {}),
+                      ...(crest() === "ears" ? { ear: ear() } : {}),
+                      ...(mouthKind === "bill" || mouthKind === "beak"
+                        ? { billProfile: bill() }
+                        : {}),
+                      ...(mouthKind === "muzzle" ? { muzzleProfile: muzzle() } : {}),
+                      count: heads(),
+                      neck: neck(),
+                      neckPitch: pitch(),
+                      snoutLength: mouth(),
+                      crestSize: crestSize(),
+                      shape: shape(),
+                      size: hsize(),
+                      snout: snout(),
+                      crest: crest(),
+                      eyes: eyes(),
+                    },
+              tail:
+                partRegion === "head"
+                  ? p.tail
+                  : {
+                      kind: tail(),
+                      length: length(),
+                      girth: girthTail(),
+                      lift: lift(),
+                      ...(swing ? { sway: swing } : {}),
+                    },
+            },
+            "Edit creature " + title,
+          );
+        },
+        true,
+        [...(partRegion !== "tail" ? [face] : []), ...(partRegion !== "head" ? [tailFields] : [])],
+      );
       return (
         <div className="core-fields" data-creature-section={region}>
           {partRegion !== "tail" && face.rows}
@@ -246,7 +251,7 @@ export function CreatureFields({
         name,
         read: dorsal.check(name, p.details.includes(name)),
       }));
-      dorsal.action("Apply back", () =>
+      dorsal.commit("Apply back", () =>
         apply(
           {
             ...p,
@@ -277,7 +282,7 @@ export function CreatureFields({
         side = equipment.choose("Bag side", ["left", "right"] as const, kit?.side ?? "left"),
         mount = equipment.choose("Pack mount", ["flank", "back"] as const, kit?.mount ?? "flank"),
         leather = equipment.color("Bag colour", kit?.color ?? p.skin.accent);
-      equipment.action("Apply equipment", () => {
+      equipment.commit("Apply equipment", () => {
         const { equipment: old, ...plan } = p;
         const kind = bag();
         apply(
@@ -318,7 +323,7 @@ export function CreatureFields({
         trim = clothes.color("Trim", dress?.trim ?? p.skin.pale),
         layers = clothes.numeric("Layer count", dress?.layers ?? 1, 1, 3, 1),
         cut = clothes.numeric("Cut size", dress?.size ?? 1, 0.7, 1.4);
-      clothes.action("Apply worn layers", () => {
+      clothes.commit("Apply worn layers", () => {
         const { dress: old, ...plan } = p;
         const kind = outfit(),
           badge = device();
@@ -384,7 +389,7 @@ export function CreatureFields({
           skin.flankMarking ?? "none",
         ),
         angle = markings.numeric("Marking angle", mark?.angle ?? 0, -180, 180);
-      coat.action("Apply coat and colours", () => {
+      const applyCoat = () => {
         const { coat: previous, faceMarking, flankMarking, limbFade, ...rest } = skin;
         const face = faceMark(),
           flank = flankMark();
@@ -434,7 +439,8 @@ export function CreatureFields({
           },
           "Edit creature coat and colours",
         );
-      });
+      };
+      coat.commit("Apply coat and colours", applyCoat, true, [colours, patterns, markings]);
       coat.action("Redraw creature coat", () =>
         apply(shuffleCreature(p, "Coat", seed(), direction()), "Generate creature coat"),
       );
@@ -514,18 +520,22 @@ export function CreatureFields({
         limb.kind === "wing" &&
         groupFields.color("Wing pale colour (shared)", p.skin.pale);
       const applyGroup = section("Group changes");
-      applyGroup.action(region === "wings" ? "Apply wing details" : "Apply limbs", () =>
-        apply(
-          {
-            ...p,
-            limbs: p.limbs.map((item, i) => (i === index ? read() : item)),
-            skin:
-              base && accent && pale
-                ? { ...p.skin, base: base(), accent: accent(), pale: pale() }
-                : p.skin,
-          },
-          "Edit " + limb.kind + " group",
-        ),
+      applyGroup.commit(
+        region === "wings" ? "Apply wing details" : "Apply limbs",
+        () =>
+          apply(
+            {
+              ...p,
+              limbs: p.limbs.map((item, i) => (i === index ? read() : item)),
+              skin:
+                base && accent && pale
+                  ? { ...p.skin, base: base(), accent: accent(), pale: pale() }
+                  : p.skin,
+            },
+            "Edit " + limb.kind + " group",
+          ),
+        true,
+        [groupFields, attachment, ...(layout ? [layout] : [])],
       );
       if (!partRegion)
         groupActions.action(region === "wings" ? "Remove wing group" : "Remove limb group", () =>

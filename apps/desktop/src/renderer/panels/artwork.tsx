@@ -314,14 +314,15 @@ function ArtComposer({
     ]);
   }
 
-  async function perform(action: () => Promise<void>) {
+  async function perform(action: () => Promise<void | boolean>, label = "Preparing artwork\u2026") {
     if (working) return;
     setWorking(true);
     setNote("");
     try {
-      await action();
+      return await session.perform(label, action);
     } catch (error) {
       setNote(failure(error));
+      return false;
     } finally {
       setWorking(false);
     }
@@ -359,7 +360,7 @@ function ArtComposer({
       ...(kind === "trace" && intent === "build" ? { intent } : {}),
     });
     const sent = await controller.send(brief, offline);
-    if (ticket !== epoch.current.value) return;
+    if (ticket !== epoch.current.value) return false;
     clearPictures();
     setParts(undefined);
     setDirection("");
@@ -371,6 +372,7 @@ function ArtComposer({
         ? "Offline brief ready. Save it from the request below."
         : `Sent ${sent.artId} to ${sent.agent}.`,
     );
+    return true;
   }
   return (
     <fieldset className="art-compose collab-fields" disabled={working}>
@@ -494,7 +496,7 @@ function ArtComposer({
           onClick={(event) => {
             if (!sheet || !session.isTrusted(event.nativeEvent)) return;
             const ticket = epoch.current.value;
-            void perform(async () => {
+            return perform(async () => {
               const { front, side } = await sheetViews(
                 await controller.options.picture(sheet),
                 fit,
@@ -533,7 +535,7 @@ function ArtComposer({
             if (!session.isTrusted(event.nativeEvent)) return;
             const ticket = epoch.current.value;
             const targetId = target?.id ?? null;
-            void perform(async () => {
+            return perform(async () => {
               const adjustment = Object.keys(amounts).length
                 ? { target: targetId, amounts }
                 : undefined;
@@ -571,7 +573,7 @@ function ArtComposer({
           onClick={(event) => {
             if (!session.isTrusted(event.nativeEvent)) return;
             const ticket = epoch.current.value;
-            void perform(async () => {
+            return perform(async () => {
               const view = captureViews[role] ?? "current";
               const bytes = await controller.options.capture(
                 view,
@@ -646,18 +648,24 @@ function ArtComposer({
       <div className="row-actions">
         <ActionButton
           yoursOnly
+          busyLabel={"Sending brief\u2026"}
           disabled={!connected || !direction.trim() || !!needs.length}
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) void perform(() => send(false));
+            return session.isTrusted(event.nativeEvent)
+              ? perform(() => send(false), "Sending brief\u2026")
+              : undefined;
           }}
         >
           Send brief
         </ActionButton>
         <ActionButton
           yoursOnly
+          busyLabel={"Preparing brief\u2026"}
           disabled={!direction.trim() || !!needs.length}
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) void perform(() => send(true));
+            return session.isTrusted(event.nativeEvent)
+              ? perform(() => send(true), "Preparing brief\u2026")
+              : undefined;
           }}
         >
           Prepare offline brief

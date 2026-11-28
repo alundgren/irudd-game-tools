@@ -565,9 +565,14 @@ export class Dispatcher {
       entry === null
     )
       return;
+    const parts: unknown = Reflect.get(receipt, "affectedParts");
+    const appended = Reflect.get(receipt, "appended") === true;
     this.context.emit({
       t: "event",
       event: "commit",
+      ...(appended && Array.isArray(parts) && parts.every((id) => typeof id === "string")
+        ? { affectedParts: parts }
+        : {}),
       documentId: String(Reflect.get(receipt, "documentId")),
       revision: Number(Reflect.get(receipt, "revision")),
       sequence: Number(Reflect.get(entry, "sequence")),

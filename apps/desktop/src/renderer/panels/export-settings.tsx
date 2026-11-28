@@ -7,7 +7,7 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
-import { failure } from "./context.js";
+import type { Operation } from "../action-feedback.js";
 import { artifactBytes, outfitCount } from "./export-files.js";
 
 export const presets = [
@@ -53,7 +53,6 @@ function ExportOptions() {
     notes: readonly string[];
     images: readonly { name: string; url: string }[];
   }>();
-  const [status, setStatus] = useState("");
   const [working, setWorking] = useState(false);
   const { exportOptions, documentId, project, inspect } = state;
 
@@ -63,11 +62,12 @@ function ExportOptions() {
     store.set({ exportOptions: { ...store.read().exportOptions, ...values } });
   }
 
-  async function inspectGame() {
-    if (!editor || !documentId || !inspect || working) return;
+  async function inspectGame(operation: Operation) {
+    if (!editor || !documentId || !inspect || working) return false;
     setWorking(true);
-    setStatus(`Inspecting revision ${inspect.revision}…`);
+    operation.step(`Inspecting revision ${inspect.revision}…`);
     try {
+      const signal = operation.offerCancel();
       const result = await editor.host.call("review.inspect", {
         documentId,
         revision: inspect.revision,
@@ -77,13 +77,15 @@ function ExportOptions() {
         width: 256,
         height: 256,
       });
+      signal.throwIfAborted();
+      operation.step("Loading inspection sheets\u2026");
       const images = await Promise.all(
         result.images.map(async (image) => ({
           name: image.name,
-          bytes: await artifactBytes(editor.host, image.sha256),
+          bytes: await artifactBytes(editor.host, image.sha256, signal),
         })),
       );
-      if (store.read().project !== project || store.read().documentId !== documentId) return;
+      if (store.read().project !== project || store.read().documentId !== documentId) return false;
       const { geometry, textures, rig } = result.metrics;
       setReport({
         summary: `Revision ${result.source.revision} · ${geometry.triangles.toLocaleString()} triangles · ${textures.images} textures · ${rig.joints} joints · ${rig.clips} clips`,
@@ -93,9 +95,7 @@ function ExportOptions() {
           url: URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/png" })),
         })),
       });
-      setStatus("");
-    } catch (error) {
-      setStatus(failure(error));
+      return true;
     } finally {
       setWorking(false);
     }
@@ -119,15 +119,17 @@ function ExportOptions() {
       <ActionButton
         id="inspect-game"
         disabled={working}
-        onClick={(event) => {
-          void session
-            .runEdit(inspectGame, { event: event.nativeEvent }, false)
-            .catch((error: unknown) => setStatus(failure(error)));
-        }}
+        busyLabel={"Inspecting\u2026"}
+        onClick={(event) =>
+          session.runEdit(
+            (_commit, _agent, operation) => inspectGame(operation),
+            { event: event.nativeEvent, busyLabel: "Inspecting\u2026" },
+            false,
+          )
+        }
       >
         Inspect game export
       </ActionButton>
-      {status && <p role="status">{status}</p>}
       {report && (
         <section id="game-results" aria-label="Game export inspection">
           <p>{report.summary}</p>
