@@ -440,7 +440,12 @@ try {
       const discard = page
         .getByRole("alertdialog", { name: "Save changes before leaving?" })
         .getByRole("button", { name: "Discard", exact: true });
-      await Promise.all([app.close(), discard.click()]);
+      await Promise.all([
+        app.close(),
+        discard.click().catch((error: unknown) => {
+          if (!page.isClosed()) throw error;
+        }),
+      ]);
       app = undefined;
     });
 
