@@ -115,6 +115,7 @@ export async function verifyCreatures(
   }
   await compare("60-family-colouring", () => startCreature(8, "glider", "Fantasy"));
   await tab(page, "Body plan");
+  await section(page, "Body plan");
   await compare("21-spine-handle", async () => {
     if (await page.getByRole("button", { name: "Show drag handles", exact: true }).count())
       await click("Show drag handles");
@@ -127,7 +128,20 @@ export async function verifyCreatures(
     await page.mouse.move(x, y);
     await page.mouse.down();
     await page.mouse.move(x, y - 35, { steps: 8 });
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    assert.match(await page.locator("#status").innerText(), /Drag cancelled/);
+    assert.match(
+      (await page.getByLabel("Character revision").textContent()) ?? "",
+      new RegExp(`revision ${revision}\\b`),
+    );
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y - 35, { steps: 8 });
     await edit(() => page.mouse.up());
+    await edit(() =>
+      page.getByRole("button", { name: "Belly thickness", exact: true }).press("ArrowRight"),
+    );
     await click("Hide drag handles");
   });
   await section(page, "Limb groups");
