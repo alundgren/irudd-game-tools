@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { decodeWith, isJson, isJsonObject, type Json } from "@irudd/document";
+import { connect, type WorkshopClient } from "@irudd/workshop/client";
 import { ActResult, SessionState } from "@irudd/workshop/wire";
 import { callEditor, launchEditor } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
@@ -36,6 +37,7 @@ const size = { x: 0, y: 0, width: 1440, height: 900 };
 const started = performance.now();
 let running: Awaited<ReturnType<typeof launchEditor>> | undefined;
 let mcp: ReturnType<typeof openMcp> | undefined;
+let person: WorkshopClient | undefined;
 
 try {
   const app = (running = await launchEditor(
@@ -54,6 +56,12 @@ try {
   assert.match(await page.locator("#status-right").innerText(), /this window hosts/);
   const observe = await app.observeReload();
   await openExample(page, "marsh-draw-3");
+  person = await connect({
+    credential: { role: "human", project: join(root, "project") },
+    stateDir: join(root, "state"),
+  });
+  const human = person;
+  const personState = async () => (await human.call("session.read", {})).state;
   await page.locator('[data-stage="draft"]').waitFor();
   await page.getByRole("tab", { name: "Refine", exact: true }).first().click();
   const tailId = await namedPart(page, /\btail\b/i);
@@ -79,16 +87,22 @@ try {
   const act = async (actions: readonly (readonly [string, ...Json[]])[]) => {
     const { state } = await read();
     const steps = actions.map(([action, ...args]) => ({ ref: "Viewport", action, args }));
-    const response = await agent.call("session_act", {
-      stamp: state.stamp,
-      steps,
-      intent: "point",
-    });
+    const response = await agent.call(
+      "session_act",
+      {
+        stamp: state.stamp,
+        steps,
+        intent: "point",
+      },
+      true,
+    );
     const content = response["structuredContent"];
     assert.ok(isJsonObject(content));
     const { next: _next, ...result } = content;
     const decoded = decodeWith(ActResult, result);
     if (!decoded.ok) throw new Error(JSON.stringify(decoded.diagnostics));
+    if (decoded.value.status === "canceled" || decoded.value.status === "failed")
+      assert.equal(response["isError"], true, JSON.stringify(response));
     return decoded.value;
   };
   const completed = async (actions: Parameters<typeof act>[0]) => {
@@ -265,7 +279,8 @@ try {
     .waitFor();
   const { magenta, magentaBounds } = await outline(true);
   await snap("agent-selection-chip.png");
-  const credited = (await read()).state.activity.filter(
+  assert.ok(!(await read()).state.activity.some(({ actor }) => actor.id === "viewport-qa"));
+  const credited = (await personState()).activity.filter(
     ({ actor, label }) => actor.id === "viewport-qa" && label !== "Looked at your view",
   );
   assert.deepEqual(
@@ -387,7 +402,7 @@ try {
     const after = (await read()).state;
     assert.equal(after.control, "person");
     assert.deepEqual(after.camera, drag.camera);
-    const labels = after.activity
+    const labels = (await personState()).activity
       .filter(({ actor }) => actor.id === "viewport-qa")
       .map(({ label }) => label);
     assert.ok(labels.some((label) => /person is driving/i.test(label)));
@@ -664,7 +679,7 @@ try {
   assert.equal(covered["image"]["overlays"], "scene-only");
   assert.equal(covered["image"]["reason"], "dialog open");
   await page.keyboard.press("Escape");
-  const looks = (await read()).state.activity.filter(
+  const looks = (await personState()).activity.filter(
     ({ label, at }) => label === "Looked at your view" && at >= recent,
   );
   assert.equal(looks.length, 1);
@@ -699,6 +714,7 @@ try {
   );
 } finally {
   try {
+    person?.close();
     await mcp?.close();
   } finally {
     try {

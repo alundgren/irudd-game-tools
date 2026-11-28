@@ -45,9 +45,11 @@ Cold trials launch with a fresh Electron profile. Warm trials reuse that task's 
 
 | Task | Fixture | Harness requirement |
 | --- | --- | --- |
-| Tail | Frame creature, seed 42, direct edits allowed | The agent's edit increases the seeded tail's longitudinal document dimension, `size[2]`, by 20% within 0.1 percentage points. A delivered side image shows the edited revision at 1024 × 1024 or higher. |
-| Shoulder | Figure runner with the left upper arm moved 0.22 units outward | The answer identifies a positive outward or lateral displacement of the left arm at the shoulder. A live pin targets `p-left-upper-arm` on the benchmark document. |
+| Tail | Frame creature, seed 42, direct edits allowed | An agent edit or accepted proposal increases the tail's `size[2]` by 20% within 0.1 percentage points. A delivered side image shows that revision. Review renders must be at least 1024 × 1024. Live captures use their native size. |
+| Shoulder | Figure runner with the left upper arm moved 0.22 units outward | The answer identifies `p-left-upper-arm` and its outward displacement. A pin or highlight targets that part in the workshop. |
 | Selected part | Frame creature, seed 17, Neck selected, direct edits allowed | The agent renames the selected part to Guide and the host marks the steering message applied. Acknowledgement is tracked as partial progress. |
+
+The separate drafted-for-review count requires a correct draft shown in the live window. A requested side view must be shown for the tail. A steering draft must also be linked to the request. The baseline did not expose the selection, live pins or live highlights.
 
 ## Compare a new toolset
 
@@ -63,7 +65,8 @@ Use [baseline.mjs](baseline.mjs) as the adapter example. An adapter module defau
 | --- | --- |
 | `mcp(context)` | Receives `{ root, register, credentialFile, stateDir }` and returns a stdio server configuration `{ command: string, args: string[], env?: Record<string, string> }`. |
 | `prepareView(context)` | Receives `{ page, selected, task, documentId }`. Open the fixture and select the supplied part in the human's window when present. |
-| `verifyPreflight(context)` | Optional. Receives `{ status, task, fixture }`. Validate the no-argument MCP preflight result against the prepared fixture. |
+| `verifyPreflight(context)` | Optional. Receives `{ status, task, fixture, call }`. Validate the prepared fixture using the MCP structured result. Return metadata for the trial. |
+| `probePin(context)` | Optional. Receives `{ task, ready, call }`. Run a real pin check during shoulder setup with `--setup-only --probe-pin`. |
 | `observe(context)` | Receives `{ task, trace, fixture, host }` after the agent session. Return observations in `{ images?, pins? }`. A delivered image has `{ documentId, revision, view, width, height, software }` with pixel dimensions and a boolean software-renderer flag. A live pin has `{ documentId, partId }`. The harness applies the completion criteria. |
 | `observeTranscript(context)` | Optional. Receives `{ task, trace, run }` during capture and offline revalidation. Return transcript-derived observations to merge with the live observations before scoring. |
 | `steeringRoute(context)` | Optional. Receives `{ human, paired, page, task, documentId, agentId }` and returns a host recipient route. The default is the local Claude Code inbox. The route is recorded with each steering trial. |

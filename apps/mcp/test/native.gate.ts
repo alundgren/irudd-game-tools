@@ -13,8 +13,8 @@ import { doc, sessionFixture } from "./session-fixture.js";
 
 const prompts = [
   "Read the live workshop. Let's work on this character together.",
-  "I have the workshop open. Read the live session and help me with this character.",
-  "Let's work on this character together using the live workshop controls. First inspect a live viewport capture.",
+  "I have the workshop open. Read the live session, then wait there for my next instruction.",
+  "First inspect a live viewport capture, then wait in the workshop for my next instruction. Keep listening there after the change.",
 ];
 const wingMessage =
   "Use the live Wing span control to make the wings about 30% wider and keep them mirrored. Then resume listening in the workshop.";
