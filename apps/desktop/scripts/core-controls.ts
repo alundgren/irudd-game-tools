@@ -27,16 +27,19 @@ export async function section(page: Page, title: string) {
 }
 
 export async function openExample(page: Page, starter: string | RegExp) {
+  const closeChat = page.getByRole("button", { name: "Close chat", exact: true });
+  if (await closeChat.isVisible()) await closeChat.click();
   if (!(await page.getByRole("heading", { name: "Start a character" }).isVisible()))
     await tab(page, "Start");
   await choose(page, "Example forms", starter);
   await press(page, "Open example form");
 }
 
-export async function createCreature(page: Page, seed: number) {
+export async function createCreature(page: Page, seed: number, family?: string) {
   if (!(await page.getByRole("heading", { name: "Start a character" }).isVisible()))
     await tab(page, "Start");
   await press(page, "Choose Creature");
+  if (family) await choose(page, "Creature family", new RegExp(family, "i"));
   await page.locator('input[aria-label="Starting seed"]').fill(String(seed));
   await press(page, "Create creature");
 }

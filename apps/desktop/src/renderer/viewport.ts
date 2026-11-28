@@ -650,7 +650,10 @@ export class EditorViewport {
       );
     this.draftGhost?.dispose();
     this.draftGhost = replacement;
-    if (replacement) this.scene.add(replacement.group);
+    if (replacement) {
+      this.scene.add(replacement.group);
+      this.frameDraftInVisibleArea();
+    }
     this.request();
   }
 
@@ -889,9 +892,22 @@ export class EditorViewport {
   }
 
   setVisibleArea(area: ViewportArea) {
+    const prior = this.visibleArea;
     this.visibleArea = area;
+    if (prior?.right !== area.right || prior.left !== area.left || prior.bottom !== area.bottom)
+      this.frameDraftInVisibleArea();
     this.projectionRevision++;
     this.request();
+  }
+
+  private frameDraftInVisibleArea() {
+    const area = this.visibleArea;
+    if (!this.draftGhost || !area || area.right >= this.host.clientWidth - 40) return;
+    const bounds = new T.Box3().setFromObject(this.draftGhost.group);
+    if (!bounds.isEmpty()) {
+      const direction = this.camera.position.clone().sub(this.orbit.target).normalize();
+      this.applyCameraPose(this.framePose(bounds, direction));
+    }
   }
 
   private framePose(bounds: T.Box3 | undefined, along: T.Vector3): CameraPose {

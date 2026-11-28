@@ -1,3 +1,4 @@
+import { openExample } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -672,7 +673,7 @@ try {
   );
 
   const starts = await step("start the painted and unpainted forms", async () => {
-    await page.selectOption("#start", "feline-worker");
+    await openExample(page, "feline-worker");
     await page.keyboard.press("Alt+3");
     await page.waitForSelector("#outliner [data-part]");
     await revisionShown(page, 1);
@@ -883,7 +884,7 @@ try {
     "the person exports every saved outfit of field-wardrobe from the editor",
     async () => {
       await page.keyboard.press("Alt+1");
-      await page.selectOption("#start", "field-wardrobe");
+      await openExample(page, "field-wardrobe");
       await page.keyboard.press("Alt+3");
       await page.waitForSelector("#outliner [data-part]");
       await revisionShown(page, 1);

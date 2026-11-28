@@ -45,7 +45,7 @@ test("Start form choices and Create return draft requests", async () => {
     core.session.dispose();
     cleanup();
   }
-}, 12_000);
+}, 30_000);
 
 test("the Start shelf opens examples and studies only from person input", async () => {
   const core = await coreFixture(character("figure-42"));

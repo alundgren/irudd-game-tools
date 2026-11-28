@@ -69,7 +69,11 @@ export const SessionView = Schema.Struct({
     Schema.Struct({
       owner: Actor,
       proposalId: Schema.NullOr(ProposalKey),
+      version: Schema.optionalKey(NumberIndex),
       awaiting: Schema.NullOr(Schema.Literals(["person", "render"])),
+      waiting: Schema.optionalKey(
+        Schema.Struct({ owner: Actor, proposalId: ProposalKey, version: NumberIndex }),
+      ),
     }),
   ),
   pins: Schema.Array(
@@ -149,7 +153,11 @@ const DocumentRequest = Schema.Struct({
 });
 export type SessionDocumentRequest = typeof DocumentRequest.Encoded;
 
+const PreviewOutcome = Schema.Literals(["shown", "waiting"]);
+export type PreviewOutcome = typeof PreviewOutcome.Type;
+
 const ActFields = {
+  preview: Schema.optionalKey(PreviewOutcome),
   status: Schema.Literals(["completed", "waiting-for-person"]),
   result: JsonValue,
   requests: Schema.Array(DocumentRequest),
@@ -166,6 +174,7 @@ const Applied = Schema.declare(
       (value["kind"] === "rejected" && Array.isArray(value["diagnostics"]))),
 );
 export const ActResult = Schema.Struct({
+  preview: Schema.optionalKey(PreviewOutcome),
   actId: Id,
   status: Schema.Literals(["completed", "waiting-for-person", "canceled", "declined", "failed"]),
   result: JsonValue,
@@ -183,6 +192,8 @@ export const ActResult = Schema.Struct({
 });
 export type ActResult = typeof ActResult.Type;
 
+export type DraftOutcome = "shown" | "waiting" | "replaced" | "accepted" | "discarded";
+
 export const SessionEvent = Schema.Struct({
   t: Schema.Literal("event"),
   event: Schema.Literal("session"),
@@ -190,6 +201,13 @@ export const SessionEvent = Schema.Struct({
   change: Schema.Union([
     Schema.Struct({ kind: Schema.Literal("state"), state: SessionState }),
     Schema.Struct({ kind: Schema.Literal("steer"), steer: SteerEvent }),
+    Schema.Struct({
+      kind: Schema.Literal("draft"),
+      actor: Actor,
+      proposalId: ProposalKey,
+      version: NumberIndex,
+      outcome: Schema.Literals(["shown", "waiting", "replaced", "accepted", "discarded"]),
+    }),
     Schema.Struct({ kind: Schema.Literal("takeover"), actor: Actor, quietUntil: Schema.Finite }),
     Schema.Struct({
       kind: Schema.Literal("confirm"),
@@ -201,12 +219,12 @@ export const SessionEvent = Schema.Struct({
 });
 export type SessionEvent = typeof SessionEvent.Type;
 
-const WaitKind = Schema.Literals(["state", "steer", "takeover", "confirm", "act"]);
+const WaitKind = Schema.Literals(["state", "steer", "takeover", "confirm", "act", "draft"]);
 export type SessionWaitKind = typeof WaitKind.Type;
 export const SessionWaitRequest = Schema.Struct({
   after: Cursor,
   for: Schema.optionalKey(
-    Schema.Array(WaitKind).check(Schema.isMinLength(1), Schema.isMaxLength(5)),
+    Schema.Array(WaitKind).check(Schema.isMinLength(1), Schema.isMaxLength(6)),
   ),
   timeoutMs: Schema.optionalKey(
     Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: sessionWaitMs })),
@@ -275,6 +293,7 @@ const WindowReply = Schema.Struct({
   ]),
 });
 const ActSettled = Schema.Struct({
+  preview: Schema.optionalKey(PreviewOutcome),
   kind: Schema.Literal("act-settled"),
   windowId: Id,
   actId: Id,
@@ -337,6 +356,7 @@ export interface SessionMethodResults {
     readonly state: SessionState;
     readonly snapshot: typeof JsonValue.Type;
     readonly image?: SessionImage;
+    readonly steering?: { readonly messageId: string; readonly text: string };
     readonly imageError?: string;
     readonly window?: "closed";
     readonly hint?: string;

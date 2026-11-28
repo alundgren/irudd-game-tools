@@ -15,7 +15,48 @@ import { collaborationCommands } from "../../src/renderer/panels/collaboration-c
 import { personHistory } from "../../src/renderer/panels/person-history.js";
 import { createPanelRegistry } from "../../src/renderer/panel-registry.js";
 import { captureViewportFrame } from "../../src/renderer/viewport-capture.js";
+import { captureCaption } from "../../src/renderer/capture-caption.js";
+import {
+  createWindowStore,
+  draftPreviewVersion,
+  sessionPreview,
+} from "../../src/renderer/window-state.js";
 import { sessionFixture } from "./session-fixture.js";
+
+test("only a person-owned comparison queues an agent preview", () => {
+  const store = createWindowStore();
+  const agent = { kind: "agent", id: "claude" } as const;
+  const person = { kind: "human", id: "you" } as const;
+  const draft = { proposalId: "prop-review", version: 2 };
+  store.set({ draftComparison: [new Uint8Array(), new Uint8Array()], draftComparisonOwner: agent });
+  expect(sessionPreview(store.read())?.owner).toBe(agent);
+  expect(store.showDraft(draft, agent)).toBe(true);
+  expect(sessionPreview(store.read())).toMatchObject({
+    owner: agent,
+    ...draft,
+    awaiting: "person",
+  });
+  store.set({
+    draftComparison: [new Uint8Array(), new Uint8Array()],
+    draftComparisonOwner: person,
+  });
+  expect(sessionPreview(store.read())).toMatchObject({ owner: person, ...draft, awaiting: null });
+  expect(captureCaption({ bytes: new Uint8Array(), overlays: "scene-only" }, store.read())).toMatch(
+    /side by side/,
+  );
+  expect(store.showDraft({ ...draft, version: 3 }, agent)).toBe(false);
+  expect(store.read().waitingDraft?.version).toBe(3);
+  expect(store.showDraft(null, agent)).toBe(false);
+  expect(store.read().waitingDraft).toBeNull();
+  expect(store.read().draftGhost).toEqual(draft);
+});
+
+test("draft previews accept only stored versions", () => {
+  expect(draftPreviewVersion(10)).toBe(10);
+  expect(draftPreviewVersion(10, 2)).toBe(2);
+  for (const version of [0, 1, 10.5, 11, Number.NaN])
+    expect(() => draftPreviewVersion(10, version)).toThrow("That draft version is unavailable.");
+});
 
 test("the trusted Ctrl+Z command commits the person's undo while an agent step is in flight", async () => {
   const { session, store, start, responses, personEvent, humanCommit } = await sessionFixture();
@@ -625,6 +666,46 @@ test("an agent rename stays in the amber draft diff and never becomes editable p
     store.set({ draftGhost: { proposalId: draft.id, version: 1 } });
     store.set({ inspect: { ...inspect, revision: 3, proposals: [{ ...draft, version: 2 }] } });
     expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 1 });
+    expect(
+      store.showDraft({ proposalId: draft.id, version: 1 }, { kind: "human", id: "person" }),
+    ).toBe(true);
+    const incoming = { ...draft, id: "prop-incoming" };
+    store.set({ inspect: { ...inspect, proposals: [draft, incoming] } });
+    expect(store.read().waitingDraft).toEqual({ proposalId: incoming.id, version: 1 });
+    store.set({ inspect: { ...inspect, proposals: [draft] } });
+    expect(store.read().waitingDraft).toBeNull();
+    expect(store.read().draftPreviewOwner?.kind).toBe("human");
+    expect(store.showDraft({ proposalId: draft.id, version: 2 }, draft.author)).toBe(false);
+    expect(store.showDraft(null, draft.author)).toBe(false);
+    store.set({ inspect: { ...inspect, revision: 3, proposals: [{ ...draft, version: 3 }] } });
+    expect(store.read().waitingDraft).toEqual({ proposalId: draft.id, version: 3 });
+    expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 1 });
+    store.closePersonDraftPreview();
+    expect(store.read().waitingDraft).toBeNull();
+    expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 3 });
+    const live = store.read().session;
+    assert.ok(live);
+    store.set({
+      session: {
+        ...live,
+        participants: [
+          { actor: draft.author, status: "ready", lastActiveAt: 0, focusPartId: null },
+        ],
+      },
+    });
+    store.showDraft({ proposalId: draft.id, version: 1 }, { kind: "human", id: "person" });
+    store.showDraft({ proposalId: draft.id, version: 3 }, draft.author);
+    expect(store.read().waitingDraft?.version).toBe(3);
+    store.set({ session: { ...live, participants: [] } });
+    expect(store.read().waitingDraft).toBeNull();
+    expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 1 });
+    store.set({ inspect: { ...inspect, proposals: [draft, incoming] } });
+    expect(store.read().waitingDraft).toEqual({ proposalId: incoming.id, version: 1 });
+    store.set({
+      inspect: { ...inspect, proposals: [{ ...draft, status: "discarded" }, incoming] },
+    });
+    expect(store.read().waitingDraft).toBeNull();
+    expect(store.read().draftGhost).toEqual({ proposalId: incoming.id, version: 1 });
   } finally {
     session.dispose();
     cleanup();

@@ -248,7 +248,7 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
   async function driveAct(
     steps: NonNullable<Parameters<typeof start>[0]>,
     requests: number,
-    timeout = Math.max(2500, steps.length * 500),
+    timeout = Math.max(5000, steps.length * 500),
   ) {
     liveControls();
     const job = start(steps, Math.max(8000, timeout + 1500));

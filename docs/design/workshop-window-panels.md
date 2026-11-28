@@ -126,15 +126,33 @@ Register `collaborationCommands` and `collaborationPanels` once in the renderer 
 
 ## Draft review
 
-The `draft` slot renders `DraftControls` for the pending proposal. Read `activeDraft(state)` for the proposal and `state.draftGhost` for the version shown. Call `editor.showDraftGhost(id, version)` to preview a version. Hold B anywhere outside editable controls to compare with the head. Use `editor.peekDraft(holder, held)` to manage independent keyboard and comparison holders. `state.refinement` opens the composer for a stamped proposal. `state.proposalReviewOpen` keeps the export review in view above the draft bar. The shared session publishes the preview through the existing session view. To add agent-shown or waiting states, pass the session preview through this slot without changing the trusted Accept handler or the editor's ghost renderer.
+The `draft` slot renders `DraftControls` for the pending proposal. Read `activeDraft(state)` for the proposal and `state.draftGhost` for the version shown. Call `editor.showDraftGhost(id, version)` to preview a version. Hold B anywhere outside editable controls to compare with the head. Use `editor.peekDraft(holder, held)` to manage independent keyboard and comparison holders. `state.refinement` opens the composer for a stamped proposal. `state.proposalReviewOwner` records who opened the export review. The shared session publishes preview ownership and the waiting draft through the session view.
 
 Discard is on the draft bar and checks the displayed proposal version at commit. Use the options menu to compare side by side, inspect the game export, view an earlier version, keep an alternate, or move a refinement file. Comparison images and refinement job status live in the window store across proposal replacement.
+
+Use **Draft options → Preview draft** to hold the version in view. While a person previews or compares, an incoming agent draft waits. The session reports the visible proposal and version under `state.preview` and the queued choice under `state.preview.waiting`. Use **Show [agent]’s draft** in the notice or release B to show the waiting draft. The inspector shows the displayed version’s changes until then.
+
+Pass the returned draft ID to `Viewport.showDraft` immediately after the edit. The action reads the current proposal list from the host before it chooses a version.
+
+Use the packaged draft gate after changing the preview queue, editing attribution or shared steering.
+
+```powershell
+$screenshotDirectory = Join-Path $env:TEMP 'irudd-agent-drafts'
+pnpm --filter @irudd/desktop qa:agent-drafts -- $packagedExecutable $screenshotDirectory
+pnpm --filter @irudd/desktop qa:agent-drafts -- $packagedExecutable $screenshotDirectory real-client
+```
+
+The gate uses the packaged client and a fresh visible GPU window. It sends steering through the chat, compares the same ear draft under agent and person preview at a fixed camera, and checks acceptance, discard, replacement and person-only controls. The guardrails phase inventories protected controls from the desktop views, exercises Duplicate branch, and uses Graft branch to test a handler that awaits a host asset write. A seeded adult supplies the posture slider. Run `draft-in-view`, `point-ask` or `guardrails` to focus a run. The `real-client` phase uses a signed-in Claude Code client with a strict local MCP configuration and records its tool calls and results.
+
+The act result reports `preview: "shown" | "waiting"` for a show request. A default wait can return a draft event with `kind`, `proposalId`, `version`, and `outcome`. Its outcomes are `shown`, `waiting`, `replaced`, `accepted`, and `discarded`.
+
+On Windows x64 with an RTX 5070 Ti, the guardrails phase took 86.8 seconds with a prepared package and 106.5 seconds including build and packaging. The scripted Claude and Codex identity phase took 32.1 seconds with a prepared package. The real Claude Code phase uses a signed-in Haiku client and depends on its response time. Its tool transcript records any recovered or incomplete attempts.
 
 ## Collaboration coverage
 
 Run `pnpm --filter @irudd/desktop test:ui` after changing a collaboration control or its keyboard path. The fixture runs named actions against the window session bridge with a revision history, paired agents, a draft and an artwork request. It checks that state changes reach the same handlers as a person and that Accept, restore, pairing, refinement files and other reserved controls stay out of the snapshot. The packaged shell gate also drives Open agent chat and Draw variation through `session.act` and checks the file and access menus while open.
 
-The UI suite uses the real artwork and proposal controllers with IPC fixtures and substitutes canvas rendering, capture and camera placement. It exercises the typed refinement through `ArtBrief`, person undo during an in-flight agent act, stale steering receipts, recipient permissions and Library selection. On Windows the first passing run took 8.67 seconds, and the warm rerun took 9.60 seconds with packaged GPU gates running concurrently.
+The UI suite uses the real artwork and proposal controllers with IPC fixtures and substitutes canvas rendering, capture and camera placement. It exercises the typed refinement through `ArtBrief`, person undo and field restoration during an in-flight agent act, stale steering receipts, recipient permissions and Library selection. On Windows, passing default-worker review runs took 44.3 seconds alongside several packaged checks and 23.0 seconds on rerun.
 
 Use a visible packaged app with a fresh project and profile for the art, review and player gates.
 

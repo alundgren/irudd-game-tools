@@ -1,3 +1,4 @@
+import { camera, openExample, selectPart, tab } from "./core-controls.js";
 import { depthReply, paintJacket } from "./painted-reply.js";
 import { answerFileDialogs, callEditor, launchEditor } from "./editor-session.js";
 import assert from "node:assert/strict";
@@ -401,9 +402,8 @@ async function choose(page: Page, label: string, value: string) {
 }
 
 async function focusPart(page: Page, part: string) {
-  if ((await page.locator('[data-stage="refine"]').count()) === 0)
-    await page.keyboard.press("Alt+3");
-  await page.locator(`#outliner [data-part="${part}"]`).click();
+  if ((await page.locator('[data-stage="refine"]').count()) === 0) await tab(page, "Refine");
+  await selectPart(page, part);
 }
 
 async function openArt(page: Page) {
@@ -491,9 +491,9 @@ try {
   auditProcesses("at launch");
 
   await step("start feline-worker", async () => {
-    await page.selectOption("#start", "feline-worker");
-    await page.keyboard.press("Alt+3");
-    await page.waitForSelector("#outliner [data-part]");
+    await openExample(page, "feline-worker");
+    await tab(page, "Refine");
+    await page.getByRole("tree", { name: "Parts", exact: true }).waitFor();
     await waitRevision(page, 1);
   });
   const documentId = await page.inputValue("#document");
@@ -552,7 +552,7 @@ try {
   assert.ok(bodyAtlas, "feline-worker's body is painted");
 
   const turnaround = await step("send a turnaround brief with an editor view", async () => {
-    await page.locator('#outliner [data-part="p-body"]').click();
+    await focusPart(page, "p-body");
     await choose(page, "Kind of artwork", "turnaround");
     await page.getByRole("button", { name: "Select painted branch" }).click();
     await page.getByRole("button", { name: /^Parts \(/ }).click();
@@ -599,7 +599,7 @@ try {
   const jacket = await paintJacket(page, source.bytes);
   const jacketDigest = sha256Digest(jacket);
   await step("the agent's sheet is proposed, previewed, accepted and undone", async () => {
-    await page.locator('#outliner [data-part="p-body"]').click();
+    await focusPart(page, "p-body");
     await page.click("#focus-selection");
     await capture("57-painted-edit-before");
     const before = await editorPixels(page);
@@ -795,7 +795,7 @@ try {
   const portraitHead = "p-head-and-neck";
   const portraitId = await step("start coastal-biologist and select its traced head", async () => {
     await page.keyboard.press("Alt+1");
-    await page.selectOption("#start", "coastal-biologist");
+    await openExample(page, "coastal-biologist");
     await page.waitForFunction(
       (old) => {
         const select = document.querySelector("#document");
@@ -805,9 +805,8 @@ try {
       { timeout: 60_000 },
     );
     await waitRevision(page, 1);
-    await page.keyboard.press("Alt+3");
-    await page.waitForSelector(`#outliner [data-part="${portraitHead}"]`, { timeout: 60_000 });
-    await page.click(`#outliner [data-part="${portraitHead}"]`);
+    await tab(page, "Refine");
+    await focusPart(page, portraitHead);
     return page.inputValue("#document");
   });
   const portraitStart = await paired.call("current", { documentId: portraitId });
@@ -1563,9 +1562,9 @@ try {
     assert.ok(original.document);
     await waitRevision(page, original.revision);
     await focusPart(page, "p-body");
-    await page.getByRole("button", { name: "Camera angles" }).click();
-    await page.click("#camera-threequarter");
-    await page.click("#focus-selection");
+    await camera(page, "Three-quarter");
+    await page.locator("#viewport").focus();
+    await page.keyboard.press("f");
     const proposal = "prop-painted-alternate";
     const character = original.document;
     const propose = async (refine: boolean) =>

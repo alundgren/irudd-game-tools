@@ -1,3 +1,4 @@
+import { openExample } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -255,7 +256,7 @@ try {
   if (stage === "compare") {
     assert.equal(await desk.inputValue("#study-choice"), "study.mhr-torso");
     assert.match(JSON.stringify(await docState()), /radialFit/);
-  } else await desk.selectOption("#start", "feline-worker");
+  } else await openExample(desk, "feline-worker");
   await desk.locator('#outliner [data-part="p-body"]').waitFor({ state: "attached" });
   const gpu = await hardwareRenderer(desk);
   console.log("Desktop hardware", gpu);
@@ -426,7 +427,7 @@ try {
         old,
       );
       assert.notEqual(await desk.inputValue("#document"), old, await desk.innerText("#banner"));
-      await desk.waitForFunction(() => document.querySelector("#start")?.matches(":enabled"));
+      await desk.locator('[data-stage="draft"]').waitFor();
       assert.doesNotMatch(await desk.innerText("#banner"), /could not|failed|unsupported/i, id);
       await desk.locator("#viewport").waitFor();
       await desk.evaluate(
@@ -847,7 +848,7 @@ try {
   if (stage === "all" || stage === "reuse") {
     await web.goto(url + "#form=festival-conductor");
     await web.locator("#target option[value=body]").waitFor({ state: "attached" });
-    await desk.selectOption("#start", "festival-conductor");
+    await openExample(desk, "festival-conductor");
     await desk.locator('#outliner [data-part="p-left-foot"]').waitFor();
     await web.click("[data-tab=files]");
     await openDetails(web.locator("#reuse-regions"));

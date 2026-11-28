@@ -1239,15 +1239,11 @@ html[data-workshop-theme] body {
   }
 
   .shell-stage-rail small,
-  .shell-presence [data-author="person"],
-  .shell-presence [data-author="agent"] strong,
-  .shell-presence [data-author="agent"] [data-workshop-avatar] > span {
+  .shell-presence [data-author="agent"] strong {
     display: none;
   }
-
-  .shell-presence [data-author="agent"] [data-workshop-avatar] {
-    width: 9px;
-    height: 9px;
+  .shell-presence [data-workshop-presence] {
+    padding-inline: 5px;
   }
 
   .shell-hud {

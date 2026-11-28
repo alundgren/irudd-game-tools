@@ -452,6 +452,10 @@ export async function waitForSession(client: WorkshopClient, input: SessionWaitR
     const { cursor: _cursor, ...act } = change.act;
     return { cursor, event: { ...change, act } };
   }
+  if (change.kind === "draft") {
+    const { actor: _actor, ...draft } = change;
+    return { cursor, event: draft };
+  }
   if (change.kind !== "steer") return { cursor, event: change };
   const { seq, messageId } = change.steer;
   const message =
@@ -460,6 +464,11 @@ export async function waitForSession(client: WorkshopClient, input: SessionWaitR
           (entry) => entry.messageId === messageId,
         )
       : await client.call("steer.get", { messageId });
+  if (
+    client.welcome.role === "agent" &&
+    (!message || message.acknowledged || message.report || message.closed)
+  )
+    return { cursor, event: null };
   return {
     cursor,
     event: {

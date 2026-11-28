@@ -13,6 +13,8 @@ import {
 import type {
   ActRequest,
   ActResult,
+  DraftOutcome,
+  PreviewOutcome,
   QueryRequest,
   ReadSessionRequest,
   SessionActivity,
@@ -41,6 +43,7 @@ const activityLimit = 24;
 const agentActivityLimit = 8;
 const defaultWaitEvents: ReadonlyArray<SessionWaitKind> = [
   "steer",
+  "draft",
   "takeover",
   "confirm",
   "act",
@@ -153,6 +156,7 @@ interface ActiveAct {
   readonly apply: ApplyDocuments;
   canceled?: SessionError;
   confirmation?: SessionConfirm;
+  preview?: PreviewOutcome;
   phase: "driving" | "confirming" | "settling";
   result: ActResult["result"];
   requests: ActResult["requests"];
@@ -282,7 +286,32 @@ export class LiveSession {
 
   steer(steer: SteerEvent): void {
     if (this.stopped) return;
-    this.emit({ kind: "steer", steer });
+    const history = this.history.get("steer") ?? [];
+    const existing = (event: SessionEvent) =>
+      event.change.kind === "steer" && event.change.steer.messageId === steer.messageId;
+    if (
+      [
+        "acknowledged",
+        "proposed",
+        "proposal-discarded",
+        "proposal-superseded",
+        "applied",
+        "revoked",
+        "cancelled",
+      ].includes(steer.status)
+    ) {
+      this.history.set(
+        "steer",
+        history.filter((event) => !existing(event)),
+      );
+    } else if (!history.some(existing)) {
+      this.emit({ kind: "steer", steer });
+    }
+  }
+
+  draft(actor: Actor, proposalId: string, version: number, outcome: DraftOutcome): void {
+    if (!this.stopped && actor.kind === "agent")
+      this.emit({ kind: "draft", actor, proposalId, version, outcome });
   }
 
   publish(owner: string, raw: SessionUpdate): SessionState {
@@ -464,6 +493,7 @@ export class LiveSession {
         response.completedSteps ?? (response.status === "completed" ? act.steps.length : 0),
         response.result,
       );
+      if (response.preview) active.preview = response.preview;
       active.requests = response.requests;
       active.targetPartId = response.targetPartId ?? active.targetPartId;
       if (active.canceled) return this.endAct(active, "canceled", undefined, active.canceled);
@@ -628,6 +658,7 @@ export class LiveSession {
     const after = (response.requests ?? []).filter(
       (request) => canonicalJson(request.command) !== before.get(request.requestId),
     );
+    if (response.preview) active.preview = response.preview;
     active.requests = [...active.requests, ...after];
     try {
       const applied = await this.applyAct(active);
@@ -700,6 +731,7 @@ export class LiveSession {
       stamp: applied ? applied.stamp : reason?.stamp === undefined ? this.view.stamp : reason.stamp,
       draftId: applied?.draftId ?? null,
       replaced: applied?.replaced ?? false,
+      ...(active.preview ? { preview: active.preview } : {}),
       ...(active.confirmation ? { confirmId: active.confirmation.id } : {}),
       ...(reason ? { reason: { _tag: reason._tag, message: reason.message } } : {}),
     };
@@ -728,21 +760,29 @@ export class LiveSession {
         error: { step: Math.max(0, active.completedSteps - 1), message },
       };
     }
+    if (applied?.replaced && applied.draftId) {
+      const latest = applied.applied.findLast((item) => item.kind !== "rejected");
+      const proposal = latest?.receipt.proposal;
+      if (proposal) this.draft(active.actor, proposal.id, proposal.version, "replaced");
+    }
     if (this.activeAct === active) this.activeAct = undefined;
     const presenceChanged = this.touch(active.owner, "ready", active.targetPartId);
     const stamp = applied?.stamp;
     if (this.currentWindow === active.window) {
       if (stamp && this.sameDocument(stamp) && stamp.revision >= (this.view.stamp?.revision ?? 0))
         this.view = { ...this.view, stamp };
-      const kind = active.confirmation
-        ? "confirm"
-        : status !== "completed" || applied?.applied.some((value) => value.kind === "rejected")
-          ? "refused"
-          : applied?.draftId
-            ? "draft"
-            : applied?.applied.some((value) => value.kind !== "rejected")
-              ? "edit"
-              : "look";
+      const kind =
+        reason?._tag === "PersonTookControl" || reason?._tag === "PersonDriving"
+          ? "takeover"
+          : active.confirmation
+            ? "confirm"
+            : status !== "completed" || applied?.applied.some((value) => value.kind === "rejected")
+              ? "refused"
+              : applied?.draftId
+                ? "draft"
+                : applied?.applied.some((value) => value.kind !== "rejected")
+                  ? "edit"
+                  : "look";
       const steps = active.viewSteps.labels.join(" · ");
       this.record(
         active.actor,
@@ -1049,7 +1089,7 @@ export class LiveSession {
     const { change } = event;
     if (change.kind === "steer") return change.steer.agent;
     if (change.kind === "confirm") return change.confirm.actor.id;
-    if (change.kind === "act") return change.actor.id;
+    if (change.kind === "act" || change.kind === "draft") return change.actor.id;
     return "";
   }
 
@@ -1112,7 +1152,21 @@ export class LiveSession {
     const isPerson = view.control === "person";
     const personInput = takeover || wasPerson !== isPerson || (isPerson && !same);
     const wasDriving = wasPerson || this.personCoolingDown();
+    const prior = this.view.preview;
     this.view = view;
+    const preview = view.preview;
+    if (preview?.waiting && JSON.stringify(preview.waiting) !== JSON.stringify(prior?.waiting)) {
+      const waiting = preview.waiting;
+      this.draft(waiting.owner, waiting.proposalId, waiting.version, "waiting");
+    }
+    if (
+      preview?.proposalId &&
+      preview.version !== undefined &&
+      (preview.proposalId !== prior?.proposalId ||
+        preview.version !== prior.version ||
+        preview.owner.id !== prior.owner.id)
+    )
+      this.draft(preview.owner, preview.proposalId, preview.version, "shown");
     if (personInput) {
       this.lastPersonInput = this.now();
       clearTimeout(this.controlReadyTimer);

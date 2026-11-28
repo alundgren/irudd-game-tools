@@ -1,17 +1,15 @@
 import { choose, createCreature, namedPart, openExample, selectPart } from "./core-controls.js";
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
-import { once } from "node:events";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
-import { fileURLToPath, pathToFileURL } from "node:url";
 import { decodeWith, isJson, isJsonObject, type Json } from "@irudd/document";
-import { ActResult, sessionCaptureLongEdge, SessionState } from "@irudd/workshop/wire";
+import { ActResult, SessionState } from "@irudd/workshop/wire";
 import { callEditor, launchEditor } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
+import { inlineCapture, openMcp } from "./session-mcp.js";
 
 function isList(value: Json | undefined): value is Json[] {
   return Array.isArray(value);
@@ -24,78 +22,6 @@ function cameraDistance(camera: Json) {
   assert.ok(isList(position) && position.every((value) => typeof value === "number"));
   assert.ok(isList(target) && target.every((value) => typeof value === "number"));
   return Math.hypot(...position.map((value, index) => value - (target[index] ?? 0)));
-}
-
-function openMcp(credential: string, env: Record<string, string>) {
-  const root = fileURLToPath(new URL("../../../", import.meta.url));
-  const child = spawn(
-    process.execPath,
-    [
-      "--import",
-      pathToFileURL(join(root, "packages/document/test/support/register.ts")).href,
-      join(root, "apps/mcp/src/main.ts"),
-      "--credential",
-      credential,
-    ],
-    { env, stdio: ["pipe", "pipe", "inherit"], windowsHide: true },
-  );
-  const closed = once(child, "close");
-  const lines = createInterface({ input: child.stdout });
-  const responses = lines[Symbol.asyncIterator]();
-  let last = 0;
-
-  async function request(method: string, params: object) {
-    const id = ++last;
-    child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
-    for (let next = await responses.next(); !next.done; next = await responses.next()) {
-      const response: unknown = JSON.parse(next.value);
-      if (!isJson(response) || !isJsonObject(response) || response["id"] !== id) continue;
-      assert.equal(response["error"], undefined, JSON.stringify(response));
-      assert.ok(isJsonObject(response["result"]));
-      return response["result"];
-    }
-    throw new Error("The MCP server closed its output.");
-  }
-
-  return {
-    async start() {
-      const result = await request("initialize", {
-        protocolVersion: "2025-11-25",
-        capabilities: {},
-        clientInfo: { name: "workshop-viewport-qa", version: "1" },
-      });
-      child.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
-      return result;
-    },
-    tools: () => request("tools/list", {}),
-    async call(name: string, args: object = {}) {
-      const result = await request("tools/call", { name, arguments: args });
-      assert.ok(!result["isError"], JSON.stringify(result));
-      return result;
-    },
-    async close() {
-      lines.close();
-      child.stdin.end();
-      const timer = setTimeout(() => child.kill(), 3_000);
-      try {
-        await closed;
-      } finally {
-        clearTimeout(timer);
-      }
-    },
-  };
-}
-
-function inlineCapture(response: Record<string, Json>): Buffer {
-  const content = response["content"];
-  assert.ok(isList(content));
-  const image = content.find((item) => isJsonObject(item) && item["type"] === "image");
-  assert.ok(isJsonObject(image) && typeof image["data"] === "string");
-  assert.equal(image["mimeType"], "image/png");
-  const bytes = Buffer.from(image["data"], "base64");
-  assert.ok(bytes.length <= 3_750_000);
-  assert.ok(Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20)) <= sessionCaptureLongEdge);
-  return bytes;
 }
 
 const [executable, output] = process.argv.slice(2).filter((arg) => arg !== "--");
@@ -619,7 +545,6 @@ try {
   await openExample(page, "feline-worker");
   await page.locator('[data-stage="draft"]').waitFor();
   const muzzleId = "p-muzzle";
-  await page.locator('.shell-outliner [data-part-id="p-muzzle"]').waitFor({ state: "attached" });
   await quiet();
   await completed([
     ["setCameraPreset", "portrait"],
@@ -731,7 +656,7 @@ try {
   writeFileSync(join(shots, "live-scene.png"), scenePng);
   const cliScene = join(shots, "live-cli-scene.png");
   assert.match(runCli("--capture-scene", cliScene), /"reason":"scene requested"/);
-  assert.deepEqual(readFileSync(cliScene), scenePng);
+  assert.ok(readFileSync(cliScene).equals(scenePng), "CLI and MCP scene captures match");
   await page.getByRole("button", { name: "Command palette", exact: true }).click();
   await page.getByRole("dialog", { name: "Command palette" }).waitFor();
   const covered = (await agent.call("session_read", { capture: true }))["structuredContent"];

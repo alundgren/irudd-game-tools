@@ -23,13 +23,18 @@ export function captureCaption(frame: SessionViewportFrame, state: WindowState):
         : "cyan outline, by the person";
     pieces.push(`Selected: ${label(state.selection)} (${by})`);
   }
+  if (state.comparingCurrent) pieces.push("Comparing the committed character with the draft");
+  else if (state.draftComparison)
+    pieces.push("Comparing the current character and draft side by side");
   const draftParts = frame.draftParts ?? [];
   if (draft && draftParts.length) {
     const changed = draftParts.slice(0, 3).map(label).join(", ");
     const more = draftParts.length > 3 ? " and others" : "";
-    pieces.push(
-      `Draft ${draft.id} ${JSON.stringify(short(draft.summary, 45))}: yellow hatching on ${changed}${more}`,
-    );
+    const description =
+      draft.version === state.draftGhost?.version
+        ? JSON.stringify(short(draft.summary, 45))
+        : `version ${state.draftGhost?.version}`;
+    pieces.push(`Draft ${draft.id} ${description}: yellow hatching on ${changed}${more}`);
   }
   if (frame.overlays === "included") {
     const pins = Array.from(document.querySelectorAll("[data-viewport-pin]"));

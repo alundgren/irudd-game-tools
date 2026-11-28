@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { Euler, Quaternion } from "three";
 import { useActField } from "./act-field.js";
 import {
   isJsonObject,
@@ -14,7 +15,72 @@ import { wornOutfit } from "@irudd/character";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { ActionButton, TextField } from "./ui/controls.js";
 import type { DocumentCommit, WindowSession } from "./window-session.js";
-import type { WindowStore } from "./window-state.js";
+import { activeDraft, type WindowStore } from "./window-state.js";
+import { useWorkshopWindow } from "./workshop-context.js";
+
+export function VisibleDraftChanges() {
+  const { state, editor } = useWorkshopWindow();
+  const draft = activeDraft(state);
+  const ghost = state.draftGhost;
+  const [earlier, setEarlier] = useState<{ choice: NonNullable<typeof ghost>; draft: Proposal }>();
+  const needsEarlier = !!ghost && ghost.proposalId === draft?.id && ghost.version !== draft.version;
+  useEffect(() => {
+    if (!needsEarlier || !ghost || !editor) return;
+    let current = true;
+    void editor.proposals
+      .read(ghost.proposalId, ghost.version)
+      .then(({ proposal }) => {
+        if (current) setEarlier({ choice: ghost, draft: proposal });
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [editor, ghost, needsEarlier, state.inspect?.revision]);
+  const visible = needsEarlier ? (earlier?.choice === ghost ? earlier?.draft : undefined) : draft;
+  return visible && <DraftChanges draft={visible} document={state.document} />;
+}
+
+function fieldsForValue(
+  property: string | undefined,
+  before: Json | undefined,
+  after: Json | undefined,
+) {
+  if (
+    !Array.isArray(before) ||
+    !Array.isArray(after) ||
+    !before.every((value) => typeof value === "number") ||
+    !after.every((value) => typeof value === "number")
+  )
+    return [];
+  const rotation = property === "rotation";
+  const convert = (value: number[]) => {
+    const [x, y, z, w] = value;
+    if (!rotation || x === undefined || y === undefined || z === undefined || w === undefined)
+      return value;
+    const euler = new Euler().setFromQuaternion(new Quaternion(x, y, z, w), "XYZ");
+    return [euler.x, euler.y, euler.z].map((angle) => (angle * 180) / Math.PI);
+  };
+  const old = convert(before);
+  const next = convert(after);
+  if (old.length !== 3 || next.length !== 3) return [];
+  const label = rotation
+    ? "Turn"
+    : property === "position"
+      ? "Position"
+      : property === "size"
+        ? "Size"
+        : (property ?? "Value");
+  const format = (value: number) =>
+    `${Number(value.toFixed(rotation ? 1 : 3))}${rotation ? "°" : ""}`;
+  return ["X", "Y", "Z"].flatMap((axis, index) => {
+    const a = old[index];
+    const b = next[index];
+    return a !== undefined && b !== undefined && a !== b
+      ? [{ label: `${label} ${axis}`, before: format(a), after: format(b) }]
+      : [];
+  });
+}
 
 function valueText(value: Json | undefined): string {
   if (value === undefined) return "—";
@@ -31,7 +97,11 @@ function fieldName(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-function readableChanges(draft: Proposal, document: CharacterDocument | undefined) {
+function readableChanges(
+  draft: Proposal,
+  document: CharacterDocument | undefined,
+  generated: boolean,
+) {
   const rows: { label: string; before: Json | undefined; after: Json | undefined }[] = [];
   function compare(label: string, before: Json | undefined, after: Json | undefined) {
     if (jsonEqual(before ?? null, after ?? null)) return;
@@ -67,6 +137,13 @@ function readableChanges(draft: Proposal, document: CharacterDocument | undefine
       record(outfit.after)?.["outfit"],
     );
   for (const { path, before, after } of draft.changes) {
+    const [kind, subject, property] = path;
+    const part = kind === "parts" ? document?.parts.find(({ id }) => id === subject) : undefined;
+    const partName = part?.label.replace(/_/g, " ") ?? "Part";
+    if (!generated && kind === "parts" && property) {
+      for (const field of fieldsForValue(property, before, after))
+        rows.push({ ...field, label: `${partName} · ${field.label}` });
+    }
     if (path.length === 1 && path[0] === "label") compare("Character name", before, after);
     if (path[0] === "parts" && path[2] === "label") compare("Part name", before, after);
     if (path[0] === "generation") {
@@ -98,10 +175,8 @@ function readableChanges(draft: Proposal, document: CharacterDocument | undefine
       feature !== outfitLayers.id &&
       /^(creature|human|figure|outfit)\./.test(feature)
     ) {
-      const part =
-        path[0] === "parts" ? document?.parts.find(({ id }) => id === path[1])?.label : undefined;
       const label = fieldName(feature.slice(feature.indexOf(".") + 1));
-      compare(part ? `${part} · ${label}` : label, before, after);
+      compare(part ? `${partName} · ${label}` : label, before, after);
     }
     if (path[0] === "features" && path[1] === outfitLayers.id) {
       const left = record(record(before)?.["layers"]),
@@ -133,7 +208,7 @@ export function DraftChanges({
   document: CharacterDocument | undefined;
 }) {
   const generated = draft.changes.some(({ path }) => path[0] === "generation");
-  const readable = readableChanges(draft, document);
+  const readable = readableChanges(draft, document, generated);
   const groups = new Map<string, Set<string>>();
   if (generated) {
     for (const { path, before, after } of draft.changes) {
@@ -159,7 +234,8 @@ export function DraftChanges({
       {draft.changes.map(({ path, before, after }) => {
         const partId = path[0] === "parts" ? path[1] : undefined;
         const part = document?.parts.find(({ id }) => id === partId);
-        const subject = partId ? [part?.label ?? "Part", ...path.slice(2)] : path;
+        const partName = part?.label.replace(/_/g, " ") ?? "Part";
+        const subject = partId ? [partName, ...path.slice(2)] : path;
         return (
           <div key={JSON.stringify(path)}>
             <dt>{subject.join(" · ")}</dt>

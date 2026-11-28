@@ -29,7 +29,7 @@ import {
 } from "./panel-registry.js";
 import { WorkshopUpdates, useWorkshopUpdates } from "./workshop-updates.js";
 import { RevisionHistory, activitySentence } from "./panels/timeline.js";
-import { DraftChanges, NameEdit } from "./draft-fields.js";
+import { VisibleDraftChanges, NameEdit } from "./draft-fields.js";
 import { CommandPalette } from "./command-palette.js";
 import { runCommand, type CommandRegistry } from "./commands.js";
 import type { Editor } from "./editor.js";
@@ -195,8 +195,7 @@ export function WorkshopWindow({
       next.actor.kind !== "agent"
     )
       return;
-    const action = next.label.charAt(0).toLowerCase() + next.label.slice(1);
-    toaster(`${next.actor.name ?? next.actor.id}'s ${action}`, {
+    toaster(`${next.actor.name ?? next.actor.id} could not complete an action`, {
       type: "error",
       data: { author: "agent" },
     });
@@ -279,7 +278,7 @@ export function WorkshopWindow({
           document.querySelector('[data-slot="menu-content"][data-open]')
         )
           return;
-        if (state.proposalReviewOpen) store.set({ proposalReviewOpen: false });
+        if (state.proposalReviewOwner) store.set({ proposalReviewOwner: null });
         else if (state.chatOpen) store.set({ chatOpen: false });
         else if (state.historyFocus) store.set({ historyFocus: null });
         else if (state.libraryOpen) store.set({ libraryOpen: false });
@@ -312,8 +311,8 @@ export function WorkshopWindow({
       });
     }
     function stopComparison() {
-      if (!store.read().comparingCurrent) return;
       editorRef.current?.peekDraft("keyboard", false);
+      if (!store.read().comparingCurrent) return;
       store.set({ comparingCurrent: false });
     }
     function keyup(event: KeyboardEvent) {
@@ -1058,7 +1057,7 @@ export function Inspector({
           </TabsList>
           {renderSlot(panels, "tool")}
         </div>
-        {draft && <DraftChanges draft={draft} document={state.document} />}
+        {draft && <VisibleDraftChanges />}
         {tabs.map((entry) => (
           <TabsPanel key={entry} value={entry}>
             {(entry === "part" || entry === "all") && state.document && (
