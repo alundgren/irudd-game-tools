@@ -178,8 +178,10 @@ Structural regions with negative `tabindex` are focus destinations and are
 excluded. Actual controls in roving groups remain eligible to be grouped.
 
 Main at `14397b2` uses one editor view, so its count applies to each stage.
-Every fixture has the same part selected on both builds. The fixtures and
-generated seed are the same across builds.
+The runner selects the reference part on this legacy build. It measures the
+staged build with no selection and no sections manually expanded. The fixtures
+and generated seed are the same across builds. The table records an earlier
+run in which both builds had the reference part selected.
 
 | View | Feline Worker | Adult, seed 4242 | Creature, seed 4242 |
 | --- | ---: | ---: | ---: |

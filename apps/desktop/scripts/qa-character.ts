@@ -444,9 +444,10 @@ try {
       launch(["--project", projectB, "--create"]),
     );
     page = app.page;
-    await page.waitForFunction(
-      () => document.querySelector("#character-open")?.hasAttribute("disabled") === false,
-    );
+    await page
+      .getByRole("button", { name: "Open character…", exact: true })
+      .and(page.locator(":enabled"))
+      .waitFor();
     const brokenArt = repack(saved, "missing-picture.irudd-character", (f) => {
       const name = [...f.keys()].find((n) => n.startsWith("assets/"));
       if (name) f.delete(name);
