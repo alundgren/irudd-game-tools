@@ -1185,6 +1185,7 @@ test("unchanged creature Apply controls send no edit and display no error", asyn
     expect(core.humanCommit).not.toHaveBeenCalled();
   } finally {
     core.session.dispose();
+    cleanup();
   }
 }, 15000);
 
