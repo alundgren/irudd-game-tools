@@ -114,6 +114,11 @@
   gap: 0.5rem;
 }
 
+.shell-viewport > .shell-operation-progress {
+  inset-inline-start: calc(var(--viewport-safe-left, 0px) + var(--viewport-safe-width, 100%) / 2);
+  max-inline-size: calc(var(--viewport-safe-width, 100%) - 2rem);
+}
+
 .shell-operation-progress > div {
   display: flex;
   align-items: center;

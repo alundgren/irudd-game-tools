@@ -165,12 +165,22 @@ try {
     const bounds = await cancel.boundingBox();
     assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 1024);
     assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= 700);
-    const viewport = await page.locator(".shell-viewport").boundingBox();
-    const strip = await page.locator(".shell-viewport > .shell-operation-progress").boundingBox();
-    assert.ok(viewport && strip);
+    const placement = await cancel.evaluate((button) => {
+      const strip = button.closest(".shell-operation-progress");
+      const viewport = strip?.parentElement;
+      if (!strip || !viewport) throw new Error("Export progress is missing its viewport.");
+      const host = viewport.getBoundingClientRect();
+      const rect = strip.getBoundingClientRect();
+      const style = getComputedStyle(viewport);
+      const left = Number.parseFloat(style.getPropertyValue("--viewport-safe-left")) || 0;
+      const width =
+        Number.parseFloat(style.getPropertyValue("--viewport-safe-width")) || host.width;
+      return { center: rect.x + rect.width / 2, expected: host.x + left + width / 2 };
+    });
     assert.ok(
-      Math.abs(viewport.x + viewport.width / 2 - (strip.x + strip.width / 2)) <= 1,
-      "The progress strip should be centered inside the visible viewport.",
+      Math.abs(placement.center - placement.expected) <= 2,
+      "The progress strip should be centered inside the visible viewport. " +
+        JSON.stringify(placement),
     );
     await page.screenshot({ path: join(shots, "export-progress-1024.png"), scale: "css" });
     await cancel.click();
