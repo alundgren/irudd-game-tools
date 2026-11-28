@@ -44,19 +44,19 @@ absent.
 | 25 | Attach rigid accessories | Inspector › Part › Accessories (pivot, clearance) | `qa:character` |
 | 26 | Shape a face from a side portrait | Portrait workbench › Profile trace | `qa:portraits` |
 | 27 | Adjust a portrait's depth | Portrait workbench › Depth map and strength | `qa:portraits` |
-| 28 | Fit movable eyes | Refine › Face › Eyes | `qa:character` |
-| 29 | Style hair with the groom tools | Refine › Hair › Groom | `qa:character` |
-| 30 | Grow strands along guide curves | Refine › Hair › Strands (on a selected sweep) | `qa:character` |
+| 28 | Fit movable eyes | Refine › Part › Fitted details › Movable eyes | `qa:character` |
+| 29 | Style hair with the groom tools | Refine › Part › Fitted details › Hair groom | `qa:character` |
+| 30 | Grow strands along guide curves | Refine › Part › Fitted details › Guide strands (on a selected sweep) | `qa:character` |
 | 31 | Join organic surfaces | Refine › Surface › Shared skin | `qa:character` |
-| 32 | Paint markings on a surface | Refine › Surface › Markings | `qa:character` |
-| 33 | Add, duplicate, mirror or remove parts | Selection chip; outliner context menu; Part › Build parts | `qa` |
+| 32 | Paint markings on a surface | Refine › Part › Part surface › Surface markings | `qa:character` |
+| 33 | Add, duplicate, mirror or remove parts | Selection chip; outliner context menu; Part › Part construction | `qa` |
 | 34 | Reshape a part with a control cage | Tool rail › Cage (K); face operations in the chip | `qa:character` |
 | 35 | Bend an elbow, recut sleeves or set a carry pose | Test › Pose › Arms | `qa:character` |
 | 36 | Adjust a hand's finger count, curl and spread | Inspector › Part › Hand (appears when a hand is selected) | `qa:character` |
 | 37 | Seat a surface on its parent or release it | Selection chip › Seat / Release | `qa:character` |
 | 38 | Grow a field of plates | Inspector › Part › Spine plates › Plate field (drill-in) (see 38a–38b) | `qa:character` |
 | 39 | Repeat plates along a spine | Inspector › Part › Spine plates › Repeat plates (see 39a) | `qa:character` |
-| 40 | Set a part's clothing region, movement role, finish and colour | Refine › Surface › Material and role | `qa:character` |
+| 40 | Set a part's clothing region, movement role, finish and colour | Refine › Part › Part surface › Material and roles | `qa:character` |
 | 41 | Choose an outfit in the wardrobe | Refine › Wear › Outfit | `qa:adult` |
 | 42 | Cut a cape, poncho, tabard or skirt | Selection chip › Cut garment here; Wear › Garments | `qa:adult`, `qa:window-shell` |
 | 43 | Show, hide, overdye or reorder garment layers | Refine › Wear › Layers (reorderable list) | `qa:adult`, `qa:window-shell` |
@@ -78,9 +78,9 @@ absent.
 | 59 | Inspect a game export | Export bay (renders + metrics); Proposal export review for a pending draft (see 59a) | `qa:review`, `qa:player` |
 | 60 | Generate a starting form by archetype, colouring and family, dealt from the browser's family deck and biomes | Start launchpad cards; the creature drawer adds Biome (see 60a) | `qa:character` |
 | 61 | Trace artwork manually to build a character | Launchpad › Trace from artwork → Trace workbench (see 61a–61f) | `qa:portraits` |
-| 62 | Reuse a turnaround on other regions | Trace workbench / Refs › Trace › Reuse turnaround (see 62a) | `qa:portraits` |
+| 62 | Reuse a turnaround on other regions | Trace workbench / Refs › Tracing › Reuse turnaround (see 62a) | `qa:portraits` |
 | 63 | Save and open form files and choose export options | Character switcher › Save/Open; Export inspector | `qa:character`, `qa:player` |
-| 64 | Graft a part from a saved form | Part › Part tools › Build parts › Graft drill-in; outliner context menu (see 64a–64b) | `qa:character` |
+| 64 | Graft a part from a saved form | Part › Part construction › Graft drill-in; outliner context menu (see 64a–64b) | `qa:character` |
 | 65 | Save and revisit variations and alternates | Character switcher › Variations and alternates; draft bar ⋯ Keep (see 65a) | `qa:art` |
 | 66 | Open reference studies | Start launchpad › Starters and studies (see 66a–66b) | `qa:portraits` |
 | 6a | Load a mesh or installed example, set units and orientation, compare side by side, with a wipe, an overlay or a deviation map | Fitting room › Alignment and comparison view | `qa:reference-parity` |
@@ -95,7 +95,7 @@ absent.
 | 15a | Transfer a head from a mesh family's neutral and member as measurements, a fine layer, or both; remove the fine layer | Fitting room › Head from a mesh family, reached from Face › Face family | `qa:reference-parity` |
 | 17a | Start tailoring from the current clothing colour or one of four armour sets; order up to twelve pieces, such as boots before trousers | Wear › Tailored pieces drill-in: armour set Select, reorderable piece list | `qa:character` |
 | 17b | Cuirass device, heavier plates on one shoulder, mantle shoulder and clasp, knee-length layered skirt cuts | Tailored layer drill-in | `test:ui` (families) |
-| 20a | Creature wings with plan membrane, ribs and colours; adult wings follow both shoulder blades | Body plan › Wings; Wear › Adult wings | `qa:character`, `qa:parity-details` (live preview and release) |
+| 20a | Creature wings with plan membrane, ribs and colours; adult wings follow both shoulder blades | Draft › select a creature wing › Part › Wing shape › Length; Body plan › Wings for all groups; Wear › Adult wings | `qa:character`, `qa:parity-details` (live preview and release) |
 | 21a | Handles on the spine frame and limb sockets: diamonds for girth, rounds to slide a limb group, a live preview while held, Escape cancels, arrow keys nudge | Viewport handles and edge-on hint. H toggles visibility while the Viewport has focus | `qa:character`, `qa:parity-details` |
 | 23a | Coat patterns from the plan builder: shell whorls, nostril and ear cartilage, contour feathers, dress livery | Refine › Surface › Coat; Body plan › Head, Back growth and Worn layers | `test:ui` (families), `qa:character` |
 | 38a | Plate field layout: rows, columns, face, colour, crest height, overlap, relief, start and end along the spine, wrap, tip direction; reroll layout or tips; update the field | Spine plates › Plate field drill-in | `test:ui` (core-shape), `qa:character` |
@@ -115,13 +115,13 @@ absent.
 | 60a | Creatures dealt from the plan builder's family deck and biomes, so a seed gives the same creature everywhere | Launchpad creature drawer › Family and Biome; seed field | `qa:character` |
 | 61a | Trace on a registered or imported four-view sheet, with a dashed height guide and a subject height | Trace workbench › Sheet and outlines (Undo point, Clear outlines) | `qa:portraits` |
 | 61b | Curved centreline from matched points; use the whole silhouette when outlines are empty | Trace workbench › Region shape (Rounded loft, Solid hull, Thin membrane, Curved centreline) | `qa:parity-details` (matched marks), `test:ui` (core-shape empty silhouette) |
-| 61c | Trace another region and attach it to the selected region | Refs › Trace › Trace another region → Trace workbench | `qa:portraits` |
+| 61c | Trace another region and attach it to the selected region | Refs › Tracing › Trace another region → Trace workbench | `qa:portraits` |
 | 61d | On a traced head, mark five facial landmarks or match a feature in both views for a depth point | Trace workbench › Head (Mark facial landmarks, Match front and profile) | `qa:art` |
 | 61e | Fit a whole biped; build, import or save a part map | Trace workbench › Part map | `test:ui` (core-shape), `qa:art` |
 | 61f | Ask the paired agent to fit separate parts, with optional steering | Trace workbench › Fit with agent; the reply fills the part map as an amber draft | `test:ui` (core-shape), `qa:art` |
-| 62a | Reuse a turnaround with chosen regions and a sheet. Choose matching edges and direction when tracing a membrane | Refs › Trace › Reuse turnaround and Trace another region › Thin membrane | `qa:portraits`, `test:ui` (core-shape fields and repaint request) |
+| 62a | Reuse a turnaround with chosen regions and a sheet. Choose matching edges and direction when tracing a membrane | Refs › Tracing › Reuse turnaround and Trace another region › Thin membrane | `qa:portraits`, `test:ui` (core-shape fields and repaint request) |
 | 64a | Graft from a project character, a shelf component or a saved character file | Graft drill-in › Source Combobox (Project characters, Shelf components, From a file) | `qa:agent-drafts` (shelf), `test:ui` (project and file donors) |
-| 64b | Attach the donor branch, replace the part or its whole branch, wear it in the current outfit, recut its garment pattern | Build parts › Graft › Attachment | `test:ui` (core-shape), `qa:character` |
+| 64b | Attach the donor branch, replace the part or its whole branch, wear it in the current outfit, recut its garment pattern | Part construction › Graft › Attachment | `test:ui` (core-shape), `qa:character` |
 | 65a | Compare a saved alternate with the open character, or remove it | Character switcher › Variations and alternates › Compare, Remove (Alert Dialog) | `qa:portraits` |
 | 66a | Study catalogue: body scan studies, the measured torso, editable body fits, the head scan study, and example forms; each opens with its display mode and camera | Launchpad › Starters and studies, grouped as Studies and Example forms | `qa:parity-details` (52 catalogue entries), `qa:portraits`; skip when optional assets are absent |
 | 66b | View the original scan; compare the measured torso with a rigged reference; open a study or its fitting comparison from the command line | Study card ⋯ menu; the comparison opens in its own window; a command-line study opens on the launchpad, and a 3D comparison opens the Fitting room | `qa:parity-details` (bundled command-line study); skip when optional assets are absent |
@@ -179,20 +179,24 @@ excluded. Actual controls in roving groups remain eligible to be grouped.
 
 Main at `14397b2` uses one editor view, so its count applies to each stage.
 Every fixture has the same part selected on both builds. The fixtures and
-generated seed are the same across builds.
+generated seed are the same across builds. Counts use each stage's default
+tab and leave all disclosures untouched. Contextual edits that appear without
+a disclosure count whenever the default tab shows them.
 
 | View | Feline Worker | Adult, seed 4242 | Creature, seed 4242 |
 | --- | ---: | ---: | ---: |
 | Start | 40 → 16 | 38 → 16 | 40 → 16 |
-| Draft | 40 → 18 | 38 → 18 | 40 → 17 |
-| Refine | 40 → 18 | 38 → 18 | 40 → 18 |
+| Draft | 40 → 23 | 38 → 19 | 40 → 23 |
+| Refine | 40 → 22 | 38 → 20 | 40 → 20 |
 | Test | 40 → 18 | 38 → 18 | 40 → 18 |
 | Export | 40 → 18 | 38 → 18 | 40 → 18 |
 
-The caps are 20, 19 and 20. Refine opens Parts on demand once a part is
-selected. Draft groups its body settings and shows handles on hover, while
-Body plan is open or with **H**. Clip selection sits in the transport. Export
-keeps its preset beside Export GLB and puts advanced settings in Game export.
+The caps are 20, 19 and 20. Four fixture and stage combinations exceed their
+cap after removing the Body controls and Part tools wrappers. Feline Worker
+exceeds it in Draft and Refine, the adult in Refine, and the creature in Draft.
+Draft shows body-plan handles on hover, while Body plan is open, or with **H**.
+Clip selection sits in the transport. Export keeps its preset beside Export
+GLB and puts advanced settings in Game export.
 
 On the RTX 5070 Ti at device scale 1, axe reported zero contrast violations
 across the stages, chat, command palette and the live draft. Axe flagged

@@ -15,7 +15,20 @@ export function limbFields(
   f: Fields,
   l: CreatureLimb,
   wingLength?: { preview: (value: number) => void; commit: (value: number, event: Event) => void },
+  selectedWing = false,
 ): () => CreatureLimb {
+  const length =
+    l.kind === "wing"
+      ? f.numeric(
+          selectedWing ? "Length" : "Wing length",
+          l.length,
+          0.1,
+          4,
+          0.01,
+          undefined,
+          wingLength,
+        )
+      : undefined;
   const pairs = f.numeric("Pairs", l.pairs, 1, 6, 1),
     side = f.choose("Sides", limbSides, l.side),
     from = f.numeric(
@@ -85,7 +98,6 @@ export function limbFields(
           ["plain", ...wingSurfaceStructures] as const,
           l.structure,
         ),
-        length = f.numeric("Wing length", l.length, 0.1, 4, 0.01, undefined, wingLength),
         rise = f.numeric("Wing rise", l.rise, -30, 85),
         sweep = f.numeric("Wing sweep", l.sweep, -40, 70),
         chord = f.numeric("Wing chord", l.chord, 0.03, 1.5),
@@ -99,7 +111,7 @@ export function limbFields(
         const base = {
             ...placement(),
             kind: l.kind,
-            length: length(),
+            length: length?.() ?? l.length,
             rise: rise(),
             sweep: sweep(),
             chord: chord(),

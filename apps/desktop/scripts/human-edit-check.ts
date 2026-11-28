@@ -3,6 +3,7 @@ import {
   camera,
   choose,
   namedPart,
+  pinInspectorWidth,
   press,
   section,
   selectPart,
@@ -86,6 +87,7 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
   assert.equal(start.human["frame"], 0);
   assert.equal(start.outfit, "Work clothes");
   assert.ok(start.style.outfit);
+  await pinInspectorWidth(page);
   await camera(page, "Front");
   await shot("01-start");
   await tab(page, "Refine");

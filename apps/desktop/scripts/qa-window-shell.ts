@@ -266,7 +266,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await quiet(agent);
       const variation = await agent.call("session.act", {
         stamp: collaboration.state.stamp,
-        steps: [{ ref: "Draw variation", action: "press" }],
+        steps: [{ ref: "Variation > Draw variation", action: "press" }],
       });
       assert.equal(variation.completedSteps, 1, JSON.stringify(variation));
       assert.deepEqual(variation.requests, []);
@@ -332,7 +332,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.ok(
       accessView
         .filter(isJsonObject)
-        .every(({ label }) => label !== "Allow direct agent edits" && label !== "Pair an agent"),
+        .every(({ label }) => label !== "Allow direct agent edits" && label !== "Agent pairing"),
     );
     await page.keyboard.press("Escape");
     const fileMenu = page.getByRole("button", { name: "Character and file actions", exact: true });
@@ -627,10 +627,8 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await viewport.press("Shift+F10");
       await page.getByRole("menu", { name: "Part actions" }).waitFor();
       await page.getByRole("menuitem", { name: "Edit limb group", exact: true }).click();
-      await page.locator('[data-inspector-section="family-limbs"] :focus').waitFor();
-      await expect(page.getByRole("combobox", { name: "Limb group", exact: true })).toContainText(
-        /Leg group [2-9]/,
-      );
+      await page.locator('[data-inspector-section="part-creature-limbs"] :focus').waitFor();
+      await expect(page.locator(".core-group-scope")).toContainText(/Leg group [2-9]/);
       const limbs = await countControls(page);
       console.log("Family Draft limb group", limbs);
       await picture(running, "family-limb-group-landing", 1440, 900);

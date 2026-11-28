@@ -1,4 +1,3 @@
-import { creatureGenerator } from "@irudd/character/creature";
 import { humanAdultId } from "@irudd/character/human";
 import { gpuInfo } from "@irudd/player";
 import {
@@ -51,6 +50,7 @@ import {
   isStage,
   stages,
   stageTabs,
+  inspectorScopes,
   type InspectorTab,
   type WindowState,
   type WindowStore,
@@ -115,7 +115,8 @@ export function WorkshopWindow({
   const draftBar = useRef<HTMLDivElement>(null);
   const [draftHeight, setDraftHeight] = useState(0);
   const [brandOpen, setBrandOpen] = useState(false);
-  const [inspectorWidth, setInspectorWidth] = useState(364);
+  const [inspectorWidth, setInspectorWidth] = useState<number>();
+  const [measuredInspectorWidth, setMeasuredInspectorWidth] = useState(320);
   const [toaster] = useState(() => createToaster());
   const update = useWorkshopUpdates(api);
   const announcement = update.error
@@ -854,7 +855,7 @@ export function WorkshopWindow({
                   aria-orientation="vertical"
                   aria-valuemin={320}
                   aria-valuemax={480}
-                  aria-valuenow={inspectorWidth}
+                  aria-valuenow={measuredInspectorWidth}
                   data-agent-hidden
                   onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
                   onPointerMove={(event) => {
@@ -868,8 +869,14 @@ export function WorkshopWindow({
                   onKeyDown={(event) => {
                     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
                     event.preventDefault();
-                    setInspectorWidth((width) =>
-                      Math.min(480, Math.max(320, width + (event.key === "ArrowLeft" ? 8 : -8))),
+                    setInspectorWidth(
+                      Math.min(
+                        480,
+                        Math.max(
+                          320,
+                          measuredInspectorWidth + (event.key === "ArrowLeft" ? 8 : -8),
+                        ),
+                      ),
                     );
                   }}
                 />
@@ -880,6 +887,7 @@ export function WorkshopWindow({
                 session={session}
                 panels={panels}
                 hidden={!showingCharacter || !state.inspectorOpen}
+                onResize={setMeasuredInspectorWidth}
               />
             </div>
           </main>
@@ -1078,7 +1086,9 @@ function InspectorSection({
     <div ref={section} data-inspector-section={item.id} data-section-tier={item.tier}>
       {item.tier === 3 ? (
         <Collapsible id={item.id} className="core-section" open={open} onOpenChange={onOpenChange}>
-          <CollapsibleTrigger>{item.title}</CollapsibleTrigger>
+          <h3>
+            <CollapsibleTrigger>{item.title}</CollapsibleTrigger>
+          </h3>
           <CollapsiblePanel>{content}</CollapsiblePanel>
         </Collapsible>
       ) : (
@@ -1097,45 +1107,57 @@ export function Inspector({
   session,
   panels,
   hidden,
+  onResize,
 }: {
   state: WindowState;
   store: WindowStore;
   session: WindowSession;
   panels: readonly PanelRegistration[];
   hidden: boolean;
+  onResize?: (width: number) => void;
 }) {
-  const part = state.document?.parts.find((entry) => entry.id === state.selection);
-  const label = part?.label ?? state.document?.label ?? "Character";
-  const tabs: readonly InspectorTab[] = [...stageTabs[state.stage], "all"];
-  const creature = state.document?.generation?.generator === creatureGenerator.id;
-  const visibleTabs = tabs.filter(
-    (entry) => !(creature && state.stage === "refine" && ["face", "hair", "wear"].includes(entry)),
+  const selection = state.document?.parts.find((entry) => entry.id === state.selection);
+  const available: readonly InspectorTab[] = stageTabs[state.stage];
+  const sections = panels
+    .filter(
+      (item): item is Extract<PanelRegistration, { tab: InspectorTab }> =>
+        "tab" in item &&
+        available.includes(item.tab) &&
+        (item.visible?.(state) ?? true) &&
+        (!item.partKinds || (selection !== undefined && item.partKinds.includes(selection.shape))),
+    )
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const tabs = stageTabs[state.stage].filter((entry) =>
+    sections.some((item) => item.tab === entry),
   );
-  const tab = tabs.includes(state.tab) ? state.tab : "all";
+  const tab = tabs.find((entry) => entry === state.tab) ?? tabs[0];
+  const scope = tab ? inspectorScopes[tab] : "character";
+  const part = scope === "part" ? selection : undefined;
+  const label =
+    scope === "part" ? (part?.label ?? "Parts") : (state.document?.label ?? "Character");
   const draft = state.inspect?.proposals.find((proposal) => proposal.status === "draft");
-  const area = state.stage + ":" + tab;
+  const area = `${state.stage}:${tab}`;
   const request = state.inspectorSection;
   const [fold, setFold] = useState<{ area: string; request: typeof request; id: string | null }>({
     area,
-    request: null,
-    id: null,
+    request,
+    id: request?.id ?? null,
   });
   if (fold.area !== area || fold.request !== request)
     setFold({ area, request, id: request?.id ?? null });
   const scroller = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;
-  }, [state.shapeMode, state.stage]);
-  const available: readonly InspectorTab[] = stageTabs[state.stage];
-  const sections = panels
-    .filter(
-      (item) =>
-        "tab" in item &&
-        available.includes(item.tab) &&
-        (item.visible?.(state) ?? true) &&
-        (!item.partKinds || (part && item.partKinds.includes(part.shape))),
-    )
-    .sort((a, b) => ("order" in a ? (a.order ?? 0) : 0) - ("order" in b ? (b.order ?? 0) : 0));
+  }, [area, part?.id, state.shapeMode]);
+  useEffect(() => {
+    const panel = scroller.current;
+    if (!panel || !onResize) return;
+    const observer = new ResizeObserver(() => {
+      if (panel.offsetWidth) onResize(panel.offsetWidth);
+    });
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [onResize]);
   return (
     <aside
       ref={scroller}
@@ -1147,22 +1169,24 @@ export function Inspector({
       tabIndex={-1}
     >
       <Tabs<InspectorTab>
-        value={tab}
+        value={tab ?? null}
         onValueChange={(next) => {
           if (next) store.set({ tab: next, inspectorSection: null });
         }}
       >
         <div className="shell-inspector-top">
-          <header>
+          <header data-inspector-scope={scope}>
             <small>
               {part
                 ? state.selectionAuthor?.kind === "agent"
                   ? `${state.selectionAuthor.name ?? state.selectionAuthor.id} selected`
                   : "Your selection"
-                : "Character"}
+                : scope === "character"
+                  ? "Whole character"
+                  : "No part selected"}
             </small>
             <h2>
-              {state.document ? (
+              {state.document && (scope === "character" || part) ? (
                 <Popover>
                   <PopoverTrigger
                     aria-label={part ? "Rename selected part" : "Rename character"}
@@ -1189,7 +1213,7 @@ export function Inspector({
             </h2>
           </header>
           <TabsList aria-label="Inspector tabs">
-            {visibleTabs.map((entry) => (
+            {tabs.map((entry) => (
               <TabsTab key={entry} value={entry}>
                 {entry === "body" && state.document?.generation?.generator === humanAdultId
                   ? "Body"
@@ -1202,18 +1226,7 @@ export function Inspector({
         {draft && <VisibleDraftChanges />}
         {tabs.map((entry) => (
           <TabsPanel key={entry} value={entry}>
-            {tab === entry && (entry === "part" || entry === "body") ? (
-              <details
-                key={area}
-                className="shell-inspector-fold"
-                open={request ? true : undefined}
-              >
-                <summary>{entry === "part" ? "Part tools" : "Body controls"}</summary>
-                {renderSections(entry)}
-              </details>
-            ) : (
-              tab === entry && renderSections(entry)
-            )}
+            {tab === entry && renderSections(entry)}
           </TabsPanel>
         ))}
       </Tabs>
@@ -1222,10 +1235,9 @@ export function Inspector({
 
   function renderSections(entry: InspectorTab) {
     return sections.map((item) => {
-      if (!("tab" in item) || (entry !== "all" && item.tab !== entry)) return null;
+      if (item.tab !== entry) return null;
       const initial = sections.find(
-        (entry) =>
-          "tab" in entry && entry.tab === item.tab && entry.defaultOpen?.includes(state.stage),
+        (entry) => entry.tab === item.tab && entry.defaultOpen?.includes(state.stage),
       );
       const open = (fold.id ?? initial?.id) === item.id;
       return (

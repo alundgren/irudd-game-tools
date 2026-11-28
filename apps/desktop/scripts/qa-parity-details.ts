@@ -21,6 +21,7 @@ import {
   createCreature,
   createHuman,
   currentCharacter,
+  namedPart,
   openExample,
   pickCharacter,
   press,
@@ -137,9 +138,12 @@ try {
     );
   }
 
-  await section(page, "Wings");
-  await section(page, "Edit selected group");
-  const spanSlider = page.getByRole("slider", { name: "Wing length", exact: true });
+  await selectPart(page, await namedPart(page, /^left wing 1$/i));
+  assert.equal(
+    await page.getByRole("tab", { name: "Part", exact: true }).getAttribute("aria-selected"),
+    "true",
+  );
+  const spanSlider = page.getByRole("slider", { name: "Length", exact: true });
   await spanSlider.scrollIntoViewIfNeeded();
   const canvas = page.locator("#viewport canvas").first();
   const beforeSpan = await loadedDocument();
@@ -392,7 +396,7 @@ try {
   assert.ok(painted?.paint);
   await selectPart(page, painted.id);
   await tab(page, "Refs");
-  await section(page, "Trace");
+  await section(page, "Tracing");
   await press(page, "Trace another region");
   await choose(page, "Region shape", "Curved centreline");
   for (const name of ["Front outline marks", "Profile outline marks"]) {

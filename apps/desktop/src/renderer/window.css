@@ -636,7 +636,6 @@ html[data-workshop-theme] body {
 .shell-stage-view,
 .shell-library,
 .shell-workspace {
-  --inspector-width: attr(data-inspector-width px, 364px);
   min-width: 0;
   min-height: 0;
 }
@@ -677,10 +676,22 @@ html[data-workshop-theme] body {
 }
 
 .shell-workspace {
+  --inspector-default-width: 320px;
+  --inspector-width: min(
+    attr(data-inspector-width px, var(--inspector-default-width)),
+    100% - 16px
+  );
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   height: 100%;
+}
+
+.shell-workspace:has(
+  .shell-inspector [data-slot="collapsible-trigger"][aria-expanded="true"]:not([hidden] *),
+  .shell-inspector [data-inspector-section^="part-creature-"]
+) {
+  --inspector-default-width: 448px;
 }
 
 .shell-workspace[data-inspector="open"] {
@@ -895,7 +906,6 @@ html[data-workshop-theme] body {
 
 .core-fields :is([data-slot="number-input-control"], [data-slot="select-trigger"]),
 .core-launch-layout :is([data-slot="number-input-control"], [data-slot="select-trigger"]),
-.core-section [data-slot="collapsible-trigger"],
 .core-part-menu-trigger {
   min-height: 29px;
   border: 1px solid var(--edge);
@@ -945,12 +955,36 @@ html[data-workshop-theme] body {
 }
 
 .core-section [data-slot="collapsible-trigger"] {
+  display: flex;
+  justify-content: flex-start;
+  gap: 0.6rem;
   width: 100%;
+  min-height: 32px;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  padding-inline: 0.35rem;
+  font: 700 1rem/1.2 var(--f-ui);
   text-align: left;
 }
 
+.core-section [data-slot="collapsible-trigger"]::after {
+  order: -1;
+  margin-inline: 0;
+  flex-shrink: 0;
+  color: var(--you);
+  transform: rotate(-90deg);
+}
+
+.core-section [data-slot="collapsible-trigger"][aria-expanded="true"]::after {
+  transform: none;
+}
+
 .core-section [data-slot="collapsible-panel"]:not([hidden]) {
-  padding-top: 8px;
+  margin: 0.35rem 0 0.8rem 0.75rem;
+  padding: 0.85rem;
+  border-inline-start: 2px solid var(--you);
+  background: color-mix(in srgb, var(--you) 5%, var(--s2));
 }
 
 .core-axis-fields {
@@ -1259,7 +1293,7 @@ html[data-workshop-theme] body {
 .shell-outliner {
   z-index: 1;
   top: 65px;
-  bottom: 76px;
+  max-height: calc(100% - 141px);
   left: 12px;
   width: 188px;
 }
@@ -1321,7 +1355,7 @@ html[data-workshop-theme] body {
   overflow: auto;
   background: var(--s1);
   border-left: 1px solid var(--line);
-  padding: 12px;
+  padding: 16px;
   min-height: 0;
   z-index: 2;
 }
@@ -1332,10 +1366,10 @@ html[data-workshop-theme] body {
 }
 .shell-inspector-top {
   position: sticky;
-  top: -12px;
+  top: -16px;
   z-index: 2;
-  margin: -12px -12px 8px;
-  padding: 12px 12px 6px;
+  margin: -16px -16px 14px;
+  padding: 16px 16px 8px;
   background: var(--s1);
 }
 .shell-draft-changes {
@@ -1418,6 +1452,7 @@ html[data-workshop-theme] body {
   margin: 3px 0 0;
   font: 400 18px/1.25 var(--f-display);
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .shell-inspector [data-slot="tabs-list"] {
@@ -1584,10 +1619,31 @@ html[data-workshop-theme] body {
   background: transparent;
 }
 
-[data-section-tier="2"] h3 {
-  color: var(--phosphor);
-  font-size: 1rem;
-  letter-spacing: 0.04em;
+[data-inspector-section] h3,
+.shell-inspector h4 {
+  margin: 0;
+  color: var(--text);
+  font: 700 1rem/1.25 var(--f-ui);
+}
+
+[data-section-tier="2"] > section > h3 {
+  margin-block-end: 0.7rem;
+}
+
+[data-inspector-section] {
+  margin-block: 0.75rem;
+}
+
+.core-group-scope {
+  margin: 0;
+  color: var(--text-2);
+  font-size: 0.875rem;
+}
+
+[data-inspector-section^="part-creature-"] > section {
+  padding: 0.85rem;
+  border-inline-start: 2px solid var(--you);
+  background: color-mix(in srgb, var(--you) 5%, var(--s2));
 }
 
 .shell-inspector header h2 button {
@@ -1609,30 +1665,11 @@ html[data-workshop-theme] body {
   pointer-events: none;
 }
 
-.shell-inspector-fold > summary {
-  padding: 0.6rem;
-  color: var(--phosphor);
-  font-weight: 700;
-  cursor: pointer;
-}
-
 .shell-split-move,
 .shell-history-actions {
   display: flex;
   align-items: center;
   gap: 0.25rem;
-}
-
-.core-wing-actions {
-  position: sticky;
-  bottom: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  padding: 0.35rem;
-  background: var(--s1);
-  border-top: 1px solid var(--edge);
-  z-index: 2;
 }
 
 @media (width < 1280px) {

@@ -85,7 +85,7 @@ async function load(selector: string, file: string) {
 async function refs(title: string) {
   await tab(page, "Refine");
   await tab(page, "Refs");
-  if (title === "Trace") await section(page, title);
+  if (title === "Tracing") await section(page, title);
 }
 async function portrait(mode: string) {
   await refs("Portrait");
@@ -367,7 +367,7 @@ try {
   await ready();
   await tab(page, "Refine");
   await selectPart(page, await namedPart(page, /Courier body/i));
-  await refs("Trace");
+  await refs("Tracing");
   await press(page, "Trace another region");
   await page.getByRole("textbox", { name: "Region name" }).fill("Courier head");
   await choose(page, "Region shape", "Solid hull");
@@ -385,7 +385,7 @@ try {
   ]);
   await act("Build traced form");
   await selectPart(page, await namedPart(page, /Courier body/i));
-  await refs("Trace");
+  await refs("Tracing");
   await press(page, "Reuse turnaround");
   await load(artwork, join(root, "character-view/coast-portrait.atlas.webp"));
   await act("Repaint selected regions");
@@ -403,7 +403,7 @@ try {
 
   await tab(page, "Draft");
   await tab(page, "Variation");
-  await section(page, "Keep variation");
+  await section(page, "Variation archive");
   await page.getByRole("textbox", { name: "Variation name" }).fill("Courier alternate");
   await press(page, "Keep current variation");
   await filesMenu(page);

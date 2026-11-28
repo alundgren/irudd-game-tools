@@ -4,6 +4,7 @@ import {
   camera,
   choose,
   createHuman,
+  pinInspectorWidth,
   press,
   section,
   tab,
@@ -51,6 +52,7 @@ export async function verifyCreatures(
     );
     revision = 1;
     await ready();
+    await pinInspectorWidth(page);
     await camera(page, "Three-quarter");
     await press(page, "Focus view");
   }

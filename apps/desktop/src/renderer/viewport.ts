@@ -906,16 +906,19 @@ export class EditorViewport {
       this.camera.position.distanceToSquared(new T.Vector3(...pose.position)) > 1e-8 ||
       this.orbit.target.distanceToSquared(new T.Vector3(...pose.target)) > 1e-8
     )
-      return;
+      return false;
     this.frame();
+    return true;
   }
 
   setVisibleArea(area: ViewportArea) {
     const prior = this.visibleArea;
     this.visibleArea = area;
-    if (prior?.right !== area.right || prior.left !== area.left || prior.bottom !== area.bottom) {
+    const widthChanged = prior?.right !== area.right || prior.left !== area.left;
+    if (widthChanged || prior?.bottom !== area.bottom) {
       this.frameDraftInVisibleArea();
-      if (!this.draftGhost && this.selection) {
+      const framed = widthChanged && !this.draftGhost && !this.motion && this.reframeUnmoved();
+      if (!framed && !this.draftGhost && this.selection) {
         const part = this.built?.parts.get(this.selection);
         const bounds = part && partBounds(part.object);
         if (bounds) {
@@ -947,8 +950,8 @@ export class EditorViewport {
     if (box.isEmpty()) box.set(new T.Vector3(-0.5, 0, -0.5), new T.Vector3(0.5, 1.4, 0.5));
     const centre = box.getCenter(new T.Vector3());
     const size = Math.max(0.001, box.getSize(new T.Vector3()).length());
-    const width = Math.max(1, this.cssWidth || this.host.clientWidth);
-    const height = Math.max(1, this.cssHeight || this.host.clientHeight);
+    const width = Math.max(1, this.host.clientWidth || this.cssWidth);
+    const height = Math.max(1, this.host.clientHeight || this.cssHeight);
     const area = this.visibleArea ?? { left: 0, top: 0, right: width, bottom: height };
     const right = new T.Vector3(0, 1, 0).cross(along);
     if (right.lengthSq() < 0.00001) right.set(1, 0, 0);

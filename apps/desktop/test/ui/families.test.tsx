@@ -6,7 +6,7 @@ import {
   outfitLooks,
 } from "@irudd/document";
 import assert from "node:assert/strict";
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { expect, test, vi } from "vite-plus/test";
 import { useSyncExternalStore } from "react";
@@ -48,6 +48,7 @@ import {
   Tailoring,
 } from "../../src/renderer/panels/wardrobe-view.js";
 import { FamilyPanels } from "../../src/renderer/panels/family-registration.js";
+import { corePanels } from "../../src/renderer/panels/core-registration.js";
 import { SelectionActions } from "../../src/renderer/panels/core-parts.js";
 import { SurfacePanel } from "../../src/renderer/panels/core-surface.js";
 import { PortraitTools } from "../../src/renderer/panels/portrait-workbench.js";
@@ -83,7 +84,13 @@ function RegisteredInspector() {
   return (
     <>
       <FamilyPanels />
-      <Inspector state={state} store={store} session={session} panels={entries} hidden={false} />
+      <Inspector
+        state={state}
+        store={store}
+        session={session}
+        panels={[...corePanels, ...entries]}
+        hidden={false}
+      />
     </>
   );
 }
@@ -209,7 +216,6 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
 
     view = core.render(<CreatureFields region="limbs" />);
     await edit(core, [["New limb kind", "tentacle"]], "Add limb group");
-    await core.drive("Edit selected group", "setOpen", [true]);
     const placement = [
       ["Pairs", 2],
       ["Sides", "both"],
@@ -263,7 +269,6 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
 
     view = core.render(<CreatureFields region="wings" />);
     await core.drive("Add wing group", "press", undefined, 1);
-    await core.drive("Edit selected group", "setOpen", [true]);
     await edit(
       core,
       [
@@ -426,7 +431,7 @@ test("adult anatomy, appearance, styling and wardrobe draft through their named 
     await core.drive("Facial detail", "setValue", ["Portrait Sunworn"], 1);
     view.unmount();
 
-    view = core.render(<SurfacePanel group="face" />);
+    view = core.render(<SurfacePanel group="faceMarks" />);
     await core.drive("Face marks", "setOpen", [true]);
     await edit(core, [["New face mark", "Freckles"]], "Add face mark");
     await edit(core, [["Mark kind", "Freckles"]], "Change mark kind");
@@ -589,7 +594,7 @@ test("tailored-piece fields, ordering and removal are available to the agent", a
   try {
     for (const [kind, piece] of pieces) {
       const mounted = view([kind]);
-      await core.drive("Edit selected layer", "setOpen", [true]);
+      await core.drive("Layer details", "setOpen", [true]);
       const changes = Object.entries(piece.fields).map(([key, spec]) => {
         const value =
           spec.type === "range"
@@ -740,7 +745,7 @@ test("cut width, fabric and order on an existing garment are staged in the same 
     );
     await core.driveAct(
       [
-        open("Adjust garment cut"),
+        open("Garment shape"),
         field(["Fabric colour", "#75534c"]),
         field(["Drop (m)", 0.45]),
         field(["Flare", 1.28]),
@@ -878,7 +883,7 @@ test("an agent can trace a skirt outline without changing the person's marks", a
     await core.driveAct(
       [
         field(["Garment layer", skirt.id]),
-        open("Adjust garment cut"),
+        open("Garment shape"),
         ...cut.map(field),
         press("Adjust cut"),
       ],
@@ -886,7 +891,7 @@ test("an agent can trace a skirt outline without changing the person's marks", a
     );
     await core.driveAct(
       [
-        open("Trace waist to hem"),
+        open("Waist-to-hem tracing"),
         { ref: "Pattern reference marks", action: "mark", args: [0.08, 0.04] },
         { ref: "Pattern reference marks", action: "mark", args: [0.16, 0.04] },
         { ref: "Pattern reference marks", action: "mark", args: [0.17, 0.12] },
@@ -1043,9 +1048,9 @@ test("registered family sections open in their inspector homes", async () => {
 });
 
 test.each([
-  ["Edit limb group", /right leg 2 thigh/i, "family-limbs", "Limb group", "1"],
-  ["Edit wing group", /right wing 1/i, "family-wings", "Wing group", "2"],
-  ["Edit head and tail", /^head$/i, "family-head-tail", "Skull", ""],
+  ["Edit limb group", /right leg 2 thigh/i, "part-creature-limbs", "Pairs", "Leg group 2"],
+  ["Edit wing group", /right wing 1/i, "part-creature-wings", "Length", "Wing group 1"],
+  ["Edit head and tail", /^head$/i, "part-creature-head", "Skull", ""],
   ["Edit creature coat", /^body$/i, "family-coat", "Colours", ""],
   ["Cut garment here", /^body$/i, "family-garments", "Garment cut", ""],
   ["Painted edit", /^body$/i, "", "", ""],
@@ -1080,7 +1085,7 @@ test.each([
       );
       if (id) {
         expect(core.store.read().inspectorSection?.id).toBe(id);
-        if (group) expect(core.store.read().inspectorSection?.item).toBe(group);
+        if (group) expect(screen.getByText(new RegExp(group))).toBeDefined();
         expect(
           document.activeElement
             ?.closest("[data-inspector-section]")
@@ -1101,3 +1106,51 @@ test.each([
     }
   },
 );
+
+test("the inspector names the active scope and edits the selected wing group", async () => {
+  const limbs = [
+    limbGroup("leg", 42),
+    { ...limbGroup("wing", 43), pairs: 1, side: "both", length: 1.2 },
+    { ...limbGroup("wing", 44), pairs: 1, side: "left", length: 2.0 },
+  ] as const;
+  const doc = generatedCharacter(character("creature-42").id, creatureGenerator, {
+    ...randomCreature(42, "glider", "Natural", "reef"),
+    limbs,
+  });
+  const wing = doc.parts.find(({ slot }) => slot === "left-wing-2");
+  assert.ok(wing);
+  const renamed = {
+    ...doc,
+    parts: doc.parts.map((part) => (part.id === wing.id ? { ...part, label: "Outer wing" } : part)),
+  };
+  const core = await coreFixture(renamed);
+  vi.spyOn(core.editor.shape, "getSections").mockReturnValue([]);
+  try {
+    core.store.set({ stage: "draft", tab: "part", selection: wing.id });
+    core.render(<RegisteredInspector />);
+    expect(screen.getByText("Your selection")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Rename selected part" }).textContent).toBe(
+      "Outer wing",
+    );
+    expect(screen.getAllByRole("slider")[0]).toBe(screen.getByRole("slider", { name: "Length" }));
+    expect(screen.getByRole<HTMLInputElement>("slider", { name: "Length" }).valueAsNumber).toBe(2);
+    const requests = await edit(core, [["Length", 2.5]], "Apply wing details");
+    expect(JSON.stringify(requests)).toContain('"length":2.5');
+    expect(JSON.stringify(requests)).toContain('"length":1.2');
+
+    fireEvent.click(screen.getByRole("tab", { name: "Scale" }));
+    expect(screen.getByText("Whole character")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Rename character" }).textContent).toBe(doc.label);
+    expect(screen.queryByText("Your selection")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Body plan" }));
+    expect(screen.queryByText("Body controls")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Wings" }));
+    expect(screen.getByRole("combobox", { name: "Wing group" }).textContent).toContain(
+      "Wing group 1",
+    );
+    expect(screen.getByRole("slider", { name: "Wing length" })).toBeDefined();
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+});

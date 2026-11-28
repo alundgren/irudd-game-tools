@@ -123,7 +123,7 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
           </ActionButton>
         </div>
       </CoreSection>
-      <CoreSection title="Keep variation">
+      <CoreSection title="Variation archive">
         <TextField
           label="Variation name"
           maxLength={120}

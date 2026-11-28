@@ -23,10 +23,17 @@ import { useWorkshopWindow } from "../workshop-context.js";
 import { useState } from "react";
 
 const groups = {
-  surface: ["Material and roles", "Surface markings", "Shared skin"],
-  fit: ["Hand", "Rigid accessories", "Seat on parent"],
-  face: ["Movable eyes", "Face marks"],
-  hair: ["Hair groom", "Guide strands"],
+  surface: ["Body markings", "Shared skin"],
+  partSurface: ["Material and roles", "Surface markings", "Skin membership"],
+  fit: [
+    "Hand",
+    "Rigid accessories",
+    "Parent attachment",
+    "Movable eyes",
+    "Hair groom",
+    "Guide strands",
+  ],
+  faceMarks: ["Face marks"],
 } as const;
 
 export function SurfacePanel({ group }: { group: keyof typeof groups }) {
@@ -43,9 +50,9 @@ function SurfaceFields({ group }: { group: keyof typeof groups }) {
   const [markIndex, chooseMark] = useState(0);
   const doc = state.document;
   if (!doc) return null;
-  const p = doc.parts.find(({ id }) => id === state.selection);
+  const p = group === "surface" ? undefined : doc.parts.find(({ id }) => id === state.selection);
   const adult = adultWardrobeParams(doc);
-  if (adult && group === "face")
+  if (adult && group === "faceMarks")
     markControls(section("Face marks"), adult, markIndex, chooseMark, edit);
   const native = (part: Part) => !!adult && !!part.slot;
   const eligible = doc.parts.filter((part) => !native(part));
@@ -77,7 +84,7 @@ function SurfaceFields({ group }: { group: keyof typeof groups }) {
       );
   }
   if ((!p && eligible.length) || (b && !b.piece && !b.mantle && !b.wing)) {
-    const f = section("Surface markings"),
+    const f = section(p ? "Surface markings" : "Body markings"),
       m = b?.markings;
     const kind = f.choose("Marking pattern", markingKinds, m?.kind ?? "Bands"),
       color = f.color("Marking colour", m?.color ?? "#573c38"),
@@ -124,7 +131,7 @@ function SurfaceFields({ group }: { group: keyof typeof groups }) {
       bodyParts.length >= 2,
     );
     if (p && b && blendable(b))
-      f.action(b.blend ? "Leave shared skin" : "Join shared skin", () =>
+      section("Skin membership").action(b.blend ? "Leave shared skin" : "Join shared skin", () =>
         edit("Change shared skin membership", () => [
           ...blendParts([p], !b.blend, joined),
           appearance(),

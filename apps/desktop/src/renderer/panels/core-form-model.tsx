@@ -109,7 +109,7 @@ export function makeFields(
         name,
       ) && name !== "Ride height"
         ? "°"
-        : /^(body length|thickness|ride height|neck length|tail length|limb length|wing length|wing chord|fin chord|growth height)$/i.test(
+        : /^(length|body length|thickness|ride height|neck length|tail length|limb length|wing length|wing chord|fin chord|growth height)$/i.test(
               name,
             )
           ? " m"

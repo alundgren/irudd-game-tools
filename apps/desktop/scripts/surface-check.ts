@@ -5,6 +5,7 @@ import {
   choose,
   namedPart,
   openExample,
+  pinInspectorWidth,
   press,
   redo,
   section,
@@ -31,15 +32,20 @@ export async function verifySurface(
   const get = (name: string) => page.getByLabel(name, { exact: true });
   const click = (name: string) => press(page, name);
   async function expand(title: string) {
-    const lens = ["Face marks", "Movable eyes"].includes(title)
-      ? "Face"
-      : ["Hair groom", "Guide strands"].includes(title)
-        ? "Hair"
-        : ["Material and roles", "Surface markings", "Shared skin"].includes(title)
-          ? "Surface"
-          : "Part";
+    const lens = title === "Face marks" ? "Face" : title === "Shared skin" ? "Surface" : "Part";
     await tab(page, lens);
-    if (["Rigid accessories", "Seat on parent", "Hand"].includes(title))
+    if (["Material and roles", "Surface markings", "Skin membership"].includes(title))
+      await section(page, "Part surface");
+    if (
+      [
+        "Rigid accessories",
+        "Parent attachment",
+        "Hand",
+        "Movable eyes",
+        "Hair groom",
+        "Guide strands",
+      ].includes(title)
+    )
       await section(page, "Fitted details");
     await section(page, title);
   }
@@ -90,7 +96,7 @@ export async function verifySurface(
     await edit(() => click("Apply nudge"));
   }
   async function add(shape: string) {
-    await expand("Build parts");
+    await expand("Part construction");
     await choose(page, "New part shape", shape);
     await edit(() => click("Add part"));
     return selected();
@@ -101,6 +107,7 @@ export async function verifySurface(
     return id;
   }
   const select = (id: string) => selectPart(page, id);
+  await pinInspectorWidth(page);
   await tab(page, "Refine");
   await select(await namedPart(page, /^head$/i));
   await focus();
@@ -176,12 +183,12 @@ export async function verifySurface(
   await choose(page, "Marking pattern", "Rosettes");
   await tint(page, "Marking colour", "#eec8ac");
   await compare("32-markings", () => edit(() => click("Apply markings")));
-  await expand("Build parts");
+  await expand("Part construction");
   await compare("33-build", async () => {
     await edit(() => click("Duplicate branch"));
-    await expand("Build parts");
+    await expand("Part construction");
     await edit(() => click("Mirror branch"));
-    await expand("Build parts");
+    await expand("Part construction");
     await edit(() => click("Remove branch"));
   });
   await select(accessory);
@@ -191,14 +198,18 @@ export async function verifySurface(
   await choose(page, "Nudge axis", "Y");
   await get("Nudge amount").fill("-9");
   await edit(() => click("Apply nudge"));
-  await expand("Shared skin");
+  await expand("Skin membership");
   await edit(() => click("Join shared skin"));
   await select(accessory);
   await focus();
   await expand("Shared skin");
-  await choose(page, "Skin texture", "scales");
-  await tint(page, "Skin tint", "#317f79");
-  await compare("31-joined-skin", () => edit(() => click("Join shared skin")));
+  await compare("31-joined-skin", async () => {
+    await choose(page, "Skin texture", "scales");
+    await tint(page, "Skin tint", "#317f79");
+    await edit(() => click("Apply skin appearance"));
+    await expand("Skin membership");
+    await edit(() => click("Join shared skin"));
+  });
   await select(lobe);
   const guide = await add("sweep");
   await focus();
@@ -209,7 +220,7 @@ export async function verifySurface(
   await select(accessory);
   const seat = await add("sweep");
   await focus();
-  await expand("Seat on parent");
+  await expand("Parent attachment");
   await get("Seat depth (mm)").fill("24");
   await compare(
     "37-seat",

@@ -22,6 +22,7 @@ import {
   AdultStyling,
 } from "./adult-view.js";
 import { AdultWings, CreatureFields, EditablePlanCopy } from "./creature-view.js";
+import { creatureSelection } from "./creature-selection.js";
 import { BaseOutfit, GarmentLayers, Garments, SavedOutfits, Tailoring } from "./wardrobe-view.js";
 import { FitReferenceTools, HeadFamilyTools, ReferencePictures } from "./reference-tools.js";
 import { PortraitTools } from "./portrait-workbench.js";
@@ -37,6 +38,34 @@ const hybrid = (state: WindowState) => creature(state) && !generated(state);
 const part = (state: WindowState) => state.document?.parts.find(({ id }) => id === state.selection);
 
 export const familyPanels: readonly PanelRegistration[] = [
+  ...(
+    [
+      ["plan", "Body shape"],
+      ["limbs", "Limb shape"],
+      ["wings", "Wing shape"],
+      ["head", "Head shape"],
+      ["tail", "Tail shape"],
+      ["back", "Back growth"],
+    ] as const
+  ).map(([region, title]): PanelRegistration => ({
+    id: `part-creature-${region}`,
+    tab: "part",
+    title,
+    tier: 2,
+    order: -1,
+    visible: (state) => creatureSelection(state)?.region === region,
+    component: function SelectedCreatureFields() {
+      const { state } = useWorkshopWindow();
+      const selected = creatureSelection(state);
+      return selected?.region === region ? (
+        <CreatureFields
+          region={region === "tail" ? "head" : region}
+          partRegion={region}
+          {...("index" in selected ? { groupIndex: selected.index } : {})}
+        />
+      ) : null;
+    },
+  })),
   {
     id: "family-body-plan",
     tab: "body",
@@ -237,7 +266,7 @@ export const familyPanels: readonly PanelRegistration[] = [
   {
     id: "family-reference-fit",
     tab: "refs",
-    title: "Fit to reference",
+    title: "Reference fitting",
     tier: 2,
     hideTitle: true,
     order: -2,
@@ -265,33 +294,17 @@ export const familyPanels: readonly PanelRegistration[] = [
 ];
 
 const reveal = (
-  { state, store }: CommandContext,
+  { store }: CommandContext,
   stage: "draft" | "refine",
-  tab: "wear" | "body" | "surface",
+  tab: "wear" | "part" | "surface",
   id: string,
 ) => {
-  const doc = state.document;
-  const plan = doc && currentCreature(doc);
-  const match = /\b(left|right) (leg|arm|wing|fin|tentacle) (\d+)\b/i.exec(
-    part(state)?.label ?? "",
-  );
-  let ordinal = Number(match?.[3]);
-  const index = plan?.limbs.findIndex(({ kind, side, pairs }) => {
-    if (kind !== match?.[2] || (side !== "both" && side !== match[1])) return false;
-    ordinal -= pairs;
-    return ordinal <= 0;
-  });
   store.switchStage(stage);
   store.set({
     inspectorOpen: true,
     tab,
-    inspectorSection: {
-      id,
-      focus: true,
-      ...((id === "family-limbs" || id === "family-wings") && index !== undefined && index >= 0
-        ? { item: String(index) }
-        : {}),
-    },
+    inspectorSection: { id, focus: true },
+    ...(globalThis.matchMedia?.("(width < 1280px)").matches ? { outlinerOpen: false } : {}),
   });
 };
 
@@ -299,20 +312,17 @@ const regionCommands = [
   {
     id: "creature-wing-region",
     label: "Edit wing group",
-    match: /\bwing\b/i,
-    target: "family-wings",
+    regions: ["wings"],
   },
   {
     id: "creature-limb-region",
     label: "Edit limb group",
-    match: /\b(leg|arm|fin|tentacle)\b/i,
-    target: "family-limbs",
+    regions: ["limbs"],
   },
   {
     id: "creature-head-region",
     label: "Edit head and tail",
-    match: /\b(head|neck|tail|jaw|eye|beak|muzzle)\b/i,
-    target: "family-head-tail",
+    regions: ["head", "tail"],
   },
 ] as const;
 
@@ -377,19 +387,22 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
         variationChat: false,
       }),
   },
-  ...regionCommands.map(({ id, label, match, target }): SelectionCommand => ({
+  ...regionCommands.map(({ id, label, regions }): SelectionCommand => ({
     id,
     label,
-    home: "Draft › Body plan",
+    home: "Draft › Part",
     group: "selection",
     chip: "menu",
     tier: 2,
     exposure: "look",
     unavailable: ({ state }) =>
-      generated(state) && match.test(part(state)?.label ?? "")
+      regions.some((region) => region === creatureSelection(state)?.region)
         ? undefined
         : "Select a matching creature region.",
-    run: (context) => reveal(context, "draft", "body", target),
+    run: (context) => {
+      const selected = creatureSelection(context.state);
+      if (selected) reveal(context, "draft", "part", `part-creature-${selected.region}`);
+    },
   })),
   {
     id: "creature-region-coat",

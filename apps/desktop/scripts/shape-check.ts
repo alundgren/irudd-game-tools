@@ -9,6 +9,7 @@ import {
   choose,
   createHuman,
   openExample,
+  pinInspectorWidth,
   press,
   redo,
   section,
@@ -82,6 +83,7 @@ export async function verifyShapes(
     );
     revision = 1;
     await ready();
+    await pinInspectorWidth(page);
     await tab(page, "Refine");
     await camera(page, "Front");
     await press(page, "Focus view");
@@ -146,7 +148,7 @@ export async function verifyShapes(
   await pair("17-armour-and-mail", async () => {
     await edit(() => press(page, "Tailor this outfit"));
     await choose(page, "Tailored layer", /^2\./);
-    await section(page, "Edit selected layer");
+    await section(page, "Layer details");
     await edit(() => choose(page, "Material", "mail"));
     for (const piece of [
       /cuirass/i,
@@ -247,7 +249,7 @@ export async function verifyShapes(
   await fresh("figure-42");
   await selectPart("p-head");
   await press(page, "Focus view");
-  await section(page, "Build parts");
+  await section(page, "Part construction");
   await section(page, "Graft");
   const sourceName = (await characterChoices(page)).find(({ id }) => id === source)?.label;
   assert.ok(sourceName);
