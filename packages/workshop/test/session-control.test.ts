@@ -283,6 +283,51 @@ test("takeover during document submission retains the receipt already committed"
   assert.equal(after.history.at(-1)?.actor.id, sculptor.id);
 });
 
+test("viewport progress credits one activity per act and publishes the live highlight", async (t) => {
+  const { host, agent, parts } = await sessionRig(t);
+  const held = Promise.withResolvers<Extract<SessionJob, { kind: "act" }>>();
+  const local = host.registerWindow({
+    request(job) {
+      if (job.kind === "act") held.resolve(job);
+      if (job.kind === "read")
+        return local.respond(reply(job, { kind: "read", view, snapshot: null }));
+      return true;
+    },
+    event() {},
+  });
+  const highlight = { partId: parts[0], author: sculptor, createdAt: 10 };
+  const view = { ...makeView("viewport"), highlight };
+  local.publish({ windowId: local.windowId, view });
+  const result = agent.call("session.act", { stamp, steps: ["turn", "point"] });
+  const job = await held.promise;
+  const camera = { azimuth: 90 };
+  const progress = {
+    kind: "act-progress",
+    windowId: local.windowId,
+    actId: job.actId,
+    completedSteps: 1,
+    activity: { label: "Turned camera to Side", targetPartId: null, camera },
+  } as const;
+  assert.ok(local.respond(progress));
+  assert.ok(local.respond(progress));
+  assert.ok(
+    local.respond({
+      ...progress,
+      completedSteps: 2,
+      activity: { label: "Highlighted tail", targetPartId: parts[0], camera },
+    }),
+  );
+  assert.ok(local.respond(reply(job, { ...completed(), completedSteps: 2 })));
+  assert.equal((await result).completedSteps, 2);
+  const { state } = await agent.call("session.read", {});
+  assert.deepEqual(state.highlight, highlight);
+  const activity = state.activity.filter(({ actor }) => actor.id === sculptor.id);
+  assert.equal(activity.length, 1);
+  assert.equal(activity[0]?.label, "Turned camera to Side · Highlighted tail");
+  assert.deepEqual(activity[0]?.camera, camera);
+  assert.equal(activity[0]?.targetPartId, parts[0]);
+});
+
 test(
   "timeouts, attached disconnects and revocation clean up outstanding actions",
   { timeout: 8000 },

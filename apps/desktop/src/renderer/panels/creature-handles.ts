@@ -14,8 +14,14 @@ export function planHandles(
   const overlay = el("div", { className: "plan-guides" }),
     guide = document.createElementNS(svgNS, "svg"),
     reading = el("output");
+  const hint = el("div", {
+    className: "viewport-handle-hint",
+    text: "Turn the view to see the body from its side",
+  });
+  hint.hidden = true;
+  hint.setAttribute("role", "status");
   overlay.append(guide, reading);
-  host.append(overlay);
+  host.append(overlay, hint);
   let place = () => {},
     cancel = () => {};
   function show(
@@ -28,6 +34,7 @@ export function planHandles(
     place = () => {};
     for (const node of previous) node.remove();
     overlay.hidden = true;
+    hint.hidden = true;
     if (!p || !commit) {
       if (focused >= 0) host.focus({ preventScroll: true });
       return;
@@ -97,10 +104,14 @@ export function planHandles(
     }
     place = () => {
       guide.replaceChildren();
+      const edgeOn = Math.abs(axes().forward[2]) > 0.89 && !held;
+      hint.hidden = !edgeOn;
       overlay.hidden = hot < 0 && !held;
       for (const [i, h] of get().entries()) {
         const node = nodes[i];
         if (!node) continue;
+        node.hidden = edgeOn;
+        if (edgeOn) continue;
         const v = held?.index === i ? held.value : h.value,
           [x, y] = project(h.point(v));
         node.style.left = x + "px";
@@ -161,7 +172,7 @@ export function planHandles(
               return n + (b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0);
             }, 0) < 24
           ) {
-            note("Turn the view to see the body from its side.");
+            hint.hidden = false;
             return;
           }
         }

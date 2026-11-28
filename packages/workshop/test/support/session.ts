@@ -39,6 +39,7 @@ export function makeView(mode: string): SessionView {
     control: "idle",
     pendingConfirm: null,
     preview: { owner: sculptor, proposalId: null, awaiting: null },
+    highlight: null,
     pins: [
       {
         id: marker + mode + "-pin",
@@ -65,7 +66,7 @@ export function edit(part: string, label: string): SessionDocumentRequest {
 
 export function completed(
   requests: ReadonlyArray<SessionDocumentRequest> = [],
-): SessionWindowResult {
+): Extract<SessionWindowResult, { kind: "act" }> {
   return { kind: "act", status: "completed", result: null, requests, activity: marker + "action" };
 }
 

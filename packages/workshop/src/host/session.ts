@@ -56,6 +56,7 @@ const emptyView: SessionView = {
   stamp: null,
   stage: null,
   selection: null,
+  highlight: null,
   camera: null,
   tool: null,
   tab: null,
@@ -156,7 +157,7 @@ interface ActiveAct {
   result: ActResult["result"];
   requests: ActResult["requests"];
   completedSteps: number;
-  loggedSteps: number;
+  viewSteps: { labels: string[]; camera: SessionView["camera"] };
   targetPartId: string | null;
 }
 
@@ -316,16 +317,10 @@ export class LiveSession {
         this.progress(active, response.value.completedSteps, response.value.result);
         const activity = response.value.activity;
         if (activity && active.completedSteps > previous) {
-          active.loggedSteps++;
-          this.record(
-            active.actor,
-            "look",
-            activity.label,
-            activity.targetPartId,
-            null,
-            activity.camera,
-          );
-          this.changed();
+          const labels = active.viewSteps.labels;
+          if (labels.length < 8 && labels.at(-1) !== activity.label) labels.push(activity.label);
+          active.viewSteps.camera = activity.camera;
+          active.targetPartId = activity.targetPartId;
         }
         return true;
       }
@@ -442,7 +437,7 @@ export class LiveSession {
       result: null,
       requests: [],
       completedSteps: 0,
-      loggedSteps: 0,
+      viewSteps: { labels: [], camera: null },
       targetPartId: focusPart(this.view),
     };
     this.activeAct = active;
@@ -725,15 +720,15 @@ export class LiveSession {
             : applied?.applied.some((value) => value.kind !== "rejected")
               ? "edit"
               : "look";
-      const logged = active.loggedSteps > 0 && active.loggedSteps === active.request.steps.length;
-      if (!logged || kind !== "look")
-        this.record(
-          active.actor,
-          kind,
-          label ?? reason?.message ?? "Acted in the workshop",
-          active.targetPartId,
-          applied?.draftId ?? null,
-        );
+      const steps = active.viewSteps.labels.join(" · ");
+      this.record(
+        active.actor,
+        kind,
+        reason?.message ?? (kind === "look" && steps ? steps : (label ?? "Acted in the workshop")),
+        active.targetPartId,
+        applied?.draftId ?? null,
+        kind === "look" && steps ? active.viewSteps.camera : this.view.camera,
+      );
       this.changed();
     } else if (presenceChanged) this.changed();
     const result = {

@@ -20,6 +20,7 @@ export interface PanelContext {
     command: Record<string, unknown>,
     what: string,
     base?: { documentId: string; revision: number },
+    event?: Event,
   ) => Promise<boolean>;
   readonly say: (text: string) => void;
   readonly showBanner: (kind: "info" | "error", ...content: (Node | string)[]) => void;

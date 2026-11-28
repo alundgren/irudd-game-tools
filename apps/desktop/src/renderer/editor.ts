@@ -14,6 +14,7 @@ import {
   frameCreature,
   readDocument,
   type CharacterDocument,
+  type Actor,
   type Part,
 } from "@irudd/document";
 import { inspectProposalExport } from "@irudd/character/proposal-export";
@@ -89,7 +90,7 @@ export function mountEditor(
   const viewportPaint = new ViewportPaint((digest) => api.bundledImage(digest));
   let displaySequence = 0;
   let ghostSequence = 0;
-  let renderedGhost: string | undefined;
+  let renderedGhost: { key: string; promise: Promise<void> } | undefined;
   let headRequest = 0;
   let listRequest = 0;
   let registry = createRegistry({ features: familyFeatures, generators: [frameCreature] });
@@ -125,10 +126,11 @@ export function mountEditor(
     onDragStart: (part) => {
       dragBase = view && documentId ? { documentId, revision: view.revision, part } : undefined;
     },
-    onDragEnd: (part, transform) => {
+    onDragEnd: (part, transform, event) => {
       const base = dragBase;
       dragBase = undefined;
-      if (transform && base && base.part === part) void gesture(part, transform, base);
+      if (transform && base && base.part === part && session.isTrusted(event))
+        void gesture(part, transform, base, event);
     },
   });
 
@@ -138,10 +140,12 @@ export function mountEditor(
     store.set({ tool });
   }
 
-  function selectPart(part: string | null): void {
+  function selectPart(part: string | null, author: Actor | null = null): void {
     viewport.select(part);
     store.set({
       selection: viewport.selection,
+      selectionAuthor: part ? author : null,
+      ...(author ? {} : { viewportHighlight: null }),
       ...(part && store.read().stage === "refine" && store.read().tab !== "all"
         ? { tab: "part" }
         : {}),
@@ -164,12 +168,11 @@ export function mountEditor(
     command: Record<string, unknown>,
     what: string,
     base?: { readonly documentId: string; readonly revision: number },
+    event?: Event,
   ): Promise<boolean> {
-    if (session.isAgentExecuting() && store.read().control !== "person") {
-      say("Character edits from an agent step must go through the shared session.");
-      return false;
-    }
-    return commitPerson(command, what, base);
+    if (!event) return session.commitLegacy(command, what, base);
+    if (!session.isTrusted(event)) return false;
+    return (await session.runEdit((apply) => apply(command, what, base), { event })) === true;
   }
 
   async function commitPerson(
@@ -244,6 +247,7 @@ export function mountEditor(
     id: string,
     transform: Transform,
     base: { readonly documentId: string; readonly revision: number },
+    event: Event | undefined,
   ): Promise<void> {
     const label = part(id)?.label ?? id;
     const verb =
@@ -258,6 +262,7 @@ export function mountEditor(
       { type: "edit", ops: [op], summary: `${verb} ${label}` },
       `${verb} ${label}`,
       base,
+      event,
     );
   }
 
@@ -649,31 +654,43 @@ export function mountEditor(
     return { document: character, studio, humanPaint };
   }
 
-  async function showDraftGhost(proposalId?: string, version?: number, signal?: AbortSignal) {
+  function showDraftGhost(proposalId?: string, version?: number, signal?: AbortSignal) {
     signal?.throwIfAborted();
+    const proposal = view?.proposals.find(({ id }) => id === proposalId);
+    if (proposalId && !proposal) return Promise.reject(new Error("There is no matching draft."));
+    store.set({
+      draftGhost: proposal
+        ? { proposalId: proposal.id, version: version ?? proposal.version }
+        : null,
+    });
+    return refreshDraftGhost();
+  }
+
+  function refreshDraftGhost(): Promise<void> {
+    const choice = store.read().draftGhost;
     const id = documentId;
     const original = doc;
-    const key = proposalId && JSON.stringify([id, view?.revision, proposalId, version]);
-    if (key && key === renderedGhost) return;
+    const key = JSON.stringify([id, view?.revision, choice]);
+    if (key === renderedGhost?.key) return renderedGhost.promise;
     const sequence = ++ghostSequence;
-    viewport.setDraftGhost();
-    renderedGhost = undefined;
-    if (!proposalId || !id || !original) {
-      return;
-    }
-    const result = await host.call("draft", {
-      documentId: id,
-      proposalId,
-      ...(version === undefined ? {} : { version }),
+    const promise = (async () => {
+      if (!choice || !id || !original) {
+        viewport.setDraftGhost();
+        return;
+      }
+      const result = await host.call("draft", { documentId: id, ...choice });
+      if (!result.ok) throw new Error(describe(result.diagnostics));
+      const next = readDocument(result.preview, { registry });
+      if (!next.ok) throw new Error(describe(next.diagnostics));
+      const prepared = await prepareView(next.value);
+      if (disposed || sequence !== ghostSequence || documentId !== id || doc !== original) return;
+      viewport.setDraftGhost({ ...prepared, original });
+    })().catch((error: unknown) => {
+      if (sequence === ghostSequence) renderedGhost = undefined;
+      throw error;
     });
-    if (!result.ok) throw new Error(describe(result.diagnostics));
-    const next = readDocument(result.preview, { registry });
-    if (!next.ok) throw new Error(describe(next.diagnostics));
-    const prepared = await prepareView(next.value);
-    signal?.throwIfAborted();
-    if (disposed || sequence !== ghostSequence || documentId !== id || doc !== original) return;
-    viewport.setDraftGhost(prepared);
-    renderedGhost = key;
+    renderedGhost = { key, promise };
+    return promise;
   }
 
   async function displayDocument(character: CharacterDocument | undefined): Promise<boolean> {
@@ -739,7 +756,9 @@ export function mountEditor(
   async function loadDocument(incremental = false): Promise<void> {
     const seq = ++headRequest;
     if (store.read().documentId !== documentId || restoreStageOnLoad) {
-      void showDraftGhost();
+      ghostSequence++;
+      renderedGhost = undefined;
+      viewport.setDraftGhost();
       store.restoreStage(documentId);
       store.set({ documentId, inspect: undefined, document: undefined, selection: null });
       restoreStageOnLoad = false;
@@ -1028,8 +1047,8 @@ export function mountEditor(
     discardDraft: proposals.discard,
     draftAction,
     compareDraft,
-    setAgentPolicy: (agentDirectEdit: boolean) =>
-      commit({ type: "policy.set", agentDirectEdit }, "Agent policy"),
+    setAgentPolicy: (agentDirectEdit: boolean, event: Event) =>
+      commit({ type: "policy.set", agentDirectEdit }, "Agent policy", undefined, event),
     async disconnectAgent(id: string) {
       try {
         await host.call("pair.revoke", { agent: id });
@@ -1046,13 +1065,17 @@ export function mountEditor(
       creature.render();
     },
     showDraftGhost,
+    refreshDraftGhost,
     setTool,
     setShapeMode: shape.setMode,
     selectPart,
     closePreview: () => {
       if (viewport.cancelDrag()) say("Drag cancelled.");
       else if (proposals.active) proposals.endPreview();
-      else selectPart(null);
+      else {
+        selectPart(null);
+        viewport.focusSelection();
+      }
     },
     chooseCharacter: (id: string) => {
       documentSelect.value = id;

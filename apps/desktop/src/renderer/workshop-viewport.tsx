@@ -1,6 +1,13 @@
 "use client";
 
-import { useLayoutEffect, useEffect, useRef, type ReactNode, type KeyboardEvent } from "react";
+import {
+  useLayoutEffect,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type KeyboardEvent,
+} from "react";
 import { createParts } from "@ui-sdk/react/primitive";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { markLocation } from "@irudd/character";
@@ -10,24 +17,55 @@ import { mountEditor, type Editor } from "./editor.js";
 import { LegacyDisplay } from "./legacy-panels.js";
 import { ShellMenu } from "./shell-menu.js";
 import { ActionButton } from "./ui/controls.js";
-import { cameraPresets, type DisplayMode, type EditorViewport } from "./viewport.js";
+import {
+  cameraPresets,
+  displayModes,
+  type CameraAngle,
+  type DisplayMode,
+  type EditorViewport,
+  type ViewportArea,
+} from "./viewport.js";
 import { viewportPrimitive } from "./viewport-primitive.js";
 import { performViewportAction } from "./viewport-actions.js";
 import { fillSteering } from "./workshop-commands.js";
-import type { CommandContext, CommandRegistry } from "./commands.js";
+import { runCommand, type CommandContext, type CommandRegistry } from "./commands.js";
 import type { WindowSession } from "./window-session.js";
+import { observeViewportArea } from "./viewport-layout.js";
 import "./workshop-viewport.css";
 
 const { Root: ViewportRoot } = createParts(viewportPrimitive, { root: "div" });
 type Pin = SessionView["pins"][number];
 type Runtime = CommandContext & { registry: CommandRegistry; session: WindowSession };
 
+const shadingNames = { studio: "Colour", clay: "Clay", silhouette: "Silhouette" };
+const viewPaths = {
+  studio: "M6 14a4 4 0 1 1 4-7 4 4 0 0 1 5 0 4 4 0 1 1 3 7 4 4 0 1 1-12 0Z",
+  clay: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 0v16",
+  silhouette: "M4 19 9 5l4 9 3-5 4 10Z",
+  camera: "M4 8h4l2-3h4l2 3h4v11H4ZM15 13a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z",
+  focus: "M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5m10-3a2 2 0 1 0-4 0 2 2 0 0 0 4 0Z",
+};
+
+function ViewIcon({ kind }: { kind: keyof typeof viewPaths }) {
+  return (
+    <svg className="viewport-hud-icon" viewBox="0 0 24 24" aria-hidden="true">
+      <path d={viewPaths[kind]} />
+    </svg>
+  );
+}
+
+function readableName(label: string) {
+  const name = /^[a-z0-9]+(?:[-_.][a-z0-9]+)+$/.test(label)
+    ? label.replace(/^p-/, "").replace(/[-_.]/g, " ")
+    : label;
+  return name.charAt(0).toLocaleUpperCase() + name.slice(1);
+}
+
 export function WorkshopViewport({
   api,
   runtime,
   onEditor,
   stageName,
-  agentName,
   toolbar,
   overlay,
   commandButton,
@@ -36,20 +74,28 @@ export function WorkshopViewport({
   runtime: Runtime;
   onEditor: (editor: Editor | null) => void;
   stageName: string;
-  agentName: string | undefined;
   toolbar: ReactNode;
   overlay: ReactNode;
-  commandButton: (id: string, label?: string) => ReactNode;
+  commandButton: (id: string, label?: ReactNode, selected?: boolean) => ReactNode;
 }) {
   const { editor, session, store, state } = runtime;
   const host = useRef<HTMLDivElement>(null);
   const anchors = useRef<HTMLDivElement>(null);
+  const availableArea = useRef<ViewportArea | undefined>(undefined);
   const shading = useRef<DisplayMode | null>(null);
   const showing = state.stage !== "start" && !state.libraryOpen;
   const pending = state.inspect?.proposals.find(({ status }) => status === "draft");
   const part = state.document?.parts.find(({ id }) => state.selection === id);
   const pins = state.viewportPins;
   const viewport = editor?.viewport;
+  const cue = state.agentCue;
+  const author = state.selectionAuthor;
+  const agentSelected = author?.kind === "agent";
+  const [hud, setHud] = useState<{ preset: CameraAngle | null; mode: DisplayMode }>({
+    preset: null,
+    mode: "studio",
+  });
+  const pickedCamera = cameraPresets.find(({ angle }) => angle === hud.preset);
 
   useLayoutEffect(() => {
     const element = host.current;
@@ -70,28 +116,91 @@ export function WorkshopViewport({
     };
   }, [api, onEditor, session, store]);
 
-  const draftId = pending?.id;
-  const draftVersion = pending?.version;
+  const ghost = state.draftGhost;
+  const revision = state.inspect?.revision;
   useEffect(() => {
     if (!editor) return;
-    const controller = new AbortController();
-    void editor.showDraftGhost(draftId, draftVersion, controller.signal).catch((error: unknown) => {
-      if (!controller.signal.aborted) store.set({ status: String(error) });
+    let current = true;
+    void editor.refreshDraftGhost().catch((error: unknown) => {
+      if (current) store.set({ status: String(error) });
     });
-    return () => controller.abort();
-  }, [draftId, draftVersion, editor, state.document, store]);
+    return () => {
+      current = false;
+    };
+  }, [ghost, revision, editor, state.document, store]);
 
   useLayoutEffect(() => {
     viewport?.highlightPart(state.viewportHighlight?.partId ?? null);
   }, [viewport, state.viewportHighlight]);
+  useLayoutEffect(() => {
+    viewport?.setSelectionAuthor(agentSelected);
+  }, [viewport, agentSelected]);
+  useLayoutEffect(() => {
+    if (!viewport) return;
+    const sync = () =>
+      setHud({ preset: viewport.cameraChoice(), mode: viewport.sessionCamera().shading });
+    sync();
+    return viewport.subscribeHud(sync);
+  }, [viewport]);
+
+  useLayoutEffect(() => {
+    const element = host.current;
+    if (!viewport || !element || !showing) return;
+    const section = element.closest<HTMLElement>(".shell-viewport");
+    return observeViewportArea(element, (area) => {
+      availableArea.current = area;
+      viewport.setVisibleArea(area);
+      section?.style.setProperty("--viewport-safe-left", `${area.left}px`);
+      section?.style.setProperty("--viewport-safe-top", `${area.top}px`);
+      section?.style.setProperty("--viewport-safe-width", `${area.right - area.left}px`);
+    });
+  }, [viewport, showing, state.stage, state.outlinerOpen, state.inspectorOpen, pending?.id]);
 
   useLayoutEffect(() => {
     const layer = anchors.current;
     if (!viewport || !layer || !showing) return;
-    const place = () => positionAnchors(layer, viewport, part?.id, pins);
+    const chip = layer.querySelector<HTMLElement>("[data-part-chip]");
+    const pointer = layer.querySelector<HTMLElement>("[data-agent-pointer]");
+    const markers = [...layer.querySelectorAll<HTMLElement>("[data-viewport-pin]")];
+    let chipSize = { width: 0, height: 0 };
+    let previous = -1;
+    const observer =
+      chip &&
+      new ResizeObserver(([entry]) => {
+        if (!entry) return;
+        const box = entry.borderBoxSize[0];
+        chipSize = {
+          width: box?.inlineSize ?? entry.contentRect.width,
+          height: box?.blockSize ?? entry.contentRect.height,
+        };
+        previous = -1;
+        viewport.request();
+      });
+    if (observer && chip) observer.observe(chip);
+    const place = () => {
+      const area = availableArea.current;
+      const stamp = viewport.projectionStamp();
+      if (!area || stamp === previous) return;
+      previous = stamp;
+      positionAnchors(
+        viewport,
+        area,
+        pins,
+        markers,
+        chip,
+        chipSize,
+        part?.id,
+        pointer,
+        cue?.partId,
+      );
+    };
     viewport.request();
-    return viewport.subscribeFrame(place);
-  }, [viewport, showing, part?.id, pins, state.inspectorOpen, state.outlinerOpen]);
+    const stop = viewport.subscribeFrame(place);
+    return () => {
+      observer?.disconnect();
+      stop();
+    };
+  }, [viewport, showing, part?.id, pins, cue]);
 
   function restoreShading() {
     if (shading.current) viewport?.setDisplay(shading.current);
@@ -136,11 +245,17 @@ export function WorkshopViewport({
             host.current?.focus({ preventScroll: true });
         }}
         onKeyDown={peek}
-        onKeyUp={({ key }) => {
+        onKeyUp={({ key, nativeEvent }) => {
+          if (!session.isTrusted(nativeEvent)) return;
           if (key.toLowerCase() === "v") restoreShading();
           if (key.toLowerCase() === "b") viewport?.peekBeforeDraft(false);
         }}
-        onBlur={() => {
+        onBlur={(event) => {
+          if (
+            !session.isTrusted(event.nativeEvent) ||
+            event.currentTarget.contains(event.relatedTarget)
+          )
+            return;
           restoreShading();
           viewport?.peekBeforeDraft(false);
         }}
@@ -150,15 +265,69 @@ export function WorkshopViewport({
         <div className="shell-crumb">
           {state.document?.label ?? "Workshop"} <span>›</span> {stageName}
         </div>
-        <div className="shell-view-controls" aria-label="Viewport controls">
+        <div className="shell-view-controls hudbar" role="group" aria-label="Viewport controls">
           <div hidden data-agent-hidden>
             <LegacyDisplay />
           </div>
-          {commandButton("display", "Shading")}
-          <ShellMenu label="Camera angles" text="Camera">
-            {cameraPresets.map(({ angle, key }) => commandButton(`camera-${angle}`, key))}
+          <ShellMenu
+            id="display"
+            className="shell-menu-trigger viewport-hud-button"
+            label="Shading"
+            text={
+              <>
+                <ViewIcon kind={hud.mode} />
+                {shadingNames[hud.mode]} <kbd>V</kbd>
+              </>
+            }
+          >
+            {displayModes.map((mode) => (
+              <ActionButton
+                key={mode}
+                size="hud"
+                aria-pressed={hud.mode === mode}
+                onClick={(event) => {
+                  const command = runtime.registry.read().find(({ id }) => id === "display");
+                  if (command)
+                    void runCommand(
+                      command,
+                      { ...runtime, viewAction: { display: mode } },
+                      session,
+                      { event: event.nativeEvent },
+                    );
+                }}
+              >
+                <ViewIcon kind={mode} />
+                {shadingNames[mode]}
+              </ActionButton>
+            ))}
           </ShellMenu>
-          {commandButton("focus-selection", "Focus")}
+          <ShellMenu
+            className="shell-menu-trigger viewport-hud-button"
+            label="Camera angles"
+            text={
+              <>
+                <ViewIcon kind="camera" />
+                {pickedCamera?.label ?? "Camera"} {pickedCamera && <kbd>{pickedCamera.key}</kbd>}
+              </>
+            }
+          >
+            {cameraPresets.map(({ angle, label, key }) =>
+              commandButton(
+                `camera-${angle}`,
+                <>
+                  {label} <kbd>{key}</kbd>
+                </>,
+                hud.preset === angle,
+              ),
+            )}
+          </ShellMenu>
+          {commandButton(
+            "focus-selection",
+            <>
+              <ViewIcon kind="focus" />
+              Focus <kbd>F</kbd>
+            </>,
+          )}
           {toolbar}
         </div>
       </div>
@@ -168,17 +337,33 @@ export function WorkshopViewport({
             <PinMarker key={pin.id} pin={pin} number={index + 1} runtime={runtime} />
           ))}
           {part && (
-            <div className="viewport-part-chip" data-part-chip={part.id} hidden>
+            <div
+              className="viewport-part-chip"
+              data-part-chip={part.id}
+              data-author={agentSelected ? "agent" : "person"}
+            >
               <span aria-hidden="true" />
-              {part.label}
+              {agentSelected && <small>{author.name ?? author.id} selected</small>}
+              <b data-part-name>{readableName(part.label)}</b>
+            </div>
+          )}
+          {cue && (
+            <div className="viewport-agent-pointer" data-agent-pointer aria-hidden="true">
+              <svg viewBox="0 0 26 26">
+                <path d="M3 3 22 11 13 13 11 22Z" />
+              </svg>
+              <span>{cue.actor.name ?? cue.actor.id}</span>
             </div>
           )}
         </div>
       )}
       {overlay}
-      {showing && state.control === "agent" && agentName && (
+      {showing && cue && (
         <div className="shell-handoff" role="status">
-          {agentName} has the camera · move to take it back
+          <strong>
+            {cue.actor.name ?? cue.actor.id} {cue.text}.
+          </strong>{" "}
+          Move or press any key to take it back.
         </div>
       )}
     </>
@@ -258,57 +443,84 @@ function PinMarker({ pin, number, runtime }: { pin: Pin; number: number; runtime
 }
 
 function place(element: HTMLElement, x: number, y: number) {
-  element.hidden = false;
   element.style.setProperty("--scene-x", `${Math.round(x)}px`);
   element.style.setProperty("--scene-y", `${Math.round(y)}px`);
+  element.hidden = false;
+  element.dataset["positioned"] = "";
 }
 
 function positionAnchors(
-  layer: HTMLElement,
   viewport: EditorViewport,
-  partId: string | undefined,
+  area: ViewportArea,
   pins: readonly Pin[],
+  nodes: readonly HTMLElement[],
+  chip: HTMLElement | null,
+  { width, height }: { width: number; height: number },
+  partId: string | undefined,
+  pointer: HTMLElement | null,
+  pointerPart: string | undefined,
 ) {
-  const occupied: (readonly [number, number])[] = [];
-  const nodes = layer.querySelectorAll<HTMLElement>("[data-viewport-pin]");
+  const { left, right, top, bottom } = area;
+  const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
+  const fit = (x: number, y: number, w: number, h: number) =>
+    [clamp(x, left + 10, right - w - 10), clamp(y, top + 10, bottom - h - 10)] as const;
+  const occupied: ViewportArea[] = [];
+  const placements: { node: HTMLElement; point?: readonly [number, number] }[] = [];
   for (const [index, pin] of pins.entries()) {
     const node = nodes[index];
     if (!node) continue;
-    const point = viewport.projectAnchor(pin.partId, pin.point);
-    if (!point) {
-      node.hidden = true;
-      continue;
-    }
-    occupied.push(point);
-    place(node, ...point);
+    const anchor = viewport.projectAnchor(pin.partId, pin.point);
+    const point =
+      anchor &&
+      ([clamp(anchor[0], left + 18, right - 18), clamp(anchor[1], top + 33, bottom - 12)] as const);
+    if (point)
+      occupied.push({
+        left: point[0] - 17,
+        right: point[0] + 17,
+        top: point[1] - 30,
+        bottom: point[1] + 5,
+      });
+    placements.push({ node, ...(point ? { point } : {}) });
   }
 
-  const chip = layer.querySelector<HTMLElement>("[data-part-chip]");
-  if (!chip || !partId) return;
-  const bounds = viewport.projectPartBounds(partId);
-  if (!bounds) {
-    chip.hidden = true;
-    return;
+  if (pointer) {
+    const point = pointerPart && viewport.projectAnchor(pointerPart, [0, 0, 0]);
+    const at = point || [left + 0.63 * (right - left), top + 0.38 * (bottom - top)];
+    const location = fit(at[0], at[1], 125, 32);
+    placements.push({ node: pointer, point: location });
+    occupied.push({
+      left: location[0],
+      right: location[0] + 125,
+      top: location[1],
+      bottom: location[1] + 32,
+    });
   }
-  chip.hidden = false;
-  const width = chip.offsetWidth;
-  const height = chip.offsetHeight;
-  const center = bounds.getCenter(bounds.min.clone());
-  const right = layer.clientWidth - width - 10;
-  const bottom = layer.clientHeight - height - 70;
-  const candidates = [
-    [bounds.max.x + 12, center.y - height / 2],
-    [bounds.min.x - width - 12, center.y - height / 2],
-    [center.x - width / 2, bounds.min.y - height - 12],
-    [center.x - width / 2, bounds.max.y + 12],
-  ].map(
-    ([x = 0, y = 0]) =>
-      [Math.min(right, Math.max(10, x)), Math.min(bottom, Math.max(52, y))] as const,
-  );
-  const clear = ([x, y]: readonly [number, number]) =>
-    occupied.every(
-      ([px, py]) => px < x - 16 || px > x + width + 16 || py < y - 16 || py > y + height + 34,
-    );
-  const point = candidates.find(clear) ?? candidates[0];
-  if (point) place(chip, ...point);
+
+  if (chip && partId) {
+    const bounds = viewport.projectPartBounds(partId);
+    if (bounds && width && height) {
+      const center = bounds.getCenter(bounds.min.clone());
+      const candidates = [
+        fit(bounds.max.x + 12, center.y - height / 2, width, height),
+        fit(bounds.min.x - width - 12, center.y - height / 2, width, height),
+        fit(center.x - width / 2, bounds.min.y - height - 12, width, height),
+        fit(center.x - width / 2, bounds.max.y + 12, width, height),
+      ];
+      const clear = ([x, y]: readonly [number, number]) =>
+        occupied.every(
+          (box) =>
+            box.right + 6 < x ||
+            box.left - 6 > x + width ||
+            box.bottom + 6 < y ||
+            box.top - 6 > y + height,
+        );
+      const point = candidates.find(clear) ?? candidates[0];
+      if (point) placements.push({ node: chip, point });
+    } else delete chip.dataset["positioned"];
+  }
+
+  for (const { node, point } of placements) {
+    if (point) place(node, ...point);
+    else node.hidden = true;
+  }
 }

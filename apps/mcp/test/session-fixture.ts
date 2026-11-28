@@ -35,6 +35,7 @@ export const view: SessionView = {
   pendingConfirm: null,
   preview: null,
   pins: [],
+  highlight: null,
 };
 export const fixturePng = Buffer.from(
   png(64, 64, [10, 50, 60], { at: 12, size: 40, rgb: [190, 60, 235] }),

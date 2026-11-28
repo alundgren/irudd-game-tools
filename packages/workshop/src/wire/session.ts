@@ -57,6 +57,9 @@ export const SessionView = Schema.Struct({
   stamp: Schema.NullOr(RevisionStamp),
   stage: Schema.NullOr(Schema.Literals(["start", "draft", "refine", "test", "export"])),
   selection: Schema.NullOr(JsonValue),
+  highlight: Schema.NullOr(
+    Schema.Struct({ partId: Text, author: Actor, createdAt: Schema.Finite }),
+  ),
   camera: Schema.NullOr(JsonValue),
   tool: Schema.NullOr(Text),
   tab: Schema.NullOr(Text),

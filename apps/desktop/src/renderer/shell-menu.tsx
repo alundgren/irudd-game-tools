@@ -6,11 +6,15 @@ export function ShellMenu({
   text,
   children,
   hiddenFromAgent,
+  id,
+  className,
 }: {
   label: string;
-  text: string;
+  text: ReactNode;
   children: ReactNode;
   hiddenFromAgent?: boolean;
+  id?: string;
+  className?: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -18,7 +22,8 @@ export function ShellMenu({
       <PopoverTrigger
         aria-label={label}
         title={label}
-        className="shell-menu-trigger"
+        id={id}
+        className={className ?? "shell-menu-trigger"}
         {...(hiddenFromAgent ? { "data-agent-hidden": "" } : {})}
       >
         {text}

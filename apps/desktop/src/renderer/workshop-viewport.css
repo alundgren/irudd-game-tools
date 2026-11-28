@@ -6,7 +6,8 @@
 }
 
 .viewport-part-chip,
-.viewport-pin {
+.viewport-pin,
+.viewport-agent-pointer {
   position: absolute;
   left: var(--scene-x);
   top: var(--scene-y);
@@ -25,6 +26,21 @@
   color: var(--text);
   font: 600 14px/1.15 var(--f-ui);
   overflow-wrap: anywhere;
+  visibility: hidden;
+}
+
+.viewport-part-chip[data-positioned],
+.viewport-agent-pointer[data-positioned] {
+  visibility: visible;
+}
+
+.viewport-part-chip[data-author="agent"] {
+  border-color: var(--agent);
+}
+
+.viewport-part-chip small {
+  color: var(--agent);
+  font-weight: 600;
 }
 
 .viewport-part-chip span {
@@ -32,7 +48,98 @@
   height: 7px;
   flex: 0 0 auto;
   background: var(--you);
+  border-radius: 50%;
+}
+
+.viewport-part-chip[data-author="agent"] span {
+  border-radius: 0;
+  background: var(--agent);
   transform: rotate(45deg);
+}
+
+.viewport-agent-pointer {
+  display: flex;
+  align-items: center;
+  color: var(--agent);
+  font: 600 11px/1 var(--f-mono);
+  visibility: hidden;
+}
+
+.viewport-agent-pointer svg {
+  width: 26px;
+  fill: var(--agent);
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.viewport-agent-pointer span {
+  max-width: 99px;
+  padding: 5px 7px;
+  border: 1px solid var(--agent);
+  border-radius: var(--r-hud);
+  background: var(--s1);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.hudbar {
+  padding: 3px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-hud);
+  background: var(--s1);
+  box-shadow: 3px 3px var(--ink);
+}
+
+.hudbar .viewport-hud-button,
+.hudbar [data-workshop-label] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.hudbar .viewport-hud-button {
+  flex: none;
+  min-inline-size: max-content;
+  min-height: 30px;
+  padding-inline: 7px;
+  white-space: nowrap;
+}
+
+.viewport-hud-icon {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+  vertical-align: middle;
+}
+
+.hudbar kbd,
+.shell-control-menu kbd {
+  color: var(--text-2);
+  font: 600 11px/1 var(--f-mono);
+}
+
+.shell-control-menu [aria-pressed="true"] {
+  border-color: var(--you);
+  color: var(--you);
+}
+
+.viewport > [data-workshop-motion="camera-crossfade"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+[data-workshop-theme] .viewport > [data-workshop-motion="camera-crossfade"] {
+  animation-direction: reverse;
+  animation-fill-mode: both;
 }
 
 .viewport-pin {
@@ -90,4 +197,30 @@
 .shell-viewport .creature-handle:focus-visible {
   outline: 2px solid var(--you);
   outline-offset: 2px;
+}
+
+.shell-viewport .plan-guides {
+  z-index: 3;
+}
+
+.viewport-handle-hint {
+  position: absolute;
+  left: 50%;
+  top: 74px;
+  transform: translateX(-50%);
+  z-index: 3;
+  padding: 5px 10px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-hud);
+  color: var(--text);
+  background: var(--s1);
+  pointer-events: none;
+}
+
+.workshop-shell[data-selection-author="agent"] #outliner .selected {
+  outline-color: var(--agent);
+}
+
+.workshop-shell[data-selection-author="agent"] .shell-inspector > header > small {
+  color: var(--agent);
 }

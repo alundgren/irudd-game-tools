@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
 import {
   Dialog,
@@ -239,7 +240,7 @@ export function WorkshopWindow({
     .sort((left, right) => (left.deck?.order ?? 0) - (right.deck?.order ?? 0));
   const primaryMove = deck.find((entry) => entry.deck?.primary) ?? deck[0];
 
-  function commandButton(id: string, label?: string, selected?: boolean) {
+  function commandButton(id: string, label?: ReactNode, selected?: boolean) {
     const command = commands.find((item) => item.id === id);
     if (!command) return null;
     return (
@@ -250,6 +251,7 @@ export function WorkshopWindow({
         yoursOnly={command.exposure === "person"}
         {...(command.legacy ? { "data-agent-hidden": "" } : {})}
         aria-label={command.label}
+        aria-keyshortcuts={command.viewportShortcut ? command.shortcut : undefined}
         aria-pressed={selected}
         disabled={Boolean(command.unavailable?.(runtime))}
         title={command.shortcut}
@@ -276,7 +278,11 @@ export function WorkshopWindow({
 
   return (
     <context.Provider value={runtime}>
-      <div className="workshop-shell" data-stage={activeStage}>
+      <div
+        className="workshop-shell"
+        data-stage={activeStage}
+        data-selection-author={state.selectionAuthor?.kind ?? "person"}
+      >
         <header
           className="shell-header"
           data-shell-region
@@ -383,7 +389,10 @@ export function WorkshopWindow({
                     disabled={state.inspect.access.mode !== "writable"}
                     onClick={(event) => {
                       if (session.isTrusted(event.nativeEvent))
-                        void editor?.setAgentPolicy(!state.inspect?.policy.agentDirectEdit);
+                        void editor?.setAgentPolicy(
+                          !state.inspect?.policy.agentDirectEdit,
+                          event.nativeEvent,
+                        );
                     }}
                   >
                     Allow direct agent edits
@@ -474,7 +483,6 @@ export function WorkshopWindow({
                   runtime={runtime}
                   onEditor={onEditor}
                   stageName={stageNames[activeStage]}
-                  agentName={name}
                   toolbar={slot("viewToolbar")}
                   overlay={slot("viewportOverlay")}
                   commandButton={commandButton}
@@ -870,7 +878,11 @@ function Inspector({
     >
       <header>
         <small>
-          {part ? "Your selection" : "Character"}
+          {part
+            ? state.selectionAuthor?.kind === "agent"
+              ? `${state.selectionAuthor.name ?? state.selectionAuthor.id} selected`
+              : "Your selection"
+            : "Character"}
           <ActionButton
             tier={3}
             data-agent-hidden

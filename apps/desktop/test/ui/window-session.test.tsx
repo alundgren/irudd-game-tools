@@ -60,6 +60,7 @@ async function fixture() {
     pendingConfirm: null,
     preview: null,
     pins: [],
+    highlight: null,
     activity: [],
     participants: [],
     cursor: "00000000000000000000000000000000:1",
@@ -339,6 +340,156 @@ test("an accepted confirmation reply survives the request deadline and SDK timeo
   }
 });
 
+test("taking control before approving does not let a synthetic legacy panel edit impersonate the person", async () => {
+  vi.useFakeTimers();
+  const { session, store, start, responses, personEvent, confirm, humanCommit } = await fixture();
+  const attempted = vi.fn();
+  try {
+    render(
+      <ActionButton
+        data-agent-confirm="Proceed?"
+        onClick={() => {
+          attempted();
+          void session.commitLegacy({ type: "policy.set", agentDirectEdit: true }, "Agent policy");
+          void session.runEdit((commit) => commit({ type: "edit", ops: [] }, "Trusted edit"), {
+            event: personEvent("click"),
+          });
+        }}
+      >
+        Review panel edit
+      </ActionButton>,
+    );
+    const job = start([{ ref: "Review panel edit", action: "press" }]);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(responses.some((item) => "requestId" in item && item.requestId === job.requestId)).toBe(
+      true,
+    );
+    confirm(job.actId, "Proceed?");
+    document.dispatchEvent(personEvent("wheel"));
+    expect(store.read().control).toBe("person");
+    session.decide(true, personEvent("click"));
+    await vi.advanceTimersByTimeAsync(200);
+    expect(attempted).toHaveBeenCalledOnce();
+    expect(humanCommit).toHaveBeenCalledOnce();
+    expect(humanCommit).toHaveBeenCalledWith(
+      { type: "edit", ops: [] },
+      "Trusted edit",
+      expect.anything(),
+    );
+    expect(
+      responses.some(
+        (item) => "kind" in item && item.kind === "act-settled" && item.decision === "confirmed",
+      ),
+    ).toBe(true);
+  } finally {
+    session.dispose();
+    cleanup();
+    vi.useRealTimers();
+  }
+});
+
+test("trusted pointer hold keeps control past the quiet period and refuses viewport actions", async () => {
+  vi.useFakeTimers();
+  const { session, store, start, responses, personEvent } = await fixture();
+  try {
+    render(<div id="viewport" />);
+    const viewport = document.querySelector("#viewport");
+    const down = personEvent("pointerdown");
+    Object.defineProperty(down, "pointerId", { value: 7 });
+    viewport?.dispatchEvent(down);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(store.read().control).toBe("person");
+    const action = vi.fn(() => "Moved");
+    await expect(session.runViewportAction(action)).rejects.toThrow("person is driving");
+    const job = start([{ ref: "Viewport", action: "focus" }]);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(responses).toContainEqual(
+      expect.objectContaining({
+        requestId: job.requestId,
+        outcome: { ok: false, message: "The person is driving the workshop." },
+      }),
+    );
+    expect(action).not.toHaveBeenCalled();
+    const up = personEvent("pointerup");
+    Object.defineProperty(up, "pointerId", { value: 7 });
+    viewport?.dispatchEvent(up);
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(store.read().control).toBe("person");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(store.read().control).toBe("idle");
+  } finally {
+    session.dispose();
+    cleanup();
+    vi.useRealTimers();
+  }
+});
+
+test("the act waits for the viewport work before reporting step progress", async () => {
+  const { session, start, responses } = await fixture();
+  let finish = (label: string) => {
+    void label;
+  };
+  const motion = new Promise<string>((resolve) => {
+    finish = resolve;
+  });
+  const entered = vi.fn();
+  try {
+    render(
+      <ActionButton
+        onClick={() => {
+          void session.runViewportAction(() => {
+            entered();
+            return motion;
+          });
+        }}
+      >
+        Turn camera
+      </ActionButton>,
+    );
+    const job = start([{ ref: "Turn camera", action: "press" }]);
+    await waitFor(() => expect(entered).toHaveBeenCalledOnce());
+    expect(responses.some((item) => "kind" in item && item.kind === "act-progress")).toBe(false);
+    finish("Turned camera to Side");
+    await waitFor(() => {
+      const progress = responses.find((item) => "kind" in item && item.kind === "act-progress");
+      assert.ok(progress && "kind" in progress && progress.kind === "act-progress");
+      expect(progress.actId).toBe(job.actId);
+      expect(progress.activity?.label).toBe("Turned camera to Side");
+    });
+  } finally {
+    session.dispose();
+    cleanup();
+  }
+});
+
+test("takeover settles the viewport callback without an unhandled rejection", async () => {
+  const { session, start, personEvent } = await fixture();
+  let pending: Promise<void> | undefined;
+  try {
+    render(
+      <ActionButton
+        onClick={() => {
+          pending = session.runViewportAction(
+            ({ signal }) =>
+              new Promise<string>((_resolve, reject) => {
+                signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+              }),
+          );
+        }}
+      >
+        Orbit
+      </ActionButton>,
+    );
+    start([{ ref: "Orbit", action: "press" }]);
+    await waitFor(() => expect(pending).toBeInstanceOf(Promise));
+    document.dispatchEvent(personEvent("wheel"));
+    await pending;
+  } finally {
+    session.dispose();
+    cleanup();
+  }
+});
+
 test("an agent rename stays in the amber draft diff and never becomes editable person text", async () => {
   const { session, store, start, responses, humanCommit, personEvent } = await fixture();
   const field = (pending: boolean) => (
@@ -404,6 +555,17 @@ test("an agent rename stays in the amber draft diff and never becomes editable p
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Apply name" }).disabled).toBe(
       false,
     );
+    const inspect = store.read().inspect;
+    assert.ok(inspect);
+    store.set({ inspect: { ...inspect, proposals: [draft] } });
+    expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 1 });
+    store.set({ draftGhost: null });
+    store.set({ inspect: { ...inspect, revision: 2, proposals: [{ ...draft }] } });
+    expect(store.read().draftGhost).toBeNull();
+    store.set({ inspect: { ...inspect, revision: 2, proposals: [{ ...draft, version: 2 }] } });
+    store.set({ draftGhost: { proposalId: draft.id, version: 1 } });
+    store.set({ inspect: { ...inspect, revision: 3, proposals: [{ ...draft, version: 2 }] } });
+    expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 1 });
   } finally {
     session.dispose();
     cleanup();

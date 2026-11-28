@@ -51,7 +51,7 @@ import { fileURLToPath } from "node:url";
 app.on("window-all-closed", () => app.quit());
 app.whenReady().then(async () => {
   const window = new BrowserWindow({
-    width: 1040, height: 760, show: false,
+    width: 1040, height: 760, show: process.env["IRUDD_QA_VISIBLE"] === "1",
     webPreferences: { backgroundThrottling: false },
   });
   await window.loadFile(fileURLToPath(new URL("./dist/renderer/index.html", import.meta.url)));
@@ -108,6 +108,10 @@ app.whenReady().then(async () => {
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Notify" }).click();
   await page.getByRole("button", { name: "Dismiss View restored" }).waitFor({ state: "visible" });
+  await page.waitForFunction(() => {
+    const pin = document.querySelector("[data-workshop-pin]");
+    return pin !== null && getComputedStyle(pin).clipPath === "none";
+  });
 
   const visual = await page.evaluate(() => {
     function style(selector: string, pseudo?: string) {

@@ -82,6 +82,9 @@ function readBuild(): string {
 let window: BrowserWindow | undefined;
 let link: WorkshopLink | undefined;
 let windowSession: Promise<DesktopSession> | undefined;
+const qaSession: { progress?: (step: number) => void | Promise<void> } | undefined =
+  process.env["IRUDD_QA_SESSION"] === "1" && process.argv.includes("--inspect=0") ? {} : undefined;
+if (qaSession) Object.defineProperty(globalThis, "iruddQaSession", { value: qaSession });
 let unsubscribe: (() => void) | undefined;
 let lastError: string | undefined;
 let untitled = false;
@@ -523,7 +526,10 @@ function registerBridge(build: string): void {
   });
   handle(channels.sessionRespond, async (response) => {
     if (!windowSession || !Schema.is(SessionResponse)(response)) return false;
-    return (await windowSession).respond(response);
+    const accepted = await (await windowSession).respond(response);
+    if (accepted && "kind" in response && response.kind === "act-progress")
+      await qaSession?.progress?.(response.completedSteps);
+    return accepted;
   });
   handle(channels.library, (): LibraryEntry[] => library.list());
   handle(channels.bundledImage, async (digest) => {

@@ -119,15 +119,16 @@ const builtIn: WindowCommand[] = [
       reveal(context, "part", "shape-editor");
     },
   })),
-  ...cameraPresets.map(({ angle, label }, index): WindowCommand => ({
+  ...cameraPresets.map(({ angle, label, key }): WindowCommand => ({
     id: `camera-${angle}`,
     label: `${label} camera`,
-    shortcut: String(index + 1),
+    shortcut: key,
     viewportShortcut: true,
     home: "Viewport › Camera",
     tier: 2,
     exposure: "look",
-    run: ({ editor }) => editor?.viewport.setAngle(angle),
+    unavailable: noCharacter,
+    run: ({ editor, viewAction }) => editor?.viewport.setAngle(angle, viewAction?.signal),
   })),
   {
     id: "focus-selection",
@@ -137,7 +138,8 @@ const builtIn: WindowCommand[] = [
     home: "Viewport › Camera",
     tier: 2,
     exposure: "look",
-    run: ({ editor }) => editor?.viewport.focusSelection(),
+    unavailable: noCharacter,
+    run: ({ editor, viewAction }) => editor?.viewport.focusSelection(viewAction?.signal),
   },
   {
     id: "display",
@@ -147,7 +149,11 @@ const builtIn: WindowCommand[] = [
     home: "Viewport › Shading",
     tier: 2,
     exposure: "look",
-    run: ({ editor }) => editor?.viewport.cycleDisplay(),
+    unavailable: noCharacter,
+    run: ({ editor, viewAction }) => {
+      if (viewAction?.display) editor?.viewport.setDisplay(viewAction.display);
+      else editor?.viewport.cycleDisplay();
+    },
   },
   {
     id: "body-handles",
