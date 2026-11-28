@@ -12,7 +12,8 @@ Use `session_read` first to see the live stage, selection, camera and controls. 
 
 Keep character recipes, generated assets and export formats distinct. Keep character assets and examples suitable for a public MIT project and record the origin and license of any contributed art. Use local validation. Before pushing documentation changes run `git diff --check HEAD`, check local links, and open the HTML at desktop and phone widths.
 
-Keep explanations in documentation. Code must pass the repository-wide no-comments rule (`pnpm check:comments`). Preserve interpreter directives and required legal notices.
+Keep explanations in documentation. Code must pass the repository-wide no-comments rule (`vp run check:comments`). Preserve interpreter directives and required legal notices.
+See [Check a change](docs/desktop-install.md#check-a-change) for the local checks.
 
 ## Tests, documentation and distribution
 

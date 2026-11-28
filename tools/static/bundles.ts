@@ -29,15 +29,26 @@ function checkRendererCsp(html: string): void {
     (meta) => attribute(meta, "http-equiv")?.toLowerCase() === "content-security-policy",
   );
   const policy = policies[0];
-  const style =
-    policy === undefined
-      ? []
-      : (attribute(policy, "content") ?? "")
-          .split(";")
-          .map((directive) => directive.trim().split(/\s+/))
-          .filter(([name]) => /^style-src(?:-elem|-attr)?$/i.test(name ?? ""));
-  if (policies.length !== 1 || style.length !== 1 || style[0]?.join(" ") !== "style-src 'self'")
-    throw new Error("expected renderer CSP style-src 'self' without style overrides");
+  const directives = policy
+    ? (attribute(policy, "content") ?? "").split(";").map((directive) => directive.trim())
+    : [];
+  const expected = [
+    "default-src 'none'",
+    "script-src 'self' 'wasm-unsafe-eval'",
+    "style-src 'self'",
+    "font-src 'self'",
+    "img-src 'self' blob: data:",
+    "connect-src 'self' blob: data:",
+    "worker-src blob:",
+  ];
+  if (
+    policies.length !== 1 ||
+    directives.length !== expected.length ||
+    !expected.every((directive) => directives.includes(directive))
+  )
+    throw new Error(
+      "expected the production renderer CSP with local scripts, styles and connections",
+    );
 }
 
 function check(probe: BundleProbe): void {

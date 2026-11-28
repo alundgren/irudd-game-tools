@@ -561,7 +561,7 @@ html[data-workshop-theme] body {
 }
 
 .shell-stage-rail [data-slot="tabs-tab"][aria-selected="true"]::before {
-  background: var(--phosphor);
+  background: var(--accent-fill);
 }
 .shell-stage-rail [data-slot="tabs-tab"][aria-selected="true"] small {
   color: var(--on-bright);
@@ -790,9 +790,18 @@ html[data-workshop-theme] body {
 
 .shell-launchpad h1 {
   margin: 0;
-  color: var(--phosphor);
+  color: var(--text);
   font: 400 clamp(22px, 4vw, 48px)/1.1 var(--f-display);
   text-transform: uppercase;
+}
+
+.shell-launchpad h1::after {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin-top: 10px;
+  background: var(--phosphor);
 }
 
 .core-launch-layout {
@@ -831,7 +840,7 @@ html[data-workshop-theme] body {
 }
 
 .core-launch-cards button[aria-pressed="true"] {
-  border-color: var(--phosphor);
+  border-color: var(--accent-fill);
 }
 
 .core-launch-cards [data-workshop-label] {
@@ -1283,6 +1292,24 @@ html[data-workshop-theme] body {
   pointer-events: auto;
 }
 
+.shell-deck:has(> .shell-moves[aria-label="Action deck"]) {
+  left: calc(var(--viewport-safe-left, 0px) + 12px);
+  right: auto;
+  width: calc(var(--viewport-safe-width, 100%) - 24px);
+  grid-template-columns: minmax(0, 1fr);
+
+  > .shell-moves {
+    max-width: 100%;
+  }
+}
+
+@media (width < 1280px) {
+  .shell-viewport:has(.shell-handle-help)
+    .shell-deck:has(> .shell-moves[aria-label="Action deck"]) {
+    bottom: 40px;
+  }
+}
+
 .shell-moves {
   display: flex;
   flex-wrap: wrap;
@@ -1418,7 +1445,7 @@ html[data-workshop-theme] body {
 
 .shell-inspector [aria-selected="true"][data-slot="tabs-tab"] {
   color: var(--on-bright);
-  background: var(--phosphor);
+  background: var(--accent-fill);
 }
 
 .shell-name-edit {
