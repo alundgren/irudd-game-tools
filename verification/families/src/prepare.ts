@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { bundledAssetNamed, bundledEntry } from "@irudd/character";
 import { join } from "node:path";
@@ -22,7 +22,7 @@ import {
   type MotionRoleName,
   occluderOrder,
 } from "@irudd/document";
-import { referenceBlobsDir, examplesDir, fixturesDir, g0Dir } from "./paths.js";
+import { examplesDir, fixturesDir } from "./paths.js";
 import {
   evaluateHuman,
   HumanAdultParams,
@@ -37,7 +37,7 @@ import {
   type HumanBody,
 } from "@irudd/character/human";
 import { loadHumanBody } from "./human-assets.js";
-import { creatureLimbChains, creatureOrgan } from "./creature-names.js";
+import { creatureLimbChains, creatureOrgan } from "@irudd/character/creature";
 
 let humanBody: HumanBody | undefined;
 const loadedBody = (): HumanBody => {
@@ -83,7 +83,7 @@ function asJson(value: unknown, what: string): Json {
   return parsed;
 }
 
-function asObject(value: Legacy, what: string): JsonObject {
+function asObject(value: unknown, what: string): JsonObject {
   const json = asJson(value, what);
   if (!isJsonObject(json)) throw new Error(`${what} is not an object.`);
   return json;
@@ -145,6 +145,9 @@ const isMotionRole = (role: string): role is MotionRoleName => motionRoles.some(
 const isOutfitRole = (role: string) => outfitRoles.some((r) => r === role);
 
 const handledPartFields = new Set([
+  "pinna",
+  "radialFit",
+  "suckerRows",
   "id",
   "shape",
   "parent",
@@ -154,6 +157,7 @@ const handledPartFields = new Set([
   "color",
   "knots",
   "frameSize",
+  "mount",
   "surface",
   "motionRole",
   "outfitRole",
@@ -190,8 +194,12 @@ const handledPartFields = new Set([
   "undercoat",
   "coatZone",
   "eyeSurface",
+  "shellFinish",
+  "nasalWing",
+  "contourFeather",
   "wing",
   "seamGroup",
+  "drape",
   "pulls",
   "footSection",
 ]);
@@ -205,13 +213,16 @@ const handledFormFields = new Set([
   "poses",
   "origin",
   "build",
+  "sectionProfile",
   "artwork",
   "occluders",
+  "referenceRigs",
   "layerStyles",
   "outfitSets",
 ]);
 const adultFormFields = new Set([
   "human",
+  "humanFit",
   "humanStyle",
   "posture",
   "eyeColor",
@@ -349,7 +360,7 @@ const jointedRoles = new Set(["upper arm", "forearm"]);
 function sectionRoleMismatches(
   parts: ReadonlyArray<Legacy>,
   roles: ReadonlyMap<string, string>,
-): string[] {
+): [string, boolean][] {
   const byId = new Map(parts.map((p) => [str(p["id"], "part id"), p]));
   const legacyRole = (p: Legacy | undefined) => {
     const v = p?.["motionRole"] ?? p?.["outfitRole"];
@@ -374,7 +385,7 @@ function sectionRoleMismatches(
   };
   return parts
     .filter((p) => retains(p, legacyRole, false) !== retains(p, storedRole, true))
-    .map((p) => `parts[${str(p["id"], "part id")}] game sections by inferred role`);
+    .map((p) => [str(p["id"], "part id"), retains(p, legacyRole, false)]);
 }
 
 export function prepareForm(name: string, raw: unknown): Prepared {
@@ -402,7 +413,7 @@ export function prepareForm(name: string, raw: unknown): Prepared {
   );
   const plan =
     isRecord(legacyOrigin) && isRecord(legacyOrigin["plan"]) ? legacyOrigin["plan"] : undefined;
-  if (plan?.["dress"] !== undefined) unsupported.push("form.origin.plan.dress");
+
   const chains = plan
     ? creatureLimbChains(
         legacyParts.map((p) => str(p["id"], "part id")),
@@ -432,6 +443,8 @@ export function prepareForm(name: string, raw: unknown): Prepared {
       if (!handledPartFields.has(key) && !(adult && adultPartFields.has(key)))
         unsupported.push(`parts[${legacyId}].${key}`);
     const shape = str(p["shape"], "shape");
+    if (p["mount"] !== undefined && (shape !== "scute" || !isRecord(p["mount"])))
+      unsupported.push(`parts[${legacyId}].mount`);
     if (
       !figureShapes.has(shape) &&
       !coreShapes.has(shape) &&
@@ -524,11 +537,14 @@ export function prepareForm(name: string, raw: unknown): Prepared {
     const eye = p["eyeSurface"];
     if (eye !== undefined && (shape !== "cage" || !isRecord(p["cage"])))
       unsupported.push(`parts[${legacyId}].eyeSurface on ${shape}`);
+    for (const key of ["shellFinish", "nasalWing", "contourFeather"])
+      if (p[key] !== undefined && shape !== "cage")
+        unsupported.push(`parts[${legacyId}].${key} on ${shape}`);
     for (const key of ["seamGroup", "footSection"])
       if (p[key] !== undefined && shape !== "sweep")
         unsupported.push(`parts[${legacyId}].${key} on ${shape}`);
   }
-  unsupported.push(...sectionRoleMismatches(legacyParts, roles));
+  const sectionOverrides = new Map(sectionRoleMismatches(legacyParts, roles));
   const atlasOf = (paint: unknown, what: string): string | undefined => {
     if (!isRecord(paint)) return undefined;
     const atlas = resolveAtlas(str(paint["atlas"], what + " atlas"), artwork, store);
@@ -562,6 +578,16 @@ export function prepareForm(name: string, raw: unknown): Prepared {
         resolvePlate(id, "nativeportrait", artwork, store),
       )
     : undefined;
+  const surfaceFit = form["humanFit"];
+  if (
+    surfaceFit !== undefined &&
+    (!isRecord(surfaceFit) ||
+      surfaceFit["version"] !== 1 ||
+      typeof surfaceFit["strength"] !== "number" ||
+      !(surfaceFit["strength"] >= 0 && surfaceFit["strength"] <= 1) ||
+      !Array.isArray(surfaceFit["controls"]))
+  )
+    unsupported.push("form.humanFit");
   if (unsupported.length) throw new UnsupportedForm(name, unsupported);
   const handMade = legacyParts.flatMap((p, order) =>
     p["shape"] === "human region" ? [] : [{ p, order }],
@@ -575,8 +601,31 @@ export function prepareForm(name: string, raw: unknown): Prepared {
       order,
       ...(frame === undefined ? {} : { frameSize: nums(frame, "frameSize") }),
     };
-    if (shape === "sweep") features["figure.sweep"] = { knots: asJson(p["knots"], "knots") };
-    if (shape === "scute") features["figure.scute"] = {};
+    if (shape === "sweep")
+      features["figure.sweep"] = {
+        knots: asJson(p["knots"], "knots"),
+        ...(p["radialFit"] === undefined
+          ? {}
+          : { radialFit: asJson(p["radialFit"], "radial surface fit") }),
+        ...(p["suckerRows"] === undefined
+          ? {}
+          : { suckerRows: asJson(p["suckerRows"], "sucker rows") }),
+        ...(sectionOverrides.has(legacyId)
+          ? { retainSections: sectionOverrides.get(legacyId) === true }
+          : {}),
+      };
+    if (shape === "scute") {
+      const m = p["mount"];
+      features["figure.scute"] = isRecord(m)
+        ? {
+            mount: {
+              position: nums(m["position"], "mount position"),
+              rotation: quaternionFromDegrees(nums(m["rotation"], "mount rotation")),
+              size: nums(m["size"], "mount size"),
+            },
+          }
+        : {};
+    }
     if (anatomyShapes.has(shape))
       features["figure.piece"] = {
         piece: shape,
@@ -639,7 +688,11 @@ export function prepareForm(name: string, raw: unknown): Prepared {
           ? {}
           : { clearance: asJson(p["faceClearance"], `parts[${legacyId}].faceClearance`) }),
       };
-    if (shape === "cage") features["figure.cage"] = asJson(p["cage"], "cage");
+    if (shape === "cage")
+      features["figure.cage"] = {
+        ...asObject(p["cage"], "cage"),
+        ...(p["pinna"] === undefined ? {} : { pinna: asJson(p["pinna"], "pinna") }),
+      };
     if (p["anatomy"] !== undefined)
       features["figure.anatomy"] = { region: str(p["anatomy"], `parts[${legacyId}].anatomy`) };
     if (p["wearFit"] === true) features["outfit.fit"] = {};
@@ -656,6 +709,13 @@ export function prepareForm(name: string, raw: unknown): Prepared {
       features["figure.join"] = asJson(p["surfaceJoin"], `parts[${legacyId}].surfaceJoin`);
     if (p["seamGroup"] !== undefined)
       features["figure.seam"] = { group: str(p["seamGroup"], `parts[${legacyId}].seamGroup`) };
+    if (p["drape"] !== undefined)
+      features["figure.drape"] = asJson(
+        isRecord(p["drape"])
+          ? { folds: 12, depth: 0.09, twist: 0.25, slit: 0, slitHeight: 0.6, ...p["drape"] }
+          : p["drape"],
+        `parts[${legacyId}].drape`,
+      );
     const pulls = p["pulls"];
     if (!Array.isArray(pulls) && pulls !== undefined)
       throw new Error(`parts[${legacyId}].pulls is not a list.`);
@@ -752,6 +812,16 @@ export function prepareForm(name: string, raw: unknown): Prepared {
       features["creature.eye-surface"] = {
         surface: str(p["eyeSurface"], `parts[${legacyId}].eyeSurface`),
       };
+    const shell = p["shellFinish"];
+    if (isRecord(shell)) {
+      const [ribs = 0, seed = 0] = nums(
+        [shell["ribs"], shell["seed"]],
+        `parts[${legacyId}].shellFinish`,
+      );
+      features["creature.cage-finish"] = { finish: "whorl", ribs, seed };
+    } else if (p["nasalWing"] === true) features["creature.cage-finish"] = { finish: "nostril" };
+    else if (p["contourFeather"] === true)
+      features["creature.cage-finish"] = { finish: "contour feather" };
     const wing = p["wing"];
     if (isRecord(wing))
       features["figure.wing"] = asJson(
@@ -791,11 +861,17 @@ export function prepareForm(name: string, raw: unknown): Prepared {
   });
   const features: Record<string, Json> = {};
   const build = form["build"];
-  if (isRecord(build))
+  if (isRecord(build) || form["sectionProfile"] !== undefined)
     features["figure.build"] = {
       ...Object.fromEntries(
-        Object.entries(build).map(([k, v]): [string, Json] => [k, asJson(v, "build " + k)]),
+        Object.entries(isRecord(build) ? build : {}).map(([k, v]): [string, Json] => [
+          k,
+          asJson(v, "build " + k),
+        ]),
       ),
+      ...(form["sectionProfile"] === undefined
+        ? {}
+        : { sectionProfile: asJson(form["sectionProfile"], "section profile") }),
       frame: bodyFrameParts(legacyParts).map((p) => ids.get(str(p["id"], "part id")) ?? ""),
     };
   const origin = form["origin"];
@@ -804,6 +880,27 @@ export function prepareForm(name: string, raw: unknown): Prepared {
     features["character.origin"] = asJson(provenance, "origin");
     if (isRecord(plan)) features["creature.plan"] = asJson(plan, "origin.plan");
   }
+  const fit = form["humanFit"];
+  if (
+    adult &&
+    isRecord(fit) &&
+    typeof fit["strength"] === "number" &&
+    Array.isArray(fit["controls"])
+  ) {
+    const strength = fit["strength"];
+    const controls = fit["controls"].flatMap((row): Json[] => {
+      const [id, ...offset] = nums(row, "humanFit control");
+      const scaled = offset.map((v) => Math.round(v * strength));
+      return id === undefined || offset.length !== 3 || scaled.every((v) => v === 0)
+        ? []
+        : [[id, ...scaled]];
+    });
+    if (controls.length) features["human.surface-corrections"] = { controls };
+  }
+  if (Array.isArray(form["referenceRigs"]))
+    features["human.reference-rigs"] = {
+      rigs: form["referenceRigs"].filter((v): v is string => typeof v === "string"),
+    };
   if (occluders.length)
     features["figure.occluders"] = {
       sources: occluders
@@ -942,7 +1039,11 @@ function adultRegions(
   const human = isRecord(form["human"]) ? form["human"] : {};
   for (const axis of Object.keys(human))
     if (!isHumanAxis(axis)) unsupported.push(`form.human.${axis}`);
-  if (JSON.stringify(appearance) !== JSON.stringify(adultAppearance(appearance["skin"])))
+  const style = isRecord(form["humanStyle"]) ? form["humanStyle"] : {};
+  const expectedAppearance = adultAppearance(appearance["skin"]);
+  if (appearance["hairColor"] === style["hairColor"] && typeof style["hairColor"] === "string")
+    expectedAppearance.hairColor = style["hairColor"];
+  if (JSON.stringify(appearance) !== JSON.stringify(expectedAppearance))
     unsupported.push("form.appearance beyond the adult's skin");
   const outfit = form["outfit"];
   const raw = {
@@ -1081,25 +1182,18 @@ export function fixtureText(document: CharacterDocument): string {
   return JSON.stringify(canonical, null, 2) + "\n";
 }
 
-export function legacyForm(name: string): unknown {
-  const file = [
-    join(g0Dir, "wrapped", name + ".form.json"),
-    join(examplesDir, name + ".form.json"),
-    join(g0Dir, "seeded", name + ".form.json"),
-  ].find((f) => existsSync(f));
-  if (!file) throw new Error(`No source form for ${name}.`);
+export function sourceForm(name: string): unknown {
+  const file = join(examplesDir, name + ".form.json");
+  if (!existsSync(file)) throw new Error(`No source form for ${name} in ${examplesDir}.`);
   return JSON.parse(readFileSync(file, "utf8"));
 }
 
 if (import.meta.main) {
   await preparePacks();
   for (const name of process.argv.slice(2)) {
-    const { document, blobs } = prepareForm(name, legacyForm(name));
+    const { document } = prepareForm(name, sourceForm(name));
     const file = join(fixturesDir, name + ".json");
     writeFileSync(file, fixtureText(document));
-    mkdirSync(referenceBlobsDir, { recursive: true });
-    for (const [digest, bytes] of blobs)
-      writeFileSync(join(referenceBlobsDir, digest.replace(":", "-")), bytes);
-    console.log(`Prepared ${file}${blobs.size ? ` and ${blobs.size} project blob(s)` : ""}`);
+    console.log(`Prepared ${file}`);
   }
 }

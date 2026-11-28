@@ -289,7 +289,11 @@ export interface Project {
     from: number,
     to: number,
   ) => Effect.Effect<DiffView, ReadError>;
-  readonly draft: (documentId: string, proposalId: string) => Effect.Effect<DraftView, ReadError>;
+  readonly draft: (
+    documentId: string,
+    proposalId: string,
+    version?: number,
+  ) => Effect.Effect<DraftView, ReadError>;
   readonly revision: (
     documentId: string,
     revision: number,
@@ -333,6 +337,12 @@ export interface Session {
   ) => Effect.Effect<
     ImportReport,
     ArchiveRejected | DocumentExists | StorageFailed | ProjectClosed
+  >;
+  readonly donorCharacter: (
+    source: string,
+  ) => Effect.Effect<
+    { readonly document: CharacterDocument; readonly revision: number },
+    ArchiveRejected | BlobRejected | StorageFailed | ProjectClosed | InvalidArgument
   >;
   readonly openCharacter: (
     source: string,

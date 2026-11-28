@@ -1,59 +1,7 @@
 import * as T from "three";
-import type { Finish, FigureCage, Vec3 } from "@irudd/document";
+import type { Finish } from "@irudd/document";
+import { ring, stations } from "./plate-shape.js";
 import type { BuildPart } from "../view.js";
-
-const stations = [
-  [0, 0.55, 0.12, 0],
-  [0.1, 0.82, 0.39, 0.004],
-  [0.2, 0.96, 0.69, 0.012],
-  [0.25, 0.98, 0.58, 0.018],
-  [0.35, 1, 0.89, 0.028],
-  [0.4, 0.98, 0.69, 0.04],
-  [0.48, 0.96, 1, 0.055],
-  [0.53, 0.93, 0.76, 0.07],
-  [0.63, 0.82, 0.86, 0.1],
-  [0.68, 0.77, 0.65, 0.13],
-  [0.79, 0.57, 0.57, 0.21],
-  [0.9, 0.32, 0.29, 0.33],
-  [1, 0.075, 0.095, 0.45],
-] as const;
-const ring = [
-  [-1, 0],
-  [-0.69, 0.47],
-  [-0.19, 0.8],
-  [0.015, 1],
-  [0.63, 0.5],
-  [1, 0],
-  [0.58, -0.22],
-  [-0.58, -0.22],
-] as const;
-
-export function grownPlateCage(row: number, column: number): FigureCage {
-  const width = ring.length,
-    vertices: Vec3[] = [],
-    faces: number[][] = [],
-    creases: [number, number][] = [];
-  const bend = Math.sin((row + 1) * 19.73 + column * 7.87) * 0.09;
-  for (const [t, envelope, ridge, lift] of stations)
-    for (const [x, z] of ring) {
-      vertices.push([
-        x * envelope * 0.5 + bend * t * t,
-        0.5 - t + 0.08 * Math.abs(x) * Math.sin(Math.PI * t),
-        z * ridge + lift,
-      ]);
-    }
-  faces.push(Array.from({ length: width }, (_, i) => width - 1 - i));
-  for (let r = 0; r < stations.length - 1; r++) {
-    for (let c = 0; c < width; c++) {
-      const a = r * width + c,
-        b = r * width + ((c + 1) % width);
-      faces.push([a, b, b + width, a + width]);
-    }
-    for (const c of [0, 5, 3]) creases.push([r * width + c, (r + 1) * width + c]);
-  }
-  faces.push(Array.from({ length: width }, (_, i) => (stations.length - 1) * width + i));
-  return { vertices, faces, creases, levels: 1 };
-}
 
 export function hasPlatedAxis(part: BuildPart | undefined): boolean {
   if (!part?.sweep || !part.plateField) return false;
