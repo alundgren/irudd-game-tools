@@ -1,12 +1,14 @@
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { workshopInstructions } from "@irudd/workshop/actions";
+import { registerActions } from "./actions.js";
 import { ChannelBridge, channelCapability, newChannelInstance } from "./channel.js";
 import { HostConnection, localAgent } from "./connection.js";
-import { registerReviewTools } from "./review.js";
-import { registerArtTools } from "./art.js";
-import { registerTools } from "./tools.js";
+import { reviewTools } from "./review.js";
+import { artTools } from "./art.js";
+import { documentTools } from "./tools.js";
 import { buildId } from "./build.js";
 
 const usage = `Usage: irudd mcp [--credential <file> | --project <dir>] [--agent <id>] [--channel [--server <name>]]
@@ -65,38 +67,39 @@ if (values.agent !== undefined && !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(values.age
 }
 
 const log = (line: string) => process.stderr.write(`[irudd mcp] ${line}\n`);
-let server: McpServer;
 const host = new HostConnection(
   credential
     ? { kind: "credential", file: credential }
     : {
         kind: "auto",
         project: project ? path.resolve(project) : undefined,
-        agent: () => localAgent(server.server.getClientVersion()?.name, values.agent),
+        agent: () => localAgent(server.getClientVersion()?.name, values.agent),
       },
   process.env["IRUDD_STATE_DIR"],
 );
-server = new McpServer(
+const tools = [...documentTools(host), ...reviewTools(host), ...artTools(host)];
+const server = new Server(
   { name: "irudd-workshop", version: buildId() },
   {
-    instructions:
-      'Tools for Irudd Workshop, a desktop app for shaping 3D game characters. They act on the project open in the running app; if it is closed, a call says so and you can ask the person to open it. When the person mentions the workshop, a character in it, or something they sent from it, call read_inbox first: requests and art briefs they send from the app wait there. Read a document before changing it and pass its revision as baseRevision. Give every change a requestId and reuse it when retrying. You propose changes; a person accepts them. Use read_changes with by=human to see a person\'s manual edits and build on them. The person steers you with messages: read_inbox lists them, ack_steering acknowledges one, and report_applied links the request you committed for it. With the channel enabled, messages also arrive in this conversation as <channel source="irudd" message_id="…"> events: treat each as the person\'s instruction, acknowledge it once, and treat a repeated message_id as already handled. Art briefs from the person arrive the same way: read one with art_brief, make the artwork yourself in this conversation, and answer with art_submit; the workshop never generates images. To see a character, use inspect_character: it exports a committed revision and renders the actual GLB off screen, returning images bound to that revision.',
+    capabilities: { tools: {} },
+    instructions: workshopInstructions(
+      tools.map(({ action }) => action),
+      "mcp",
+    ),
   },
 );
-registerTools(server, host);
-registerReviewTools(server, host);
-registerArtTools(server, host);
+registerActions(server, tools);
 const transport = new StdioServerTransport();
 
 let bridge: ChannelBridge | undefined;
 if (values.channel) {
   const instance = newChannelInstance();
-  server.server.registerCapabilities({ experimental: { [channelCapability]: {} } });
+  server.registerCapabilities({ experimental: { [channelCapability]: {} } });
   const channel = new ChannelBridge({
     host,
     instance,
     server: values.server ?? "irudd",
-    client: () => server.server.getClientVersion(),
+    client: () => server.getClientVersion(),
     notify: (content, meta) =>
       transport.send({
         jsonrpc: "2.0",
@@ -106,7 +109,7 @@ if (values.channel) {
     log,
   });
   bridge = channel;
-  server.server.oninitialized = () => {
+  server.oninitialized = () => {
     log(
       `channel instance ${instance}: a person binds it with "irudd route <agent> --claude-channel ${instance}"`,
     );

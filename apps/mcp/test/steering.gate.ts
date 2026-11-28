@@ -1,3 +1,4 @@
+import { actions } from "@irudd/workshop/actions";
 import { connect } from "@irudd/workshop/client";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -212,6 +213,7 @@ test(
       assert.equal(pushes[0]?.meta["message_id"], messageId);
       assert.match(pushes[0]?.content ?? "", /Build on my foreleg rename\./);
       assert.match(pushes[0]?.content ?? "", new RegExp(`ack ${messageId}`));
+      assert.ok(pushes[0]?.content.includes(actions.document.description));
       const accepted = await until(
         () => cliJson("message", messageId),
         (m) => field(m.value, "status") === "host-accepted",

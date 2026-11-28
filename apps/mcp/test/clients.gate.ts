@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { actions } from "@irudd/workshop/actions";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
@@ -168,7 +169,20 @@ test(
       await client.connect(transport);
       mark("mcp initialize", t);
       assert.equal(client.getServerVersion()?.name, "irudd-workshop");
-      const tools = (await client.listTools()).tools.map((x) => x.name).sort();
+      const listed = (await client.listTools()).tools;
+      const tools = listed.map((x) => x.name).sort();
+      assert.equal(
+        listed.find((tool) => tool.name === actions.document.name)?.description,
+        actions.document.description,
+      );
+      assert.ok(client.getInstructions()?.includes(actions.document.description));
+      assert.match(
+        JSON.stringify(listed.find((tool) => tool.name === actions.edit.name)?.inputSchema),
+        /part\.rename/,
+      );
+      const invalid = await tool(client, actions.document.name, { documentId: 123 });
+      assert.ok(invalid.isError);
+      assert.match(invalid.summary, /Invalid arguments/);
       for (const name of [
         "workshop_status",
         "read_document",
@@ -281,6 +295,16 @@ test(
       const human = await cliJson("receipt", doc, String(field(accepted.value, "requestId")));
       assert.equal(human.code, 0);
       assert.equal(human.value["command"], "proposal.accept");
+
+      const steered = await cliJson("steer", doc, "--base", "3", "--set", "tail.length=1.6");
+      assert.equal(steered.code, 0, JSON.stringify(steered.value));
+      assert.equal(field(steered.value, "receipt", "revision"), 4);
+      const headAfterSteer = await tool(client, actions.document.name, { documentId: doc });
+      assert.equal(field(headAfterSteer.value, "document", "parts", 1, "label"), "Left foreleg");
+      assert.equal(
+        field(headAfterSteer.value, "document", "generation", "params", "tail", "length"),
+        1.6,
+      );
 
       if (process.platform === "win32") {
         t = Date.now();

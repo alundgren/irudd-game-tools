@@ -1,5 +1,6 @@
 import { Effect } from "effect";
 import { createHash } from "node:crypto";
+import { actions } from "../actions/catalog.js";
 import {
   assetCreditsNamespace,
   AssetCredit,
@@ -710,7 +711,7 @@ export class Art {
   private summary(artId: string, brief: ArtBrief, files: ReadonlyArray<StoredFile>): string {
     const lines = [
       brief.fromSteer
-        ? `Steering references and direction: use art_brief for ${artId}.`
+        ? `Steering references and direction: use ${actions.artBrief.name} for ${artId}.`
         : `Art request ${artId}: ${brief.kind}, an ${artBriefFormat} v1 brief for ${brief.documentId} at revision ${brief.revision}.`,
       "",
       brief.direction,
@@ -775,10 +776,10 @@ export class Art {
     return [
       ...kindInstructions[at],
       ...(this.translators.get(at)?.guidance ?? []),
-      `Read the brief and save its attached views: ${irudd} art show ${id} --out <folder> ${cred}`,
-      `Answer here, in this conversation, with your own tools: ${irudd} art submit ${id} ${reply} --summary "<what you made>" ${cred}`,
+      `Read the brief and save its attached views: ${irudd} ${actions.artBrief.cli} ${id} --out <folder> ${cred}`,
+      `Answer here, in this conversation, with your own tools: ${irudd} ${actions.artSubmit.cli} ${id} ${reply} --summary "<what you made>" ${cred}`,
       "The host checks the reply and drafts it as a proposal on the brief's revision; the person reviews, accepts, discards or undoes it. You need no propose or applied step for it.",
-      `If you cannot make this kind of artwork in this session, say so plainly here and submit nothing; the person can import a file instead. Over the irudd MCP server the same steps are art_brief and art_submit.`,
+      `If you cannot make this kind of artwork in this session, say so here. The person can import a file. Over the Irudd MCP server use ${actions.artBrief.name} and ${actions.artSubmit.name}.`,
     ];
   }
 

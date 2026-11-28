@@ -1,3 +1,4 @@
+import { actions } from "@irudd/workshop/actions";
 import fs from "node:fs";
 import path from "node:path";
 import { readArtifact, WorkshopError, type WorkshopClient } from "@irudd/workshop/client";
@@ -9,6 +10,7 @@ import {
   type ReviewSheet,
 } from "@irudd/workshop/wire";
 import {
+  actionVerb,
   exit,
   integer,
   list,
@@ -145,9 +147,8 @@ async function save(
 
 export const reviewVerbs: ReadonlyArray<Verb> = [
   {
-    name: "review",
+    ...actionVerb(actions.reviewCapabilities),
     args: "",
-    summary: "Show whether a review renderer is available, its GPU and what it can draw",
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -172,9 +173,8 @@ export const reviewVerbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "export",
+    ...actionVerb(actions.reviewExport),
     args: "<document>",
-    summary: "Export a committed revision as a GLB, with its manifest beside it",
     details:
       "Writes FILE and FILE.json. The manifest binds the file to the document, revision, document digest and the GLB's SHA-256, and lists its provenance, credits and inventory. The CLI re-hashes the bytes before writing them. With --wardrobe the GLB holds every saved outfit as its own scene, named after the outfit with its own rig and clips; the manifest's `wardrobe` lists them in scene order.",
     options: {
@@ -221,9 +221,8 @@ export const reviewVerbs: ReadonlyArray<Verb> = [
       ),
   },
   {
-    name: "inspect",
+    ...actionVerb(actions.reviewInspect),
     args: "<document>",
-    summary: "Export a revision and inspect the GLB: metrics and rendered review images",
     details: [
       `Writes model.glb, one PNG per image and manifest.json into --out. Sheets: ${reviewSheets.join(", ")} (default body, portrait, silhouette).`,
       "A shot is key=value pairs: view (required), clip, time (0–1), surface, morph, yaw and pitch (portrait-angle), gaze x:y, light. See `irudd review` for the renderer's views, surfaces and lights.",

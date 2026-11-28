@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { actions, workshopInstructions, type ActionDefinition } from "@irudd/workshop/actions";
 import { parseArgs } from "node:util";
 import { WorkshopError } from "@irudd/workshop/client";
 import { AgentCredential, readJsonFile } from "@irudd/workshop/endpoint";
@@ -68,6 +69,7 @@ function mainHelp(): string {
     `  ${"mcp".padEnd(width)}  Run the MCP server for agents, on stdio (see "irudd mcp --help")`,
     `  ${"agents connect".padEnd(width)}  Register that server with Claude Code and Codex`,
     `  ${"version [--json]".padEnd(width)}  Print the build this CLI belongs to`,
+    `  ${"guide".padEnd(width)}  Print the generated workshop agent instructions`,
     "",
     "Commands:",
     ...verbs.map((v) => `  ${`${v.name} ${v.args}`.trimEnd().padEnd(width)}  ${v.summary}`),
@@ -83,12 +85,16 @@ function mainHelp(): string {
   ].join("\n");
 }
 
-function verbHelp(verb: Verb): string {
+function verbHelp(verb: Verb, subcommand?: string): string {
+  const child = verb.subcommands?.find((action) => action.name === `${verb.name} ${subcommand}`);
   return [
     `Usage: irudd ${verb.name} ${verb.args}${Object.keys(verb.options).length > 0 ? " [options]" : ""}`.trimEnd(),
     "",
-    verb.summary + ".",
+    child?.summary ?? verb.summary,
     ...(verb.details ? ["", verb.details] : []),
+    ...(!child && verb.subcommands
+      ? ["", ...verb.subcommands.map(({ name, summary }) => `${name} — ${summary}`)]
+      : []),
     ...(Object.keys(verb.options).length > 0 ? ["", "Options:", ...optionLines(verb.options)] : []),
     "",
     "Global options:",
@@ -122,7 +128,17 @@ async function run(
   const [name, ...rest] = argv;
   if (name === undefined || name === "help" || name === "--help" || name === "-h") {
     const topic = name === "help" ? verbs.find((v) => v.name === rest[0]) : undefined;
-    out(topic ? verbHelp(topic) : mainHelp());
+    out(topic ? verbHelp(topic, rest[1]) : mainHelp());
+    return exit.ok;
+  }
+  if (name === "guide") {
+    const available: ReadonlyArray<ActionDefinition> = Object.values(actions);
+    out(
+      workshopInstructions(
+        available.filter((action) => action.cli && !action.pending),
+        "cli",
+      ),
+    );
     return exit.ok;
   }
   if (name === "version") {
@@ -168,7 +184,7 @@ async function run(
     ...parsed.values,
   };
   if (values["help"] === true) {
-    out(verbHelp(verb));
+    out(verbHelp(verb, parsed.positionals[0]));
     return exit.ok;
   }
   const json = values["json"] === true;

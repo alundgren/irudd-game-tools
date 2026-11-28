@@ -7,6 +7,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./actions": "./src/actions/index.ts",
     "./contract": "./src/contract/index.ts",
     "./wire": "./src/wire/index.ts",
     "./endpoint": "./src/wire/local.ts",

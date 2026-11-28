@@ -32,7 +32,6 @@ catalog:
   three: 0.187.0
   typescript: 7.0.2
   vite-plus: 1.8.0
-  zod: 4.6.7
 
 catalogMode: strict
 savePrefix: ""

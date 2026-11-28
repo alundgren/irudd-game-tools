@@ -1,6 +1,7 @@
 import { Effect, Option, Schema } from "effect";
 import { createHash } from "node:crypto";
 import { Actor, type JournalEntry } from "@irudd/document";
+import { steeringPrompt } from "../actions/guide.js";
 import type { Project } from "../contract/project.js";
 import {
   steeringStatus,
@@ -802,36 +803,8 @@ export class Steering {
     const { agentCommand: irudd } = this.options;
     const credential = this.options.credentialFile(message.agent);
     const cred = `--credential "${credential}"`;
-    const project = this.options.project.info;
-    const doc = message.documentId;
-    const cursor = message.cursor;
     const special = this.options.instructions?.(message, { irudd, cred });
-    const lines = [
-      `[irudd steering ${message.messageId}]`,
-      `From ${message.createdBy.name ?? message.createdBy.id} in the irudd workshop, project "${project.label}" (${project.projectId})${doc ? `, document ${doc}${cursor ? ` at revision ${cursor.head}` : ""}` : ""}.`,
-      "",
-      message.text,
-      "",
-      `This is for paired agent "${message.agent}" (pairing ${message.pairingId}) in this conversation. Work here; do not start another conversation or agent.`,
-      `Your agent credential is the per-user file ${credential}. Use it as-is; never print or copy its contents.`,
-      ...(doc && cursor
-        ? [
-            `Manual changes since your last acknowledged revision: ${irudd} changes ${doc} --since ${cursor.since} --by human ${cred}`,
-            `Read the document: ${irudd} show ${doc} ${cred}`,
-          ]
-        : []),
-      `Acknowledge once you have read this: ${irudd} ack ${message.messageId} ${cred}`,
-      ...(special ??
-        (doc
-          ? [
-              `Propose your change (a person accepts it): ${irudd} propose ${doc} <prop-id> --base <revision> --summary "<what and why>" --op '<operation JSON>' ${cred}`,
-              `Then link it: ${irudd} applied ${message.messageId} --doc ${doc} --request-id <the request ID propose printed> ${cred}. It shows as awaiting review; it counts as applied only when the person accepts that version.`,
-            ]
-          : [])),
-      `Your inbox: ${irudd} inbox ${cred}. Over the irudd MCP server the same steps are read_inbox, ack_steering, read_changes (by=human), propose_change and report_applied.`,
-      `If you have seen ${message.messageId} before, it is a repeat: acknowledge it and do not act on it twice.`,
-    ];
-    return lines.join("\n");
+    return steeringPrompt(message, this.options.project.info, irudd, credential, special);
   }
 
   private meta(message: SteeringMessage): Record<string, string> {

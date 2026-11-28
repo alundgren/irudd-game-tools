@@ -1,9 +1,11 @@
+import { actions } from "@irudd/workshop/actions";
 import fs from "node:fs";
 import { isJsonArray, type Json } from "@irudd/document";
 import type { RecipientRoute, SteeringMessage, RecipientView } from "@irudd/workshop/wire";
 import {
   baseOption,
   base,
+  actionVerb,
   exit,
   list,
   parseJson,
@@ -291,9 +293,8 @@ export const steeringVerbs: ReadonlyArray<Verb> = [
     "The conversation may already hold the first copy; the agent recognises the repeat by its message ID.",
   ),
   {
-    name: "inbox",
+    ...actionVerb(actions.inbox),
     args: "",
-    summary: "Agents (--credential): the messages sent to this pairing",
     options: {
       all: { type: "boolean", help: "Include acknowledged messages." },
       after: { type: "string", value: "seq", help: "Only messages after this sequence number." },
@@ -314,9 +315,8 @@ export const steeringVerbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "ack",
+    ...actionVerb(actions.acknowledge),
     args: "<message-id>",
-    summary: "Agents (--credential): acknowledge a message after reading it",
     options: {},
     run: (context) =>
       withClient(context, async (c) => {
@@ -337,11 +337,8 @@ export const steeringVerbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "applied",
+    ...actionVerb(actions.applied),
     args: "<message-id>",
-    summary: "Agents (--credential): link the edit or proposal you committed for a message",
-    details:
-      "A direct edit applies the message. A proposal leaves it awaiting the person's review; it is applied only when they accept that version.",
     options: {
       doc: { type: "string", value: "doc-id", help: "The document you changed." },
       "request-id": { type: "string", value: "id", help: "The request ID of your change." },
@@ -367,9 +364,8 @@ export const steeringVerbs: ReadonlyArray<Verb> = [
       }),
   },
   {
-    name: "propose",
+    ...actionVerb(actions.propose),
     args: "<doc-id> <proposal-id>",
-    summary: "Draft a proposal of document operations for a person to accept",
     details:
       'Example: irudd propose doc-marsh01 prop-brow --base head --summary "Heavier brow" --op \'{"op":"feature.set","feature":"character.appearance","value":{…}}\'',
     options: {
