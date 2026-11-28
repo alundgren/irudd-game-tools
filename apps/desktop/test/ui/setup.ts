@@ -1,8 +1,11 @@
+import { Blob, File } from "node:buffer";
+
 declare global {
   var __UI_SDK_STRICT__: boolean | undefined;
 }
 
 globalThis.__UI_SDK_STRICT__ = true;
+Object.assign(globalThis, { Blob, File });
 
 const layout: { checkVisibility?: () => boolean; getClientRects?: () => DOMRectList } =
   Element.prototype;
@@ -26,5 +29,3 @@ document.head.append(
     textContent: "[popover] { display: block !important }",
   }),
 );
-
-export {};

@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "node scripts/build.mjs && node scripts/workshop.mjs",
+    "start:web": "node scripts/build.mjs && node scripts/workshop.mjs",
     "build": "node scripts/build.mjs",
     "test": "node --test \"character-view/**/*.test.js\" \"examples/**/*.test.js\"",
     "references": "node scripts/local-references.mjs",
@@ -11,7 +11,6 @@
     "check:bundles": "node tools/static/bundles.ts",
     "check:fixtures": "node tools/static/fixtures.ts",
     "format": "node tools/static/check.ts --write-format",
-    "test:port": "pnpm --recursive --if-present test",
     "check:comments": "node scripts/check-comments.mjs"
   },
   "dependencies": {

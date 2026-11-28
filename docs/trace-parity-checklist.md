@@ -4,7 +4,7 @@ Each comparison shows the same character and action in the browser workshop on t
 
 This checklist records the earlier browser and desktop comparisons. The current packaged workshop uses the [parity gates](parity.md).
 
-The local studies need the files listed by `pnpm references`. To check a checkout without them, build both workshops with `WORKSHOP_REFERENCES=none` and append `optional`.
+The local studies need the files listed by `vp run references`. To check a checkout without them, build both workshops with `WORKSHOP_REFERENCES=none` and append `optional`.
 
 ## Row 61 · Trace artwork to build a character
 

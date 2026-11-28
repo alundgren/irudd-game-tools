@@ -23,7 +23,7 @@ export function workshopServer(page) {
             "utf8",
           );
         } catch {
-          return json(503, { error: "Build the editor with npm run build." });
+          return json(503, { error: "Build the editor with vp run build." });
         }
       }
       res.writeHead(200, {
