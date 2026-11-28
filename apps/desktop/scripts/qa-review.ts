@@ -1,3 +1,4 @@
+import { observeEditorErrors } from "./editor-session.js";
 import { currentCharacter, openExample, section } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
@@ -229,10 +230,7 @@ async function launch(project: string, create: boolean): Promise<App> {
   const browser = await chromium.connectOverCDP(endpoint);
   browsers.add(browser);
   const page = await editorPage(browser);
-  page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
-  page.on("console", (message) => {
-    if (message.type() === "error") problems.push(`console: ${message.text()}`);
-  });
+  await observeEditorErrors(page, problems);
   await page
     .waitForSelector("body[data-ready=true]", { timeout: 60_000 })
     .catch((error: unknown) => {

@@ -9,7 +9,12 @@ import {
   tab,
 } from "./core-controls.js";
 import { depthReply, paintJacket } from "./painted-reply.js";
-import { answerFileDialogs, callEditor, launchEditor } from "./editor-session.js";
+import {
+  observeEditorErrors,
+  answerFileDialogs,
+  callEditor,
+  launchEditor,
+} from "./editor-session.js";
 import assert from "node:assert/strict";
 import { portraitContactSheet } from "./contact-sheet.js";
 import { viewportScreenshot } from "./display-check.js";
@@ -192,10 +197,7 @@ async function launch(): Promise<NonNullable<typeof app>> {
   browser.on("disconnected", () => {
     if (!closing) appEvents.push("the app's DevTools connection closed");
   });
-  page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
-  page.on("console", (message) => {
-    if (message.type() === "error") problems.push(`console: ${message.text()}`);
-  });
+  await observeEditorErrors(page, problems);
   await page.waitForSelector("body[data-ready=true]", { timeout: 60_000 });
   const pid = child.pid;
   assert.ok(pid);

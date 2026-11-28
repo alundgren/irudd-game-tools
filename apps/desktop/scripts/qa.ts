@@ -1,3 +1,4 @@
+import { observeEditorErrors } from "./editor-session.js";
 import {
   currentCharacter,
   choose,
@@ -155,10 +156,7 @@ async function launch(extra: string[]): Promise<Running> {
     const context = browser.contexts()[0];
     if (!context) throw new Error("The app has no browser context.");
     const page = await editorPage(context);
-    page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
-    page.on("console", (message) => {
-      if (message.type() === "error") problems.push(`console: ${message.text()}`);
-    });
+    await observeEditorErrors(page, problems);
     await page.waitForSelector("body[data-ready=true]", { timeout: 60_000 });
     return {
       page,
