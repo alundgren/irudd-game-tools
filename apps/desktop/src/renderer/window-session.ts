@@ -106,7 +106,7 @@ export function createWindowSession(
   let takeover = false;
   let lateActivity: string | undefined;
   let quietTimer: ReturnType<typeof setTimeout> | undefined;
-  let capture: (() => Promise<Uint8Array>) | undefined;
+  let capture: ((longEdge: number) => Promise<Uint8Array>) | undefined;
   let personCommit: DocumentCommit | undefined;
   let readCamera: (() => Json) | undefined;
   let publishedCamera: Json = null;
@@ -500,7 +500,7 @@ export function createWindowSession(
           const { stage, libraryOpen } = store.read();
           const image =
             job.capture && stage !== "start" && !libraryOpen && capture
-              ? await untilAborted(capture(), controller.signal)
+              ? await untilAborted(capture(job.captureLongEdge), controller.signal)
               : null;
           await reply(job, {
             kind: "read",

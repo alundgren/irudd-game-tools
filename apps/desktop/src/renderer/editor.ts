@@ -225,7 +225,9 @@ export function mountEditor(
   }
 
   session.setPersonCommit(commitPerson);
-  session.setCapture(() => viewport.capture("current", false, true));
+  session.setCapture((longEdge) =>
+    viewport.capture("current", false, { includeOverlays: true, longEdge }),
+  );
   session.setCamera(() => viewport.sessionCamera());
 
   function part(id: string): Part | undefined {

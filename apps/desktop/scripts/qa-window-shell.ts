@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { connect, type WorkshopClient } from "@irudd/workshop/client";
+import { connect, readSessionImage, type WorkshopClient } from "@irudd/workshop/client";
+import { sessionCaptureLongEdge } from "@irudd/workshop/wire";
 import { isJsonObject } from "@irudd/document";
 import { openWorkshop } from "../src/main/workshop.js";
 import { callEditor, launchEditor, type Running } from "./editor-session.js";
@@ -63,6 +64,23 @@ async function picture(running: Running, name: string, width: number, height: nu
   writeFileSync(join(shots, `${name}.png`), bytes);
 }
 
+function litPixels(page: Page, bytes: Buffer) {
+  return page.evaluate(async (png) => {
+    const img = new Image();
+    img.src = "data:image/png;base64," + png;
+    await img.decode();
+    const context = new OffscreenCanvas(img.width, img.height).getContext("2d");
+    if (!context) throw new Error("The viewport capture needs a 2D sampler.");
+    context.drawImage(img, 0, 0);
+    const { data } = context.getImageData(0, 0, img.width, img.height);
+    let nonBlack = 0;
+    for (let at = 0; at < data.length; at += 4) {
+      if ((data[at] ?? 0) + (data[at + 1] ?? 0) + (data[at + 2] ?? 0) > 53) nonBlack++;
+    }
+    return nonBlack / (data.length / 4);
+  }, bytes.toString("base64"));
+}
+
 async function sampleViewport(running: Running, label: string) {
   const canvas = running.page.locator("#viewport canvas");
   const result = await canvas.evaluate((node) => {
@@ -79,20 +97,7 @@ async function sampleViewport(running: Running, label: string) {
     width: Math.floor(bounds.width * 0.2),
     height: Math.floor(bounds.height * 0.3),
   });
-  const lit = await running.page.evaluate(async (png) => {
-    const img = new Image();
-    img.src = "data:image/png;base64," + png;
-    await img.decode();
-    const context = new OffscreenCanvas(img.width, img.height).getContext("2d");
-    if (!context) throw new Error("The viewport capture needs a 2D sampler.");
-    context.drawImage(img, 0, 0);
-    const { data } = context.getImageData(0, 0, img.width, img.height);
-    let nonBlack = 0;
-    for (let at = 0; at < data.length; at += 4) {
-      if ((data[at] ?? 0) + (data[at + 1] ?? 0) + (data[at + 2] ?? 0) > 53) nonBlack++;
-    }
-    return nonBlack / (data.length / 4);
-  }, bytes.toString("base64"));
+  const lit = await litPixels(running.page, bytes);
   assert.ok(lit > 0.1, `${label} had a blank viewport (${lit.toFixed(3)} lit pixels)`);
   console.log(
     `${label}: same canvas, ${Math.round(result.width)}×${Math.round(result.height)}, ${Math.round(lit * 100)}% lit pixels`,
@@ -106,6 +111,41 @@ async function quiet(agent: WorkshopClient) {
     await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
   }
   throw new Error("The workshop did not release person control.");
+}
+
+async function captureAtTwoX(page: Page, agent: WorkshopClient) {
+  const viewport = await page.context().newCDPSession(page);
+  try {
+    await viewport.send("Emulation.setDeviceMetricsOverride", {
+      width: 1200,
+      height: 780,
+      deviceScaleFactor: 2,
+      mobile: false,
+    });
+    await page.waitForFunction((limit) => {
+      const canvas = document.querySelector<HTMLCanvasElement>("#viewport canvas");
+      return canvas && Math.max(canvas.width, canvas.height) > limit;
+    }, sessionCaptureLongEdge);
+    const [width, height] = await page.locator("#viewport canvas").evaluate((node) => {
+      if (!(node instanceof HTMLCanvasElement)) throw new Error("The viewport canvas is missing.");
+      return [node.width, node.height] as const;
+    });
+    const result = await agent.call("session.read", { capture: true });
+    const image = result.image;
+    assert.ok(image);
+    const scale = sessionCaptureLongEdge / Math.max(width, height);
+    assert.deepEqual(
+      [image.width, image.height],
+      [Math.round(width * scale), Math.round(height * scale)],
+    );
+    assert.ok((await litPixels(page, (await readSessionImage(agent, image.id)).bytes)) > 0.1);
+    console.log(`2× viewport capture: ${width}×${height} to ${image.width}×${image.height}`);
+    return result;
+  } finally {
+    await viewport.send("Emulation.clearDeviceMetricsOverride");
+    await viewport.detach();
+    await page.waitForFunction(() => innerWidth === 1024 && innerHeight === 700);
+  }
 }
 
 async function verify(running: Running, mode: "host" | "attached", problems: string[]) {
@@ -265,7 +305,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.notEqual(afterShading["shading"], beforeShading["shading"]);
     await quiet(agent);
 
-    const session = await agent.call("session.read", { capture: true });
+    const session = await captureAtTwoX(page, agent);
     assert.equal(session.state.stage, "refine");
     assert.ok(session.state.stamp && session.image);
     assert.equal(session.image.mediaType, "image/png");

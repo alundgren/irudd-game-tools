@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { decodeWith, DocumentId, type Proposal } from "@irudd/document";
 import { expect, test, vi } from "vite-plus/test";
-import type {
-  SessionEvent,
-  SessionRequest,
-  SessionResponse,
-  SessionState,
+import {
+  sessionCaptureLongEdge,
+  type SessionEvent,
+  type SessionRequest,
+  type SessionResponse,
+  type SessionState,
 } from "@irudd/workshop/wire";
 import { ActionButton, TextField } from "../../src/renderer/ui/controls.js";
 import { createWindowSession } from "../../src/renderer/window-session.js";
@@ -101,6 +102,7 @@ async function fixture() {
       windowId,
       actor,
       deadline: Date.now() + 8_000,
+      captureLongEdge: sessionCaptureLongEdge,
       act: { stamp, steps },
     } as const;
     request(job);
@@ -418,6 +420,7 @@ test("registration replies to a buffered job for another window", async () => {
       requestId: crypto.randomUUID(),
       actor: { kind: "agent", id: "atlas" },
       deadline: Date.now() + 45_000,
+      captureLongEdge: sessionCaptureLongEdge,
       capture: false,
     } as const;
     request(job);

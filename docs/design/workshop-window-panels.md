@@ -45,6 +45,6 @@ pnpm --filter @irudd/desktop package --out $packageDirectory
 pnpm --filter @irudd/desktop qa:window-shell -- $packagedExecutable $screenshotDirectory
 ```
 
-The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, counts hit-tested controls in every stage, and samples the same viewport canvas at Start → Draft and draft arrival. Counts distinguish the fixed shell from the inspector and launchpad interiors. It also verifies CSP, bundled fonts, guarded stages and the draft path.
+The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, counts hit-tested controls in every stage, and samples the same viewport canvas at Start → Draft and draft arrival. Counts distinguish the fixed shell from the inspector and launchpad interiors. It also verifies CSP, bundled fonts, guarded stages, the draft path and a 2× viewport capture capped at a 1568-pixel long edge.
 
 On Windows with an RTX 5070 Ti, the cold run took 56.13 seconds including build and packaging. The gate itself took 43.92 seconds. A warm run reused the package with a fresh profile and project and took 32.31 seconds.

@@ -1132,10 +1132,10 @@ export class EditorViewport {
     };
   }
 
-  capture(
+  async capture(
     view: "current" | "front" | "side" | "back",
     frameHead: boolean,
-    includeOverlays = false,
+    { includeOverlays = false, longEdge }: { includeOverlays?: boolean; longEdge?: number } = {},
   ): Promise<Uint8Array> {
     let camera: T.Camera = this.camera;
     const target = this.orbit.target.clone();
@@ -1185,18 +1185,34 @@ export class EditorViewport {
       this.highlight.visible = false;
       helper.visible = false;
     }
-    this.fitShadow(camera, target);
-    this.renderer.render(this.scene, camera);
-    const canvas = this.renderer.domElement;
-    const done = new Promise<Uint8Array>((resolve, reject) => {
-      canvas.toBlob((blob) => {
-        if (!blob) reject(new Error("The view could not be captured."));
-        else blob.arrayBuffer().then((b) => resolve(new Uint8Array(b)), reject);
-      }, "image/png");
-    });
-    [this.highlight.visible, helper.visible] = shown;
-    this.request();
-    return done;
+    let image: Promise<Blob>;
+    try {
+      this.fitShadow(camera, target);
+      this.renderer.render(this.scene, camera);
+      const canvas = this.renderer.domElement;
+      const size = Math.max(canvas.width, canvas.height);
+      if (longEdge && size > longEdge) {
+        const scale = longEdge / size;
+        const width = Math.max(1, Math.round(canvas.width * scale));
+        const height = Math.max(1, Math.round(canvas.height * scale));
+        const output = new OffscreenCanvas(width, height);
+        const context = output.getContext("2d");
+        if (!context) throw new Error("The view could not be resized.");
+        context.drawImage(canvas, 0, 0, width, height);
+        image = output.convertToBlob({ type: "image/png" });
+      } else {
+        image = new Promise<Blob>((resolve, reject) => {
+          canvas.toBlob((blob) => {
+            if (blob) resolve(blob);
+            else reject(new Error("The view could not be captured."));
+          }, "image/png");
+        });
+      }
+    } finally {
+      [this.highlight.visible, helper.visible] = shown;
+      this.request();
+    }
+    return new Uint8Array(await (await image).arrayBuffer());
   }
 
   onFrame: (() => void) | undefined;
