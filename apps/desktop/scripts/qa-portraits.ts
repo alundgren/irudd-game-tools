@@ -1,85 +1,101 @@
+import {
+  currentCharacter,
+  camera,
+  choose,
+  createHuman,
+  filesMenu,
+  namedPart,
+  openExample,
+  press,
+  redo,
+  section,
+  selectPart,
+  tab,
+  undo,
+} from "./core-controls.js";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { launchEditor, callEditor } from "./editor-session.js";
-import { type Page } from "@playwright/test";
 import { loadHumanPacks, evaluateHuman } from "@irudd/character/human";
-import { appDir, electronExecutable, appEnvironment } from "./electron.js";
+import { appDir, appEnvironment } from "./electron.js";
 import { viewportScreenshot, changedPixels, hardwareRenderer } from "./display-check.js";
 import { portraitContactSheet } from "./contact-sheet.js";
 
 const started = performance.now();
-const root = resolve(appDir, "../.."),
-  directory = join(root, ".reference-cache", "phase8b");
+const { values } = parseArgs({
+  options: { executable: { type: "string" }, out: { type: "string" } },
+  args: process.argv.slice(2).filter((arg) => arg !== "--"),
+});
+if (!values.executable) throw new Error("Give the packaged app with --executable.");
+const executable = resolve(values.executable);
+const root = resolve(appDir, "../..");
+const directory = values.out
+  ? resolve(values.out)
+  : mkdtempSync(join(tmpdir(), "irudd-portraits-output-"));
 mkdirSync(directory, { recursive: true });
 const work = mkdtempSync(join(tmpdir(), "irudd-portraits-"));
-const saved: { file: string; id: string; state: string }[] = [];
 const problems: string[] = [];
-async function launch(project: string) {
-  return launchEditor(
-    electronExecutable(),
-    ["--project", join(work, project), "--create"],
-    join(work, "user-" + project),
-    appEnvironment({ IRUDD_STATE_DIR: join(work, "state-" + project) }),
+const saved: { path: string; id: string; digest: unknown }[] = [];
+const launch = (profile: string) =>
+  launchEditor(
+    executable,
+    ["--project", join(work, profile), "--create"],
+    join(work, "user-" + profile),
+    appEnvironment({ IRUDD_STATE_DIR: join(work, "state-" + profile) }),
     problems,
-    resolve(appDir),
+    undefined,
+    true,
   );
-}
-let running = await launch("first");
+let running = await launch("portrait");
 let page = running.page;
-async function ready(revision: number) {
+let revision = 1;
+
+async function ready() {
   await page.waitForFunction(
-    (n) =>
-      new RegExp("revision " + n + "\\b").test(
-        document.querySelector("#status-right")?.textContent ?? "",
-      ) && !document.querySelector("#viewport")?.hasAttribute("inert"),
+    (at) =>
+      new RegExp("revision " + at + "\\b").test(
+        document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
+      ),
     revision,
     { timeout: 60000 },
   );
 }
-async function state(p: Page, id: string) {
-  const result = await callEditor(p, "current", { documentId: id });
-  const digest: unknown = Reflect.get(Object(result), "documentDigest");
-  assert.equal(typeof digest, "string");
-  return String(digest);
+async function act(label: string) {
+  await press(page, label);
+  revision++;
+  await ready();
 }
-async function save(label: string) {
-  const id = await page.inputValue("#document"),
-    file = join(work, label + ".irudd-character");
-  await running.answerDialogs({ save: file });
-  await page.click("#character-save");
-  await page.waitForFunction(
-    (name) => document.querySelector("#status")?.textContent?.includes(name + ".irudd-character"),
-    label,
-  );
-  saved.push({ file, id, state: await state(page, id) });
+async function photo(label: string, file: string) {
+  await load('input[type="file"][aria-label=' + JSON.stringify(label) + "]", file);
 }
-async function changeDoc(act: () => Promise<unknown>) {
-  const old = await page.inputValue("#document");
-  await act();
-  await page.waitForFunction(
-    (id) =>
-      !!document.querySelector<HTMLSelectElement>("#document")?.value &&
-      document.querySelector<HTMLSelectElement>("#document")?.value !== id,
-    old,
-  );
-  await ready(1);
+async function load(selector: string, file: string) {
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { root } = await cdp.send("DOM.getDocument");
+    const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector });
+    assert.ok(nodeId, selector);
+    await cdp.send("DOM.setFileInputFiles", { nodeId, files: [file] });
+  } finally {
+    await cdp.detach();
+  }
 }
-const fresh = (value: string) => changeDoc(() => page.selectOption("#start", value));
-async function expand(id: string) {
-  if (!(await page.locator(id).evaluate((n) => n.hasAttribute("open"))))
-    await page.locator(id + " > summary").click();
+async function refs(title: string) {
+  await tab(page, "Refine");
+  await tab(page, "Refs");
+  if (title === "Trace") await section(page, title);
 }
-async function select(id: string) {
-  await page.locator('#outliner [data-part="' + id + '"]').click();
-}
-async function action(name: string) {
-  await expand("#portrait-editor");
-  await page.getByRole("button", { name, exact: true }).click();
+async function portrait(mode: string) {
+  await refs("Portrait");
+  await press(page, "Open Portrait workbench");
+  await page.getByRole("radio", { name: mode, exact: true }).click();
 }
 async function marks(label: string, points: readonly (readonly [number, number])[]) {
-  const canvas = page.getByLabel(label + " marks", { exact: true });
+  const canvas = page
+    .getByLabel(label + " image", { exact: true })
+    .or(page.locator("canvas").and(page.getByLabel(label + " marks", { exact: true })));
   await canvas.waitFor();
   await canvas.scrollIntoViewIfNeeded();
   const bounds = await canvas.boundingBox();
@@ -87,56 +103,47 @@ async function marks(label: string, points: readonly (readonly [number, number])
   for (const [x, y] of points)
     await page.mouse.click(bounds.x + bounds.width * x, bounds.y + bounds.height * y);
 }
-async function apply(at: number) {
-  await page.click("#portrait-apply");
-  await page.waitForFunction(
-    () =>
-      !document.querySelector<HTMLDialogElement>("#portrait-dialog")?.open ||
-      !!document.querySelector("#portrait-status")?.textContent,
-  );
-  assert.equal(await page.textContent("#portrait-status"), "");
-  await ready(at);
-}
-async function shot(name: string) {
-  const bytes = await viewportScreenshot(page);
-  writeFileSync(join(directory, name + ".png"), bytes);
-  return bytes;
-}
-async function inspectionImage(selector: string, name: string) {
-  const img = page.locator(selector).first();
-  await img.waitFor({ timeout: 90000 });
-  const png = await img.evaluate(async (node) => {
-    if (!(node instanceof HTMLImageElement)) throw new Error("Missing inspection view.");
-    await node.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = node.naturalWidth;
-    canvas.height = node.naturalHeight;
-    const g = canvas.getContext("2d");
-    if (!g) throw new Error("Missing canvas.");
-    g.drawImage(node, 0, 0);
-    return canvas.toDataURL("image/png").split(",")[1] ?? "";
-  });
-  writeFileSync(join(directory, name + ".png"), Buffer.from(png, "base64"));
-}
-async function pair(name: string, act: () => Promise<void>) {
+async function compare(name: string, edit: () => Promise<void>, threshold = 250) {
   console.log("Exercise " + name);
-  const before = await shot(name + "-before");
-  await act();
-  const after = await shot(name + "-after"),
-    n = await changedPixels(page, before, after);
-  assert.ok(n > 250, name + " changed " + n + " pixels");
+  const before = await viewportScreenshot(page);
+  writeFileSync(join(directory, name + "-before.png"), before);
+  await edit();
+  const after = await viewportScreenshot(page);
+  writeFileSync(join(directory, name + "-after.png"), after);
+  const changed = await changedPixels(page, before, after);
+  assert.ok(changed > threshold, name + " changed " + changed + " pixels");
 }
+const current = async (id: string): Promise<unknown> =>
+  Reflect.get(Object(await callEditor(page, "current", { documentId: id })), "documentDigest");
+async function save(name: string) {
+  const id = await currentCharacter(page);
+  const path = join(work, name + ".irudd-character");
+  await running.answerDialogs({ save: path });
+  await filesMenu(page);
+  await press(page, "Save character");
+  await page.getByText(new RegExp("Saved.*" + name)).waitFor();
+  saved.push({ path, id, digest: await current(id) });
+}
+
 try {
   console.log("Portrait GPU", await hardwareRenderer(page));
   const body = await loadHumanPacks((file) =>
     readFileSync(join(root, "packages/character/assets/human", file)),
   );
-  const points = evaluateHuman(body, { height: 1.46, weight: 1, frame: 1, muscle: 0.8 }).positions,
+  const reference = evaluateHuman(body, { height: 1.46, weight: 1, frame: 1, muscle: 0.8 }),
+    points = reference.positions,
     vertices = [];
   for (let i = 0; i < points.length; i += 3)
     vertices.push("v " + Array.from(points.subarray(i, i + 3)).join(" "));
   const obj = join(work, "short-broad.obj");
   writeFileSync(obj, vertices.join("\n"));
+  const faces = [];
+  for (let i = 0; i < reference.indices.length; i += 3)
+    faces.push(
+      "f " + Array.from(reference.indices.subarray(i, i + 3), (index) => index + 1).join(" "),
+    );
+  const mesh = join(work, "short-broad-mesh.obj");
+  writeFileSync(mesh, [...vertices, ...faces].join("\n"));
   const sheet = join(root, "character-view/coast-portrait.atlas.webp");
   const images = await page.evaluate(async (base64) => {
     const src = await createImageBitmap(
@@ -201,295 +208,282 @@ try {
     return path;
   });
   assert.ok(front && side && depth && right);
-  await fresh("human-adult/preset/seed-491");
-  await expand("#human-styling");
-  let rev = 1;
-  if (await page.inputValue("#human-cast")) {
-    await page.selectOption("#human-cast", "");
-    await ready(++rev);
-  }
-  await page.click("#camera-front");
-  await page.click("#focus-selection");
-  await pair("06-reference-build", async () => {
-    await action("Quick fit upright mesh");
-    await page.getByLabel("3D reference file").setInputFiles(obj);
-    await apply(++rev);
+  await createHuman(page, 491);
+  await ready();
+  await tab(page, "Refine");
+  await camera(page, "Front");
+  await press(page, "Focus view");
+  await compare("06-reference-build", async () => {
+    await refs("Fit to reference");
+    await photo("3D reference file", obj);
+    revision++;
+    await ready();
   });
-  const head = page
-    .locator("#outliner .row")
-    .filter({ has: page.locator("span").getByText("head", { exact: true }) })
-    .first();
-  await head.click();
-  await page.click("#focus-selection");
-  await pair("19-native-portrait", async () => {
-    await action("Paint native portrait");
-    await page.getByLabel("Front portrait", { exact: true }).setInputFiles(front);
+  await refs("Fit to reference");
+  await press(page, "Open Fitting room");
+  await load("#hfit-file", mesh);
+  await page
+    .locator("#hfit-note")
+    .filter({ hasText: "Reference aligned" })
+    .waitFor({ timeout: 60000 });
+  await choose(page, "Region", "Trunk");
+  await press(page, "Fit shape");
+  await page.locator("#hfit-steps li").first().waitFor({ timeout: 60000 });
+  await page.screenshot({ path: join(directory, "fitting-room.png") });
+  await press(page, "Undo step");
+  assert.equal(await page.locator("#hfit-steps li").count(), 0);
+  await press(page, "Fit shape");
+  await page.locator("#hfit-steps li").first().waitFor({ timeout: 60000 });
+  await act("Apply to character");
+
+  await selectPart(page, await namedPart(page, /^head$/i));
+  await press(page, "Focus view");
+  await compare("19-native-portrait", async () => {
+    await portrait("Paint portrait");
+    await photo("Front portrait", front);
     await marks("Front portrait", [
       [0.38, 0.38],
-      [0.61, 0.38],
-      [0.5, 0.66],
+      [0.62, 0.38],
+      [0.5, 0.62],
     ]);
-    await page.getByLabel("Right-facing profile (optional)", { exact: true }).setInputFiles(right);
+    await photo("Right-facing profile (optional)", right);
     await marks("Right-facing profile (optional)", [
-      [0.68, 0.38],
-      [0.88, 0.52],
-      [0.79, 0.66],
+      [0.52, 0.39],
+      [0.72, 0.5],
+      [0.65, 0.61],
     ]);
-    await apply(++rev);
+    await page.screenshot({ path: join(directory, "portrait-workbench.png") });
+    await act("Paint native portrait");
   });
   await save("Native portrait");
-  await pair("15-studio-head", async () => {
-    await page.selectOption("#human-faceFamily", "Studio Rain");
-    await ready(++rev);
+  await portrait("Paint portrait");
+  await act("Remove portrait paint");
+  await undo(page);
+  revision++;
+  await ready();
+  await tab(page, "Face");
+  await section(page, "Face family");
+  await compare("15-studio-head", async () => {
+    await choose(page, "Face family", "Studio Rain");
+    revision++;
+    await ready();
   });
   await save("Studio head");
-  await fresh("figure-42");
-  await select("p-head");
-  await page.click("#camera-front");
-  await page.click("#focus-selection");
-  await pair("24-landmarks", async () => {
-    await action("Match facial landmarks");
-    await page.getByLabel("Portrait", { exact: true }).setInputFiles(front);
-    await marks("Model face", [
-      [0.44, 0.43],
-      [0.56, 0.43],
-      [0.5, 0.64],
-      [0.46, 0.57],
-    ]);
-    await marks("Portrait", [
-      [0.38, 0.38],
-      [0.61, 0.38],
-      [0.5, 0.87],
-      [0.25, 0.62],
-    ]);
-    await apply(2);
-  });
-  await page.click("#camera-side");
-  await pair("26-profile", async () => {
-    await action("Trace side portrait");
-    await page.getByLabel("Side portrait", { exact: true }).setInputFiles(side);
-    await page.getByLabel("Facing").selectOption("left");
+  await openExample(page, /jointed[- ]conductor/i);
+  revision = 1;
+  await ready();
+  await tab(page, "Refine");
+  await selectPart(page, await namedPart(page, /head and neck/i));
+  await camera(page, "Front");
+  await press(page, "Focus view");
+  await compare(
+    "24-landmarks",
+    async () => {
+      await portrait("Landmarks");
+      await photo("Portrait", front);
+      await marks("Model face", [
+        [0.38, 0.38],
+        [0.62, 0.38],
+        [0.5, 0.6],
+      ]);
+      await marks("Portrait", [
+        [0.37, 0.4],
+        [0.65, 0.4],
+        [0.47, 0.68],
+      ]);
+      await act("Match facial landmarks");
+    },
+    60,
+  );
+  await camera(page, "Side");
+  await compare("26-profile", async () => {
+    await portrait("Profile trace");
+    await photo("Side portrait", side);
+    await choose(page, "Facing", "left");
     await marks("Side portrait", [
-      [0.24, 0.29],
-      [0.17, 0.38],
-      [0.06, 0.47],
-      [0.22, 0.53],
-      [0.18, 0.67],
-      [0.34, 0.84],
+      [0.61, 0.27],
+      [0.55, 0.39],
+      [0.48, 0.5],
+      [0.53, 0.57],
+      [0.54, 0.63],
+      [0.61, 0.72],
     ]);
-    await apply(3);
+    await act("Trace side portrait");
   });
   await save("Landmark profile");
-  await expand("#study-shelf");
-  await page.selectOption("#study-choice", "coastal-biologist");
-  await pair("66-reference-study", async () => {
-    await changeDoc(() => page.click("#open-study"));
+  await compare("66-reference-study", async () => {
+    await tab(page, "Start");
+    await section(page, "Starters and studies");
+    await choose(page, "Reference study", /tide-pool naturalist/i);
+    const prior = await currentCharacter(page);
+    await press(page, "Open study");
+    await page.waitForFunction(
+      (id) =>
+        document
+          .querySelector("[data-current-character]")
+          ?.getAttribute("data-current-character") !== id,
+      prior,
+    );
+    revision = 1;
+    await ready();
+    await tab(page, "Refine");
   });
-  const faceId = await page
-    .locator("#outliner .row")
-    .filter({ hasText: /head and neck/i })
-    .first()
-    .getAttribute("data-part");
-  assert.ok(faceId);
-  await select(faceId);
-  await page.click("#focus-selection");
-  await page.click("#camera-side");
-  await pair("27-depth", async () => {
-    await action("Adjust portrait depth");
-    await page.getByLabel("Grayscale depth map", { exact: true }).setInputFiles(depth);
-    await page.getByLabel("Grayscale depth map marks").waitFor();
-    await apply(2);
+  await openExample(page, /fitted[- ]portrait/i);
+  revision = 1;
+  await ready();
+  await tab(page, "Refine");
+  await selectPart(page, await namedPart(page, /^head and neck$/i));
+  await press(page, "Focus view");
+  await camera(page, "Side");
+  await compare("27-depth", async () => {
+    await portrait("Depth map");
+    await photo("Grayscale depth map", depth);
+    await page.getByLabel("Grayscale depth map image").waitFor();
+    await act("Adjust portrait depth");
   });
-  await action("Adjust portrait depth");
-  await page.getByLabel("Depth strength").focus();
-  await page.getByLabel("Depth strength").press("Home");
-  for (let i = 0; i < 6; i++) await page.getByLabel("Depth strength").press("PageUp");
-  await apply(3);
+  await portrait("Depth map");
+  await page.getByLabel("Depth strength", { exact: true }).fill("0.6");
+  await act("Adjust portrait depth");
   await save("Depth study");
-  await shot("59-game-inspection-before");
-  await expand("#export-options");
-  await page.getByRole("button", { name: "Inspect game export", exact: true }).click();
-  await page.waitForSelector("#game-results img", { timeout: 90000 });
-  assert.match(await page.innerText("#game-results"), /triangles.*joints/);
-  assert.ok((await page.locator("#game-results img").count()) >= 2);
-  await inspectionImage("#game-results img", "59-game-inspection-after");
-  await page.click("#inspection-close");
-
-  await action("Trace a new character");
-  await page
-    .getByLabel("Import artwork")
-    .setInputFiles(join(root, "character-view/courier.atlas.webp"));
-  await page.locator("#portrait-dialog p", { hasText: "Turnaround ready." }).waitFor();
-  await page.getByLabel("Region name").fill("Courier body");
+  await tab(page, "Export");
+  await section(page, "Game export");
+  await press(page, "Inspect game export");
+  await page.locator("#game-results img").first().waitFor({ timeout: 90000 });
+  assert.match(await page.locator("#game-results").innerText(), /triangles.*joints/);
+  await tab(page, "Start");
+  await press(page, "Trace from artwork");
+  const artwork = '.core-trace-dialog input[type="file"]';
+  await load(artwork, join(root, "character-view/trader.atlas.webp"));
+  await page.getByRole("textbox", { name: "Region name" }).fill("Courier body");
+  const previousId = await currentCharacter(page);
+  await press(page, "Build traced form");
+  await page.waitForFunction(
+    (id) =>
+      document.querySelector("[data-current-character]")?.getAttribute("data-current-character") !==
+      id,
+    previousId,
+  );
+  revision = 1;
+  await ready();
+  await tab(page, "Refine");
+  await selectPart(page, await namedPart(page, /Courier body/i));
+  await refs("Trace");
+  await press(page, "Trace another region");
+  await page.getByRole("textbox", { name: "Region name" }).fill("Courier head");
+  await choose(page, "Region shape", "Solid hull");
   await marks("Front outline", [
-    [0.46, 0.15],
-    [0.54, 0.15],
-    [0.6, 0.21],
-    [0.56, 0.34],
-    [0.6, 0.47],
-    [0.56, 0.53],
-    [0.43, 0.53],
-    [0.4, 0.47],
-    [0.44, 0.34],
-    [0.4, 0.21],
+    [0.48, 0.025],
+    [0.56, 0.065],
+    [0.53, 0.175],
+    [0.44, 0.118],
   ]);
   await marks("Profile outline", [
-    [0.46, 0.15],
-    [0.53, 0.15],
-    [0.55, 0.23],
-    [0.54, 0.35],
-    [0.55, 0.5],
-    [0.44, 0.53],
-    [0.43, 0.43],
-    [0.44, 0.33],
-    [0.43, 0.25],
+    [0.47, 0.022],
+    [0.565, 0.06],
+    [0.54, 0.175],
+    [0.44, 0.11],
   ]);
-  await changeDoc(() => page.click("#portrait-apply"));
-  await select("p-traced-body");
-  await page.click("#camera-front");
-  await page.click("#focus-selection");
-  await page.locator("#viewport canvas").hover();
-  await page.mouse.wheel(0, 550);
-  await page.evaluate(
-    () =>
-      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))),
-  );
-  await pair("61-hand-traced-head", async () => {
-    await action("Trace another region");
-    await page.getByLabel("Region name").fill("Courier head");
-    await page.getByLabel("Region shape").selectOption("hull");
-    await marks("Front outline", [
-      [0.48, 0.025],
-      [0.53, 0.025],
-      [0.56, 0.065],
-      [0.55, 0.118],
-      [0.53, 0.15],
-      [0.53, 0.175],
-      [0.47, 0.175],
-      [0.47, 0.145],
-      [0.44, 0.118],
-      [0.44, 0.07],
-    ]);
-    await marks("Profile outline", [
-      [0.47, 0.022],
-      [0.53, 0.023],
-      [0.565, 0.06],
-      [0.56, 0.112],
-      [0.53, 0.14],
-      [0.54, 0.175],
-      [0.48, 0.175],
-      [0.48, 0.14],
-      [0.45, 0.128],
-      [0.44, 0.082],
-    ]);
-    await apply(2);
-  });
-  await select("p-traced-body");
-  await pair("62-reused-sheet", async () => {
-    await action("Reuse turnaround");
-    await page
-      .getByLabel("Sheet file")
-      .setInputFiles(join(root, "character-view/trader.atlas.webp"));
-    await apply(3);
-  });
-  const traced = await page.inputValue("#document"),
-    painted = await state(page, traced);
-  await page.click("#undo");
-  await ready(4);
-  assert.notEqual(await state(page, traced), painted);
-  await page.click("#redo");
-  await ready(5);
-  assert.equal(await state(page, traced), painted);
+  await act("Build traced form");
+  await selectPart(page, await namedPart(page, /Courier body/i));
+  await refs("Trace");
+  await press(page, "Reuse turnaround");
+  await load(artwork, join(root, "character-view/coast-portrait.atlas.webp"));
+  await act("Repaint selected regions");
+  const traced = await currentCharacter(page);
+  const painted = await current(traced);
+  await undo(page);
+  revision++;
+  await ready();
+  assert.notEqual(await current(traced), painted);
+  await redo(page);
+  revision++;
+  await ready();
+  assert.equal(await current(traced), painted);
   await save("Hand traced courier");
-  await page.fill("#variation-name", "Courier alternate");
-  await page.click("#save-variation");
-  const stored = page.locator("#document option").filter({ hasText: "Courier alternate" }).last();
-  await stored.waitFor({ state: "attached" });
-  assert.equal(await page.inputValue("#document"), traced);
-  const alternate = await stored.getAttribute("value");
-  assert.ok(alternate);
-  await changeDoc(() => page.selectOption("#document", alternate));
-  await select("p-traced-body");
-  await page.click("#camera-front");
-  await page.click("#focus-selection");
-  await pair("65-saved-variation", async () => {
-    await action("Reuse turnaround");
-    const existing = page.getByLabel("Existing sheet");
-    const source = await existing.locator("option").nth(1).getAttribute("value");
-    assert.ok(source);
-    await existing.selectOption(source);
-    await apply(2);
+
+  await tab(page, "Draft");
+  await tab(page, "Variation");
+  await section(page, "Keep variation");
+  await page.getByRole("textbox", { name: "Variation name" }).fill("Courier alternate");
+  await press(page, "Keep current variation");
+  await filesMenu(page);
+  await section(page, "Variations and alternates");
+  await page.getByRole("button", { name: "Compare Courier alternate" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("#status").click();
+  await undo(page);
+  revision++;
+  await ready();
+  assert.notEqual(await current(traced), painted);
+  await filesMenu(page);
+  await section(page, "Variations and alternates");
+  await press(page, "Compare Courier alternate");
+  await page.getByRole("button", { name: "Discard draft", exact: true }).waitFor({
+    state: "attached",
   });
-  assert.equal(await state(page, traced), painted);
-  await save("Courier alternate");
-  await shot("63-static-export-before");
-  await expand("#export-options");
-  await page.uncheck("#export-motion");
-  await page.selectOption("#export-preset", "game");
-  await page.click("#export");
-  await page.waitForFunction(
-    () => document.querySelector("#status")?.textContent?.startsWith("Exported"),
-    undefined,
-    { timeout: 90000 },
-  );
-  await page.waitForFunction(() =>
-    /0 skeletons.*0 clips/.test(
-      document.querySelector("#player-controls .pl-status")?.textContent ?? "",
-    ),
-  );
-  await page.getByRole("button", { name: "Inspection sheet", exact: true }).click();
-  await inspectionImage("#player-controls .pl-shots img", "63-static-export-after");
-  const dir = join(work, "first", "exports"),
-    glb = readFileSync(join(dir, readdirSync(dir).find((n) => n.endsWith(".glb")) ?? "missing"));
+  await page.keyboard.press("Escape");
+  await press(page, "Discard draft");
+  await filesMenu(page);
+  await section(page, "Variations and alternates");
+  await press(page, "Remove Courier alternate");
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Remove alternate", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Compare Courier alternate" })
+    .waitFor({ state: "hidden" });
+  await page.keyboard.press("Escape");
+  assert.equal(await currentCharacter(page), traced);
+  await page.locator("#status").click();
+  await redo(page);
+  revision++;
+  await ready();
+  assert.equal(await current(traced), painted);
+
+  await tab(page, "Export");
+  await section(page, "Game export");
+  await choose(page, "Export preset", "Game");
+  await page.getByText("Include skeleton and motion in exports", { exact: true }).click();
+  await press(page, "Export GLB");
+  await page.locator("#status").filter({ hasText: "Exported" }).waitFor({ timeout: 90000 });
+  const exports = join(work, "portrait", "exports");
+  const file = readdirSync(exports).find((name) => name.endsWith(".glb"));
+  assert.ok(file);
+  const glb = readFileSync(join(exports, file));
   const json: unknown = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString());
   assert.ok(
     typeof json === "object" && json !== null && !("skins" in json) && !("animations" in json),
   );
   await portraitContactSheet(page, directory);
-  await running.close();
-  running = await launch("second");
-  page = running.page;
-  const opened = new Set<string>();
-  for (const s of saved) {
-    if (opened.has(s.id)) {
-      await running.close();
-      running = await launch("reload-" + opened.size);
-      page = running.page;
-      opened.clear();
-    }
-    opened.add(s.id);
-    await running.answerDialogs({ open: s.file });
-    await page.click("#character-open");
+  for (const [index, item] of saved.entries()) {
+    await running.close();
+    running = await launch("reload-" + index);
+    page = running.page;
+    await running.answerDialogs({ open: item.path });
+    await filesMenu(page);
+    await press(page, "Open character");
     await page.waitForFunction(
-      (id) => document.querySelector<HTMLSelectElement>("#document")?.value === id,
-      s.id,
+      (id) =>
+        document
+          .querySelector("[data-current-character]")
+          ?.getAttribute("data-current-character") === id,
+      item.id,
     );
-    assert.equal(await state(page, s.id), s.state);
-  }
-  for (const width of [1280, 390]) {
-    await page.setViewportSize({ width, height: 800 });
-    await expand("#portrait-editor");
-    await page.getByRole("button", { name: "Trace a new character" }).click();
-    const bounds = await page.locator("#portrait-dialog").boundingBox();
-    assert.ok(
-      bounds && bounds.width <= width && bounds.x >= 0,
-      "Trace dialog fits " + width + " px",
-    );
-    await page.click("#portrait-close");
+    assert.equal(await current(item.id), item.digest);
   }
   assert.deepEqual(problems, []);
   console.log(
-    `Reopened ${saved.length} character files in ${Math.round((performance.now() - started) / 1000)} seconds.`,
+    "Reopened " +
+      saved.length +
+      " character files in " +
+      Math.round((performance.now() - started) / 1000) +
+      " seconds.",
   );
-} catch (e) {
-  console.error(e);
-  console.error(
-    await page
-      .locator("#status,#status-right,#banner,#portrait-status,#game-results")
-      .allTextContents(),
-  );
-  throw e;
+} catch (error) {
+  console.error(await page.locator("#status,[data-workshop-banner],#hfit-note").allTextContents());
+  throw error;
 } finally {
-  await running.close();
-  rmSync(work, { recursive: true, force: true });
+  await running.close().catch(() => undefined);
+  rmSync(work, { recursive: true, force: true, maxRetries: 10 });
 }

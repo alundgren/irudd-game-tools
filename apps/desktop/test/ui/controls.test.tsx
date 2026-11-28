@@ -1,0 +1,206 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { createAgent } from "@ui-sdk/react/agent";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
+import { createToaster } from "@ui-sdk/react/toast";
+import { Toggle } from "@ui-sdk/react/toggle";
+import axe from "axe-core";
+import { afterEach, expect, test, vi } from "vite-plus/test";
+import {
+  ActionButton,
+  SwitchField,
+  TextField,
+  ValueSlider,
+} from "../../src/renderer/ui/controls.js";
+import { DraftBar, Pin, PresenceChip, WorkshopToasts } from "../../src/renderer/ui/feedback.js";
+import "../../src/renderer/ui/workshop.css";
+
+const agent = createAgent();
+
+afterEach(cleanup);
+
+test("agent reaches named workshop controls", { timeout: 10_000 }, async () => {
+  const rename = vi.fn();
+  const changeSpan = vi.fn();
+  const move = vi.fn();
+  const adjust = vi.fn();
+  const discard = vi.fn();
+  const inspectPin = vi.fn();
+  const accept = vi.fn();
+  const toaster = createToaster();
+
+  const { container } = render(
+    <main data-workshop-theme>
+      <ActionButton tier={1} tone="primary" size="compact" onClick={move}>
+        Shuffle body
+      </ActionButton>
+      <TextField label="Character name" defaultValue="Mosswing" onValueChange={rename} />
+      <ValueSlider
+        label="Wingspan"
+        min={0}
+        max={100}
+        defaultValue={32}
+        onValueChange={changeSpan}
+      />
+      <SwitchField label="Show grid" />
+      <Toggle>Wireframe</Toggle>
+      <Tabs defaultValue="body">
+        <TabsList aria-label="Inspector views">
+          <TabsTab value="body">Body</TabsTab>
+          <TabsTab value="surface">Surface</TabsTab>
+        </TabsList>
+        <TabsPanel value="body">Body plan</TabsPanel>
+        <TabsPanel value="surface">Surface finish</TabsPanel>
+      </Tabs>
+      <DraftBar
+        title="Draft ready"
+        author="Atlas"
+        summary="Wider wings"
+        conflict="One locked part"
+        onAccept={accept}
+        onAdjust={adjust}
+        onDiscard={discard}
+        menu={<ActionButton tier={3}>More draft options</ActionButton>}
+      />
+      <PresenceChip name="You" author="person" />
+      <PresenceChip name="Atlas" author="agent" state="waiting" />
+      <Pin number={1} label="Wing tip" onClick={inspectPin} />
+      <WorkshopToasts toaster={toaster} />
+    </main>,
+  );
+
+  const entries = agent.snapshot().filter((entry) => !entry.offPage && entry.component !== "more");
+  for (const entry of entries) expect(entry.label, entry.component).toBeTruthy();
+  const labels = entries.map((entry) => entry.label);
+  expect(labels).toEqual(
+    expect.arrayContaining([
+      "Shuffle body",
+      "Character name",
+      "Wingspan",
+      "Show grid",
+      "Wireframe",
+      "Inspector views",
+      "Adjust draft",
+      "Discard draft",
+      "More draft options",
+      "Pin 1: Wing tip",
+    ]),
+  );
+  expect(labels).not.toContain("Accept draft");
+
+  await act(async () => {
+    const result = await agent.act({
+      steps: [
+        { ref: "Shuffle body", action: "press" },
+        { ref: "Character name", action: "setValue", args: ["Fernwing"] },
+        { ref: "Wingspan", action: "setValue", args: [54] },
+        { ref: "Show grid", action: "setChecked", args: [true] },
+        { ref: "Wireframe", action: "setPressed", args: [true] },
+        { ref: "Inspector views", action: "setValue", args: ["Surface"] },
+        { ref: "Adjust draft", action: "press" },
+        { ref: "Discard draft", action: "press" },
+        { ref: "Pin 1: Wing tip", action: "press" },
+      ],
+    });
+    expect(result.ok, result.error?.message).toBe(true);
+    const denied = await agent.act({ steps: [{ ref: "Accept draft", action: "press" }] });
+    expect(denied.ok).toBe(false);
+  });
+  expect(accept).not.toHaveBeenCalled();
+  expect(move).toHaveBeenCalledWith(
+    expect.anything(),
+    expect.objectContaining({ source: "agent" }),
+  );
+  expect(rename).toHaveBeenCalledWith("Fernwing", expect.objectContaining({ source: "agent" }));
+  expect(changeSpan).toHaveBeenCalledWith(54, expect.objectContaining({ source: "agent" }));
+  expect(adjust).toHaveBeenCalledOnce();
+  expect(discard).toHaveBeenCalledOnce();
+  expect(inspectPin).toHaveBeenCalledOnce();
+  expect(screen.getByRole("textbox", { name: "Character name" })).toHaveProperty(
+    "value",
+    "Fernwing",
+  );
+  expect(screen.getByRole("slider", { name: "Wingspan" })).toHaveProperty("value", "54");
+  expect(screen.getByRole("switch", { name: "Show grid" }).getAttribute("aria-checked")).toBe(
+    "true",
+  );
+  expect(screen.getByRole("button", { name: "Wireframe" }).getAttribute("aria-pressed")).toBe(
+    "true",
+  );
+  expect(screen.getByRole("tabpanel", { name: "Surface" }).textContent).toBe("Surface finish");
+  const draft = screen.getByRole("region", { name: "Draft ready from Atlas" });
+  expect(draft.dataset["state"]).toBe("draft");
+  expect(screen.getByText("waiting for you")).toBeTruthy();
+
+  const acceptButton = within(draft).getByRole("button", { name: "Accept draft" });
+  expect(acceptButton.hasAttribute("data-agent-hidden")).toBe(true);
+  expect(acceptButton.getAttribute("aria-description")).toBe("Only you");
+  expect(acceptButton.querySelector("[data-workshop-lock]")).not.toBeNull();
+  fireEvent.click(acceptButton);
+  expect(accept).toHaveBeenCalledOnce();
+
+  act(() => {
+    toaster.success("Draft applied", { description: "Wider wings", duration: Infinity });
+    toaster(<strong>View restored</strong>, { data: { author: "person" }, duration: Infinity });
+  });
+  expect(
+    screen.getByText("Draft applied").closest("[data-slot='toast']")?.getAttribute("data-type"),
+  ).toBe("success");
+  expect(screen.getByRole("button", { name: "Dismiss Draft applied" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Dismiss View restored" })).toBeTruthy();
+  const accessibility = await axe.run(container, {
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(accessibility.violations.map((violation) => violation.id)).toEqual([]);
+  act(() => {
+    toaster.dismiss();
+  });
+});
+
+test("cancelled agent edits leave each control unchanged", { timeout: 10_000 }, async () => {
+  const prevented = vi.fn();
+  function refuse(
+    label: string,
+    value: string | number | boolean,
+    details: { source: string; cancel: () => void },
+  ) {
+    prevented(label, value, details.source);
+    if (details.source === "agent") details.cancel();
+  }
+
+  render(
+    <main data-workshop-theme>
+      <TextField
+        label="Alternate name"
+        defaultValue="Mosswing"
+        onValueChange={(value, details) => refuse("name", value, details)}
+      />
+      <ValueSlider
+        label="Alternate length"
+        defaultValue={32}
+        onValueChange={(value, details) => refuse("length", value, details)}
+      />
+      <SwitchField
+        label="Show landmarks"
+        onCheckedChange={(value, details) => refuse("landmarks", value, details)}
+      />
+    </main>,
+  );
+
+  await act(async () => {
+    await agent.act({ steps: [{ ref: "Alternate name", action: "setValue", args: ["Fernwing"] }] });
+    await agent.act({ steps: [{ ref: "Alternate length", action: "setValue", args: [54] }] });
+    await agent.act({ steps: [{ ref: "Show landmarks", action: "setChecked", args: [true] }] });
+  });
+
+  expect(prevented).toHaveBeenCalledWith("name", "Fernwing", "agent");
+  expect(prevented).toHaveBeenCalledWith("length", 54, "agent");
+  expect(prevented).toHaveBeenCalledWith("landmarks", true, "agent");
+  expect(screen.getByRole("textbox", { name: "Alternate name" })).toHaveProperty(
+    "value",
+    "Mosswing",
+  );
+  expect(screen.getByRole("slider", { name: "Alternate length" })).toHaveProperty("value", "32");
+  expect(screen.getByRole("switch", { name: "Show landmarks" }).getAttribute("aria-checked")).toBe(
+    "false",
+  );
+});

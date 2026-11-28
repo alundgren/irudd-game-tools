@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { diagnostic, fail, ok, type Checked, type Diagnostic } from "./diagnostics.js";
-import { isJsonObject, type Json } from "./json.js";
+import { isJsonObject, mergePatch, type Json } from "./json.js";
 import { retireCredit } from "./credit-record.js";
 import {
   affinePoint,
@@ -113,7 +113,7 @@ export const Operation = Schema.Union([
     part: Schema.optionalKey(PartId),
     value: Schema.NullOr(JsonValue),
   }),
-  op("generation.steer", { params: JsonValue }),
+  op("generation.steer", { params: JsonValue, merge: Schema.optionalKey(Schema.Boolean) }),
   op("generation.scale", {
     factor: Schema.Finite.check(Schema.isBetween({ minimum: 0.05, maximum: 20 })),
   }),
@@ -123,7 +123,7 @@ export const Operation = Schema.Union([
     params: JsonValue,
     discardEdits: Schema.Boolean,
   }),
-]);
+]).annotate({ identifier: "Operation" });
 export type Operation = typeof Operation.Type;
 
 export const Operations = Schema.Array(Operation).check(
@@ -478,6 +478,7 @@ function applyOne(
         ]);
       let params: Json =
         o.op === "generation.rebuild" ? o.params : o.op === "generation.steer" ? o.params : null;
+      if (o.op === "generation.steer" && o.merge && g) params = mergePatch(g.params, o.params);
       if (o.op === "generation.scale") {
         const current = g?.params;
         const value = isJsonObject(current) ? current["scale"] : undefined;

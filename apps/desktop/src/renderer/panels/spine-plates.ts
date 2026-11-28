@@ -8,7 +8,7 @@ import {
   type CharacterDocument,
   type PlateField,
 } from "@irudd/document";
-import { seed, type Fields, type Edit } from "./surface-fields.js";
+import { seed, type Fields, type Edit } from "./core-form-model.js";
 
 export function spinePlates(
   doc: CharacterDocument,

@@ -1,4 +1,11 @@
-import type { MethodName } from "@irudd/workshop/wire";
+import type {
+  MethodName,
+  SessionEvent,
+  SessionRequest,
+  SessionResponse,
+  SessionState,
+  SessionUpdate,
+} from "@irudd/workshop/wire";
 
 export const windowMethods = [
   "project.info",
@@ -57,6 +64,7 @@ export interface LibraryEntry {
   readonly id: string;
   readonly name: string;
   readonly origin: "export" | "opened";
+  readonly path?: string;
   readonly byteLength: number;
   readonly modifiedAt: number;
 }
@@ -94,6 +102,8 @@ export interface CommitNotice {
   readonly command: string;
   readonly actor: { readonly kind: "human" | "agent"; readonly id: string; readonly name?: string };
 }
+
+export type ArtNotice = import("@irudd/workshop/wire").ArtEvent;
 
 export interface SteerNotice {
   readonly messageId: string;
@@ -170,7 +180,36 @@ export type CharacterFileOutcome =
       readonly problems: ReadonlyArray<CharacterProblem>;
     };
 
-export interface DesktopApi {
+export interface ViewportBounds {
+  readonly left: number;
+  readonly top: number;
+  readonly right: number;
+  readonly bottom: number;
+  readonly innerWidth: number;
+  readonly innerHeight: number;
+}
+
+export type ViewportCaptureResult =
+  | Uint8Array
+  | null
+  | "resize"
+  | "window minimized"
+  | "window hidden";
+
+interface SessionApi {
+  sessionReady(): Promise<SessionState | null>;
+  sessionPublish(update: SessionUpdate): Promise<SessionState>;
+  sessionRespond(response: SessionResponse): Promise<boolean>;
+  onSessionEvent(listener: (event: SessionEvent) => void): () => void;
+  onSessionRequest(listener: (request: SessionRequest) => void): () => void;
+}
+
+export interface DesktopApi extends SessionApi {
+  captureViewport(
+    requestId: string,
+    longEdge: number,
+    bounds: ViewportBounds,
+  ): Promise<ViewportCaptureResult>;
   copyDirection(code: string): Promise<void>;
   app(): Promise<AppInfo>;
   projectState(): Promise<ProjectState>;
@@ -179,6 +218,7 @@ export interface DesktopApi {
   call(method: WindowMethod, params: unknown): Promise<CallOutcome>;
   onTorsoStudy(listener: () => void): () => void;
   onCommit(listener: (notice: CommitNotice) => void): () => void;
+  onArt(listener: (notice: ArtNotice) => void): () => void;
   onSteer(listener: (notice: SteerNotice) => void): () => void;
   library(): Promise<ReadonlyArray<LibraryEntry>>;
   bundledImage(digest: string): Promise<Uint8Array>;
@@ -188,6 +228,7 @@ export interface DesktopApi {
   readLibrary(id: string): Promise<LibraryFile | null>;
   openGlb(): Promise<LibraryFile | null>;
   saveExport(request: ExportRequest): Promise<LibraryEntry>;
+  revealExport(id: string): Promise<void>;
   saveInspection(request: InspectionSave): Promise<string>;
   saveCharacter(documentId: string): Promise<CharacterFileOutcome>;
   openCharacter(donor?: boolean): Promise<CharacterFileOutcome>;
@@ -196,15 +237,25 @@ export interface DesktopApi {
 }
 
 export type PreloadApi = {
-  readonly [K in Exclude<keyof DesktopApi, "onCommit" | "onSteer" | "onUpdate" | "onTorsoStudy">]: (
-    ...args: Parameters<DesktopApi[K]>
-  ) => Promise<unknown>;
-} & {
-  readonly onTorsoStudy: (listener: () => void) => () => void;
-  readonly onCommit: (listener: (notice: unknown) => void) => () => void;
-  readonly onSteer: (listener: (notice: unknown) => void) => () => void;
-  readonly onUpdate: (listener: (status: unknown) => void) => () => void;
-};
+  readonly [
+    K in Exclude<
+      keyof DesktopApi,
+      | "onSessionEvent"
+      | "onSessionRequest"
+      | "onCommit"
+      | "onSteer"
+      | "onArt"
+      | "onUpdate"
+      | "onTorsoStudy"
+    >
+  ]: (...args: Parameters<DesktopApi[K]>) => Promise<unknown>;
+} & Pick<SessionApi, "onSessionEvent" | "onSessionRequest"> & {
+    readonly onTorsoStudy: (listener: () => void) => () => void;
+    readonly onCommit: (listener: (notice: unknown) => void) => () => void;
+    readonly onArt: (listener: (notice: unknown) => void) => () => void;
+    readonly onSteer: (listener: (notice: unknown) => void) => () => void;
+    readonly onUpdate: (listener: (status: unknown) => void) => () => void;
+  };
 
 export const channels = {
   copyDirection: "workshop:copy-direction",
@@ -216,6 +267,13 @@ export const channels = {
   torsoStudy: "workshop:torso-study",
   commit: "workshop:commit",
   steer: "workshop:steer",
+  art: "workshop:art",
+  sessionReady: "workshop:session-ready",
+  sessionPublish: "workshop:session-publish",
+  sessionRespond: "workshop:session-respond",
+  captureViewport: "workshop:capture-viewport",
+  sessionEvent: "workshop:session-event",
+  sessionRequest: "workshop:session-request",
   library: "workshop:library",
   bundledImage: "workshop:bundled-image",
   referenceModels: "workshop:reference-models",
@@ -224,6 +282,7 @@ export const channels = {
   readLibrary: "workshop:read-library",
   openGlb: "workshop:open-glb",
   saveExport: "workshop:save-export",
+  revealExport: "workshop:reveal-export",
   saveInspection: "workshop:save-inspection",
   saveCharacter: "workshop:save-character",
   openCharacter: "workshop:open-character",

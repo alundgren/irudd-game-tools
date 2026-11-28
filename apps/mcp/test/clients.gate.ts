@@ -5,6 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { actions, mcpDescription } from "@irudd/workshop/actions";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
@@ -168,7 +169,46 @@ test(
       await client.connect(transport);
       mark("mcp initialize", t);
       assert.equal(client.getServerVersion()?.name, "irudd-workshop");
-      const tools = (await client.listTools()).tools.map((x) => x.name).sort();
+      const discovery = await client.listTools();
+      const instructions = client.getInstructions() ?? "";
+      const listBytes = Buffer.byteLength(JSON.stringify(discovery));
+      const instructionBytes = Buffer.byteLength(instructions);
+      const discoveryBudget = 34_000;
+      assert.ok(
+        listBytes <= discoveryBudget,
+        `tools/list is ${listBytes} bytes. The 34 kB discovery ceiling leaves about 10% above the compact catalog to bound client startup cost.`,
+      );
+      process.stdout.write(
+        `# tools/list ${listBytes} bytes, instructions ${instructionBytes} bytes\n`,
+      );
+      assert.ok(
+        instructionBytes > 0 && instructionBytes < 2_000,
+        `instructions are ${instructionBytes} bytes`,
+      );
+      assert.doesNotMatch(instructions, /credential/i);
+      assert.match(instructions, /read_document/);
+      assert.match(instructions, /session_read.*session_wait/);
+      const listed = discovery.tools;
+      const largest = listed
+        .map((tool) => ({
+          name: tool.name,
+          bytes: Buffer.byteLength(JSON.stringify(tool)),
+        }))
+        .sort((a, b) => b.bytes - a.bytes)
+        .slice(0, 3);
+      process.stdout.write(`# largest tool schemas ${JSON.stringify(largest)}\n`);
+      const tools = listed.map((x) => x.name).sort();
+      assert.equal(
+        listed.find((tool) => tool.name === actions.document.name)?.description,
+        mcpDescription(actions.document),
+      );
+      assert.match(
+        JSON.stringify(listed.find((tool) => tool.name === actions.edit.name)?.inputSchema),
+        /part\.rename/,
+      );
+      const invalid = await tool(client, actions.document.name, { documentId: 123 });
+      assert.ok(invalid.isError);
+      assert.match(invalid.summary, /Invalid arguments/);
       for (const name of [
         "workshop_status",
         "read_document",
@@ -176,9 +216,13 @@ test(
         "propose_change",
         "preview_proposal",
         "check_request",
+        "session_read",
+        "session_query",
+        "session_act",
+        "session_wait",
       ])
         assert.ok(tools.includes(name), `missing tool ${name}`);
-      for (const forbidden of ["accept_proposal", "set_policy", "pair_agent"])
+      for (const forbidden of ["accept_proposal", "set_policy", "pair_agent", "session_image"])
         assert.ok(!tools.includes(forbidden));
 
       t = Date.now();
@@ -191,6 +235,36 @@ test(
       const first = await tool(client, "read_document", { documentId: doc });
       assert.equal(field(first.value, "revision"), 1);
       const part = String(field(first.value, "document", "parts", 1, "id"));
+      assert.equal(typeof field(first.value, "document", "parts", 1, "kind"), "string");
+      assert.equal(field(first.value, "document", "parts", 1, "sculpt"), undefined);
+      const full = await tool(client, "read_document", { documentId: doc, detail: "full" });
+      assert.ok(Array.isArray(field(full.value, "document", "parts", 1, "sculpt")));
+      for (const detail of [undefined, "full"]) {
+        const scoped = await tool(client, "read_document", {
+          documentId: doc,
+          partId: part,
+          ...(detail === undefined ? {} : { detail }),
+        });
+        assert.ok(!scoped.isError, scoped.summary);
+        assert.equal(field(scoped.value, "revision"), 1);
+        assert.deepEqual(field(scoped.value, "policy"), field(first.value, "policy"));
+        assert.deepEqual(field(scoped.value, "part"), field(full.value, "document", "parts", 1));
+        assert.equal(field(scoped.value, "document"), undefined);
+      }
+      const missing = await tool(client, "read_document", {
+        documentId: doc,
+        partId: "p-unavailable",
+      });
+      assert.ok(missing.isError);
+      assert.match(missing.summary, /p-unavailable is unavailable/);
+      const malformed = await tool(client, "edit_document", {
+        documentId: doc,
+        baseRevision: 1,
+        ops: [{ op: "part.rename", part }],
+        requestId: "gate-invalid-0001",
+      });
+      assert.ok(malformed.isError);
+      assert.match(JSON.stringify(malformed.value), /"label"/);
 
       const manual = await cliJson("rename", doc, part, "Left foreleg", "--base", "1");
       assert.equal(manual.code, 0, JSON.stringify(manual.value));
@@ -281,6 +355,16 @@ test(
       const human = await cliJson("receipt", doc, String(field(accepted.value, "requestId")));
       assert.equal(human.code, 0);
       assert.equal(human.value["command"], "proposal.accept");
+
+      const steered = await cliJson("steer", doc, "--base", "3", "--set", "tail.length=1.6");
+      assert.equal(steered.code, 0, JSON.stringify(steered.value));
+      assert.equal(field(steered.value, "receipt", "revision"), 4);
+      const headAfterSteer = await tool(client, actions.document.name, { documentId: doc });
+      assert.equal(field(headAfterSteer.value, "document", "parts", 1, "label"), "Left foreleg");
+      assert.equal(
+        field(headAfterSteer.value, "document", "generation", "params", "tail", "length"),
+        1.6,
+      );
 
       if (process.platform === "win32") {
         t = Date.now();

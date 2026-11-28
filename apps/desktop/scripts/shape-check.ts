@@ -1,7 +1,26 @@
+import {
+  currentCharacter,
+  pickCharacter,
+  characterChoices,
+  camera,
+  partItem,
+  partItems,
+  selectedPartItem,
+  choose,
+  createHuman,
+  openExample,
+  press,
+  redo,
+  section,
+  selectPart as selectRow,
+  tab,
+  tint,
+  undo,
+} from "./core-controls.js";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page, Locator } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { contactSheet } from "./contact-sheet.js";
 import { hardwareRenderer, changedPixels, viewportScreenshot } from "./display-check.js";
 
@@ -12,8 +31,8 @@ export async function verifyShapes(
 ) {
   mkdirSync(directory, { recursive: true });
   console.log("Shape GPU", await hardwareRenderer(page));
-  const original = await page.inputValue("#document"),
-    shape = page.locator("#shape-editor"),
+  const original = await currentCharacter(page),
+    shape = page.getByRole("complementary", { name: "Inspector" }),
     stage = page.locator("#viewport");
   const shots: { name: string; image: string }[] = [];
   async function shot(name: string) {
@@ -34,10 +53,8 @@ export async function verifyShapes(
     await page.waitForFunction(
       (n) =>
         new RegExp("revision " + n + "\\b").test(
-          document.querySelector("#status-right")?.textContent ?? "",
-        ) &&
-        !document.querySelector("#viewport")?.hasAttribute("inert") &&
-        !document.querySelector("#shape-editor")?.hasAttribute("inert"),
+          document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
+        ) && !document.querySelector("#viewport")?.hasAttribute("inert"),
       revision,
       { timeout: 45000 },
     );
@@ -47,34 +64,42 @@ export async function verifyShapes(
     revision++;
     await ready();
     assert.equal(
-      await page.locator("#banner.error:not([hidden])").count(),
+      await page.locator("[data-workshop-banner=error]:not([hidden])").count(),
       0,
-      await page.locator("#banner").innerText(),
+      await page.locator("[data-workshop-banner]").innerText(),
     );
   }
   async function fresh(value: string) {
-    const old = await page.inputValue("#document");
-    await page.selectOption("#start", value);
+    const old = await currentCharacter(page);
+    if (value === "human-adult/preset/seed-491") await createHuman(page, 491);
+    else await openExample(page, value);
     await page.waitForFunction(
-      (id) => document.querySelector<HTMLSelectElement>("#document")?.value !== id,
+      (id) =>
+        document
+          .querySelector("[data-current-character]")
+          ?.getAttribute("data-current-character") !== id,
       old,
     );
     revision = 1;
     await ready();
-    await page.click("#camera-front");
-    await page.click("#focus-selection");
+    await tab(page, "Refine");
+    await camera(page, "Front");
+    await press(page, "Focus view");
   }
-  async function open(details: Locator) {
-    if (!(await details.evaluate((n) => n.hasAttribute("open"))))
-      await details.locator(":scope > summary").click();
-  }
-  const selectPart = (id: string) => page.locator('#outliner [data-part="' + id + '"]').click();
-  const mode = (name: string) => shape.getByLabel("Shape mode", { exact: true }).selectOption(name);
+  const selectPart = (id: string) => selectRow(page, id);
+  const mode = async (name: string) => {
+    if (["Cage", "Pull", "Mark", "Draw"].includes(name)) {
+      await press(page, "Sculpt tools");
+      await press(page, name);
+    } else if (name === "Select") {
+      await press(page, "Transform tools");
+      await press(page, "Select");
+    } else {
+      await section(page, "Shape");
+      await shape.getByRole("radio", { name, exact: true }).click();
+    }
+  };
   const action = (name: string) => shape.getByRole("button", { name, exact: true }).click();
-  const sub = (name: string) =>
-    shape
-      .locator("details")
-      .filter({ has: page.locator("summary").getByText(name, { exact: true }) });
   async function drag(x: number, y: number, dx: number, dy: number) {
     await page.mouse.move(x, y);
     await page.mouse.down();
@@ -82,61 +107,64 @@ export async function verifyShapes(
     await page.mouse.up();
   }
   async function handle(kind: string) {
-    const node = page.getByRole("button", { name: kind + " point 2", exact: true }),
-      b = await node.boundingBox();
-    assert.ok(b);
-    await edit(() => drag(b.x + b.width / 2, b.y + b.height / 2, 17, -12));
+    const controls = page.getByRole("button", { name: new RegExp(`^${kind} point \\d+$`) });
+    await controls.first().waitFor();
+    const point = await controls.evaluateAll((nodes) => {
+      for (const node of nodes) {
+        const box = node.getBoundingClientRect();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        if (box.width && box.height && document.elementFromPoint(x, y) === node) return { x, y };
+      }
+      return null;
+    });
+    assert.ok(point, `${kind} must have an unobstructed point`);
+    await edit(() => drag(point.x, point.y, 17, -12));
   }
   await fresh("human-adult/preset/seed-491");
-  await open(page.locator("#human-styling"));
-  if (await page.inputValue("#human-cast")) await edit(() => page.selectOption("#human-cast", ""));
-  await edit(() => page.selectOption("#human-outfit", "Shirt and chinos"));
+  await tab(page, "Wear");
+  await section(page, "Styling");
+  await edit(() => choose(page, "Clothing", "Shirt and chinos"));
   await pair("14-styling", async () => {
-    for (const [key, value] of [
-      ["faceFamily", "Soft"],
-      ["faceFamilyHair", "Chosen"],
-      ["facePlanes", "Sculpted"],
-      ["facialHair", "Moustache"],
-      ["earrings", "Hoops"],
-      ["waistBag", "Dispatch folio"],
-      ["handProp", "Painted folding fan"],
-      ["hat", "Beret"],
-    ] as const)
-      await edit(() => page.selectOption("#human-" + key, value));
-    await edit(() =>
-      page.locator("#human-hatColor").evaluate((n) => {
-        if (n instanceof HTMLInputElement) {
-          n.value = "#bc753b";
-          n.dispatchEvent(new Event("change"));
-        }
-      }),
-    );
+    for (const [lens, fold, label, value] of [
+      ["Face", "Face family", "Face family", "Soft"],
+      ["Hair", "", "Family hairstyle", "Chosen"],
+      ["Face", "Face family", "Face planes", "Sculpted"],
+      ["Hair", "", "Facial hair", "Moustache"],
+      ["Wear", "Styling", "Earrings", "Hoops"],
+      ["Wear", "Styling", "Waist bag", "Dispatch folio"],
+      ["Wear", "Styling", "Hand prop", "Painted folding fan"],
+      ["Wear", "Styling", "Hat", "Beret"],
+    ] as const) {
+      await tab(page, lens);
+      if (fold) await section(page, fold);
+      await edit(() => choose(page, label, value));
+    }
+    await edit(() => tint(page, "Hat colour", "#bc753b"));
   });
-  const wardrobe = page.locator("#wardrobe");
-  await open(wardrobe.locator(":scope > details"));
-  await open(page.locator("#tailor"));
+  await section(page, "Tailored pieces");
   await pair("17-armour-and-mail", async () => {
-    const button = (name: string) => wardrobe.getByRole("button", { name, exact: true }).click();
-    await edit(() => button("Tailor this outfit"));
-    await wardrobe.getByLabel("Tailored layer").selectOption("1");
-    await edit(() => wardrobe.getByLabel("Material", { exact: true }).selectOption("mail"));
+    await edit(() => press(page, "Tailor this outfit"));
+    await choose(page, "Tailored layer", /^2\./);
+    await section(page, "Edit selected layer");
+    await edit(() => choose(page, "Material", "mail"));
     for (const piece of [
-      "cuirass",
-      "armguards",
-      "legguards",
-      "tassets",
-      "pauldrons",
-      "travellingMantle",
+      /cuirass/i,
+      /armour: arms/i,
+      /armour: legs/i,
+      /armour: hips/i,
+      /armour: shoulders/i,
+      /travelling mantle/i,
     ]) {
-      await wardrobe.getByLabel("Piece to add").selectOption(piece);
-      await edit(() => button("Add piece"));
+      await choose(page, "Piece to add", piece);
+      await edit(() => press(page, "Add piece"));
     }
   });
   await save("Armoured traveller", revision);
   await fresh("jointed-conductor");
-  await open(shape);
+  await section(page, "Shape");
   await selectPart("p-head-and-neck");
-  await page.click("#focus-selection");
+  await press(page, "Focus view");
   await mode("Face");
   await pair("02-face", async () => {
     await shape.getByLabel("Face multiplier").fill("1.6");
@@ -148,18 +176,18 @@ export async function verifyShapes(
     await edit(() => action("Shape build"));
   });
   await selectPart("p-skirt");
-  await page.click("#focus-selection");
+  await press(page, "Focus view");
   await mode("Cloth");
   await pair("02-cloth", async () => {
     await shape.getByLabel("Hem flare").fill("1.8");
     await edit(() => action("Shape cloth"));
   });
   await selectPart("p-festival-shoulder-cape");
-  await page.click("#focus-selection");
+  await press(page, "Focus view");
   await mode("Cage");
   await pair("34-cage", () => handle("Cage"));
   await selectPart("p-head-and-neck");
-  await page.click("#focus-selection");
+  await press(page, "Focus view");
   const b = await stage.boundingBox();
   assert.ok(b);
   const x = b.x + b.width / 2,
@@ -174,38 +202,41 @@ export async function verifyShapes(
   await pair("08-appendage", () =>
     edit(() => drag(x + b.width * 0.09, y - b.height * 0.2, b.width * 0.24, -b.height * 0.18)),
   );
-  await page.click("#focus-selection");
+  await press(page, "Focus view");
   await mode("Spine");
   await pair("02-spine", () => handle("Spine"));
   await mode("Select");
-  await open(sub("Spine plates"));
+  await section(page, "Spine plates");
   await shape.getByLabel("Field rows").fill("3");
-  await shape.getByLabel("Field columns").selectOption("1");
+  await choose(page, "Field columns", "1");
   await pair("38-field", () => edit(() => action("Grow plate field")));
-  await shape.getByLabel("Plate face").selectOption("Left");
+  await choose(page, "Plate face", "Left");
   await shape.getByLabel("Plate rows", { exact: true }).fill("4");
   await shape.getByLabel("Plate columns", { exact: true }).fill("3");
-  const carrierId = await page.locator("#outliner .selected").getAttribute("data-part");
+  const carrierId = await selectedPartItem(page).getAttribute("data-part-id");
   assert.ok(carrierId);
   await pair("39-repeated-plates", () => edit(() => action("Repeat plates")));
-  const platedCount = await page.locator("#outliner .row").count();
-  await edit(() => page.click("#undo"));
-  assert.equal(await page.locator("#outliner .row").count(), platedCount - 12);
-  await edit(() => page.click("#redo"));
-  assert.equal(await page.locator("#outliner .row").count(), platedCount);
-  await page.locator('#outliner [data-part="' + carrierId + '"]').click();
-  const source = await page.inputValue("#document"),
-    part = await page.locator("#outliner .selected").getAttribute("data-part");
+  const platedCount = await partItems(page).count();
+  await edit(() => undo(page));
+  assert.equal(await partItems(page).count(), platedCount - 12);
+  await edit(() => redo(page));
+  assert.equal(await partItems(page).count(), platedCount);
+  await selectPart(carrierId);
+  const source = await currentCharacter(page),
+    part = await selectedPartItem(page).getAttribute("data-part-id");
   assert.ok(part);
+  const donorPart = await partItem(page, part).getAttribute("aria-label");
+  assert.ok(donorPart);
   await page.mouse.click(b.x + 6, b.y + 6);
-  await page.click("#focus-selection");
-  await open(sub("World scale"));
+  await press(page, "Focus view");
+  await tab(page, "Draft");
+  await tab(page, "Scale");
   await action("Pin height for comparison");
   await pair("50-world-scale", async () => {
     const input = shape.getByLabel("Target height (m)");
     await input.fill(String(Number(await input.inputValue()) * 1.16));
     await edit(() => action("Set height"));
-    assert.match(await sub("World scale").innerText(), /as tall/);
+    assert.match(await shape.locator(".size-comparison").innerText(), /as tall/);
     const heights = await shape
       .locator(".size-comparison img")
       .evaluateAll((images) => images.map((image) => image.getBoundingClientRect().height));
@@ -215,18 +246,23 @@ export async function verifyShapes(
   await save("Conductor shape tools", revision);
   await fresh("figure-42");
   await selectPart("p-head");
-  await page.click("#focus-selection");
-  await open(sub("Graft a saved part"));
-  await shape.getByLabel("Source character").selectOption(source);
-  await shape.getByLabel("Source part").selectOption(part);
+  await press(page, "Focus view");
+  await section(page, "Build parts");
+  await section(page, "Graft");
+  const sourceName = (await characterChoices(page)).find(({ id }) => id === source)?.label;
+  assert.ok(sourceName);
+  const donorLabel = sourceName.replace(/\s+·\s+r\d+$/, "").trim();
+  await press(page, "Show graft sources");
+  await page.getByRole("option", { name: donorLabel, exact: true }).click();
+  await choose(page, "Source part", donorPart.trim());
   await pair("64-graft", () => edit(() => action("Graft branch")));
   await save("Grafted figure", revision);
   await contactSheet(page, directory, shots);
-  await shape.locator(":scope > summary").click();
-  await page.selectOption("#document", original);
+  await pickCharacter(page, original);
   await page.waitForFunction(
     () =>
       !document.querySelector("#viewport")?.hasAttribute("inert") &&
-      document.querySelectorAll("#outliner .row").length === 52,
+      document.querySelectorAll('[role="tree"][aria-label="Parts"] [role="treeitem"]').length ===
+        52,
   );
 }

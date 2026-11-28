@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { dirname } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { channels, type UpdateStatus } from "../src/shared/api.js";
 export interface Running {
   readonly page: Page;
   readonly browser: Browser;
@@ -10,7 +11,32 @@ export interface Running {
     page?: string,
   ): Promise<Buffer>;
   answerDialogs(answers: { save?: string; open?: string }): Promise<void>;
+  notifyUpdate(status: UpdateStatus): Promise<void>;
+  sizeWindow(width: number, height: number): Promise<void>;
+  minimize(minimized: boolean): Promise<{ visibilityEmulated: boolean }>;
+  observeReload(): Promise<() => Promise<{ requests: string[]; violations: string[] }>>;
+  pauseAfterActStep(
+    step: number,
+  ): Promise<{ wait: () => Promise<void>; resume: () => Promise<void> }>;
   close(): Promise<void>;
+}
+
+export async function waitForEditor(page: Page): Promise<void> {
+  await page.locator("body[data-ready=true]").waitFor({ timeout: 60_000 });
+}
+
+export async function observeEditorErrors(page: Page, problems: string[]): Promise<void> {
+  page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(`console: ${message.text()}`);
+  });
+  const observe = () => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      console.error(`CSP violation: ${event.effectiveDirective} blocked ${event.blockedURI}`);
+    });
+  };
+  await page.addInitScript(observe);
+  await page.evaluate(observe);
 }
 
 async function editorPage(context: BrowserContext): Promise<Page> {
@@ -69,12 +95,13 @@ export async function launchEditor(
   env: Record<string, string>,
   problems: string[],
   app?: string,
+  visible = false,
 ): Promise<Running> {
   const child = spawn(
     executable,
     [
       ...(app ? [app] : []),
-      "--hidden",
+      ...(visible ? [] : ["--hidden"]),
       "--inspect=0",
       "--remote-debugging-port=0",
       "--user-data",
@@ -110,11 +137,8 @@ export async function launchEditor(
     const context = browser.contexts()[0];
     if (!context) throw new Error("The app has no browser context.");
     const page = await editorPage(context);
-    page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
-    page.on("console", (message) => {
-      if (message.type() === "error") problems.push(`console: ${message.text()}`);
-    });
-    await page.waitForSelector("body[data-ready=true]", { timeout: 60_000 });
+    await observeEditorErrors(page, problems);
+    await waitForEditor(page);
     return {
       page,
       browser,
@@ -134,6 +158,138 @@ export async function launchEditor(
         return Buffer.from(png, "base64");
       },
       answerDialogs: (answers) => answerFileDialogs(inspector, answers),
+      async notifyUpdate(status) {
+        const result = await evaluateInMain(
+          inspector,
+          `(() => {
+          const target = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().split("#")[0].endsWith("/renderer/index.html"));
+          if (!target) return false;
+          target.webContents.send(${JSON.stringify(channels.updateStatus)}, ${JSON.stringify(status)});
+          return true;
+        })()`,
+        );
+        assert.equal(result, true);
+      },
+      async sizeWindow(width, height) {
+        const size = await evaluateInMain(
+          inspector,
+          `(() => {
+          const win = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().split("#")[0].endsWith("/renderer/index.html"));
+          win.setContentSize(${width}, ${height});
+          win.center();
+          return win.getContentSize();
+        })()`,
+        );
+        assert.deepEqual(size, [width, height]);
+        await page.waitForFunction(
+          ([w, h]) => innerWidth === w && innerHeight === h,
+          [width, height],
+        );
+      },
+      async observeReload() {
+        const requests: string[] = [];
+        page.on("request", (request) => {
+          if (/^(?:https?|wss?):/i.test(request.url())) requests.push(request.url());
+        });
+        await page.addInitScript(() => {
+          const violations: string[] = [];
+          Reflect.set(window, "workshopCspViolations", violations);
+          document.addEventListener("securitypolicyviolation", (event) =>
+            violations.push(`${event.effectiveDirective}: ${event.blockedURI}`),
+          );
+        });
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await waitForEditor(page);
+        return async () => ({
+          requests: [...requests],
+          violations: await page.evaluate(() => {
+            const violations: unknown = Reflect.get(window, "workshopCspViolations");
+            if (!Array.isArray(violations)) throw new Error("The CSP listener did not start.");
+            return violations.map(String);
+          }),
+        });
+      },
+      async pauseAfterActStep(step) {
+        await evaluateInMain(
+          inspector,
+          `(() => {
+          const qa = globalThis.iruddQaSession;
+          if (!qa || qa.progress) throw new Error("The session QA hook is unavailable.");
+          let signal, release;
+          const reached = new Promise(resolve => { signal = resolve; });
+          const paused = new Promise(resolve => { release = resolve; });
+          qa.progress = async (completed) => {
+            if (completed === ${step}) {
+              signal();
+              await paused;
+            }
+          };
+          globalThis.viewportProgressGate = {
+            reached,
+            resume: () => {
+              delete qa.progress;
+              delete globalThis.viewportProgressGate;
+              release();
+            }
+          };
+        })()`,
+        );
+        return {
+          async wait() {
+            assert.equal(
+              await evaluateInMain(
+                inspector,
+                `Promise.race([
+              globalThis.viewportProgressGate.reached.then(() => true),
+              new Promise(resolve => setTimeout(resolve, 8_000, false))
+            ])`,
+              ),
+              true,
+              `act reached step ${step}`,
+            );
+          },
+          async resume() {
+            await evaluateInMain(inspector, "globalThis.viewportProgressGate?.resume()");
+          },
+        };
+      },
+      async minimize(minimized) {
+        const native = await evaluateInMain(
+          inspector,
+          `(async () => {
+          const win = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith("/renderer/index.html"));
+          if (!win) throw new Error("The workshop window is unavailable.");
+          win.${minimized ? "minimize" : "restore"}();
+          for (let attempt = 0; attempt < 20; attempt++) {
+            if (win.isMinimized() === ${minimized}) return true;
+            await new Promise(resolve => setTimeout(resolve, 50));
+          }
+          return false;
+        })()`,
+        );
+        assert.equal(native, true, "Electron reported the requested native window state");
+        await page.evaluate(() => {
+          if (Object.getOwnPropertyDescriptor(document, "hidden")?.configurable)
+            Reflect.deleteProperty(document, "hidden");
+        });
+        const observed = await page
+          .waitForFunction((state) => document.hidden === state, minimized, {
+            polling: 50,
+            timeout: 600,
+          })
+          .then(
+            () => true,
+            () => false,
+          );
+        if (observed) return { visibilityEmulated: false };
+        return page.evaluate((state) => {
+          const visibilityEmulated = document.hidden !== state;
+          if (visibilityEmulated)
+            Object.defineProperty(document, "hidden", { value: state, configurable: true });
+          if (visibilityEmulated || !state) document.dispatchEvent(new Event("visibilitychange"));
+          return { visibilityEmulated };
+        }, minimized);
+      },
       async close() {
         await page.evaluate(() => window.close()).catch(() => undefined);
         const timeout = setTimeout(() => child.kill(), 20_000);

@@ -11,6 +11,7 @@ import {
   documentJson,
   emptyState,
   isJson,
+  isJsonObject,
   isUndone,
   journalJson,
   openJournal,
@@ -245,6 +246,7 @@ const makeProject = (
     const apply = (
       caller: Caller,
       request: unknown,
+      options?: Parameters<Session["apply"]>[1],
     ): Effect.Effect<ApplyResult, StorageFailed | JournalDamaged | ProjectClosed> =>
       Effect.gen(function* () {
         yield* open;
@@ -276,6 +278,36 @@ const makeProject = (
             Effect.gen(function* () {
               yield* open;
               const loaded = yield* loadHeld(id);
+              if (options && !options.isActive())
+                return rejection([
+                  diagnostic("forbidden", [], "The shared session action was canceled."),
+                ]);
+              if (options && fields["expectedRevision"] !== loaded.state.head)
+                return rejection([
+                  diagnostic(
+                    "stale-revision",
+                    ["expectedRevision"],
+                    `The document is now at revision ${loaded.state.head}.`,
+                  ),
+                ]);
+              const command = fields["command"];
+              if (
+                options &&
+                isJson(command) &&
+                isJsonObject(command) &&
+                command["type"] === "proposal.create" &&
+                [...loaded.state.proposals.values()].some(
+                  (proposal) =>
+                    proposal.status === "draft" && sameActor(proposal.author, caller.actor),
+                )
+              )
+                return rejection([
+                  diagnostic(
+                    "conflict",
+                    ["command", "proposal"],
+                    "An open draft already exists for this agent and character.",
+                  ),
+                ]);
               const step = reduce(loaded.state, envelope, env);
               const outcome = step.outcome;
               if (outcome.kind === "rejected") return rejection(outcome.diagnostics);
@@ -689,7 +721,7 @@ const makeProject = (
         const bound: Caller = { actor: actor.success };
         return Effect.succeed({
           caller: bound,
-          apply: (request) => apply(bound, request),
+          apply: (request, options) => apply(bound, request, options),
           putBlob,
           importArchive,
           openCharacter,

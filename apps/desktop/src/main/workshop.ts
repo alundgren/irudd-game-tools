@@ -1,6 +1,11 @@
 import { Schema } from "effect";
 import type { Registry } from "@irudd/document";
-import { attachOrHost, loadForms, type StarterDefinition } from "@irudd/workshop/host";
+import {
+  attachOrHost,
+  loadForms,
+  type SessionWindow,
+  type StarterDefinition,
+} from "@irudd/workshop/host";
 import { WorkshopError } from "@irudd/workshop/client";
 import {
   methodParams,
@@ -9,8 +14,17 @@ import {
   type MethodName,
   type MethodParams,
   type MethodResults,
+  type SessionResponse,
+  type SessionState,
+  type SessionUpdate,
 } from "@irudd/workshop/wire";
-import type { CallOutcome, CommitNotice, SteerNotice, WindowMethod } from "../shared/api.js";
+import type {
+  ArtNotice,
+  CallOutcome,
+  CommitNotice,
+  SteerNotice,
+  WindowMethod,
+} from "../shared/api.js";
 import { registerInProcess, serveAttached } from "./review-link.js";
 import type { ReviewWorker } from "./review.js";
 import { fittedTurnaround, withPaintNudge } from "./fitted-art.js";
@@ -20,13 +34,22 @@ interface Verbs {
   call<M extends MethodName>(method: M, params: MethodParams[M]): Promise<MethodResults[M]>;
 }
 
+export interface DesktopSession {
+  readonly state: SessionState;
+  publish(update: SessionUpdate): Promise<SessionState>;
+  respond(response: SessionResponse): Promise<boolean>;
+  close(): Promise<void>;
+}
+
 export interface WorkshopLink {
   readonly mode: "host" | "attached";
   readonly directory: string;
   readonly label: string;
   call(method: WindowMethod, params: unknown): Promise<CallOutcome>;
   onCommit(listener: (notice: CommitNotice) => void): () => void;
+  onArt(listener: (notice: ArtNotice) => void): () => void;
   onSteer(listener: (notice: SteerNotice) => void): () => void;
+  registerWindow(window: SessionWindow): Promise<DesktopSession>;
   characterFile<M extends "document.save" | "document.open" | "document.donor">(
     method: M,
     params: MethodParams[M],
@@ -177,6 +200,10 @@ export async function openWorkshop(options: LinkOptions): Promise<WorkshopLink> 
   const emit = (event: CommitEvent): void => {
     for (const listener of listeners) listener(notice(event));
   };
+  const artListeners = new Set<(notice: ArtNotice) => void>();
+  const emitArt = (event: ArtNotice) => {
+    for (const listener of artListeners) listener(event);
+  };
   const steerListeners = new Set<(notice: SteerNotice) => void>();
   const emitSteer = (event: SteerEvent): void => {
     const steered: SteerNotice = {
@@ -193,6 +220,7 @@ export async function openWorkshop(options: LinkOptions): Promise<WorkshopLink> 
     const host = attached.host;
     verbs = host;
     const off = host.onCommit(emit);
+    const offArt = host.onArt(emitArt);
     const offSteer = host.onSteer(emitSteer);
     let closed = false;
     let offReview = (): void => undefined;
@@ -204,6 +232,7 @@ export async function openWorkshop(options: LinkOptions): Promise<WorkshopLink> 
     stop = async () => {
       closed = true;
       off();
+      offArt();
       offSteer();
       offReview();
       await host.close();
@@ -213,6 +242,7 @@ export async function openWorkshop(options: LinkOptions): Promise<WorkshopLink> 
     verbs = client;
     const off = client.onEvent((event) => {
       if (event.event === "commit") emit(event);
+      else if (event.event === "art.changed") emitArt(event);
       else if (event.event === "steer") emitSteer(event);
     });
     await client.call("subscribe", {});
@@ -245,9 +275,57 @@ export async function openWorkshop(options: LinkOptions): Promise<WorkshopLink> 
       return () => listeners.delete(listener);
     },
     characterFile: (method, params) => verbs.call(method, params),
+    onArt(listener) {
+      artListeners.add(listener);
+      return () => artListeners.delete(listener);
+    },
     onSteer(listener) {
       steerListeners.add(listener);
       return () => steerListeners.delete(listener);
+    },
+    async registerWindow(window) {
+      if (attached.mode === "host") {
+        const registration = attached.host.registerWindow(window);
+        return {
+          state: registration.state,
+          publish: async (update) => registration.publish(update),
+          respond: async (response) => registration.respond(response),
+          close: async () => registration.close(),
+        };
+      }
+      const client = attached.client;
+      let servingId: string | undefined;
+      const off = client.onEvent((event) => {
+        if (event.event === "session-request") {
+          const job = event.job;
+          if (servingId !== undefined && job.windowId !== servingId) return;
+          if (!window.request(job) && job.kind !== "cancel") {
+            void client
+              .call("session.respond", {
+                requestId: job.requestId,
+                windowId: job.windowId,
+                outcome: { ok: false, message: "The workshop renderer is unavailable." },
+              })
+              .catch((error: unknown) => (options.log ?? console.warn)(String(error)));
+          }
+        } else if (event.event === "session") window.event(event);
+      });
+      try {
+        const { windowId, state } = await client.call("session.serve", {});
+        servingId = windowId;
+        return {
+          state,
+          publish: async (update) => (await client.call("session.publish", update)).state,
+          respond: async (response) => (await client.call("session.respond", response)).accepted,
+          close: async () => {
+            off();
+            if (!client.isClosed()) await client.call("session.unserve", { windowId });
+          },
+        };
+      } catch (error) {
+        off();
+        throw error;
+      }
     },
     close: stop,
   };

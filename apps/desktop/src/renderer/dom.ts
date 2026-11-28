@@ -15,19 +15,6 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   return node;
 }
 
-export function byId<T extends HTMLElement>(id: string, type: { new (): T }): T {
-  const node = document.getElementById(id);
-  if (!(node instanceof type)) throw new Error(`#${id} is missing.`);
-  return node;
-}
-
-export function button(text: string, onClick: () => void, title?: string): HTMLButtonElement {
-  const b = el("button", { text, ...(title ? { title } : {}) });
-  b.type = "button";
-  b.onclick = onClick;
-  return b;
-}
-
 export function numberInput(value: number, onCommit: (value: number) => void): HTMLInputElement {
   const input = el("input");
   input.type = "number";

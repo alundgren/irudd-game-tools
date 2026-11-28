@@ -1,12 +1,13 @@
 import { isJson } from "@irudd/document";
-import type { RenderJob, RenderResult, RendererInfo, ReviewJobEvent } from "../wire/review.js";
+import type { RenderJob, RenderResult, RendererInfo } from "../wire/review.js";
+import type { HostEvent } from "../wire/protocol.js";
 import { ReviewError, type RenderOutput, type ReviewRenderer } from "./service.js";
 
 export const maxJobBytes = 512 * 1024 * 1024;
 
 export interface ConnectionLink {
   readonly id: string;
-  readonly write: (event: ReviewJobEvent) => boolean;
+  readonly write: (event: HostEvent) => boolean;
 }
 
 interface Pending {

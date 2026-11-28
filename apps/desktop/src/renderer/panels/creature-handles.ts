@@ -1,28 +1,44 @@
 import { creatureHandles, handleValue, moveHandle, type Handle } from "@irudd/character/creature";
 import type { CreaturePlan, Vec3 } from "@irudd/document";
-import { byId, el } from "../dom.js";
+import { el } from "../dom.js";
 
 export function planHandles(
+  host: HTMLElement,
   project: (p: Vec3) => readonly [number, number],
   axes: () => { forward: Vec3; up: Vec3 },
   preview: (plan?: CreaturePlan) => void,
   note: (text: string) => void,
+  trusted: (event: Event) => boolean,
 ) {
-  const host = byId("viewport", HTMLDivElement),
-    svgNS = "http://www.w3.org/2000/svg";
+  const svgNS = "http://www.w3.org/2000/svg";
   const overlay = el("div", { className: "plan-guides" }),
     guide = document.createElementNS(svgNS, "svg"),
     reading = el("output");
+  const hint = el("div", {
+    className: "viewport-handle-hint",
+    text: "Turn the view to see the body from its side",
+  });
+  hint.hidden = true;
+  hint.setAttribute("role", "status");
   overlay.append(guide, reading);
-  host.append(overlay);
+  host.append(overlay, hint);
   let place = () => {},
     cancel = () => {};
-  function show(p?: CreaturePlan, commit?: (next: CreaturePlan, label: string) => void) {
+  function show(
+    p?: CreaturePlan,
+    commit?: (next: CreaturePlan, label: string, event: Event) => void,
+  ) {
+    const previous = [...host.querySelectorAll(".creature-handle")];
+    const focused = previous.findIndex((node) => node === document.activeElement);
     cancel();
     place = () => {};
-    for (const node of host.querySelectorAll(".creature-handle")) node.remove();
+    for (const node of previous) node.remove();
     overlay.hidden = true;
-    if (!p || !commit) return;
+    hint.hidden = true;
+    if (!p || !commit) {
+      if (focused >= 0) host.focus({ preventScroll: true });
+      return;
+    }
     let frame = 0,
       shown = false,
       hot = -1,
@@ -46,6 +62,7 @@ export function planHandles(
     const nodes = get().map((h) =>
       el("button", { className: "creature-handle " + h.kind, title: h.label }),
     );
+    const offsets: number[] = [];
     function release() {
       cancelAnimationFrame(frame);
       frame = 0;
@@ -59,7 +76,7 @@ export function planHandles(
       window.removeEventListener("keydown", escape, true);
     }
     function escape(e: KeyboardEvent) {
-      if (e.key === "Escape" && held) {
+      if (e.key === "Escape" && held && trusted(e)) {
         e.preventDefault();
         e.stopImmediatePropagation();
         release();
@@ -88,12 +105,26 @@ export function planHandles(
     }
     place = () => {
       guide.replaceChildren();
+      const edgeOn = Math.abs(axes().forward[2]) > 0.89 && !held;
+      hint.hidden = !edgeOn;
       overlay.hidden = hot < 0 && !held;
+      const shownPoints: [number, number][] = [];
       for (const [i, h] of get().entries()) {
         const node = nodes[i];
         if (!node) continue;
-        const v = held?.index === i ? held.value : h.value,
-          [x, y] = project(h.point(v));
+        node.hidden = edgeOn;
+        if (edgeOn) continue;
+        const v = held?.index === i ? held.value : h.value;
+        const [x, projectedY] = project(h.point(v));
+        let y = projectedY;
+        if (h.kind === "girth") {
+          if (held) y += offsets[i] ?? 0;
+          else {
+            while (shownPoints.some(([left, top]) => Math.hypot(left - x, top - y) < 17)) y -= 17;
+            offsets[i] = y - projectedY;
+          }
+        }
+        shownPoints.push([x, y]);
         node.style.left = x + "px";
         node.style.top = y + "px";
         if ((held?.index ?? hot) !== i) continue;
@@ -107,10 +138,13 @@ export function planHandles(
     nodes.forEach((node, index) => {
       const initial = get()[index];
       if (!initial) return;
+      node.tabIndex = index === Math.max(0, focused) ? 0 : -1;
       node.setAttribute("aria-label", initial.label);
       host.append(node);
       node.onpointerenter = node.onfocus = () => {
         hot = index;
+        if (document.activeElement === node)
+          for (const other of nodes) other.tabIndex = other === node ? 0 : -1;
         place();
       };
       node.onpointerleave = node.onblur = () => {
@@ -122,24 +156,33 @@ export function planHandles(
         host.querySelector("canvas")?.dispatchEvent(new WheelEvent("wheel", e));
       };
       node.onkeydown = (e) => {
+        if (e.altKey && ["ArrowLeft", "ArrowRight"].includes(e.key) && !held && trusted(e)) {
+          e.preventDefault();
+          const step = e.key === "ArrowRight" ? 1 : -1;
+          const available = nodes.filter((other) => other === node || !other.hidden);
+          const next = (available.indexOf(node) + step + available.length) % available.length;
+          available[next]?.focus();
+          return;
+        }
         const sign = ["ArrowUp", "ArrowRight"].includes(e.key)
           ? 1
           : ["ArrowDown", "ArrowLeft"].includes(e.key)
             ? -1
             : 0;
-        if (!sign || held) return;
+        if (!sign || held || !trusted(e)) return;
         e.preventDefault();
         const h = get()[index];
         if (!h) return;
+        const step = e.shiftKey ? sign * 3 : sign;
         const next = moveHandle(
           p,
           h,
-          h.kind === "girth" ? h.value * 1.05 ** sign : h.value + sign * 0.02,
+          h.kind === "girth" ? h.value * 1.05 ** step : h.value + step * 0.02,
         );
-        if (JSON.stringify(next) !== JSON.stringify(p)) commit(next, h.label);
+        if (JSON.stringify(next) !== JSON.stringify(p)) commit(next, h.label, e);
       };
       node.onpointerdown = (e) => {
-        if (e.button !== 0 || !e.isPrimary || held) return;
+        if (e.button !== 0 || !e.isPrimary || held || !trusted(e)) return;
         e.preventDefault();
         const h = get()[index];
         if (!h) return;
@@ -151,7 +194,7 @@ export function planHandles(
               return n + (b ? Math.hypot(a[0] - b[0], a[1] - b[1]) : 0);
             }, 0) < 24
           ) {
-            note("Turn the view to see the body from its side.");
+            hint.hidden = false;
             return;
           }
         }
@@ -197,7 +240,8 @@ export function planHandles(
         const next = moveHandle(p, drag.h, drag.value);
         release();
         place();
-        if (drag.moved && JSON.stringify(next) !== JSON.stringify(p)) commit(next, drag.h.label);
+        if (drag.moved && JSON.stringify(next) !== JSON.stringify(p) && trusted(e))
+          commit(next, drag.h.label, e);
         else note("Drag the handle to change " + drag.h.label.toLowerCase() + ".");
       };
       node.onpointercancel = node.onlostpointercapture = (e) => {
@@ -208,6 +252,7 @@ export function planHandles(
       };
     });
     place();
+    if (focused >= 0) (nodes[focused] ?? host).focus({ preventScroll: true });
   }
   return { show, place: () => place() };
 }

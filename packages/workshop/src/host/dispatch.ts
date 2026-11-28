@@ -8,7 +8,13 @@ import {
   type Json,
 } from "@irudd/document";
 import path from "node:path";
-import type { ApplyResult, ImportReport, Project, Session } from "../contract/project.js";
+import type {
+  ApplyResult,
+  ImportReport,
+  Project,
+  Session,
+  SessionApplyOptions,
+} from "../contract/project.js";
 import {
   agentMethods,
   decodeParams,
@@ -30,6 +36,11 @@ import { stageFormArtwork } from "./artwork.js";
 import { isReviewMethod, type ReviewRoutes } from "../review/dispatch.js";
 import type { ConnectionLink } from "../review/remote.js";
 import { isArtMethod, type ArtRoutes } from "../art/dispatch.js";
+import { resultGuards } from "../client/results.js";
+import type { LiveSession } from "./session.js";
+import { SessionError } from "./session-error.js";
+import { SessionWaitRequest } from "../wire/session.js";
+import { applySessionDocuments } from "./session-documents.js";
 
 export interface Caller {
   readonly actor: Actor;
@@ -77,6 +88,7 @@ export interface DispatchContext {
   readonly steering: Steering;
   readonly review: ReviewRoutes;
   readonly art: ArtRoutes;
+  readonly live: LiveSession;
 }
 
 export class Dispatcher {
@@ -96,6 +108,7 @@ export class Dispatcher {
   connectionClosed(connectionId: string): void {
     this.context.review.connectionClosed(connectionId);
     this.context.art.connectionClosed(connectionId);
+    this.context.live.disconnected(connectionId);
   }
 
   async call(caller: Caller, method: string, params: unknown): Promise<Outcome> {
@@ -106,6 +119,15 @@ export class Dispatcher {
         "Forbidden",
         `${method} needs a person. Agents read, create documents and propose changes; a person accepts them.`,
         { method },
+      );
+    if (
+      caller.role === "agent" &&
+      method.startsWith("session.") &&
+      !this.context.live.hasAgent(caller.connection?.id)
+    )
+      return error(
+        "CredentialRejected",
+        "This connection is unavailable for the workshop session. Reconnect to the project and try again.",
       );
     const decoded = decodeParams(method, params);
     if (!decoded.ok)
@@ -143,7 +165,102 @@ export class Dispatcher {
     const params: Record<string, unknown> = { ...p };
     const text = (key: string): string => String(params[key]);
     const number = (key: string): number => Number(params[key]);
+    const connectionId = caller.connection?.id ?? "in-process";
+    const imageOwner = caller.link ? `agent:${caller.link.pairingId}` : `human:${caller.actor.id}`;
+    const { live } = this.context;
     switch (method) {
+      case "session.read": {
+        const result = await live.read(
+          connectionId,
+          caller.actor,
+          typeof params["capture"] === "boolean" || params["capture"] === "scene"
+            ? { capture: params["capture"] }
+            : {},
+          imageOwner,
+        );
+        const message =
+          caller.link && result.window !== "closed"
+            ? this.sessionSteering(caller.link).findLast(
+                ({ documentId }) => !documentId || documentId === result.state.stamp?.documentId,
+              )
+            : undefined;
+        return {
+          ok: true,
+          value: message
+            ? { ...result, steering: { messageId: message.messageId, text: message.text } }
+            : result,
+        };
+      }
+      case "session.query":
+        if ("query" in p)
+          return { ok: true, value: await live.query(connectionId, caller.actor, p) };
+        break;
+      case "session.act": {
+        if (caller.role !== "agent")
+          return error(
+            "Forbidden",
+            "A paired agent uses session.act. The person uses the workshop controls.",
+          );
+        if (!("steps" in p && "stamp" in p)) break;
+        return {
+          ok: true,
+          value: await live.act(
+            connectionId,
+            caller.actor,
+            p,
+            imageOwner,
+            (stamp, requests, isActive) =>
+              applySessionDocuments(
+                project,
+                caller.actor,
+                stamp,
+                requests,
+                p.newDraft ?? false,
+                isActive,
+                async (request, options) => {
+                  const outcome = await this.apply(caller, request, options);
+                  if (!outcome.ok) throw outcome.error;
+                  if (!resultGuards.apply(outcome.value))
+                    throw new SessionError(
+                      "HostFailed",
+                      "The workshop returned an unexpected apply result.",
+                    );
+                  return outcome.value;
+                },
+              ),
+          ),
+        };
+      }
+      case "session.wait": {
+        const wait = decodeWith(SessionWaitRequest, p);
+        if (wait.ok)
+          return { ok: true, value: await live.wait(connectionId, caller.actor, wait.value) };
+        break;
+      }
+      case "session.image":
+        return { ok: true, value: live.image(imageOwner, text("id"), number("offset")) };
+      case "session.cancelWait":
+        return { ok: true, value: { canceled: live.cancelWait(connectionId, text("waitId")) } };
+      case "session.serve": {
+        const connection = caller.connection;
+        if (!connection)
+          return error("Forbidden", "Use registerWindow for an in-process workshop window.");
+        const { windowId, state } = live.register(connectionId, caller.actor, {
+          request: (job) => connection.write({ t: "event", event: "session-request", job }),
+          event: (event) => void connection.write(event),
+        });
+        return { ok: true, value: { windowId, state } };
+      }
+      case "session.unserve":
+        return { ok: true, value: { removed: live.unregister(connectionId, text("windowId")) } };
+      case "session.publish":
+        if ("view" in p && "windowId" in p)
+          return { ok: true, value: { state: live.publish(connectionId, p) } };
+        break;
+      case "session.respond":
+        if ("windowId" in p && ("outcome" in p || "actId" in p))
+          return { ok: true, value: { accepted: live.respond(connectionId, p) } };
+        break;
       case "project.info":
         return { ok: true, value: { ...project.info, host: identity } };
       case "project.image": {
@@ -226,6 +343,7 @@ export class Dispatcher {
       case "pair.revoke": {
         const revoked = credentials.revoke(text("agent"));
         steering.pairingChanged(text("agent"));
+        if (revoked) live.revoke(text("agent"));
         return { ok: true, value: { agent: text("agent"), revoked } };
       }
       case "verify":
@@ -258,6 +376,18 @@ export class Dispatcher {
       }
       default:
         return this.steer(caller, method, p);
+    }
+    return error("InvalidArgument", `Invalid parameters for ${method}.`);
+  }
+
+  private sessionSteering(link: AgentLink) {
+    try {
+      return this.context.steering
+        .inbox(link, {})
+        .messages.filter((message) => !message.report && !message.closed);
+    } catch (error) {
+      if (error instanceof SteeringError && error._tag === "CredentialRejected") return [];
+      throw error;
     }
   }
 
@@ -381,7 +511,7 @@ export class Dispatcher {
     }
   }
 
-  async apply(caller: Caller, request: unknown): Promise<Outcome> {
+  async apply(caller: Caller, request: unknown, options?: SessionApplyOptions): Promise<Outcome> {
     if (typeof request === "object" && request !== null && !Array.isArray(request)) {
       if ("actor" in request)
         return {
@@ -401,8 +531,24 @@ export class Dispatcher {
           value: rejected("forbidden", ["command", "type"], `Only a person can send ${type}.`),
         };
     }
-    const outcome = await run(caller.session.apply(request));
-    if (outcome.ok) this.notify(caller.actor, outcome.value);
+    const outcome = await run(caller.session.apply(request, options));
+    if (outcome.ok) {
+      this.notify(caller.actor, outcome.value);
+      if (resultGuards.apply(outcome.value) && outcome.value.kind === "committed") {
+        const receipt = outcome.value.receipt;
+        const status = receipt.proposal?.status;
+        if (receipt.proposal && (status === "accepted" || status === "discarded")) {
+          const { id, version } = receipt.proposal;
+          const inspected = await Effect.runPromiseExit(
+            this.context.project.inspect(receipt.documentId),
+          );
+          const author =
+            Exit.isSuccess(inspected) &&
+            inspected.value.proposals.find((proposal) => proposal.id === id)?.author;
+          if (author) this.context.live.draft(author, id, version, status);
+        }
+      }
+    }
     return outcome;
   }
 

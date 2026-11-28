@@ -15,14 +15,14 @@ export interface PanelContext {
   readonly selection: string | null;
   readonly part: (id: string) => Part | undefined;
   readonly selectPart: (id: string | null) => void;
-  readonly rename: (id: string, label: string) => Promise<void>;
   readonly commit: (
     command: Record<string, unknown>,
     what: string,
     base?: { documentId: string; revision: number },
+    event?: Event,
   ) => Promise<boolean>;
   readonly say: (text: string) => void;
-  readonly showBanner: (kind: "info" | "error", ...content: (Node | string)[]) => void;
+  readonly showBanner: (kind: "info" | "error", message: string, ...details: string[]) => void;
 }
 
 export function describe(diagnostics: ReadonlyArray<Diagnostic>): string {

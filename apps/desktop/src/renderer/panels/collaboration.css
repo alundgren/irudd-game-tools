@@ -1,0 +1,214 @@
+.collab-fields {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.collab-fields fieldset {
+  min-width: 0;
+}
+
+.collab-fields :is([data-slot="select-trigger"], [data-slot="textarea"]) {
+  width: 100%;
+  min-width: 0;
+}
+
+:is(.shell-chat, .shell-history, .shell-access) {
+  overscroll-behavior: contain;
+}
+
+.shell-brand[data-slot="popover-trigger"] {
+  min-height: 34px;
+  padding: 3px 6px;
+  text-align: left;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--s0);
+}
+
+.collab-history .history > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 4px;
+}
+
+.collab-history [data-author="person"] {
+  color: var(--you);
+}
+
+.collab-history [data-author="agent"] {
+  color: var(--agent);
+}
+
+.collab-draft {
+  position: relative;
+  max-width: 100%;
+}
+
+.collab-draft [data-workshop-draft-copy] {
+  min-width: 0;
+}
+
+.collab-draft-waiting {
+  color: var(--draft);
+}
+
+.collab-draft [data-workshop-draft-actions] [data-tier="1"]:disabled {
+  border-color: var(--edge);
+  background: var(--s2);
+  color: var(--text-3);
+  box-shadow: none;
+}
+
+.collab-proposal-review {
+  position: absolute;
+  inset: auto 0 calc(100% + 12px);
+  width: min(650px, 100%);
+  max-height: min(58vh, 460px);
+  overflow: auto;
+  padding: 14px;
+  background: var(--s1);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-drawer);
+  box-shadow: 6px 6px var(--ink);
+}
+
+.collab-review-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
+  gap: 8px;
+}
+
+.collab-review-images img {
+  width: 100%;
+  border-radius: var(--r-control);
+}
+
+.collab-refinement {
+  margin-block-end: 10px;
+  padding: 10px;
+  border: 1px solid var(--draft);
+  border-radius: var(--r-panel);
+}
+
+.collab-refinement [data-slot="textarea"] {
+  width: 100%;
+}
+
+.shell-library .panel {
+  min-height: 0;
+  overflow: auto;
+}
+
+.shell-library .entries li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  row-gap: var(--space-1);
+}
+
+.library-file-name {
+  min-width: 0;
+  width: 100%;
+}
+
+.library-file-name > [data-workshop-label] {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.collab-compare-hint {
+  color: var(--text-2);
+}
+
+.shell-lane .timeline-mark {
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  position: relative;
+  flex: none;
+  color: var(--you);
+}
+
+.shell-lane span.timeline-mark {
+  display: grid;
+  place-items: center;
+}
+
+.shell-lane .timeline-mark[data-author="agent"] {
+  color: var(--agent);
+}
+
+.timeline-mark::after {
+  content: "";
+  background: currentColor;
+  width: 7px;
+  height: 7px;
+  transform: rotate(45deg);
+}
+
+.timeline-mark[data-label]:is(:hover, :focus-visible)::before {
+  content: attr(data-label);
+  position: absolute;
+  bottom: calc(100% + var(--space-1));
+  left: 0;
+  z-index: 7;
+  width: max-content;
+  max-width: min(320px, 55vw);
+  padding: var(--space-2);
+  border: 1px solid var(--edge);
+  background: var(--s1);
+  color: var(--text);
+  font-family: var(--f-ui);
+  text-align: start;
+  text-transform: none;
+  letter-spacing: normal;
+  pointer-events: none;
+}
+
+.timeline-replay {
+  opacity: 0;
+}
+
+.collab-history li:is(:hover, :focus-within) .timeline-replay {
+  opacity: 1;
+}
+
+.shell-brand[data-update]::after {
+  content: "";
+  inline-size: 7px;
+  block-size: 7px;
+  margin-inline-start: var(--space-2);
+  display: inline-block;
+  border-radius: 50%;
+  background: var(--you);
+}
+
+.shell-brand[data-update="error"]::after {
+  background: var(--danger);
+}
+
+.shell-library .pl-shots img {
+  max-width: 100%;
+}
+
+.shell-chat .art-parts {
+  display: grid;
+  row-gap: 4px;
+  max-height: 190px;
+  overflow: auto;
+}
+
+.shell-chat [data-slot="collapsible-trigger"],
+.shell-access [data-slot="collapsible-trigger"] {
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  padding: 5px 8px;
+}
+
+.collab-draft .collab-person-marker {
+  color: var(--you);
+}

@@ -5,6 +5,7 @@ import { parseSync } from "@swc/core";
 const bridgeMethods = [
   "app",
   "call",
+  "captureViewport",
   "createProject",
   "bundledImage",
   "referenceModel",
@@ -12,7 +13,10 @@ const bridgeMethods = [
   "humanPack",
   "library",
   "onCommit",
+  "onSessionEvent",
+  "onSessionRequest",
   "onSteer",
+  "onArt",
   "onTorsoStudy",
   "onUpdate",
   "openCharacter",
@@ -23,7 +27,11 @@ const bridgeMethods = [
   "readLibrary",
   "saveCharacter",
   "saveExport",
+  "revealExport",
   "saveInspection",
+  "sessionPublish",
+  "sessionReady",
+  "sessionRespond",
   "update",
 ].sort();
 const windowPreferences = {

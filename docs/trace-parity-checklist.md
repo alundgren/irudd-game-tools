@@ -2,7 +2,7 @@
 
 Each comparison shows the same character and action in the browser workshop on the left and the desktop app on the right. Character edits undo as one History entry and survive saving and reopening. Source files are in `character-view/` unless another directory is named. Screenshot filenames refer to the local `.reference-cache/phase9-6/` directory. Open `contact-sheet.png` there to see every comparison.
 
-Build both workshops before running `pnpm --filter @irudd/desktop qa:trace-parity`. Append `trace`, `details`, `agent`, `reuse`, `catalogue`, `scans`, `compare` or `launch` for a focused run. Tracing uses real pointer clicks on both canvases. Chrome and Electron use the same registered turnarounds, part map, feline worker and festival conductor, and the paired agent client returns the same local part map.
+This checklist records the earlier browser and desktop comparisons. The current packaged workshop uses the [parity gates](parity.md).
 
 The local studies need the files listed by `pnpm references`. To check a checkout without them, build both workshops with `WORKSHOP_REFERENCES=none` and append `optional`.
 

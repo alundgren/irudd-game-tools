@@ -1,6 +1,7 @@
-import type { MethodParams, MethodResults } from "@irudd/workshop/wire";
+import type { MethodParams, MethodResults, SessionState } from "@irudd/workshop/wire";
 import type {
   AppInfo,
+  ArtNotice,
   CallOutcome,
   CharacterFileOutcome,
   CommitNotice,
@@ -11,6 +12,7 @@ import type {
   ProjectState,
   SteerNotice,
   UpdateStatus,
+  ViewportCaptureResult,
   WindowMethod,
 } from "../shared/api.js";
 
@@ -19,9 +21,23 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 function isPreload(value: unknown): value is PreloadApi {
   if (!isRecord(value)) return false;
-  return ["app", "projectState", "call", "onCommit", "onSteer", "library", "saveExport"].every(
-    (key) => typeof value[key] === "function",
-  );
+  return [
+    "app",
+    "projectState",
+    "call",
+    "onCommit",
+    "onSteer",
+    "onArt",
+    "library",
+    "saveExport",
+    "revealExport",
+    "sessionReady",
+    "sessionPublish",
+    "sessionRespond",
+    "captureViewport",
+    "onSessionEvent",
+    "onSessionRequest",
+  ].every((key) => typeof value[key] === "function");
 }
 
 const isAppInfo = (v: unknown): v is AppInfo =>
@@ -46,12 +62,28 @@ const isNotice = (v: unknown): v is CommitNotice =>
   typeof v["command"] === "string" &&
   isRecord(v["actor"]);
 
+const isArt = (v: unknown): v is ArtNotice =>
+  isRecord(v) &&
+  v["t"] === "event" &&
+  v["event"] === "art.changed" &&
+  typeof v["artId"] === "string" &&
+  typeof v["documentId"] === "string";
+
 const isSteer = (v: unknown): v is SteerNotice =>
   isRecord(v) &&
   typeof v["messageId"] === "string" &&
   typeof v["agent"] === "string" &&
   typeof v["seq"] === "number" &&
   typeof v["status"] === "string";
+
+const isSessionState = (v: unknown): v is SessionState =>
+  isRecord(v) &&
+  typeof v["cursor"] === "string" &&
+  (v["windowId"] === null || typeof v["windowId"] === "string") &&
+  Array.isArray(v["participants"]) &&
+  Array.isArray(v["activity"]);
+
+const isBoolean = (v: unknown): v is boolean => typeof v === "boolean";
 
 const isCharacterOutcome = (v: unknown): v is CharacterFileOutcome =>
   isRecord(v) &&
@@ -90,10 +122,37 @@ export function bridge(): DesktopApi {
       check(await api.openProject(directory), isState, "project state"),
     createProject: async (kind) => check(await api.createProject(kind), isState, "project state"),
     call: async (method, params) => check(await api.call(method, params), isOutcome, "reply"),
+    sessionReady: async () =>
+      check(
+        await api.sessionReady(),
+        (v): v is SessionState | null => v === null || isSessionState(v),
+        "session state",
+      ),
+    sessionPublish: async (update) =>
+      check(await api.sessionPublish(update), isSessionState, "session state"),
+    sessionRespond: async (response) =>
+      check(await api.sessionRespond(response), isBoolean, "session response acknowledgment"),
+    captureViewport: async (requestId, longEdge, bounds) =>
+      check(
+        await api.captureViewport(requestId, longEdge, bounds),
+        (v): v is ViewportCaptureResult =>
+          v === null ||
+          v === "resize" ||
+          v === "window minimized" ||
+          v === "window hidden" ||
+          v instanceof Uint8Array,
+        "viewport capture",
+      ),
+    onSessionEvent: (listener) => api.onSessionEvent(listener),
+    onSessionRequest: (listener) => api.onSessionRequest(listener),
     onTorsoStudy: (listener) => api.onTorsoStudy(listener),
     onCommit: (listener) =>
       api.onCommit((notice) => {
         if (isNotice(notice)) listener(notice);
+      }),
+    onArt: (listener) =>
+      api.onArt((notice) => {
+        if (isArt(notice)) listener(notice);
       }),
     onSteer: (listener) =>
       api.onSteer((notice) => {
@@ -134,6 +193,9 @@ export function bridge(): DesktopApi {
     openGlb: async () =>
       check(await api.openGlb(), (v): v is LibraryFile | null => v === null || isFile(v), "file"),
     saveExport: async (request) => check(await api.saveExport(request), isEntry, "export"),
+    revealExport: async (id) => {
+      await api.revealExport(id);
+    },
     saveInspection: async (request) =>
       check(await api.saveInspection(request), (v): v is string => typeof v === "string", "path"),
     saveCharacter: async (documentId) =>

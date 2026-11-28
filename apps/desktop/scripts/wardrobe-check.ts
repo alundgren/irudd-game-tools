@@ -1,3 +1,13 @@
+import {
+  currentCharacter,
+  camera,
+  choose,
+  createHuman,
+  press,
+  section,
+  tab,
+  tint,
+} from "./core-controls.js";
 import { contactSheet } from "./contact-sheet.js";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -8,28 +18,17 @@ import { changedPixels, hardwareRenderer, viewportScreenshot } from "./display-c
 export async function verifyWardrobe(page: Page, directory: string) {
   mkdirSync(directory, { recursive: true });
   console.log("Wardrobe GPU", await hardwareRenderer(page));
-  await page.click("#tab-workshop");
-  const previous = await page.inputValue("#document");
-  await page.selectOption("#start", "human-adult/preset/look-8973");
-  await page.waitForFunction(
-    (old) =>
-      document.querySelector<HTMLSelectElement>("#document")?.value !== old &&
-      /revision 1\b/.test(document.querySelector("#status-right")?.textContent ?? ""),
-    previous,
-  );
-  await page.click("#camera-threequarter");
-  await page.click("#focus-selection");
-  await page.getByText("Outfits and garments", { exact: true }).click();
-  const panel = page.locator("#wardrobe");
-  const get = (name: string) => panel.getByLabel(name, { exact: true });
-  const select = (name: string) => panel.getByRole("combobox", { name, exact: true });
-  const setColour = (name: string, value: string) =>
-    get(name).evaluate((node, hex) => {
-      if (!(node instanceof HTMLInputElement)) throw new Error("Missing colour input.");
-      node.value = hex;
-      node.dispatchEvent(new Event("change", { bubbles: true }));
-    }, value);
-  const click = (name: string) => panel.getByRole("button", { name, exact: true }).click();
+  const previous = await currentCharacter(page);
+  await createHuman(page, 8973);
+  assert.notEqual(await currentCharacter(page), previous);
+  await tab(page, "Refine");
+  await tab(page, "Wear");
+  await camera(page, "Three-quarter");
+  await press(page, "Focus view");
+  const get = (name: string) => page.getByLabel(name, { exact: true });
+  const select = (name: string, item: string) => choose(page, name, item);
+  const setColour = (name: string, value: string) => tint(page, name, value);
+  const click = (name: string) => press(page, name);
   const rows: { name: string; image: string }[] = [];
   let rev = 1;
   async function edit(action: Promise<unknown>) {
@@ -37,12 +36,12 @@ export async function verifyWardrobe(page: Page, directory: string) {
     await page.waitForFunction(
       (r) =>
         new RegExp("revision " + r + "\\b").test(
-          document.querySelector("#status-right")?.textContent ?? "",
+          document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
         ),
       ++rev,
       { timeout: 60000 },
     );
-    assert.equal(await page.locator("#banner.error:not([hidden])").count(), 0);
+    assert.equal(await page.locator("[data-workshop-banner=error]:not([hidden])").count(), 0);
   }
   async function shot(name: string) {
     const png = await viewportScreenshot(page);
@@ -54,35 +53,40 @@ export async function verifyWardrobe(page: Page, directory: string) {
     const diff = await changedPixels(page, before, await shot(name));
     assert.ok(diff > 100, name + " changed " + diff + " pixels");
   }
-  await panel.getByText("Tailored pieces", { exact: true }).click();
+  await section(page, "Tailored pieces");
   const initial = await shot("17-before-tailoring");
   await edit(click("Tailor this outfit"));
-  await select("Piece to add").selectOption("boots");
+  await select("Piece to add", "Boots");
   await edit(click("Add piece"));
   await edit(click("Wear earlier"));
-  const layer = select("Tailored layer");
-  assert.match(await layer.locator("option:checked").innerText(), /Boots/);
+  assert.match(await page.getByRole("combobox", { name: "Tailored layer" }).innerText(), /Boots/);
+  await section(page, "Edit selected layer");
   await edit(setColour("Colour", "#972738"));
   await after("17-after-tailoring", initial);
   const tailored = await shot("41-before-base");
-  await edit(select("Base outfit").selectOption("Pressure suit"));
+  await edit(select("Base outfit", "Pressure suit"));
   await after("41-after-pressure-suit", tailored);
-  await edit(select("Base outfit").selectOption("Base layer"));
-  await edit(select("Base outfit").selectOption("Work clothes"));
-  await panel.getByText("Tailored pieces", { exact: true }).click();
-  await panel.getByText("Cut and layer garments", { exact: true }).click();
+  await edit(select("Base outfit", "Base layer"));
+  await edit(select("Base outfit", "Work clothes"));
+  await section(page, "Garments");
   const beforeCut = await shot("42-before-cut");
   for (const kind of ["Cape", "Poncho", "Tabard", "Skirt"]) {
-    await select("Garment cut").selectOption(kind);
+    await section(page, "Garments");
+    await select("Garment cut", kind);
     await edit(click("Cut garment"));
-    assert.equal(await select("Garment layer").locator("option:checked").innerText(), kind);
+    await section(page, "Layers");
+    assert.match(
+      await page.getByRole("combobox", { name: "Garment layer", exact: true }).innerText(),
+      new RegExp(kind),
+    );
   }
   await after("42-after-four-cuts", beforeCut);
   const beforeAdjust = await shot("44-before-fit");
+  await section(page, "Adjust garment cut");
   const drop = Number(await get("Drop (m)").inputValue());
   assert.ok(drop > 0.2 && drop < 0.65, "the adult skirt falls from waist to knee");
-  await panel.getByText("Trace waist to hem", { exact: true }).click();
-  const canvas = panel.locator("canvas");
+  await section(page, "Trace waist to hem");
+  const canvas = get("Pattern reference image");
   for (const [x, y] of [
     [30, 18],
     [58, 18],
@@ -97,32 +101,41 @@ export async function verifyWardrobe(page: Page, directory: string) {
   await edit(click("Adjust cut"));
   assert.equal(await get("Pleats").inputValue(), "12");
   await after("44-after-skirt-fit", beforeAdjust);
-  await select("Garment layer").selectOption({ label: "Cape" });
-  await select("Arm access").selectOption("Open sides");
+  await select("Garment layer", "Cape");
+  await section(page, "Adjust garment cut");
+  await select("Arm access", "Open sides");
   await get("Front opening (degrees)").fill("48");
   await edit(click("Adjust cut"));
   const beforeLayer = await shot("43-before-layer");
-  await select("Garment layer").selectOption({ label: "Skirt" });
-  await select("Visibility").selectOption("Hide");
+  await select("Garment layer", "Skirt");
+  await select("Visibility", "Hide");
   await edit(click("Apply layer"));
   await after("43-after-hide", beforeLayer);
-  await select("Visibility").selectOption("Show");
+  await select("Visibility", "Show");
   await setColour("Overdye", "#317a85");
-  await select("Layer order").selectOption("4");
+  await get("Layer order").fill("4");
   await edit(click("Apply layer"));
-  assert.equal(await select("Layer order").inputValue(), "4");
-  await panel.getByText("Saved outfits", { exact: true }).click();
+  assert.equal(await get("Layer order").inputValue(), "4");
+  await section(page, "Saved outfits");
   await get("New outfit name").fill("Travel clothes");
   await edit(click("Save outfit"));
+  await section(page, "Layers");
   await setColour("Overdye", "#cd9c55");
   await edit(click("Apply layer"));
+  await section(page, "Saved outfits");
   await edit(click("Update outfit"));
-  await edit(select("Base outfit").selectOption("Anatomy"));
+  await edit(select("Base outfit", "Anatomy"));
   const bare = await shot("45-before-wear");
+  await section(page, "Saved outfits");
   await edit(click("Wear outfit"));
-  assert.equal(await select("Base outfit").inputValue(), "Work clothes");
-  assert.equal(await get("Overdye").inputValue(), "#cd9c55");
-  assert.equal(await select("Layer order").inputValue(), "4");
+  assert.match(
+    await page.getByRole("combobox", { name: "Base outfit" }).innerText(),
+    /Work clothes/,
+  );
+  await section(page, "Layers");
+  assert.match(await page.getByRole("button", { name: "Choose overdye" }).innerText(), /#cd9c55/);
+  assert.equal(await get("Layer order").inputValue(), "4");
   await after("45-after-wear", bare);
+  await page.screenshot({ path: join(directory, "wardrobe.png") });
   await contactSheet(page, directory, rows);
 }

@@ -1,0 +1,146 @@
+import { useEffect, useState } from "react";
+import type { ReviewPreset } from "@irudd/workshop/wire";
+import { ActionButton, SwitchField } from "../ui/controls.js";
+import { useWorkshopWindow } from "../workshop-context.js";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control";
+import { failure } from "./context.js";
+import { artifactBytes, outfitCount } from "./export-files.js";
+
+export const presets = [
+  { value: "clay", label: "Clay" },
+  { value: "full", label: "Colour" },
+  { value: "game", label: "Game" },
+  { value: "portrait", label: "Portrait" },
+] as const;
+
+export function ExportPreset() {
+  const { state, store, session } = useWorkshopWindow();
+  return (
+    <SegmentedControl<ReviewPreset>
+      aria-label="Export preset"
+      value={state.exportOptions.preset}
+      onValueChange={(preset, details) => {
+        if (details.source !== "agent" && !session.isTrusted(details.event)) {
+          details.cancel();
+          return;
+        }
+        if (preset) store.set({ exportOptions: { ...store.read().exportOptions, preset } });
+      }}
+    >
+      <SegmentedControlIndicator />
+      {presets.map(({ value, label }) => (
+        <SegmentedControlItem key={value} value={value}>
+          {label}
+        </SegmentedControlItem>
+      ))}
+    </SegmentedControl>
+  );
+}
+
+export function ExportSettings() {
+  const { state } = useWorkshopWindow();
+  return <ExportOptions key={JSON.stringify([state.project?.directory, state.documentId])} />;
+}
+
+function ExportOptions() {
+  const { state, store, editor, session } = useWorkshopWindow();
+  const [report, setReport] = useState<{
+    summary: string;
+    notes: readonly string[];
+    images: readonly { name: string; url: string }[];
+  }>();
+  const [status, setStatus] = useState("");
+  const [working, setWorking] = useState(false);
+  const { exportOptions, documentId, project, inspect } = state;
+
+  useEffect(() => () => report?.images.forEach(({ url }) => URL.revokeObjectURL(url)), [report]);
+
+  function update(values: Partial<typeof exportOptions>) {
+    store.set({ exportOptions: { ...store.read().exportOptions, ...values } });
+  }
+
+  async function inspectGame() {
+    if (!editor || !documentId || !inspect || working) return;
+    setWorking(true);
+    setStatus(`Inspecting revision ${inspect.revision}…`);
+    try {
+      const result = await editor.host.call("review.inspect", {
+        documentId,
+        revision: inspect.revision,
+        preset: "game",
+        ...(!exportOptions.includeMotion ? { staticMesh: true } : {}),
+        sheets: ["body", "portrait"],
+        width: 256,
+        height: 256,
+      });
+      const images = await Promise.all(
+        result.images.map(async (image) => ({
+          name: image.name,
+          bytes: await artifactBytes(editor.host, image.sha256),
+        })),
+      );
+      if (store.read().project !== project || store.read().documentId !== documentId) return;
+      const { geometry, textures, rig } = result.metrics;
+      setReport({
+        summary: `Revision ${result.source.revision} · ${geometry.triangles.toLocaleString()} triangles · ${textures.images} textures · ${rig.joints} joints · ${rig.clips} clips`,
+        notes: result.notes,
+        images: images.map(({ name, bytes }) => ({
+          name,
+          url: URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/png" })),
+        })),
+      });
+      setStatus("");
+    } catch (error) {
+      setStatus(failure(error));
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  return (
+    <div id="export-options" className="collab-fields">
+      <SwitchField
+        id="export-motion"
+        label="Include skeleton and motion in exports"
+        checked={exportOptions.includeMotion}
+        onCheckedChange={(includeMotion) => update({ includeMotion })}
+      />
+      <SwitchField
+        id="export-outfits"
+        label="All saved outfits as scenes"
+        checked={outfitCount(state) > 0 && exportOptions.allOutfits}
+        disabled={outfitCount(state) === 0}
+        onCheckedChange={(allOutfits) => update({ allOutfits })}
+      />
+      <ActionButton
+        id="inspect-game"
+        disabled={working}
+        onClick={(event) => {
+          void session
+            .runEdit(inspectGame, { event: event.nativeEvent }, false)
+            .catch((error: unknown) => setStatus(failure(error)));
+        }}
+      >
+        Inspect game export
+      </ActionButton>
+      {status && <p role="status">{status}</p>}
+      {report && (
+        <section id="game-results" aria-label="Game export inspection">
+          <p>{report.summary}</p>
+          <div className="collab-review-images">
+            {report.images.map(({ url, name }) => (
+              <img key={name} src={url} alt={name} />
+            ))}
+          </div>
+          {report.notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
+        </section>
+      )}
+    </div>
+  );
+}

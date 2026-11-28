@@ -1,0 +1,153 @@
+import {
+  adultWardrobeParams,
+  blendable,
+  blendParts,
+  bodyCoatPart,
+  finishPart,
+  paintParts,
+  viewPart,
+} from "@irudd/character";
+import {
+  creatureSkin,
+  finishes,
+  markingKinds,
+  motionRoles,
+  outfitRoles,
+  type Part,
+} from "@irudd/document";
+import { fittedDetails } from "./detail-fit.js";
+import { markControls } from "./face-marks.js";
+import { CoreSection, seed } from "./core-form-model.js";
+import { useCoreForm } from "./core-form.js";
+import { useWorkshopWindow } from "../workshop-context.js";
+import { useState } from "react";
+
+const groups = {
+  surface: ["Material and roles", "Surface markings", "Shared skin"],
+  fit: ["Hand", "Rigid accessories", "Seat on parent"],
+  face: ["Movable eyes", "Face marks"],
+  hair: ["Hair groom", "Guide strands"],
+} as const;
+
+export function SurfacePanel({ group }: { group: keyof typeof groups }) {
+  const { state } = useWorkshopWindow();
+  return <SurfaceFields key={state.documentId} group={group} />;
+}
+
+function SurfaceFields({ group }: { group: keyof typeof groups }) {
+  const { editor, state } = useWorkshopWindow();
+  const { section, sections, edit } = useCoreForm(
+    (part) => editor?.selectPart(part),
+    `${state.inspect?.revision}:${state.selection}`,
+  );
+  const [markIndex, chooseMark] = useState(0);
+  const doc = state.document;
+  if (!doc) return null;
+  const p = doc.parts.find(({ id }) => id === state.selection);
+  const adult = adultWardrobeParams(doc);
+  if (adult && group === "face")
+    markControls(section("Face marks"), adult, markIndex, chooseMark, edit);
+  const native = (part: Part) => !!adult && !!part.slot;
+  const eligible = doc.parts.filter((part) => !native(part));
+  const b = p && !native(p) ? viewPart(p) : undefined;
+  const bodyParts = eligible.filter((part) => bodyCoatPart(viewPart(part)));
+  const joined = eligible.filter((part) => viewPart(part).blend);
+  if (p && b) {
+    const f = section("Material and roles"),
+      colour = f.color("Part colour", p.color),
+      finish = f.choose("Surface finish", finishes, b.finish),
+      region = f.choose("Clothing region", ["", ...outfitRoles], b.wear.role ?? ""),
+      movement = f.choose("Movement role", ["", ...motionRoles], b.motion ?? "");
+    f.action("Apply material", () =>
+      edit("Set material and roles", () => finishPart(p, colour(), finish(), region(), movement())),
+    );
+    if (editor && b.sweep && b.wear.role === "hand" && !b.hand)
+      section("Hand").action("Fit palm and fingers", () =>
+        edit("Fit hand", () => editor.viewport.fitHand(p)),
+      );
+    if (editor)
+      fittedDetails(
+        section,
+        p,
+        b,
+        doc.parts,
+        (face, pivot) => editor.viewport.accessoryAnchor(face, pivot),
+        (id) => editor.viewport.fitEyes(id),
+        edit,
+      );
+  }
+  if ((!p && eligible.length) || (b && !b.piece && !b.mantle && !b.wing)) {
+    const f = section("Surface markings"),
+      m = b?.markings;
+    const kind = f.choose("Marking pattern", markingKinds, m?.kind ?? "Bands"),
+      color = f.color("Marking colour", m?.color ?? "#573c38"),
+      spacing = f.numeric("Mark spacing", m?.spacing ?? 0.2, 0.06, 0.8),
+      coverage = f.numeric("Coverage", m?.coverage ?? 0.5, 0.1, 0.9),
+      angle = f.numeric("Mark angle", m?.angle ?? 0, -180, 180, 1);
+    const targets = () => (p ? [p] : bodyParts);
+    function paint(roll: boolean) {
+      return paintParts(targets(), {
+        kind: kind(),
+        color: color(),
+        spacing: spacing(),
+        coverage: coverage(),
+        angle: angle(),
+        seed: roll ? seed() : (m?.seed ?? seed()),
+      });
+    }
+    f.action("Apply markings", () => edit("Paint surface markings", () => paint(false)));
+    f.action("Redraw markings", () => edit("Redraw markings", () => paint(true)));
+    f.action("Clear markings", () =>
+      edit("Clear surface markings", () => paintParts(targets(), null)),
+    );
+  }
+  if (eligible.length) {
+    const f = section("Shared skin"),
+      skin = creatureSkin.read(doc.features);
+    const tint = f.color("Skin tint", skin?.tint ?? p?.color ?? "#b08566"),
+      soft = f.numeric("Blend softness (mm)", (skin?.softness ?? 0.015) * 1000, 5, 45, 1),
+      surface = f.choose("Skin texture", ["plain", "scales"] as const, skin?.surface ?? "plain");
+    function appearance() {
+      return {
+        op: "feature.set",
+        feature: creatureSkin.id,
+        value: creatureSkin.json({ tint: tint(), softness: soft() / 1000, surface: surface() }),
+      };
+    }
+    f.action(
+      "Join body surfaces",
+      () =>
+        edit("Join organic body surfaces", () => [
+          ...blendParts(bodyParts, true, joined),
+          appearance(),
+        ]),
+      bodyParts.length >= 2,
+    );
+    if (p && b && blendable(b))
+      f.action(b.blend ? "Leave shared skin" : "Join shared skin", () =>
+        edit("Change shared skin membership", () => [
+          ...blendParts([p], !b.blend, joined),
+          appearance(),
+        ]),
+      );
+    f.action(
+      "Apply skin appearance",
+      () => edit("Adjust shared skin", () => [appearance()]),
+      joined.length > 0,
+    );
+    f.action(
+      "Separate surfaces",
+      () => edit("Separate organic surfaces", () => blendParts(joined, false)),
+      joined.length > 0,
+    );
+  }
+
+  const labels: readonly string[] = groups[group];
+  return sections
+    .filter(({ title }) => labels.includes(title))
+    .map(({ title, fields }) => (
+      <CoreSection key={title} title={title}>
+        {fields.rows}
+      </CoreSection>
+    ));
+}

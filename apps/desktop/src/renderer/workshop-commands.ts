@@ -1,0 +1,395 @@
+import {
+  creatureEdits,
+  creatureGenerator,
+  currentCreature,
+  shuffleCreature,
+} from "@irudd/character/creature";
+import { humanAdultId, lookDirections, newHumanLook, tintSkin } from "@irudd/character/human";
+import { adultWardrobeParams } from "@irudd/character";
+import { randomSeed } from "./panels/core-fields.js";
+import { type CommandContext, type WindowCommand, revealInspector } from "./commands.js";
+import { featureHomes } from "./feature-homes.js";
+import type { ShapeMode } from "./shape-mode.js";
+import { stageTabs, type InspectorTab } from "./window-state.js";
+import { cameraPresets, type Tool } from "./viewport.js";
+
+export const transformTools = [
+  { id: "tool-select", label: "Select", shortcut: "Q", tool: "select" },
+  { id: "tool-move", label: "Move", shortcut: "G", tool: "translate" },
+  { id: "tool-rotate", label: "Rotate", shortcut: "R", tool: "rotate" },
+  { id: "tool-scale", label: "Scale", shortcut: "S", tool: "scale" },
+] as const satisfies readonly { id: string; label: string; shortcut: string; tool: Tool }[];
+
+export const sculptTools = [
+  { id: "pull", label: "Pull", shortcut: "P" },
+  { id: "draw", label: "Draw", shortcut: "D" },
+  { id: "place", label: "Place branch", shortcut: "A" },
+  { id: "mark", label: "Mark", shortcut: "M" },
+  { id: "cage", label: "Cage", shortcut: "K" },
+] as const satisfies readonly { id: string; label: ShapeMode; shortcut: string }[];
+
+function reveal(context: CommandContext, tab: InspectorTab = "all", target?: string) {
+  const available: readonly InspectorTab[] = stageTabs[context.store.read().stage];
+  revealInspector(context.store, available.includes(tab) ? tab : "all");
+  if (target) context.store.set({ inspectorSection: { id: target, focus: true } });
+}
+
+export { fillSteering } from "./steering.js";
+
+const noCharacter = ({ state }: CommandContext) =>
+  state.document ? undefined : "Open a character first.";
+
+const builtIn: WindowCommand[] = [
+  ...transformTools.map(({ id, label, shortcut, tool }): WindowCommand => ({
+    id,
+    label,
+    shortcut,
+    viewportShortcut: true,
+    home: "Tool rail",
+    tier: 2,
+    exposure: "look",
+    run: ({ editor }) => editor?.setTool(tool),
+  })),
+  ...[
+    ...sculptTools,
+    { id: "sculpt-skin", label: "Sculpt skin", shortcut: "Shift+P" } as const,
+  ].map(({ id, label, shortcut }): WindowCommand => ({
+    id,
+    label,
+    shortcut,
+    viewportShortcut: true,
+    home: "Tool rail › Sculpt",
+    tier: 2,
+    exposure: "look",
+    unavailable:
+      label === "Sculpt skin"
+        ? ({ state }) =>
+            state.document?.generation?.generator === humanAdultId
+              ? undefined
+              : "Open an adult character first."
+        : noCharacter,
+    run: (context) => {
+      context.editor?.setTool("select");
+      context.editor?.setShapeMode(label);
+      reveal(context, "part");
+    },
+  })),
+  ...cameraPresets.map(({ angle, label, key }): WindowCommand => ({
+    id: `camera-${angle}`,
+    label: `${label} camera`,
+    shortcut: key,
+    viewportShortcut: true,
+    home: "Viewport › Camera",
+    tier: 2,
+    exposure: "look",
+    unavailable: noCharacter,
+    run: ({ editor, viewAction }) => editor?.viewport.setAngle(angle, viewAction?.signal),
+  })),
+  {
+    id: "focus-selection",
+    label: "Focus view",
+    shortcut: "F",
+    viewportShortcut: true,
+    home: "Viewport › Camera",
+    tier: 2,
+    exposure: "look",
+    unavailable: noCharacter,
+    run: ({ editor, viewAction }) => editor?.viewport.focusSelection(viewAction?.signal),
+  },
+  {
+    id: "display",
+    label: "Cycle shading",
+    shortcut: "V",
+    viewportShortcut: true,
+    home: "Viewport › Shading",
+    tier: 2,
+    exposure: "look",
+    unavailable: noCharacter,
+    run: ({ editor, viewAction }) => {
+      if (viewAction?.display) editor?.viewport.setDisplay(viewAction.display);
+      else editor?.viewport.cycleDisplay();
+    },
+  },
+  {
+    id: "body-handles",
+    label: "Toggle body plan handles",
+    shortcut: "H",
+    viewportShortcut: true,
+    home: "Viewport › Body plan",
+    tier: 2,
+    exposure: "look",
+    unavailable: noCharacter,
+    run: ({ editor }) => editor?.toggleHandles(),
+  },
+  {
+    id: "outliner-toggle",
+    label: "Outliner",
+    shortcut: "O",
+    viewportShortcut: true,
+    home: "Tool rail › Outliner",
+    tier: 2,
+    exposure: "look",
+    run: ({ state, store }) => store.set({ outlinerOpen: !state.outlinerOpen }),
+  },
+  {
+    id: "inspector-toggle",
+    label: "Inspector",
+    shortcut: "I",
+    viewportShortcut: true,
+    home: "Inspector",
+    tier: 2,
+    exposure: "look",
+    run: ({ state, store }) => {
+      const compact = globalThis.matchMedia?.("(width < 1280px)").matches;
+      const open = !state.inspectorOpen || (compact && state.outlinerOpen);
+      store.set({ inspectorOpen: open, ...(open && compact ? { outlinerOpen: false } : {}) });
+    },
+  },
+  {
+    id: "start-new",
+    label: "New character",
+    shortcut: "Mod+N",
+    tier: 1,
+    exposure: "look",
+    home: "Start › Launchpad",
+    stage: "start",
+    group: "files",
+    run: ({ store }) => {
+      store.set({ libraryOpen: false });
+      store.switchStage("start");
+    },
+  },
+  {
+    id: "shuffle",
+    label: "Shuffle body",
+    home: "Draft › Body plan › Shuffle scope",
+    stage: "draft",
+    tier: 1,
+    exposure: "draft",
+    shortcut: "Mod+R",
+    deck: { order: 1, primary: true },
+    unavailable: ({ state }) =>
+      state.document?.generation?.generator === creatureGenerator.id
+        ? undefined
+        : "Open a creature body plan first.",
+    run: ({ state, editor, commit }) => {
+      const document = state.document;
+      const plan = document && currentCreature(document);
+      if (!document || !plan) return;
+      const { scope = "Whole creature", strength = "exploratory" } =
+        editor?.coreChoices.get() ?? {};
+      const direction = editor?.variationDirection();
+      const summary = `Shuffle ${scope.toLowerCase()}`;
+      return commit(
+        {
+          type: "edit",
+          summary,
+          ops: creatureEdits(
+            document,
+            plan,
+            shuffleCreature(plan, scope, randomSeed(), { strength, decks: direction?.decks ?? [] }),
+          ),
+        },
+        summary,
+      );
+    },
+  },
+  {
+    id: "limbs",
+    label: "Limbs",
+    home: "Draft › Body plan › Limb groups",
+    stage: "draft",
+    tier: 1,
+    exposure: "look",
+    deck: { order: 3 },
+    unavailable: noCharacter,
+    run: (context) =>
+      reveal(
+        context,
+        "body",
+        context.state.document?.generation?.generator === humanAdultId
+          ? "family-anatomy"
+          : "family-limbs",
+      ),
+  },
+  {
+    id: "generate-coat",
+    label: "Generate coat",
+    home: "Refine › Surface › Coat",
+    stage: "refine",
+    tier: 1,
+    exposure: "draft",
+    shortcut: "Mod+G",
+    deck: { order: 1, primary: true },
+    unavailable: ({ state }) =>
+      state.document &&
+      (state.document.generation?.generator === humanAdultId || currentCreature(state.document))
+        ? undefined
+        : "Open a creature or adult human first.",
+    run: ({ state, editor, commit }) => {
+      const document = state.document;
+      if (!document) return;
+      const direction = editor?.variationDirection();
+      const adult = adultWardrobeParams(document);
+      if (adult) {
+        const pick = (name: string) =>
+          direction?.decks.find(({ label }) => label.toLowerCase() === name)?.value;
+        const lean =
+          lookDirections.find((name) => name.toLowerCase() === pick("outfit")?.toLowerCase()) ??
+          editor?.coreChoices.get().lean ??
+          "Any";
+        const look = newHumanLook(adult, randomSeed(), lean);
+        const skin = pick("skin");
+        const params = skin && /^#[0-9a-f]{6}$/i.test(skin) ? tintSkin(look, skin) : look;
+        return commit({ type: "edit", ops: [{ op: "generation.steer", params }] }, "Try new look");
+      }
+      const plan = currentCreature(document);
+      if (!plan) return;
+      return commit(
+        {
+          type: "edit",
+          ops: creatureEdits(
+            document,
+            plan,
+            shuffleCreature(plan, "Coat", randomSeed(), direction),
+          ),
+        },
+        "Generate creature coat",
+      );
+    },
+  },
+  {
+    id: "play",
+    label: "Play or pause motion",
+    home: "Test › Transport",
+    stage: "test",
+    tier: 1,
+    exposure: "look",
+    shortcut: "Space",
+    viewportShortcut: true,
+    deck: { order: 1, primary: true },
+    unavailable: noCharacter,
+    run: ({ editor }) => editor?.motion.play(),
+  },
+];
+
+const inspectorHomes: Record<string, readonly [InspectorTab, string]> = {
+  "1": ["part", "part-transform"],
+  "3": ["part", "part-nudge-fields"],
+  "4": ["body", "family-anatomy"],
+  "5": ["body", "family-body-plan"],
+  "6": ["refs", "family-reference-fit"],
+  "9": ["part", "part-build"],
+  "11": ["wear", "family-base-outfit"],
+  "12": ["wear", "family-adult-style"],
+  "13": ["face", "family-appearance"],
+  "14": ["hair", "family-hairstyle"],
+  "15": ["face", "family-face-style"],
+  "16": ["pose", "core-posture"],
+  "17": ["wear", "family-tailoring"],
+  "18": ["face", "family-appearance"],
+  "19": ["refs", "family-portraits"],
+  "20": ["body", "family-limbs"],
+  "21": ["body", "family-head-tail"],
+  "22": ["body", "family-back"],
+  "23": ["surface", "family-coat"],
+  "24": ["refs", "family-portraits"],
+  "25": ["part", "part-fit"],
+  "26": ["refs", "family-portraits"],
+  "27": ["refs", "family-portraits"],
+  "28": ["face", "core-face-detail"],
+  "29": ["hair", "core-groom"],
+  "30": ["hair", "core-groom"],
+  "31": ["surface", "core-surface"],
+  "32": ["surface", "core-surface"],
+  "33": ["part", "part-build"],
+  "38": ["part", "part-plates"],
+  "39": ["part", "part-plates"],
+  "64": ["part", "part-build"],
+  "35": ["pose", "core-arms"],
+  "36": ["part", "part-fit"],
+  "37": ["part", "part-fit"],
+  "40": ["surface", "core-surface"],
+  "41": ["wear", "family-base-outfit"],
+  "42": ["wear", "family-garments"],
+  "43": ["wear", "family-layers"],
+  "44": ["wear", "family-layers"],
+  "45": ["wear", "family-saved-outfits"],
+  "46": ["motion", "core-clips"],
+  "47": ["face", "core-motion-face"],
+  "48": ["pose", "core-joints"],
+  "50": ["scale", "core-scale"],
+  "52": ["variation", "variation-settings"],
+  "53": ["variation", "variation-settings"],
+  "54": ["variation", "variation-settings"],
+  "56": ["refs", "family-reference-pictures"],
+  "59": ["export", "export-settings"],
+  "62": ["refs", "core-trace"],
+  "63": ["export", "export-settings"],
+  "66": ["all", "study-shelf"],
+};
+
+const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCommand => {
+  const key = number.replace(/[a-z]$/, "");
+  const [tab, target] = inspectorHomes[key] ?? ["part", "part-shape"];
+  return {
+    id: `feature-${number}`,
+    label,
+    home,
+    ...(stage ? { stage } : {}),
+    tab,
+    tier,
+    exposure: "look",
+    featureHome: true,
+    ...(home.startsWith("Selection chip") ? { group: "selection" as const } : {}),
+    ...(!["60", "61", "66"].includes(key) && !["10", "49", "51", "57"].includes(key)
+      ? { unavailable: noCharacter }
+      : {}),
+    run(context) {
+      const stores = context.store;
+      if (stage && stage !== context.state.stage) stores.switchStage(stage);
+      const direct = (id: string) => builtIn.find((command) => command.id === id)?.run(context);
+      switch (key) {
+        case "7":
+          return direct(number === "7" ? "pull" : "sculpt-skin");
+        case "8":
+          return direct(number === "8b" ? "place" : "draw");
+        case "21":
+          context.editor?.toggleHandles();
+          return;
+        case "34":
+          return direct("cage");
+        case "64":
+          reveal(context, "part", "part-build");
+          return stores.set({ inspectorSection: { id: "part-build", item: "graft", focus: true } });
+        case "10":
+          return context.editor?.viewport.focusSelection();
+        case "49":
+          return document.querySelector<HTMLElement>("#display")?.focus();
+        case "51":
+          return context.store.set({ chatOpen: true });
+        case "57":
+          return context.store.set({ chatOpen: true, artworkOpen: true });
+        case "59":
+        case "63":
+          context.store.switchStage("export");
+          return reveal(context, "export", "export-settings");
+        case "58":
+          return document.querySelector<HTMLElement>('[aria-label="Draft options"]')?.click();
+        case "65":
+          return context.store.set({ characterMenuOpen: true });
+        case "60":
+        case "61":
+          return context.store.switchStage("start");
+        case "66":
+          context.store.switchStage("start");
+          requestAnimationFrame(() => document.getElementById("start-studies")?.focus());
+          return;
+        default:
+          return reveal(context, tab, target);
+      }
+    },
+  };
+});
+
+export const workshopCommands: readonly WindowCommand[] = [...builtIn, ...catalog];

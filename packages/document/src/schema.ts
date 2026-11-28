@@ -89,24 +89,26 @@ const component = (min: number, max: number) =>
 const bounded = (limit: number) =>
   Schema.Tuple([component(-limit, limit), component(-limit, limit), component(-limit, limit)]);
 
-export const Position = bounded(100);
+export const Position = bounded(100).annotate({ identifier: "Position" });
 export const Size = Schema.Tuple([
   component(0.0005, 100),
   component(0.0005, 100),
   component(0.0005, 100),
-]);
+]).annotate({ identifier: "Size" });
 export const Rotation = Schema.Tuple([
   component(-1, 1),
   component(-1, 1),
   component(-1, 1),
   component(-1, 1),
-]).check(
-  Schema.makeFilter(
-    (q: readonly [number, number, number, number]) =>
-      (Math.abs(quatNorm(q) - 1) <= 1e-6 && q[3] >= 0) ||
-      "Use a unit quaternion [x, y, z, w] with w >= 0.",
-  ),
-);
+])
+  .check(
+    Schema.makeFilter(
+      (q: readonly [number, number, number, number]) =>
+        (Math.abs(quatNorm(q) - 1) <= 1e-6 && q[3] >= 0) ||
+        "Use a unit quaternion [x, y, z, w] with w >= 0.",
+    ),
+  )
+  .annotate({ identifier: "Rotation" });
 
 export const coreShapes = ["ellipsoid", "box", "capsule", "cylinder", "cone"] as const;
 export const Shape = Schema.Literals(coreShapes);
@@ -117,7 +119,7 @@ export const Displacement = Schema.Struct({
   at: bounded(1.5),
   offset: bounded(1),
   radius: component(0.02, 2),
-});
+}).annotate({ identifier: "Displacement" });
 export type Displacement = typeof Displacement.Type;
 
 export const Paint = Schema.Struct({
@@ -155,7 +157,7 @@ export const Part = Schema.Struct({
   slot: Schema.optionalKey(SlotKey),
   component: Schema.optionalKey(ComponentSource),
   features: FeaturePayloads,
-});
+}).annotate({ identifier: "Part" });
 export type Part = typeof Part.Type;
 
 export const Joint = Schema.Struct({ part: PartId, rotation: Rotation });
@@ -238,7 +240,7 @@ export const CharacterDocument = Schema.Struct({
   generation: Schema.optionalKey(Generation),
   features: FeaturePayloads,
   extensions: Schema.Record(NamespaceKey, JsonValue),
-});
+}).annotate({ identifier: "CharacterDocument" });
 export type CharacterDocument = typeof CharacterDocument.Type;
 
 export const strictParse = { onExcessProperty: "error", errors: "all" } as const;

@@ -45,7 +45,7 @@ async function start(): Promise<void> {
     }
   });
   const window = new BrowserWindow({
-    show: false,
+    show: true,
     width: 900,
     height: 700,
     paintWhenInitiallyHidden: true,

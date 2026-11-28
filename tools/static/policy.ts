@@ -2,6 +2,7 @@ import { builtinModules } from "node:module";
 
 export interface ProgramPolicy {
   readonly tsconfig: string;
+  readonly jsx?: "react-jsx";
   readonly lib: RegExp;
   readonly entries?: readonly string[];
   readonly types: readonly string[];
@@ -217,10 +218,18 @@ export const projects: readonly ProjectPolicy[] = [
       },
       {
         tsconfig: "tsconfig.renderer.json",
-        entries: ["src/renderer/main.ts"],
+        jsx: "react-jsx",
+        entries: ["src/renderer/main.tsx"],
         lib: esAndDom,
         types: [],
         ambient: "dom",
+      },
+      {
+        tsconfig: "tsconfig.ui-test.json",
+        jsx: "react-jsx",
+        lib: esAndDom,
+        types: ["node", "vite-plus/test"],
+        ambient: "node+dom",
       },
       { tsconfig: "scripts/tsconfig.json", lib: esAndDom, types: ["node"], ambient: "node+dom" },
       { tsconfig: "qa/tsconfig.json", lib: esAndDom, types: ["node"], ambient: "node+dom" },
@@ -230,11 +239,26 @@ export const projects: readonly ProjectPolicy[] = [
       "@irudd/workshop",
       "@irudd/character",
       "@irudd/player",
+      "@ui-sdk/core",
+      "@ui-sdk/react",
       "effect",
       "electron",
+      "react",
+      "react-dom",
       "three",
     ],
-    devDependencies: ["@types/node", "@types/three", "@playwright/test", "vite-plus"],
+    devDependencies: [
+      "@playwright/test",
+      "@testing-library/dom",
+      "@testing-library/react",
+      "@types/node",
+      "@types/react",
+      "@types/react-dom",
+      "@types/three",
+      "axe-core",
+      "jsdom",
+      "vite-plus",
+    ],
   },
   {
     dir: "apps/cli",
@@ -257,13 +281,7 @@ export const projects: readonly ProjectPolicy[] = [
       { tsconfig: "tsconfig.json", lib: esOnly, types: ["node"], ambient: "node" },
       testProgram,
     ],
-    dependencies: [
-      "@irudd/document",
-      "@irudd/workshop",
-      "effect",
-      "@modelcontextprotocol/sdk",
-      "zod",
-    ],
+    dependencies: ["@irudd/document", "@irudd/workshop", "effect", "@modelcontextprotocol/sdk"],
     devDependencies: ["@types/node"],
   },
   {
@@ -283,7 +301,7 @@ export const projects: readonly ProjectPolicy[] = [
 
 export const privilegedAdapters: readonly { readonly path: string; readonly reason: string }[] = [
   {
-    path: "^apps/desktop/scripts/(launch|qa|qa-player|qa-review|package|rehearse)\\.ts$",
+    path: "^apps/desktop/scripts/(launch|qa|qa-design-system|qa-player|qa-review|package|rehearse)\\.ts$",
     reason: "Build, launch and verify the desktop distribution and its installer.",
   },
   { path: "^tools/", reason: "Local tooling starts compilers and linters." },
@@ -316,9 +334,9 @@ export const bundleProbes = [
   {
     name: "renderer",
     output: "apps/desktop/dist/renderer/index.html",
-    entry: "apps/desktop/src/renderer/main.ts",
+    entry: "apps/desktop/src/renderer/main.tsx",
     allowedSource:
-      /^(apps\/desktop\/src\/(renderer|shared)|packages\/(document|character|player)\/src)\//,
+      /^(?:(apps\/desktop\/src\/(renderer|shared)|packages\/(document|character|player)\/src)\/|packages\/workshop\/src\/wire\/viewport\.ts$)/,
   },
   {
     name: "player",
@@ -334,14 +352,14 @@ export const packagedBundleProbes = [
     output: "apps/desktop/dist/clients/irudd.mjs",
     entry: "apps/cli/src/main.ts",
     allowedSource:
-      /^(apps\/cli\/src|packages\/document\/src|packages\/workshop\/src\/(client|contract|wire))\//,
+      /^(apps\/cli\/src|packages\/document\/src|packages\/workshop\/src\/(actions|client|contract|wire))\//,
   },
   {
     name: "irudd-mcp",
     output: "apps/desktop/dist/clients/irudd-mcp.mjs",
     entry: "apps/mcp/src/main.ts",
     allowedSource:
-      /^(apps\/mcp\/src|packages\/document\/src|packages\/workshop\/src\/(client|contract|wire))\//,
+      /^(apps\/mcp\/src|packages\/document\/src|packages\/workshop\/src\/(actions|client|contract|wire))\//,
   },
   {
     name: "irudd-host",

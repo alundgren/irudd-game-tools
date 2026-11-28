@@ -8,7 +8,7 @@ export async function agentTraceMap(
   height: number,
   views: readonly HTMLCanvasElement[],
   sheet: string,
-  current: () => boolean,
+  signal: AbortSignal,
 ) {
   const view = ctx.view;
   if (!view || !agent) throw new Error("Choose a connected workshop agent.");
@@ -24,7 +24,7 @@ export async function agentTraceMap(
       return { role: i === 0 ? ("front" as const) : ("side" as const), digest: image.digest };
     }),
   );
-  if (!current()) return;
+  signal.throwIfAborted();
   const request = await ctx.host.call("art.request", {
     agent,
     requestId: "trace-" + crypto.randomUUID(),
@@ -40,15 +40,51 @@ export async function agentTraceMap(
       attachments: [...attachments, { role: "source-sheet", digest: sheet }],
     },
   });
-  while (current()) {
+  let stop = () => {};
+  let aborted = () => {};
+  try {
+    if (signal.aborted) return;
+    return await new Promise<Awaited<ReturnType<typeof readReply>>>((resolve, reject) => {
+      let running = false;
+      let dirty = false;
+      aborted = () => resolve(undefined);
+      signal.addEventListener("abort", aborted, { once: true });
+      function refresh() {
+        if (running) {
+          dirty = true;
+          return;
+        }
+        running = true;
+        void readReply()
+          .then((reply) => {
+            if (reply) resolve(reply);
+          }, reject)
+          .finally(() => {
+            running = false;
+            if (dirty) {
+              dirty = false;
+              refresh();
+            }
+          });
+      }
+      stop = ctx.api.onArt((notice) => {
+        if (notice.artId === request.artId) refresh();
+      });
+      refresh();
+    });
+  } finally {
+    stop();
+    signal.removeEventListener("abort", aborted);
+    if (signal.aborted) await ctx.host.call("art.cancel", { artId: request.artId });
+  }
+
+  async function readReply() {
     const update = await ctx.host.call("art.get", { artId: request.artId });
-    if (update.state === "cancelled" || update.stale) break;
+    if (update.state === "cancelled" || update.stale)
+      throw new Error("The trace request no longer matches this character.");
     const submission = [...update.submissions]
       .reverse()
-      .find((s) => s.state !== "rejected" && s.reply.kind === "trace");
-    if (submission?.reply.kind === "trace" && current()) return submission.reply.traceMap;
-    await new Promise<void>((resolve) => setTimeout(resolve, 400));
+      .find((item) => item.state !== "rejected" && item.reply.kind === "trace");
+    return submission?.reply.kind === "trace" ? submission.reply.traceMap : undefined;
   }
-  await ctx.host.call("art.cancel", { artId: request.artId });
-  return undefined;
 }

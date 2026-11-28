@@ -1,192 +1,349 @@
 # Desktop workshop feature parity
 
-This checklist tracks what you can do in the desktop app. A feature is **done** when its controls work in the desktop app and desktop QA exercises them. **Partly** means some of the workflow is available.
+This is the coverage map for the React workshop. The stages and breadcrumbs in
+the table start from the loaded character unless the home is on the Start
+launchpad. Fixtures are public examples. The [design specification](design/workshop-ui.md#6-where-everything-went)
+also maps the desktop's common surfaces, including history, pairing, policy and
+the GLB Library.
 
-In the Workshop's **Display** panel, choose **Studio colour** to see the character's paint, **Clay** to inspect shape or **Silhouette** to check the outline. Choose **Front**, **Portrait**, **Side**, **Back** or **Three-quarter** to turn the camera. Select a part and press **F** or click **Focus (F)** to frame it. Clear the selection with **Escape** to frame the whole character on the next focus.
+The shared-session checks use `state.stamp` and `state.parts` from
+`session_read`, the advertised positional Viewport actions and labelled
+results from `session_act`. The MCP clients gate covers document summaries,
+full reads, part-scoped reads and rejection of an unavailable part ID.
 
-Choose **New random human** to pick an archetype and a Natural, Fantasy or Mixed colour range. A chosen archetype also steers stature, the portrait foundation (weighted by each source's MakeHuman Gender value, 0 as frame −1 and 1 as frame +1) and the hairstyle and outfit choices towards its frame. **Any** keeps the frozen reference draw. The adult starts dressed. In **Anatomy**, choose a region and measurement, then move the slider or reroll the region. **Appearance** controls skin, eyes and facial detail. **Outfit and hairstyle** lets you change one item, roll a complete look in a chosen direction or inspect the base shape. Each edit has its own History entry.
+The **Coverage** column names the packaged exercises or focused tests for each
+feature. The optional local scans have an explicit skip when their assets are
+absent.
 
-Cast artwork supplies its own hair, face and garments. Choose **Individual styling** to use the separate controls. Individual styling includes two native face families, a family or chosen hairstyle, face planes, facial hair, earrings, waist bags, a folding fan, hats and hat colour. Select **Studio Rain** for the fitted studio head and its ponytail, or choose a separate hairstyle. [Rain artwork credit](licenses/studio-rain-cc-by-4.0.md).
-
-In **Variation**, write one deck per line, such as `mood = calm | wary | fierce`, choose a range and draw. Pin a cue or choice before redrawing. Copy the direction code to replay the same draw, including its pins and decks. Subtle and exploratory draws soften adult region rerolls. When trying a new outfit and hairstyle, an `outfit` deck can choose a look direction such as Everyday or Festive, and a `skin` deck can choose a hex skin colour.
-
-Choose whether each reference guides the face, body silhouette, garment, or colour and surface. Attach the pictures or select a part and choose **Keep shape in AI edits**. Character-specific Steer messages with these settings and Artwork variation briefs carry the active draw, pictures and protected part IDs. The proposal card and preview name any protected shape the reply changes. Under **Properties**, **Small reroll** prepares a size nudge for one axis of the selected part. **Reset** clears the pending nudge and **Apply nudge** records it in History.
-
-In **Wardrobe**, open **Outfits and garments** to choose Anatomy, Base layer, Work clothes or Pressure suit. Under **Tailored pieces**, adults can combine up to twelve layers. Tops support a linked mail finish. Add a cuirass, shoulder plates, arm guards, leg guards, hip plates or a travelling mantle. Select the layer to adjust its coverage, clearance, colour and edging.
-
-Under **Cut and layer garments**, select a body region in the outliner or viewport and cut a cape, poncho, tabard or skirt to fit it. Choose a garment layer to set visibility, overdye and dressing order. Adjust the fabric, drop, flare and folds, the arm access of a shoulder garment, or a skirt's pleats, gather, tiers and train. To trace a skirt, mark the waist centre, waist edge and points along one side down to the hem.
-
-**Saved outfits** remembers the base outfit, fitted layer visibility, dyes, dressing order and palette tones. Wear a named outfit to recall those settings, or update it with the current ones. Garment cuts and tailored pieces belong to the character and are shared across its saved outfits.
-
-Open **Parts and surface details** under Properties. With a part selected, apply a size change in percent, a move in centimetres, or a turn in degrees. **Build parts** attaches a new shape to the selection, or starts a separate part when the selection is empty. Duplicate, mirror and remove act on the entire selected branch.
-
-**Material and roles** sets the colour, finish, clothing region and movement role of a geometric part. In Studio colour, try fur, scales, satin or metal. **Surface markings** paints bands, spots, rosettes, countershading, reticulation or marbling. Adjust their colour, spacing, coverage and angle. Clear the selection to paint eligible body regions together. **Shared skin** blends neighbouring organic parts with a common tint, texture and softness. Select a sweep, cage or plate to seat it on its parent or release it.
-
-**Face marks** adds freckles, beauty marks, scars, makeup and paint to an adult. On a built-in head or traced face, fit movable eyes from the face paint or adjust their colour, proportions and placement. Fit attached accessory pieces to a shared pivot and set their clearance. Style a groom on a head, grow strands along selected sweep guides, or adjust the count, curl and spread of a fitted hand. Open **Motion and poses** to preview gaze and expressions.
-
-Choose **New random creature** for a complete body from one of fourteen families. Leave the seed empty for a new draw, or enter a seed to revisit the same body and colours. Pick a family such as glider or swimmer and a Natural, Fantasy or Mixed colour range. The starting-form menu also offers Figure, Humanoid and Hybrid. Hybrids combine a creature body with a humanoid head.
-
-In **Body plan**, change the spine proportions or choose **Show drag handles** to pull the body thicker or thinner and slide a limb group along the spine. Add a leg, arm, wing, fin or tentacle group and adjust its reach, shape and placement. Tune the jaw, eyes and ears, choose a dorsal growth and fit equipment or a layered garment. **Shuffle** redraws the whole creature or one region, including equipment and worn layers. Variation strength controls the size of measurement changes. The `family`, `coat` and `skin` decks steer compatible draws. Each applied edit, shuffle or completed drag records one History entry.
-
-**Colours and coat** can generate a coat from the anatomy or apply your choice of plumage, pelt, scutes or wet skin. Adjust the palette, density, contrast and markings. On an imported creature with a saved plan, choose **Start editable copy from this plan** to rebuild the anatomy as a new character. On an adult, open **Adult wings** to fit or replace a matching pair at the shoulders.
-
-Open **Motion and poses** to choose a clip, play or pause it, scrub time and inspect the joints. The rig determines which motions are available. A winged character can fly, a swimmer can undulate and an adult can walk in a posture you choose. Fitted eyes support gaze playback and manual aiming. Faces with expression targets can blink, smile or raise their brows.
-
-To make a pose, pause on a frame or start from rest, select a joint and rotate it in degrees or move it in metres. **Show joints** lets you pick a joint in the viewport and drag its rotation or translation handles. Choose **Guide wrist** to drag a target the wrist reaches while the hand keeps its orientation, or **Choose a point on the model** to place it on the surface. **Point elbow** follows the existing bend, gives the other arms room, or points the elbow down, left, right or back, and **Elbow turn in degrees** rolls it. **Guide limb tip** drags the end of a leg or arm. **Pose together** moves the left and right limbs or every limb of that kind at once, and **Keep the other feet planted** holds the remaining feet in place; it starts on for creatures built from a plan. **Undo pose edit** steps back one drag or nudge, and **Relax joint** returns the joint to rest. Set a name and choose **Save pose**. Reopen a named pose to adjust it. On a segmented arm, bend or open the elbow, hold the arm in a carry pose during motion, or recut a pair of swept sleeves. Close the panel to return to part editing.
-
-Posture, arm edits and named poses have History entries and travel with the character file. GLBs contain the character's locomotion clips, named poses and supported facial morph targets. Gaze playback and facial controls preview those morph targets in the editor.
-
-| Phase | Scope |
-| --- | --- |
-| 1 | Viewport display, focus and panel structure |
-| 2 | Random humans |
-| 3 | Your random choices and variations |
-| 4 | Wardrobe |
-| 5 | Parts and surface details |
-| 6 | Creatures. 9-7 replaces the desktop creature generator with a port of the browser's plan builder, so a seed gives the same creature in both workshops |
-| 7 | Motion |
-| 8a | Shape tools, individual styling and armour |
-| 8b | Portraits, references, artwork and files |
-| 9-1 | Surface sculpting and branch placement |
-| 9-4 | [3D reference fitting, registered head families and studio heads](reference-parity-checklist.md) |
-| 9-6 | [Tracing, turnaround reuse and reference studies](trace-parity-checklist.md) |
-| 9-7 | [Limb IK, expressions and smooth creatures](motion-parity-checklist.md) |
-
-| # | Feature | Desktop status | Phase |
+| # | Feature | Home | Coverage |
 | --- | --- | --- | --- |
-| 1 | Resize, move or turn a part and apply the change | done | 5 |
-| 2 | Switch between Face, Build, Cloth and Spine modes and edit spine points | done | 8a |
-| 3 | Make a small reroll or reset the shape | done | 3 |
-| 4 | Adjust an adult body measurement by region | done | 2 |
-| 5 | Reroll the body, face, limbs or portrait | done | 2 |
-| 6 | Fit a character to a 3D reference | done | 9-4 |
-| 7 | Sculpt on the model by pulling its surface | done | 9-1 |
-| 8 | Draw an appendage or place a branch | done | 9-1 |
-| 9 | Protect selected parts during AI edits | done | 3 |
-| 10 | Frame the selected part or the whole character | done | 1 |
-| 11 | Switch between the current outfit and the base shape | done | 2 |
-| 12 | Try a new outfit and hairstyle and set a preference for new looks | done | 2 |
-| 13 | Adjust skin tone, eye colour and facial detail | done | 2 |
-| 14 | Style hair, fringe, brows, makeup, arm ink, eyewear, necklace, clothing, colours, designs and cast looks | done | 2, 8a, 9-3 |
-| 15 | Choose a face family or studio head | done | 9-4 |
-| 16 | Adjust an adult's posture | done | 7, 9-7 |
-| 17 | Tailor layers of clothing | done | 4, 8a, 9-3 |
-| 18 | Add freckles, scars or moles | done | 5 |
-| 19 | Apply a portrait to an adult's own head | done | 8b |
-| 20 | Mount a pair of wings on an adult; a creature's own wings now take the browser plan's membrane, ribs and colours | done | 6, 9-3, 9-7 |
-| 21 | Edit a creature's body plan with drag handles placed on the browser's spine frame and limb sockets | done | 6, 7, 9-2, 9-7 |
-| 22 | Shuffle a chosen part of a creature's plan, rebuilt with the browser's relief, ridges, joint blending, hands, feet and claws | done | 6, 9-7 |
-| 23 | Choose a creature's coat and markings, including shell whorls, nostril and ear cartilage, contour feathers and dress livery | done | 5, 6, 9-7 |
-| 24 | Match a face to portrait landmarks | done | 8b |
-| 25 | Attach rigid accessories | done | 5 |
-| 26 | Shape a face from a side portrait | done | 8b |
-| 27 | Adjust a portrait's depth | done | 8b |
-| 28 | Fit movable eyes | done | 5 |
-| 29 | Style hair with the groom tools | done | 5 |
-| 30 | Grow strands along guide curves | done | 5 |
-| 31 | Join organic surfaces | done | 5 |
-| 32 | Paint markings on a surface | done | 5 |
-| 33 | Add, duplicate, mirror or remove parts | done | 5 |
-| 34 | Reshape a part with a control cage | done | 8a |
-| 35 | Bend an elbow, recut sleeves or set a carry pose | done | 7 |
-| 36 | Adjust a hand's finger count, curl and spread | done | 5 |
-| 37 | Seat a surface on its parent or release it | done | 5 |
-| 38 | Grow a field of plates | done | 8a, 9-2 |
-| 39 | Repeat plates along a spine | done | 8a, 9-2 |
-| 40 | Set a part's clothing region, movement role, finish and colour | done | 5 |
-| 41 | Choose an outfit in the wardrobe | done | 4 |
-| 42 | Cut a cape, poncho, tabard or skirt | done | 4 |
-| 43 | Show, hide, overdye or reorder garment layers | done | 4 |
-| 44 | Adjust the cut of a garment | done | 4 |
-| 45 | Save, wear or update an outfit | done | 4 |
-| 46 | Choose a pose or clip, scrub time, play motion and inspect joints | done | 7, 9-7 |
-| 47 | Adjust gaze and facial expression | done | 7, 9-7 |
-| 48 | Pose individual joints | done | 7, 9-7 |
-| 49 | Switch between Studio colour, Clay and Silhouette and choose a camera angle | done | 1 |
-| 50 | Set world scale and compare character sizes | done | 8a |
-| 51 | Write a brief for an AI variation | done | 3 |
-| 52 | Set a variation range, give direction cues and pin choices | done | 3 |
-| 53 | Build decks of your own random choices | done | 3 |
-| 54 | Replay a direction from its code | done | 3 |
-| 55 | Mark a location on the model | done | 8a |
-| 56 | Add visual references | done | 3 |
-| 57 | Request and apply painted edits | done | 9-5 |
-| 58 | Refine a proposal, compare it or keep an alternate | done | 9-5 |
-| 59 | Inspect a game export | done | 9-5 |
-| 60 | Generate a starting form by archetype, colouring and family, dealt from the browser's family deck and biomes | done | 2, 6, 9-7 |
-| 61 | Trace artwork manually to build a character | done | 8b, 9-6 |
-| 62 | Reuse a turnaround on other regions | done | 8b, 9-6 |
-| 63 | Save and open form files and choose export options | done | 8b |
-| 64 | Graft a part from a saved form | done | 8a, 9-2 |
-| 65 | Save and revisit variations and alternates | done | 8b |
-| 66 | Open reference studies | done | 8b, 9-6 |
+| 1 | Resize, move or turn a part and apply the change | Tool rail Move/Rotate/Scale; exact values in Inspector › Part › Transform | `qa` |
+| 2 | Switch between Face, Build, Cloth and Spine modes and edit spine points | Inspector › Part › Shape segmented control; points drag in the viewport | `qa:character` |
+| 3 | Make a small reroll or reset the shape | Selection chip › Nudge opens the controls (Apply / Reset) | `qa` |
+| 4 | Adjust an adult body measurement by region | Draft › Inspector › Body › Anatomy (region, measurement, reroll region) | `qa:adult` |
+| 5 | Reroll the body, face, limbs or portrait | Creature deck › Shuffle body › Scope; Adult › Body › Anatomy › Reroll region; Portrait › Variations | `qa:character`, `qa:adult`, `qa:portraits` |
+| 6 | Fit a character to a 3D reference | Refine › Refs › Fit to reference: Quick fit, or the Fitting room dialog (see 6a–6c) | `qa:reference-parity` |
+| 7 | Sculpt on the model by pulling its surface | Tool rail › Pull (P); Sculpt skin (Shift+P) for connected adult regions (see 7a–7b) | `qa:character` |
+| 8 | Draw an appendage or place a branch | Tool rail › Draw (D) and Place (A), options in the Tool section (see 8a–8b) | `qa:character` |
+| 9 | Protect selected parts during AI edits | Selection chip › Keep shape lock; lock column in the outliner | `qa`, `qa:agent-drafts` |
+| 10 | Frame the selected part or the whole character | Viewport HUD › Camera › Focus view (F), Escape clears | `qa`, `qa:agent-drafts` |
+| 11 | Switch between the current outfit and the base shape | Refine › Wear header toggle; Shift+B | `qa:adult` |
+| 12 | Try a new outfit and hairstyle and set a preference for new looks | TRY NEW LOOK action (human) with lean menu | `qa:adult` |
+| 13 | Adjust skin tone, eye colour and facial detail | Refine › Face › Appearance | `qa:adult` |
+| 14 | Style hair, fringe, brows, makeup, arm ink, eyewear, necklace, clothing, colours, designs and cast looks | Refine › Hair and Wear › Styling (Individual styling or cast look); Wear › Character artwork (see 14a–14b) | `qa:character` |
+| 15 | Choose a face family or studio head | Refine › Face › Face family; Head from a mesh family opens the Fitting room (see 15a) | `qa:reference-parity` |
+| 16 | Adjust an adult's posture | Test › Inspector › Pose › Posture | `qa:character` |
+| 17 | Tailor layers of clothing | Refine › Wear › Tailored pieces (drill-in), starting from an armour set or the clothing colour (see 17a–17b) | `qa:character` |
+| 18 | Add freckles, scars or moles | Refine › Face › Face marks | `qa:character` |
+| 19 | Apply a portrait to an adult's own head | Refine › Refs › Portrait → Portrait workbench | `qa:portraits` |
+| 20 | Mount a pair of wings on an adult; a creature's own wings now take the browser plan's membrane, ribs and colours | + LIMBS action menu › Adult wings or Wings; creature wing membrane, ribs and colours in Body plan › Wings (see 20a) | `qa:character` |
+| 21 | Edit a creature's body plan with drag handles placed on the browser's spine frame and limb sockets | In Draft, hover the body or open Body plan to show handles. Press H in any editing stage. See 21a and Inspector › Body plan | `qa:character` |
+| 22 | Shuffle a chosen part of a creature's plan, rebuilt with the browser's relief, ridges, joint blending, hands, feet and claws | SHUFFLE scope menu; selection chip › Shuffle region | `qa:character` |
+| 23 | Choose a creature's coat and markings, including shell whorls, nostril and ear cartilage, contour feathers and dress livery | Refine › Surface › Coat; GENERATE COAT action (see 23a) | `qa:character` |
+| 24 | Match a face to portrait landmarks | Portrait workbench › Landmarks | `qa:portraits` |
+| 25 | Attach rigid accessories | Inspector › Part › Accessories (pivot, clearance) | `qa:character` |
+| 26 | Shape a face from a side portrait | Portrait workbench › Profile trace | `qa:portraits` |
+| 27 | Adjust a portrait's depth | Portrait workbench › Depth map and strength | `qa:portraits` |
+| 28 | Fit movable eyes | Refine › Face › Eyes | `qa:character` |
+| 29 | Style hair with the groom tools | Refine › Hair › Groom | `qa:character` |
+| 30 | Grow strands along guide curves | Refine › Hair › Strands (on a selected sweep) | `qa:character` |
+| 31 | Join organic surfaces | Refine › Surface › Shared skin | `qa:character` |
+| 32 | Paint markings on a surface | Refine › Surface › Markings | `qa:character` |
+| 33 | Add, duplicate, mirror or remove parts | Selection chip; outliner context menu; Part › Build parts | `qa` |
+| 34 | Reshape a part with a control cage | Tool rail › Cage (K); face operations in the chip | `qa:character` |
+| 35 | Bend an elbow, recut sleeves or set a carry pose | Test › Pose › Arms | `qa:character` |
+| 36 | Adjust a hand's finger count, curl and spread | Inspector › Part › Hand (appears when a hand is selected) | `qa:character` |
+| 37 | Seat a surface on its parent or release it | Selection chip › Seat / Release | `qa:character` |
+| 38 | Grow a field of plates | Inspector › Part › Spine plates › Plate field (drill-in) (see 38a–38b) | `qa:character` |
+| 39 | Repeat plates along a spine | Inspector › Part › Spine plates › Repeat plates (see 39a) | `qa:character` |
+| 40 | Set a part's clothing region, movement role, finish and colour | Refine › Surface › Material and role | `qa:character` |
+| 41 | Choose an outfit in the wardrobe | Refine › Wear › Outfit | `qa:adult` |
+| 42 | Cut a cape, poncho, tabard or skirt | Selection chip › Cut garment here; Wear › Garments | `qa:adult`, `qa:window-shell` |
+| 43 | Show, hide, overdye or reorder garment layers | Refine › Wear › Layers (reorderable list) | `qa:adult`, `qa:window-shell` |
+| 44 | Adjust the cut of a garment | Wear › Layers › layer drill-in | `qa:adult`, `qa:window-shell` |
+| 45 | Save, wear or update an outfit | Refine › Wear › Saved outfits | `qa:adult` |
+| 46 | Choose a pose or clip, scrub time, play motion and inspect joints | Test transport bar (Space) + Inspector › Motion | `qa:character` |
+| 47 | Adjust gaze and facial expression | Test › Inspector › Face (gaze pad, expression sliders) | `qa:character` |
+| 48 | Pose individual joints | Test › Pose › Joint with joint gizmos (J) and exact values; Pose › Guide for wrist and limb-tip targets (see 48a–48d) | `qa:character` |
+| 49 | Switch between Studio colour, Clay and Silhouette and choose a camera angle | Viewport HUD (V, 1-5, see 49a) | `qa:character` |
+| 50 | Set world scale and compare character sizes | Viewport HUD › Scale chip popover | `qa:character` |
+| 51 | Write a brief for an AI variation | Console prompt / chat drawer; Variation › Ask agent | `qa:art`, `qa:agent-drafts` |
+| 52 | Set a variation range, give direction cues and pin choices | Draft › Inspector › Variation | `qa:window-shell` |
+| 53 | Build decks of your own random choices | Variation › Decks (drill-in editor) | `qa:window-shell` |
+| 54 | Replay a direction from its code | Variation › Direction code; palette › Replay direction | `qa:window-shell` |
+| 55 | Mark a location on the model | Tool rail › Mark (M) | `qa:character` |
+| 56 | Add visual references | Refine › Refs › Pictures (drop zone, role) | `qa:character` |
+| 57 | Request and apply painted edits | REQUEST ARTWORK split button (kind menu) → brief in chat; selection chip › Painted edit; reply arrives in the draft bar (see 57a–57c) | `qa:art` |
+| 58 | Refine a proposal, compare it or keep an alternate | Draft bar › Adjust, Compare (hold B), ⋯ Keep as alternate, Earlier proposals, Export or Import refinement (see 58a–58b) | `qa:art`, `qa:agent-drafts` |
+| 59 | Inspect a game export | Export bay (renders + metrics); Proposal export review for a pending draft (see 59a) | `qa:review`, `qa:player` |
+| 60 | Generate a starting form by archetype, colouring and family, dealt from the browser's family deck and biomes | Start launchpad cards; the creature drawer adds Biome (see 60a) | `qa:character` |
+| 61 | Trace artwork manually to build a character | Launchpad › Trace from artwork → Trace workbench (see 61a–61f) | `qa:portraits` |
+| 62 | Reuse a turnaround on other regions | Trace workbench / Refs › Trace › Reuse turnaround (see 62a) | `qa:portraits` |
+| 63 | Save and open form files and choose export options | Character switcher › Save/Open; Export inspector | `qa:character`, `qa:player` |
+| 64 | Graft a part from a saved form | Part › Part tools › Build parts › Graft drill-in; outliner context menu (see 64a–64b) | `qa:character` |
+| 65 | Save and revisit variations and alternates | Character switcher › Variations and alternates; draft bar ⋯ Keep (see 65a) | `qa:art` |
+| 66 | Open reference studies | Start launchpad › Starters and studies (see 66a–66b) | `qa:portraits` |
+| 6a | Load a mesh or installed example, set units and orientation, compare side by side, with a wipe, an overlay or a deviation map | Fitting room › Alignment and comparison view | `qa:reference-parity` |
+| 6b | Fit measurements and local contours for the whole body or a region; set stature and rest the arms at the reference angle; undo a step or start over | Fitting room › Fit shape; Apply to character records one History edit | `qa:reference-parity` |
+| 6c | On an isolated head, mark eyes and chin, hide parts that are not skin, fit skin or features, match proportions or one feature | Fitting room › Head measurements | `qa:reference-parity` |
+| 7a | Sculpt skin across connected adult regions, with reach, mirroring, screen-plane or normal drags | Tool rail › Pull › Sculpt skin (Shift+P); Tool section | `qa:parity-details` |
+| 7b | Soften earlier skin corrections; remove all surface corrections | Tool section › Soften corrections; Part › Skin corrections › Remove surface corrections (danger outline, undoable) | `qa:parity-details`, `test:ui` |
+| 8a | Choose the appendage kind, radius and colour, and mirror its twin | Tool section while Draw is active | `qa:character` |
+| 8b | Place a branch between picked anchors, as a copy or a move, with size, turn axis, angle, seating depth and matched height | Tool rail › Place (A); options in the Tool section; the viewport shows the source anchor in cyan until the second click | `test:ui` (core-shape, with stubbed surface hits) |
+| 14a | Wider individual styling: haircut, beard, jewellery, and separate main and secondary cloth designs | Refine › Wear › Styling; Refine › Hair | `qa:character` |
+| 14b | Character artwork: the original figure and its compatible garments; a studio head that supplies the hair or leaves it editable | Wear › Character artwork; Face › Face family › studio head options | `qa:reference-parity` |
+| 15a | Transfer a head from a mesh family's neutral and member as measurements, a fine layer, or both; remove the fine layer | Fitting room › Head from a mesh family, reached from Face › Face family | `qa:reference-parity` |
+| 17a | Start tailoring from the current clothing colour or one of four armour sets; order up to twelve pieces, such as boots before trousers | Wear › Tailored pieces drill-in: armour set Select, reorderable piece list | `qa:character` |
+| 17b | Cuirass device, heavier plates on one shoulder, mantle shoulder and clasp, knee-length layered skirt cuts | Tailored layer drill-in | `test:ui` (families) |
+| 20a | Creature wings with plan membrane, ribs and colours; adult wings follow both shoulder blades | Body plan › Wings; Wear › Adult wings | `qa:character`, `qa:parity-details` (live preview and release) |
+| 21a | Handles on the spine frame and limb sockets: diamonds for girth, rounds to slide a limb group, a live preview while held, Escape cancels, arrow keys nudge | Viewport handles and edge-on hint. H toggles visibility while the Viewport has focus | `qa:character`, `qa:parity-details` |
+| 23a | Coat patterns from the plan builder: shell whorls, nostril and ear cartilage, contour feathers, dress livery | Refine › Surface › Coat; Body plan › Head, Back growth and Worn layers | `test:ui` (families), `qa:character` |
+| 38a | Plate field layout: rows, columns, face, colour, crest height, overlap, relief, start and end along the spine, wrap, tip direction; reroll layout or tips; update the field | Spine plates › Plate field drill-in | `test:ui` (core-shape), `qa:character` |
+| 38b | Reroll one plate's tip and pin it; unpin it | Selection chip on a plate › Reroll this tip; Spine plates › Individual tip | `test:ui` (core-shape) |
+| 39a | Refit a saved field to an altered carrier (also on a carrier point drag); repeat scutes at a width in centimetres; wear plates only with this outfit; armour colour | Spine plates › Refit to spine and Repeat plates | `qa:parity-details`, `test:ui` (core-shape) |
+| 48a | Guide wrist: drag a target the wrist reaches while the hand keeps its orientation, or choose a point on the model | Test › Pose › Guide (W); target handle in the viewport | `qa:parity-details`, `test:port` (limb-pose orientation) |
+| 48b | Guide limb tip: drag the end of a leg or arm | Test › Pose › Guide (T); target handle in the viewport | `qa:parity-details` |
+| 48c | Point elbow (existing bend, room for other arms, floor, left, right, back) and elbow turn in degrees | Pose › Guide › Point elbow Select and Elbow turn NumberInput | `test:ui` (core-motion) |
+| 48d | Pose together (left and right, or every limb of a kind), keep the other feet planted, undo one pose edit, relax a joint | Pose › Guide switches; Pose › Joint › Undo pose edit and Relax joint | `test:ui` (core-motion) |
+| 49a | Portrait camera angle, a head-and-shoulders view | View toolbar camera; key 5 | `qa:character`, `qa:agent-drafts` |
+| 57a | Painted edit on a selected part: repaint its region, redesign the part, fit an open or closed garment over it | REQUEST ARTWORK kind menu; selection chip › Painted edit | `test:ui` (collaboration requests), `qa:art`, `qa:window-shell` |
+| 57b | On a calibrated head: revise the portrait from its source art, fit a clean scalp under the hair | REQUEST ARTWORK kind menu (shown for a calibrated head) | `qa:parity-details` (calibrated head briefs and source sheet), `qa:art` (portrait apply lifecycle) |
+| 57c | Design a whole character; capture measured views; add an optional trace map; save an offline brief and import its artwork later | Brief composer in the chat drawer; Save brief and Import artwork in its ⋯ menu (files, yours only) | `test:ui` (collaboration), `qa:art` |
+| 58a | Preview or restore an earlier proposal in the same refinement chain | Draft bar ⋯ › Earlier proposals (Show previous, Show latest, Restore this proposal) | `test:ui` (collaboration) |
+| 58b | Request a refinement with measured differences and paired views; export or import a refinement file | Draft bar › Adjust; ⋯ › Export refinement, Import refinement (files, yours only) | `qa:parity-details` (export), `test:ui` (collaboration import and request), `qa:art` |
+| 59a | Compare a proposal's game export with the earlier export at rest and in motion; garment coverage by view | Proposal export review view | `qa:parity-details`, `qa:review` |
+| 60a | Creatures dealt from the plan builder's family deck and biomes, so a seed gives the same creature everywhere | Launchpad creature drawer › Family and Biome; seed field | `qa:character` |
+| 61a | Trace on a registered or imported four-view sheet, with a dashed height guide and a subject height | Trace workbench › Sheet and outlines (Undo point, Clear outlines) | `qa:portraits` |
+| 61b | Curved centreline from matched points; use the whole silhouette when outlines are empty | Trace workbench › Region shape (Rounded loft, Solid hull, Thin membrane, Curved centreline) | `qa:parity-details` (matched marks), `test:ui` (core-shape empty silhouette) |
+| 61c | Trace another region and attach it to the selected region | Refs › Trace › Trace another region → Trace workbench | `qa:portraits` |
+| 61d | On a traced head, mark five facial landmarks or match a feature in both views for a depth point | Trace workbench › Head (Mark facial landmarks, Match front and profile) | `qa:art` |
+| 61e | Fit a whole biped; build, import or save a part map | Trace workbench › Part map | `test:ui` (core-shape), `qa:art` |
+| 61f | Ask the paired agent to fit separate parts, with optional steering | Trace workbench › Fit with agent; the reply fills the part map as an amber draft | `test:ui` (core-shape), `qa:art` |
+| 62a | Reuse a turnaround with chosen regions and a sheet. Choose matching edges and direction when tracing a membrane | Refs › Trace › Reuse turnaround and Trace another region › Thin membrane | `qa:portraits`, `test:ui` (core-shape fields and repaint request) |
+| 64a | Graft from a project character, a shelf component or a saved character file | Graft drill-in › Source Combobox (Project characters, Shelf components, From a file) | `qa:agent-drafts` (shelf), `test:ui` (project and file donors) |
+| 64b | Attach the donor branch, replace the part or its whole branch, wear it in the current outfit, recut its garment pattern | Build parts › Graft › Attachment | `test:ui` (core-shape), `qa:character` |
+| 65a | Compare a saved alternate with the open character, or remove it | Character switcher › Variations and alternates › Compare, Remove (Alert Dialog) | `qa:portraits` |
+| 66a | Study catalogue: body scan studies, the measured torso, editable body fits, the head scan study, and example forms; each opens with its display mode and camera | Launchpad › Starters and studies, grouped as Studies and Example forms | `qa:parity-details` (52 catalogue entries), `qa:portraits`; skip when optional assets are absent |
+| 66b | View the original scan; compare the measured torso with a rigged reference; open a study or its fitting comparison from the command line | Study card ⋯ menu; the comparison opens in its own window; a command-line study opens on the launchpad, and a 3D comparison opens the Fitting room | `qa:parity-details` (bundled command-line study); skip when optional assets are absent |
 
-### Checking surface edits
+## Coverage limits
 
-Run `qa:character` in `apps/desktop` against the packaged app when changing surface controls, rendering or character save files. It drives each of the twelve edits, captures the viewport before and after, and reopens the saved characters in a fresh project. On an RTX 5070 Ti the surface-edit sequence took about 2 minutes 34 seconds on first launch and on repeat. Reopening and checking the two studies added about 12 seconds. The screenshots and contact sheet are in `.reference-cache/phase5/`.
+All matrix rows have a gate. The packaged details runner checks the study
+catalogue and command-line launch. For optional torso and head scans the local
+package printed “skipped: asset absent”. The human checks below require the
+person.
 
-The same run checks paired adult wings, creature starting families, drag handles, limb editing, scoped shuffles and coat generation. It reopens the saved winged adult and creature in a fresh project. The before and after images and the contact sheet in `.reference-cache/phase6/` include eight consecutive full-creature draws at default settings (seeds 0 through 7). On an RTX 5070 Ti the creature sequence takes about three minutes.
+The retired browser comparisons remain available as historical checklists for
+[shape](shape-parity-checklist.md), [fields](field-parity-checklist.md),
+[style](style-parity-checklist.md), [motion](motion-parity-checklist.md),
+[proposals](proposal-parity-checklist.md) and [tracing](trace-parity-checklist.md).
+The maintained [Fitting room comparison](reference-parity-checklist.md)
+runs against the packaged app and uses bundled fixtures when optional meshes
+are absent.
 
-### Checking motion
+## Run the gates locally
 
-Run the packaged `qa:character` check after changing the rig, animation tracks or motion controls. It compares three paused frames from a walking adult and a flying creature, checks gaze and expression changes on a fitted portrait, and exercises arm edits and joint posing. It reopens the saved poses in a fresh project and inspects the animation channels in both exported GLBs. The motion editing sequence took 2 minutes 2 seconds on the first run and 2 minutes 4 seconds on repeat on an RTX 5070 Ti. Screenshots and the contact sheet are in `.reference-cache/phase7/`.
+Package the desktop into an OS temporary directory with
+`pnpm --filter @irudd/desktop package --out <directory>`. In the commands below,
+use `pnpm --filter @irudd/desktop` before the script name. Use a visible
+workshop window, a usable hardware GPU and an isolated state directory for
+measurements. Each QA runner launches its own project and state.
 
-Build both workshops and run `pnpm --filter @irudd/desktop qa:motion-parity` after changing joint guiding, expressions or creature plan surfaces. It drags wrist and limb-tip targets with real pointer events in Chrome and Electron, sets the same elbow, scope and planting choices in both, compares expression and gaze crops of a portrait and the adult, and renders six creature plan bodies in Clay. It then renders every creature family at seed 33 from one camera in both workshops and requires matching body vertex counts and whole-creature bounds. It saves an IK pose, checks its History entry and reopens it in a fresh project. Append `wrist`, `courier`, `tip`, `save`, `face` or `smooth` for a focused run. The paired images and contact sheet are written to `.reference-cache/phase9-7/`. [Behaviour checklist and screenshot filenames](motion-parity-checklist.md)
+| Script | Arguments | When to run |
+| --- | --- | --- |
+| `qa` | `--executable <exe>` | Core selections, editing, author history and file behavior |
+| `qa:character`, `qa:adult` | `--executable <exe>` | Shape, family, anatomy, motion, wardrobe and portable-character changes |
+| `qa:portraits` | `--executable <exe>` | Portrait fitting, depth, studies and alternates |
+| `qa:reference-parity` | `--executable <exe>` | Browser and desktop fitting geometry, measurements, reuse and attribution |
+| `qa:parity-details` | `--executable <exe>` | Full parity gate for contextual drags, studies, portrait briefs, traces and refinement exports |
+| `qa:clutter` | `<main-exe> <branch-exe>` | Changes to the controls visible by default |
+| `qa:art` | `--packaged <bundle-directory>` | Brief transport, image import and the proposal lifecycle |
+| `qa:review` | `--packaged <bundle-directory>` | Offscreen render comparisons, export formats and wardrobe scenes |
+| `qa:player` | `--packaged <exe>` | GLB player, project export or Library changes |
+| `qa:window-shell`, `qa:viewport`, `qa:agent-drafts` | `<exe> <temporary-output>` | Shell, capture, live session or draft review changes |
+| `qa:design-system` | Build desktop first. Set `IRUDD_QA_VISIBLE=1`. | Tokens, keyboard behavior, fonts, reduced motion or CSP changes |
+| `test:ui` | Desktop workspace | Named controls, agent requests, keyboard interaction and renderer state |
+| `gate:fitting-ui` | Desktop workspace | Staged fitting and transfer across reference meshes, run when changing either workflow |
 
-### Shape tools and styling
+## Control counts and contrast
 
-Open **Properties** and expand **Shape tools**. Face and Build change figure proportions. Cloth adjusts the folds and opening of a sweep or the cut of a garment. Select a swept part or control cage to drag its points. Cage faces support inset, extrusion, crease and tunnel operations.
+Run `pnpm --filter @irudd/desktop qa:clutter <main-exe> <branch-exe>`
+at 1440 × 900. Both packages use the shared Playwright query in
+[window-controls.ts](../apps/desktop/scripts/window-controls.ts). It counts
+visible, enabled controls by their clipped and hit-tested boxes. Native
+disclosures and links count. The stage rail, inspector tabs, outliner,
+toolbars, timeline and viewport handles each count as a composite. The runner
+checks total counts against half of main, rounded down.
+Structural regions with negative `tabindex` are focus destinations and are
+excluded. Actual controls in roving groups remain eligible to be grouped.
 
-Use **Pull** to shape one part, or **Sculpt skin** to brush across connected regions of an adult. Adjust the reach in centimetres and choose whether to mirror the stroke. Drag in the screen plane or use **Normal** and drag up to raise or down to indent. **Soften corrections** reduces earlier skin edits under the brush. **Remove surface corrections** restores the measured adult surface.
+Main at `14397b2` uses one editor view, so its count applies to each stage.
+Every fixture has the same part selected on both builds. The fixtures and
+generated seed are the same across builds.
 
-In **Draw**, choose a horn, tail, fin or walking limb, set its radius and colour, then drag outward from the model. Mirroring adds its twin on the opposite side. In **Place branch**, pick an anchor on the selected branch or one of its children, then click its destination. With the selection cleared, the first click chooses the source. Choose **Copy branch** or **Move branch** and adjust size, turn axis, angle and seating depth before the second click.
+| View | Feline Worker | Adult, seed 4242 | Creature, seed 4242 |
+| --- | ---: | ---: | ---: |
+| Start | 40 → 16 | 38 → 16 | 40 → 16 |
+| Draft | 40 → 18 | 38 → 18 | 40 → 17 |
+| Refine | 40 → 18 | 38 → 18 | 40 → 18 |
+| Test | 40 → 18 | 38 → 18 | 40 → 18 |
+| Export | 40 → 18 | 38 → 18 | 40 → 18 |
 
-In Mark mode, click to place a named location. Enter the same name on the same part to move it. Under **Spine plates**, grow a field of editable horn cages on a sweep. Select the carrier or a plate to adjust the field or reroll its layout and tips. Dragging a carrier spine point refits the field in the same History entry. **Refit to spine** seats a saved field on an altered carrier. Rerolling one tip pins its shape until you unpin it. **Repeat plates** fits scutes to painted carriers and can equip rigid armour in the active outfit.
+The caps are 20, 19 and 20. Refine opens Parts on demand once a part is
+selected. Draft groups its body settings and shows handles on hover, while
+Body plan is open or with **H**. Clip selection sits in the transport. Export
+keeps its preset beside Export GLB and puts advanced settings in Game export.
 
-**World scale** measures the visible character in metres. Pin a height, switch characters or set a new height to see both figures at the same scale. Under **Graft a saved part**, select the destination and choose a project character, component from the shelf or saved character file. Choose a donor branch and attach it, replace the selected part or its whole branch, wear it in the current outfit or recut its garment pattern. Adult regions carry their donor's measurements, skin and sculpt corrections.
+On the RTX 5070 Ti at device scale 1, axe reported zero contrast violations
+across the stages, chat, command palette and the live draft. Axe flagged
+composited backgrounds for manual review. Pixel samples of the character
+actions control matched the edge and focus tokens at 3.74:1 and 11.97:1.
+The three fixtures had zero animations after each reduced-motion stage switch,
+zero external renderer requests and zero CSP violations in the audit.
 
-Armour layers support fit and finish controls. The browser's embossed devices, asymmetric armour variants and specialised cuts remain open.
+To reproduce the README frame, run `qa:agent-drafts <exe> <temporary-output> wing-highlight`.
+It captures the Glider body plan at seed 4242, revision 1, in Colour at
+Three-quarter and 1440 × 900. Quill’s amber wings show the pending length edit
+beside the person’s request in chat. The capture took 50.44 seconds and exited 0.
 
-The packaged `qa:character` check uses real pointer strokes and control-point drags, compares the rendered results, undoes and redoes a plate arrangement, and reopens the saved studies in a fresh project. The shape sequence took 3 minutes 19 seconds on the first run and 3 minutes 11 seconds on repeat on an RTX 5070 Ti. Its before and after images and contact sheet are in `.reference-cache/phase8a/`.
+Before integration, run `pnpm check`, `pnpm check:comments` and `pnpm test:port`
+at the root. Also run desktop `typecheck`, `test` and `test:ui`, the workshop,
+MCP and CLI package tests, and the MCP gates `gate:clients`, `gate:steering`,
+`gate:session`, `gate:native`, `gate:auto` and `gate:art`. Native exercises
+use signed-in Claude Code and Codex clients.
 
-Build the browser workshop with `pnpm build`, then build the desktop app with `pnpm --filter @irudd/desktop build`. Run `pnpm --filter @irudd/desktop qa:shape-parity` after changing surface pulls, connected adult skin, appendages or branch placement. It uses hardware WebGL in Chrome and Electron, exercises matched pointer gestures on the same character and checks one-step undo, redo and character-file reopening. Its before-and-after comparisons use fixed cameras and magnify the most changed area in each render. Find the comparisons and contact sheet in `.reference-cache/phase9-1/`. On the conductor, changing the jaw moved vertices by 15.6 mm, changing body mass moved them by 57.3 mm and dragging a cape corner moved them by 120 mm in both workshops. Repeating four rows of three plates added twelve visible scutes to the forearm. The repeated plate width is adjustable in centimetres. Plates mounted on a painted sweep refit to the carrier and pick up its paint when moved.
+Set `IRUDD_SESSION_GATE_LONG_WAIT=1` to test a CLI wait across the full host
+timeout. The native gate uses three fresh Haiku sessions and one Codex session.
+It publishes a 64 × 64 PNG and stops each client once it observes the expected
+wait behavior. The clients gate limits `tools/list` to 64 KiB and generated
+instructions to 2,000 bytes.
 
-For a focused GPU check, append a group name such as `mirroredAttachments` to the QA command. This group catches a mirrored appendage attaching to the wrong forearm. On an RTX 5070 Ti the exercise took 46 seconds cold and 45 seconds warm (59 and 65 seconds including startup and reopening). [Behavior checklist and screenshot filenames](shape-parity-checklist.md)
+| MCP gate | What it catches and when to run it |
+| --- | --- |
+| `gate:clients` | Tool discovery, document read and edit contracts, imports and CLI interoperability after schema or client changes |
+| `gate:steering` | Message routing, inbox acknowledgement and session playback after steering or handoff changes |
+| `gate:session` | Session reads, actions and wait cursors after shared-session changes |
+| `gate:native` | Native Claude Code and Codex tool discovery, waits and captures after guide or protocol changes |
+| `gate:auto` | Client discovery and automatic pairing after installer or bootstrap changes |
+| `gate:art` | Briefs, submissions and artwork capabilities after art transport or proposal changes |
 
-The creature workshop's **Body plan** section has drag handles for girth and limb placement. Drag a diamond to reshape a cross section or a round handle to slide a limb group. The viewport previews the edit while the pointer is held. Escape cancels it.
+The merged MCP check verifies `read_document` with `partId`, including alongside
+`detail: "full"`. On the seed-4242 adult, a full document with 52 parts was
+62,597 characters. A scoped read returned the same part and document stamp
+in 971 characters.
 
-Run `pnpm --filter @irudd/desktop qa:field-parity` for the matching plate, graft and spine-handle exercises. The paired images and contact sheet are written to `.reference-cache/phase9-2/`. Append `shelf` to check that all thirteen donor components load and a graft survives reopening. This took 49 seconds on the first run and 64 seconds on repeat on an RTX 5070 Ti. [Behaviour checklist and screenshot filenames](field-parity-checklist.md)
+## Local timing samples
 
-### Adult styling and tailoring
+Times are wall seconds with the command exit code in parentheses. First and
+repeat are the initial and warm cleanup samples on Windows with an RTX 5070 Ti.
+After merge records the final result for each command. The packaged gates use
+separate projects and real rendering. Concurrent runs share the GPU. The
+reference gate builds and fits generated fixtures, runs 67 paired browser
+and desktop comparisons, and reopens saved results. Run that gate when
+changing fitting, reference inputs or studio-head export.
 
-In **Individual styling**, choose a haircut, fringe, brow shape, beard, makeup, jewellery or other accessory. The two cloth design controls apply independently to the main and secondary fabric. **Character artwork** offers the original figure and its compatible garments. **Studio Rain** can supply the hair or leave the hairstyle and accessories editable.
+| Command | First | Repeat | After merge |
+| --- | ---: | ---: | ---: |
+| `check` | 29.06 (0) | 28.04 (0) | 32.47 (0) |
+| `check:comments` | 6.04 (0) | 2.79 (0) | 9.02 (0) |
+| `test:port` | 38.76 (0) | 48.46 (0) | 68.96 (0) |
+| Desktop `typecheck` | 60.80 (0) | 12.85 (0) | 31.85 (0) |
+| Desktop `test` | 23.54 (0) | 14.99 (0) | 26.70 (0) |
+| Desktop `test:ui` | 84.51 (0) | 103.87 (0) | 111.04 (0) |
+| `qa` | 45.55 (0) | 66.28 (0) | 88.52 (0) |
+| `qa:character` | 353.32 (0) | 256.56 (1) | 507.19 (0) |
+| `qa:adult` | 250.75 (0) | 222.63 (0) | 184.77 (0) |
+| `qa:portraits` | 119.89 (0) | 138.69 (1) | 109.11 (0) |
+| `qa:art` | 229.39 (0) | 228.01 (0) | 223.64 (0) |
+| `qa:review` | 253.37 (0) | 222.48 (0) | 224.52 (0) |
+| `qa:player` | 19.62 (0) | 36.44 (0) | 53.25 (0) |
+| `qa:design-system` | 1.86 (0) | 2.83 (0) | 2.32 (0) |
+| `qa:window-shell` | 135.90 (0) | 100.16 (0) | 159.78 (0) |
+| `qa:viewport` | 71.16 (0) | 74.11 (0) | 62.58 (0) |
+| `qa:agent-drafts` | 121.59 (0) | 105.34 (0) | 112.39 (0) |
+| `qa:reference-parity` | 832.23 (0) | 644.76 (0) | 760.56 (0) |
+| Workshop `test` | 7.30 (0) | 6.76 (0) | 13.94 (0) |
+| MCP `test` | 2.01 (0) | 2.14 (0) | 3.05 (0) |
+| CLI `test` | 1.95 (0) | 1.97 (0) | 3.43 (0) |
+| `gate:clients` | 10.78 (0) | 7.50 (0) | 36.77 (0) |
+| `gate:steering` | 19.84 (0) | 19.64 (0) | 74.42 (0) |
+| `gate:session` | 10.30 (0) | 9.89 (0) | 20.29 (0) |
+| `gate:native` | 39.73 (0) | 38.27 (0) | 80.89 (0) |
+| `gate:auto` | 3.70 (0) | 2.36 (0) | 2.86 (0) |
+| `gate:art` | 14.05 (0) | 16.43 (0) | 21.01 (0) |
 
-In **Tailored outfit**, start from the current clothing colour or choose one of the four armour sets. Add up to twelve pieces. Move boots before trousers to tuck their shafts underneath. Choose a device on the cuirass, fit heavier plates on one shoulder, or change a travelling mantle's shoulder and clasp. Layered adult skirt cuts fall to the knees. Paired wings follow both shoulder blades when the adult's build changes.
+The initial merged CLI test and `test:port` runs failed on stale `show` and
+guide text expectations. Their failed times were 3.15, 35.07 and 24.61 seconds.
+The initial Viewport run failed after 50.88 seconds because the restored GPU
+frame differed by 28 amber pixels. The rerun checks that the overlay restores
+the baseline within a small pixel tolerance and still produces a clearly
+visible change when shown. The highlight capture took 35.28 seconds and
+the merged package took 11.37 seconds. Both exited 0.
 
-Run `pnpm --filter @irudd/desktop qa:style-parity` after changing these catalogues, cuts or mount geometry. It applies the same edits to seeded adults in Chrome and Electron, checks History, and opens the saved studies in fresh desktop projects. The paired comparisons and contact sheet are in `.reference-cache/phase9-3/`. Set `IRUDD_STYLE_GROUP` to a group such as `hair`, `tailor-cuirass` or `shape` for a focused run. [Styling and tailoring checklist](style-parity-checklist.md).
+## Review verification timing
 
-### Portraits, artwork and files
+Times are wall seconds with exit codes in parentheses. The first review run
+starts the local gate after the first review package build. The latest run
+reuses the worktree and records the last attempt. Several concurrent runs
+competed for CPU and GPU time and hit timeouts. A dash means that the same
+command was measured once in this review.
 
-Open **Portraits and references** on an editable adult and choose **Fit 3D reference**. Load a local mesh or an installed example, set the units and orientation, and compare the aligned surfaces side by side, with a wipe, or by their deviation. Fit measurements and local contours for the whole body or a selected region. On an isolated head, mark both eyes and the chin, hide hair or other obstructions, and fit the visible skin or individual features. Mark facial widths and angles to fit several proportions together.
+| Command | First review run | Latest review run |
+| --- | ---: | ---: |
+| `check` | 41.15 (1) | 35.61 (0) |
+| `check:comments` | 4.52 (0) | 2.45 (0) |
+| `Root test` | 304.87 (0) | 259.56 (0) |
+| `test:port` | 95.40 (0) | 36.00 (0) |
+| `Desktop typecheck` | 18.14 (0) | 24.49 (0) |
+| `Desktop test` | 21.49 (0) | 12.67 (0) |
+| `Desktop test:ui` | 88.23 (0) | 63.40 (0) |
+| `Desktop gate:fitting-ui` | 80.34 (0) | 39.81 (0) |
+| `Workshop test` | 8.66 (0) | 25.18 (0) |
+| `MCP test` | 2.49 (0) | 36.14 (0) |
+| `CLI test` | 2.42 (0) | 21.30 (0) |
+| `qa` | 166.69 (1) | 35.66 (0) |
+| `qa:character` | 266.69 (1) | 290.37 (0) |
+| `qa:adult` | 403.95 (0) | 160.53 (0) |
+| `qa:portraits` | 397.54 (0) | 116.33 (0) |
+| `qa:art` | 256.10 (0) | 414.79 (0) |
+| `qa:review` | 494.16 (0) | 362.46 (0) |
+| `qa:player` | 25.97 (0) | 41.35 (0) |
+| `qa:design-system` | 5.59 (0) | 26.91 (0) |
+| `qa:window-shell` | 43.93 (1) | 109.80 (0) |
+| `qa:viewport` | 54.99 (1) | 42.85 (0) |
+| `qa:agent-drafts` | 110.71 (1) | 140.52 (0) |
+| `qa:reference-parity` | 1317.53 (0) | 1160.18 (0) |
+| `qa:parity-details` | 15.17 (1) | 77.96 (0) |
+| `qa:clutter` | 176.74 (1) | 112.83 (0) |
+| `gate:clients` | 33.29 (0) | 68.72 (0) |
+| `gate:steering` | 71.77 (0) | 45.50 (0) |
+| `gate:session` | 23.40 (0) | 69.20 (0) |
+| `gate:native` | 66.50 (0) | 120.16 (0) |
+| `gate:auto` | 2.57 (0) | 34.18 (0) |
+| `gate:art` | 19.45 (0) | 82.74 (0) |
+| `Packaged contrast and reduced motion` | 206.65 (0) | 78.69 (0) |
+| `Desktop package` | 12.38 (0) | 11.38 (0) |
 
-To transfer a head from a mesh family, select its neutral and a reference member that share vertex and triangle order. Transfer measurements, a fine per-vertex layer, or both. Further body fitting preserves that layer. **Apply to character** records the staged changes as one History edit. Saved characters carry the resulting head independently of the reference files.
+## Human checks
 
-Build both workshops and run `pnpm --filter @irudd/desktop qa:reference-parity` after changing the fitting room or head transfer. The suite uses the same character and meshes in Chrome and Electron, compares the results, and reopens the applied fit in a fresh project. It writes the paired images and contact sheet to `.reference-cache/phase9-4/`. [Behaviour checklist and reference assets](reference-parity-checklist.md)
+### Together
 
-Use individual styling for native portrait paint. Mark the eyes and lip seam on a front picture, then optionally mark the eye, nose and lips on a right-facing profile. On a figure or traced head, mark matching points on the model and the photograph to reshape the face. Trace a profile from forehead to chin to set its silhouette. A painted head can also take a grayscale depth map with adjustable strength.
+On the person's machine, open a fresh starter and connect Claude Code or Codex.
+Have the agent read the window and wait for a message. Start a 15-minute timer.
+Keep the person in the workshop. Ask them to select a part, request a change in
+chat, watch the agent point or turn the camera, interrupt the camera, review
+the draft with **B**, and accept or request an adjustment. Have the agent wait
+again after responding. The observer counts terminal switches and records any
+moment the person cannot explain the agent's state or action. At the end ask
+“How often did you need the terminal?”, “When did you lose track of what the
+agent was doing?” and “How did this compare with your usual workflow?”
 
-Choose **Trace a new character** to draw front and profile outlines on a registered or imported four-view sheet. A dashed guide follows the pointer's height in both views. Build a rounded loft, solid hull, thin membrane or curved centreline, or leave both outlines empty to use the whole silhouette. For a centreline, click matching points from root to tip in each view; its radius tapers to a tenth at the tip. **Trace another region** attaches the result to the selected region. On a traced head, mark five facial landmarks or match a feature in front and profile to add a depth point. The same dialog fits a whole biped, builds a part map or asks the paired agent to fit separate parts. **Reuse turnaround** repaints chosen regions from another sheet without moving their geometry. In **Artwork**, request a painted edit for the selected regions. Preview a reply, compare it with the current character, ask its author for a refinement, or keep the preview as a separate alternate. Named variations and alternates appear in the project's character selector and can be saved as character files. [Artwork requests and replies](artwork.md).
+### First run
 
-With a part selected, **Painted edit** can repaint its registered region, redesign the part or fit an open or closed garment over it. On a calibrated head, revise the portrait or fit a clean scalp under its existing hair. Preview or restore an earlier proposal before accepting it. **Keep alternate** saves the proposal and returns to the original character.
-
-**Inspect proposal game export** reloads the game GLB. Compare a refinement with its preceding export at rest and in motion, and expand the coverage report to see where clothing layers changed or skin became visible. A refinement request can include the measured differences and paired views. Run `pnpm --filter @irudd/desktop qa:proposal-parity` after changing these paths. [Behaviour checklist and paired screenshots](proposal-parity-checklist.md)
-
-Open **Reference studies** to start an editable copy of any browser study, with its display mode and camera angle. When the local reference material is present, the list includes the six body scan studies, the measured torso, the six editable MHR fits and the head scan study. Body scan studies link to the original scan, and the measured torso can be compared with the rigged reference in a separate window. Start the app with `--study ID` to open a study, and add `--compare 3d` to open its linked reference in the fitting room. The desktop build converts the browser catalogue, so `node scripts/local-references.mjs` lists the files and preparation commands for both workshops. Under **Game export**, inspect rendered body and portrait views and the game's mesh, texture and rig counts. Clear **Include skeleton and motion** to export static geometry. The Workshop's save and open buttons transfer a character and its referenced project assets between projects.
-
-Build both workshops and run `pnpm --filter @irudd/desktop qa:trace-parity` after changing tracing, turnaround reuse or the study catalogue. It traces with real pointer clicks in Chrome and Electron, opens every study in both, and reopens each saved edit in a fresh project. The paired images and contact sheet are written to `.reference-cache/phase9-6/`. A complete run took 12 minutes on an RTX 5070 Ti. [Behaviour checklist and screenshot filenames](trace-parity-checklist.md)
-
-Run `qa:portraits` and `qa:art` in `apps/desktop` after changing these workflows. They drive the desktop controls, use a local paired client for artwork, and open the saved character files in fresh projects. On an RTX 5070 Ti, the portrait and file sequence took 3 minutes 45 seconds on the first run and 3 minutes 47 seconds on repeat. The 14 before-and-after pairs and their contact sheet are in `.reference-cache/phase8b/`.
-
-### Remaining parity gaps
-
-- **38 and 64**. Plate fields lack individual random tip variants. Grafting handles independent branches, while native adult rig regions depend on the source generator.
+Launch a packaged app with fresh app state for someone who has never used the
+workshop. Give only this task sentence. “Make a winged creature, give it longer
+wings, watch it fly and export a GLB.” Watch quietly and record any hesitation
+or point where progress stops. Afterwards ask “What did the big buttons do?”,
+“Where would you change the wing membrane colour?” and “What was your first
+impression of the look?” The observer records whether the GLB exists and the
+person's responses.

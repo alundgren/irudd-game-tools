@@ -20,6 +20,7 @@ import {
   type MethodParams,
   type MethodResults,
 } from "../wire/protocol.js";
+import type { ArtEvent } from "../wire/art.js";
 import type { SteerEvent } from "../wire/steering.js";
 import { Steering } from "../steering/service.js";
 import { SteeringStore } from "../steering/store.js";
@@ -41,6 +42,7 @@ import { Art, ArtError, type ArtCut, type ArtTranslator } from "../art/service.j
 import { ArtRoutes } from "../art/dispatch.js";
 import { ArtStore } from "../art/store.js";
 import { Dispatcher, type Caller } from "./dispatch.js";
+import { LiveSession, type SessionWindow, type WindowRegistration } from "./session.js";
 import { serveConnection, type Subscriber } from "./server.js";
 import {
   startersView,
@@ -51,6 +53,7 @@ import {
 } from "./starters.js";
 
 export type { ReviewRenderer, RenderOutput } from "../review/service.js";
+export type { SessionWindow, WindowRegistration } from "./session.js";
 export {
   ArtError,
   artCommandId,
@@ -70,6 +73,7 @@ export {
 } from "./starters.js";
 
 export interface HostOptions extends LocationOptions {
+  readonly sessionTiming?: { readonly requestMs?: number; readonly now?: () => number };
   readonly path: string;
   readonly create?: { readonly label: string; readonly inMemory?: boolean };
   readonly registry?: Registry;
@@ -99,8 +103,10 @@ export interface WorkshopHost {
   readonly human: Actor;
   call<M extends MethodName>(method: M, params: MethodParams[M]): Promise<MethodResults[M]>;
   onCommit(listener: (event: CommitEvent) => void): () => void;
+  onArt(listener: (event: ArtEvent) => void): () => void;
   onSteer(listener: (event: SteerEvent) => void): () => void;
   registerRenderer(renderer: ReviewRenderer): () => void;
+  registerWindow(window: SessionWindow): WindowRegistration;
   registerArtTranslator(translator: ArtTranslator): () => void;
 }
 
@@ -177,7 +183,9 @@ export const hostProject = (
     });
     const subscribers = new Set<Subscriber>();
     const listeners = new Set<(event: CommitEvent) => void>();
+    const artListeners = new Set<(event: ArtEvent) => void>();
     const steerListeners = new Set<(event: SteerEvent) => void>();
+    const live = new LiveSession(instance, options.sessionTiming);
     const broadcast = (event: HostEvent, roles: ReadonlyArray<"human" | "agent">) => {
       for (const subscriber of subscribers)
         if (roles.includes(subscriber.role)) subscriber.send(event);
@@ -199,10 +207,11 @@ export const hostProject = (
       emit: (event) => {
         broadcast(event, ["human"]);
         for (const listener of steerListeners) listener(event);
+        live.steer(event);
       },
       agentCommand: options.agentCommand ?? "irudd",
       credentialFile: (agent) => agentCredentialPath(files, agent),
-      instructions: (message, cli) => art?.instructions(message, cli),
+      instructions: (message, transport) => art?.instructions(message, transport),
       log,
       ...options.steeringTiming,
     });
@@ -254,7 +263,10 @@ export const hostProject = (
       },
     });
     for (const translator of options.artTranslators ?? []) art.register(translator);
-    const artRoutes = new ArtRoutes(art);
+    const artRoutes = new ArtRoutes(art, (event) => {
+      broadcast(event, ["human"]);
+      for (const listener of artListeners) listener(event);
+    });
     const dispatcher = new Dispatcher({
       project,
       credentials,
@@ -268,6 +280,7 @@ export const hostProject = (
       steering,
       review: new ReviewRoutes(review),
       art: artRoutes,
+      live,
     });
     dispatchRef = dispatcher;
     const recovered = yield* Effect.tryPromise({
@@ -293,6 +306,7 @@ export const hostProject = (
         identity,
         human,
         subscribers,
+        live,
         log,
       });
     });
@@ -316,6 +330,7 @@ export const hostProject = (
       Effect.promise(
         () =>
           new Promise<void>((resolve) => {
+            live.stop();
             for (const socket of sockets) socket.destroy();
             server.close(() => resolve());
             try {
@@ -358,12 +373,19 @@ export const hostProject = (
         listeners.add(listener);
         return () => listeners.delete(listener);
       },
+      onArt(listener) {
+        artListeners.add(listener);
+        return () => artListeners.delete(listener);
+      },
       onSteer(listener) {
         steerListeners.add(listener);
         return () => steerListeners.delete(listener);
       },
       registerRenderer(renderer) {
         return review.register(renderer, "in-process").unregister;
+      },
+      registerWindow(window) {
+        return live.register("desktop-window", human, window, true);
       },
       registerArtTranslator(translator) {
         return art?.register(translator) ?? (() => undefined);

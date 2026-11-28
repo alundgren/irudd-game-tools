@@ -41,7 +41,20 @@ import {
   reviewParams,
   type ReviewMethodResults,
 } from "./review.js";
-import { artAgentMethods, artParams, type ArtMethodResults, type ArtReadView } from "./art.js";
+import {
+  ArtEvent,
+  artAgentMethods,
+  artParams,
+  type ArtMethodResults,
+  type ArtReadView,
+} from "./art.js";
+import {
+  SessionEvent,
+  SessionRequest,
+  sessionAgentMethods,
+  sessionParams,
+  type SessionMethodResults,
+} from "./session.js";
 
 export { AgentId, PairingId, SteeringMessageId } from "./ids.js";
 
@@ -153,9 +166,17 @@ export const CommitEvent = Schema.Struct({
 export type CommitEvent = typeof CommitEvent.Type;
 
 export const ClientFrame = Call;
-export const HostEvent = Schema.Union([CommitEvent, SteerEvent, InboxEvent, ReviewJobEvent]);
+export const HostEvent = Schema.Union([
+  CommitEvent,
+  SteerEvent,
+  ArtEvent,
+  InboxEvent,
+  ReviewJobEvent,
+  SessionEvent,
+  SessionRequest,
+]);
 export type HostEvent = typeof HostEvent.Type;
-export const HostFrame = Schema.Union([Reply, CommitEvent, SteerEvent, InboxEvent, ReviewJobEvent]);
+export const HostFrame = Schema.Union([Reply, HostEvent]);
 export type HostFrame = typeof HostFrame.Type;
 
 const Revision = Schema.Int.check(
@@ -215,6 +236,7 @@ export const methodParams = {
   ...steeringParams,
   ...reviewParams,
   ...artParams,
+  ...sessionParams,
 } as const;
 
 export type MethodName = keyof typeof methodParams;
@@ -239,6 +261,7 @@ export const agentMethods: ReadonlySet<MethodName> = new Set<MethodName>([
   ...steeringAgentMethods,
   ...reviewAgentMethods,
   ...artAgentMethods,
+  ...sessionAgentMethods,
 ]);
 
 export const humanOnlyCommands: ReadonlySet<string> = new Set(["policy.set"]);
@@ -314,7 +337,7 @@ export interface ProjectInfoView extends ProjectInfo {
   readonly host: HostIdentity;
 }
 
-export interface MethodResults extends ReviewMethodResults, ArtMethodResults {
+export interface MethodResults extends ReviewMethodResults, ArtMethodResults, SessionMethodResults {
   readonly "project.info": ProjectInfoView;
   readonly "project.image": ArtReadView;
   readonly whoami: { readonly actor: Actor; readonly role: "human" | "agent" };

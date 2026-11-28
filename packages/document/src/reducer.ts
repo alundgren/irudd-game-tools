@@ -378,6 +378,7 @@ function proposalTarget(
   content: ProposalContent,
   env: Environment,
   startingDocument = base,
+  previous?: Proposal,
 ):
   | { readonly ok: true; readonly changes: ReadonlyArray<Change> }
   | { readonly ok: false; readonly diagnostics: ReadonlyArray<Diagnostic> } {
@@ -399,6 +400,15 @@ function proposalTarget(
     candidate = requireDeclaredFeatures(read.value, env.registry);
     const identity = generatorIdentity(base, candidate);
     if (identity.length) return { ok: false, diagnostics: identity };
+    if (previous) {
+      const alreadyDrafted = new Set(previous.changes.map((change) => canonicalJson(change)));
+      const incoming = diff(base, candidate).filter(
+        (change) => !alreadyDrafted.has(canonicalJson(change)),
+      );
+      const merged = applyChanges(startingDocument, incoming);
+      if (!merged.ok) return { ok: false, diagnostics: merged.diagnostics };
+      candidate = merged.value;
+    }
   }
   const done = finish(state, base, candidate, env);
   if (!done.ok) return done;
@@ -682,18 +692,24 @@ export function reduce(state: DocumentState, input: unknown, env: Environment): 
       if (!base)
         return rejectOne(state, "unknown-revision", ["expectedRevision"], "Unknown base revision.");
       const applyingToDraft = c.content.kind === "draft-ops";
-      if (applyingToDraft && (!existing || existing.baseRevision !== envelope.expectedRevision))
+      const accumulated = c.type === "proposal.refine" && c.accumulate ? existing : undefined;
+      if (
+        applyingToDraft &&
+        !accumulated &&
+        (!existing || existing.baseRevision !== envelope.expectedRevision)
+      )
         return rejectOne(
           state,
           "stale-revision",
           ["expectedRevision"],
           "Use the base revision of the proposal being refined.",
         );
-      const prior = applyingToDraft && existing ? applyChanges(base, existing.changes) : undefined;
+      const previous = accumulated ?? (applyingToDraft ? existing : undefined);
+      const prior = previous ? applyChanges(base, previous.changes) : undefined;
       if (prior && !prior.ok) return reject(state, prior.diagnostics);
       const content =
         c.content.kind === "draft-ops" ? { kind: "ops" as const, ops: c.content.ops } : c.content;
-      const target = proposalTarget(state, envelope, base, content, env, prior?.value);
+      const target = proposalTarget(state, envelope, base, content, env, prior?.value, accumulated);
       if (!target.ok) return reject(state, target.diagnostics);
       const proposal: Proposal = {
         id: c.proposal,
@@ -722,6 +738,13 @@ export function reduce(state: DocumentState, input: unknown, env: Environment): 
           "proposal-closed",
           ["command", "proposal"],
           `Proposal ${c.proposal} is ${existing.status}.`,
+        );
+      if (c.version !== undefined && c.version !== existing.version)
+        return rejectOne(
+          state,
+          "proposal-version",
+          ["command", "version"],
+          "The draft changed. Review the latest version before discarding it.",
         );
       if (agent && !state.policy.agentDirectEdit && !sameActor(existing.author, envelope.actor))
         return rejectOne(

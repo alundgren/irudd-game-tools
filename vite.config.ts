@@ -13,14 +13,49 @@ const generated = [
 const prose = ["README.md", "AGENTS.md", "LICENSE"];
 
 export default defineConfig({
+  test: {
+    projects: [
+      {
+        root: "apps/desktop",
+        test: {
+          name: "desktop-ui",
+          testNamePattern: /^(?!agent alignment, views and staged fit|an agent can stage transfer)/,
+          environment: "jsdom",
+          include: ["test/ui/**/*.test.{ts,tsx}"],
+          setupFiles: ["test/ui/setup.ts"],
+          css: { include: [/workshop\.css$/] },
+        },
+      },
+      {
+        root: "apps/desktop",
+        test: {
+          name: "desktop-fitting-ui",
+          testNamePattern: /^(agent alignment, views and staged fit|an agent can stage transfer)/,
+          environment: "jsdom",
+          include: ["test/ui/fitting-room.test.tsx"],
+          setupFiles: ["test/ui/setup.ts"],
+          css: { include: [/workshop\.css$/] },
+        },
+      },
+    ],
+  },
   fmt: {
     ignorePatterns: [...legacy, ...generated, ...prose],
   },
   lint: {
     ignorePatterns: [...legacy, ...generated],
-    plugins: ["eslint", "typescript", "unicorn", "oxc", "import"],
+    plugins: ["eslint", "typescript", "unicorn", "oxc", "import", "react"],
     categories: { correctness: "error" },
     options: { reportUnusedDisableDirectives: "error", typeAware: true },
+    overrides: [
+      {
+        files: ["apps/desktop/src/renderer/**/*.{ts,tsx}", "apps/desktop/test/ui/**/*.{ts,tsx}"],
+        rules: {
+          "react/rules-of-hooks": "error",
+          "react/exhaustive-deps": "error",
+        },
+      },
+    ],
     rules: {
       "typescript/no-explicit-any": "error",
       "typescript/no-non-null-assertion": "error",

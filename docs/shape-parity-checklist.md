@@ -43,6 +43,6 @@ The checked items have a desktop pointer exercise, the matching browser exercise
 
 ## Reproducing the evidence
 
-Build both workshops, then run `pnpm --filter @irudd/desktop qa:shape-parity` on a hardware GPU. [Run instructions](parity.md) · Contact sheet `contact-sheet.png`
+This checklist records the earlier browser and desktop comparisons. The current packaged workshop uses the [parity gates](parity.md).
 
 The studio comparisons use the same camera before and after, with a detail enlargement below. The live comparisons show the pointer tools in each workshop. The capacity exercise starts at 63 existing pulls and 128 parts and checks the final accepted pull plus the rejected pull, drawing and copy. Each saved character is reopened in a fresh editor and compared with its edited document digest.
