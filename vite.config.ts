@@ -1,5 +1,3 @@
-import { defineConfig, type ViteUserConfig } from "vite-plus";
-
 const legacy = ["character-view/**", "scripts/**", "examples/**", "docs/**", "dist/**"];
 
 const generated = [
@@ -13,7 +11,8 @@ const generated = [
 
 const prose = ["README.md", "AGENTS.md", "LICENSE"];
 
-const configuration = {
+export default {
+  defaultPackage: { dev: "./apps/desktop" },
   run: {
     tasks: {
       start: {
@@ -111,11 +110,4 @@ const configuration = {
       "no-implied-eval": "error",
     },
   },
-} satisfies ViteUserConfig;
-
-export default defineConfig(async ({ command, mode }) => ({
-  ...configuration,
-  ...(command === "serve" && mode !== "test"
-    ? (await import("./apps/desktop/scripts/dev.ts")).desktopDevelopment()
-    : {}),
-}));
+};

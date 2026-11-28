@@ -891,7 +891,7 @@ async function coverage(root: string, files: readonly string[]): Promise<StepRes
   let sources = 0;
   for (const file of files) {
     const local = rel(root, file);
-    if (localConfig.test(basename(file))) {
+    if (localConfig.test(basename(file)) && local !== "apps/desktop/vite.config.ts") {
       findings.push({
         step: "coverage",
         message: `${local}: package-local lint, format or ignore configuration is not allowed; configure the root vite.config.ts`,

@@ -12,6 +12,7 @@ import {
 import { referenceModels } from "../shared/reference-models.js";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import { createConnection } from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -74,21 +75,27 @@ const hidden = args.hidden === true;
 if (typeof args["user-data"] === "string") app.setPath("userData", path.resolve(args["user-data"]));
 
 const devPage =
-  !app.isPackaged && typeof args["dev-server"] === "string"
+  !app.isPackaged &&
+  app.getAppPath() === dist &&
+  path.basename(dist) === "dist-dev" &&
+  typeof args["dev-server"] === "string"
     ? new URL(args["dev-server"])
     : undefined;
 if (devPage && !/^http:\/\/127\.0\.0\.1(?::\d+)?\/index\.html$/.test(devPage.href))
   throw new Error("The workshop development renderer must use a local Vite URL.");
 const rendererUrl = devPage?.href ?? pathToFileURL(rendererPage).href;
 if (devPage) {
-  const devProcess = process.ppid;
-  setInterval(() => {
-    try {
-      process.kill(devProcess, 0);
-    } catch {
+  const address = { host: devPage.hostname, port: Number(devPage.port || 80) };
+  const watchdog = setInterval(() => {
+    const probe = createConnection(address).unref();
+    probe.once("connect", () => probe.destroy());
+    probe.once("error", () => {
+      clearInterval(watchdog);
+      setTimeout(() => process.exit(0), 250).unref();
       app.exit(0);
-    }
-  }, 1000).unref();
+    });
+    probe.setTimeout(750, () => probe.destroy());
+  }, 500).unref();
 }
 
 function readBuild(): string {

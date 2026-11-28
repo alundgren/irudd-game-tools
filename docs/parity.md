@@ -101,7 +101,7 @@ absent.
 | 38a | Plate field layout: rows, columns, face, colour, crest height, overlap, relief, start and end along the spine, wrap, tip direction; reroll layout or tips; update the field | Spine plates › Plate field drill-in | `desktop-ui` (core-shape), `qa:character` |
 | 38b | Reroll one plate's tip and pin it; unpin it | Selection chip on a plate › Reroll this tip; Spine plates › Individual tip | `desktop-ui` (core-shape) |
 | 39a | Refit a saved field to an altered carrier (also on a carrier point drag); repeat scutes at a width in centimetres; wear plates only with this outfit; armour colour | Spine plates › Refit to spine and Repeat plates | `qa:parity-details`, `desktop-ui` (core-shape) |
-| 48a | Guide wrist: drag a target the wrist reaches while the hand keeps its orientation, or choose a point on the model | Test › Pose › Guide (W); target handle in the viewport | `qa:parity-details`, `test:port` (limb-pose orientation) |
+| 48a | Guide wrist: drag a target the wrist reaches while the hand keeps its orientation, or choose a point on the model | Test › Pose › Guide (W); target handle in the viewport | `qa:parity-details`, `vp run @irudd/character#test` (limb-pose orientation) |
 | 48b | Guide limb tip: drag the end of a leg or arm | Test › Pose › Guide (T); target handle in the viewport | `qa:parity-details` |
 | 48c | Point elbow (existing bend, room for other arms, floor, left, right, back) and elbow turn in degrees | Pose › Guide › Point elbow Select and Elbow turn NumberInput | `desktop-ui` (core-motion) |
 | 48d | Pose together (left and right, or every limb of a kind), keep the other feet planted, undo one pose edit, relax a joint | Pose › Guide switches; Pose › Joint › Undo pose edit and Relax joint | `desktop-ui` (core-motion) |
@@ -162,8 +162,8 @@ measurements. Each QA runner launches its own project and state.
 | `qa:player` | `--packaged <exe>` | GLB player, project export or Library changes |
 | `qa:window-shell`, `qa:viewport`, `qa:agent-drafts` | `<exe> <temporary-output>` | Shell, capture, live session or draft review changes |
 | `qa:design-system` | Build desktop first. Set `IRUDD_QA_VISIBLE=1`. | Tokens, keyboard behavior, fonts, reduced motion or CSP changes |
-| `vp test --project desktop-ui` | Repository root | Named controls, agent requests, keyboard interaction and renderer state |
-| `vp test --project desktop-fitting-ui` | Repository root | Staged fitting and transfer across reference meshes, run when changing either workflow |
+| `vp test run --project desktop-ui` | Repository root | Named controls, agent requests, keyboard interaction and renderer state |
+| `vp test run --project desktop-fitting-ui` | Repository root | Staged fitting and transfer across reference meshes, run when changing either workflow |
 
 ## Control counts and contrast
 
@@ -208,7 +208,7 @@ beside the person’s request in chat. The capture took 50.44 seconds and exited
 
 Before integration, run `vp check`, `vp run check`, `vp run check:comments`,
 `vp run test` and `vp run -r test` at the root. Also run
-`vp run @irudd/desktop#typecheck`, `vp test --project desktop-ui`, and the MCP
+`vp run @irudd/desktop#typecheck`, `vp test run --project desktop-ui`, and the MCP
 gates `gate:clients`, `gate:steering`,
 `gate:session`, `gate:native`, `gate:auto` and `gate:art`. Native exercises
 use signed-in Claude Code and Codex clients.
@@ -233,7 +233,7 @@ The merged MCP check verifies `read_document` with `partId`, including alongside
 62,597 characters. A scoped read returned the same part and document stamp
 in 971 characters.
 
-## Local timing samples
+## Historical local timing samples
 
 Times are wall seconds with the command exit code in parentheses. First and
 repeat are the initial and warm cleanup samples on Windows with an RTX 5070 Ti.
@@ -281,7 +281,7 @@ the baseline within a small pixel tolerance and still produces a clearly
 visible change when shown. The highlight capture took 35.28 seconds and
 the merged package took 11.37 seconds. Both exited 0.
 
-## Review verification timing
+## Historical review verification timing
 
 Times are wall seconds with exit codes in parentheses. The first review run
 starts the local gate after the first review package build. The latest run

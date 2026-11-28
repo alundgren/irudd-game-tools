@@ -380,9 +380,8 @@ Contrast ratios are measured against `--bg` (#080c0b) and the raised `--s2` (#15
 
 | Token | Hex | Meaning | vs bg | vs s2 |
 | --- | --- | --- | --- | --- |
-| `--phosphor` | #4dff9a | Small green accents, including outlines, on states and success marks | 15.07 | 13.16 |
-| `--accent-fill` | #579d77 | Filled stage and inspector tabs and primary moves | 6.08 | 5.31 |
-| `--accent-title` | #83bf9c | Launchpad heading | 9.27 | 8.10 |
+| `--phosphor` | #4dff9a | Small green accents, the launchpad heading rule, hover and focus edges, and success marks | 15.07 | 13.16 |
+| `--accent-fill` | #35b56f | Primary moves, selected tabs and cards, and pressed and checked states | 7.48 | 6.54 |
 | `--you` | #38e2ff | The person: your selection, your edits, focus ring, yours-only marks | 12.63 | 11.03 |
 | `--agent` | #ff5cdb | The agent: presence, pointer, pins, chat, activity | 7.31 | 6.38 |
 | `--draft` | #ffc53d | Pending: draft ghost (hatched), draft bar, changed values | 12.46 | 10.88 |
@@ -391,14 +390,14 @@ Contrast ratios are measured against `--bg` (#080c0b) and the raised `--s2` (#15
 | `--text-2` | #adbdb6 | Secondary text and labels | 10.05 | 8.78 |
 | `--text-3` | #8a9c95 | Tertiary text, hints, key labels (5.20 on s3) | 6.81 | 5.95 |
 | `--edge` | #657a71 | Borders of inputs, selects, sliders, switches (3.27 on s3) | 4.29 | 3.74 |
-| `--on-bright` | #04120a | Text on green fills (5.93 on accent fill, 14.68 on phosphor), you (12.31), agent (7.12), draft (12.14) and danger (6.40) | n/a | n/a |
+| `--on-bright` | #04120a | Text on green fills (7.29 on accent fill, 14.68 on phosphor), you (12.31), agent (7.12), draft (12.14) and danger (6.40) | n/a | n/a |
 | `--ink` | #000000 | Comic ink outlines and hard shadows (16.09 against phosphor) | n/a | n/a |
 
 Neutrals: `--void` #040605 (page), `--bg` #080c0b (app), `--s1` #0e1412 (panels), `--s2` #151d1a (controls), `--s3` #1e2925 (hover, pressed), `--line` #26332e. `--line` is 1.42:1 and is decorative. It is used only for dividers and the resting borders of rows whose text already identifies them. It is never the only indicator of a control's boundary or state.
 
 Rules: each colour has one meaning, and no colour is the only signal. Agent items also use the diamond shape, drafts use hatching, yours-only items use a lock, and danger uses an outline style. Selected states change fill or weight at 3:1 or more, never by a faint tint alone. Character paint in the viewport is exempt, but the selection outline (cyan, dotted with glow) and agent highlight (magenta glow) must hold 3:1 against both the dark viewport and the typical skin, fur and cloth values. The silhouette turnaround uses #0b1310 on #d9e4df (14.45:1).
 
-ui-sdk mapping: `--ui-background` = `--s1`, `--ui-foreground` = `--text`, `--ui-muted` = `--s3`, `--ui-muted-foreground` = `--text-3`, `--ui-border` = `--line`, `--ui-input` = `--edge`, `--ui-primary` = `--phosphor`, `--ui-primary-foreground` = `--on-bright`, `--ui-destructive` = `--danger`, `--ui-ring` = `--you`, `--ui-ring-border` = `--you`, `--ui-radius` = 4px, `--ui-spacing` = 4px, `--ui-font-sans` = Barlow, `--ui-font-mono` = JetBrains Mono. Set `color-scheme: dark`. This concept is dark only.
+ui-sdk mapping: `--ui-background` = `--s1`, `--ui-foreground` = `--text`, `--ui-muted` = `--s3`, `--ui-muted-foreground` = `--text-3`, `--ui-border` = `--line`, `--ui-input` = `--edge`, `--ui-primary` = `--accent-fill`, `--ui-primary-foreground` = `--on-bright`, `--ui-destructive` = `--danger`, `--ui-ring` = `--you`, `--ui-ring-border` = `--you`, `--ui-radius` = 4px, `--ui-spacing` = 4px, `--ui-font-sans` = Barlow, `--ui-font-mono` = JetBrains Mono. Set `color-scheme: dark`. This concept is dark only.
 
 ### Type (Google Fonts)
 
@@ -444,7 +443,7 @@ The renderer CSP is `style-src 'self'`, so markup carries no `style` attributes.
 
 ### Design-system checks
 
-Run `vp test --project desktop-ui` during control edits. It checks accessible names, agent actions and cancellation, and loads the theme through Vite. Before merging changes to shared styles, fonts or the renderer CSP, run `vp run @irudd/desktop#build` and `vp run @irudd/desktop#qa:design-system`. The Electron gate uses the built window's CSP to verify local fonts, keyboard interaction, reduced motion and a rendered frame. `vp run check:bundles` also checks the built CSP. [Font sources and notices](../licenses/workshop-fonts.md).
+Run `vp test run --project desktop-ui` during control edits. It checks accessible names, agent actions and cancellation, and loads the theme through Vite. Before merging changes to shared styles, fonts or the renderer CSP, run `vp run @irudd/desktop#build` and `vp run @irudd/desktop#qa:design-system`. The Electron gate uses the built window's CSP to verify local fonts, keyboard interaction, reduced motion and a rendered frame. `vp run check:bundles` also checks the built CSP. [Font sources and notices](../licenses/workshop-fonts.md).
 
 ## 10. Integration decisions
 

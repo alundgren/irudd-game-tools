@@ -196,6 +196,26 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           stage.toLowerCase(),
         );
         assert.equal((await agent.call("session.read", {})).state.stage, stage.toLowerCase());
+        if (stage === "Draft" || stage === "Export") {
+          const overlapping = await page
+            .getByRole("toolbar", { name: "Action deck" })
+            .getByRole("button")
+            .evaluateAll((buttons) => {
+              const viewport = document.querySelector(".shell-viewport")?.getBoundingClientRect();
+              const inspector = document.querySelector(".shell-inspector")?.getBoundingClientRect();
+              if (!viewport) throw new Error("Missing action deck viewport");
+              const right = inspector?.width
+                ? Math.min(viewport.right, inspector.left)
+                : viewport.right;
+              return buttons
+                .filter((button) => {
+                  const box = button.getBoundingClientRect();
+                  return box.width && (box.left < viewport.left || box.right > right);
+                })
+                .map((button) => button.textContent?.trim());
+            });
+          assert.deepEqual(overlapping, [], `${stage} action deck at ${width}×${height}`);
+        }
         counts[stage] = (await countControls(page)).total;
         if (mode === "host")
           await picture(running, `${stage.toLowerCase()}-${width}`, width, height);
@@ -596,7 +616,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.match(fonts.rail, /^Bungee\b/);
     assert.match(fonts.inspector, /Barlow Condensed/);
     assert.match(fonts.console, /JetBrains Mono/);
-    assert.equal(fonts.selected, "rgb(87, 157, 119)");
+    assert.equal(fonts.selected, "rgb(53, 181, 111)");
     for (const family of ["Barlow", "Bungee", "Barlow Condensed", "JetBrains Mono"])
       assert.ok(fonts.loaded.includes(family), JSON.stringify(fonts));
     assert.equal(fonts.canvasCount, 1);

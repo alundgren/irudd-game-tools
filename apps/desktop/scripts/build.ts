@@ -7,7 +7,7 @@ import { bundledAssets, codeNotices } from "@irudd/character";
 import { humanPackFiles, humanPaintFile, rocketboxLicense } from "@irudd/character/human";
 import { bundleReport, repository } from "../../../tools/build/bundle-report.js";
 import { buildElectron } from "./electron-build.js";
-import { appDir, devDist } from "./electron.js";
+import { appDir, devDist, ensureElectron } from "./electron.js";
 import { stageForms } from "./forms.js";
 
 const root = appDir;
@@ -74,6 +74,7 @@ function commit(): string {
 rmSync(dist, { recursive: true, force: true });
 
 const started = performance.now();
+ensureElectron();
 
 await build({
   configFile: false,
@@ -89,7 +90,7 @@ await build({
     chunkSizeWarningLimit: 4096,
     rolldownOptions: {
       input: {
-        index: join(root, "src", "renderer", "index.html"),
+        ...(development ? {} : { index: join(root, "src", "renderer", "index.html") }),
         review: join(root, "src", "renderer", "review", "review.html"),
       },
     },
@@ -140,50 +141,52 @@ for (const pack of [...humanPackFiles, humanPaintFile])
     join(dist, "assets", "human", pack.file),
   );
 
-mkdirSync(join(dist, "licenses"), { recursive: true });
-copyFileSync(join(repository, "LICENSE"), join(dist, "licenses", "irudd-game-tools.txt"));
-for (const name of [
-  "makehuman-cc0",
-  "hsrd-100-cc-by-4.0",
-  "studio-rain-cc-by-4.0",
-  "einar-cc-by-4.0",
-])
-  copyFileSync(
-    join(repository, "docs", "licenses", `${name}.md`),
-    join(dist, "licenses", `${name}.txt`),
+if (!development) {
+  mkdirSync(join(dist, "licenses"), { recursive: true });
+  copyFileSync(join(repository, "LICENSE"), join(dist, "licenses", "irudd-game-tools.txt"));
+  for (const name of [
+    "makehuman-cc0",
+    "hsrd-100-cc-by-4.0",
+    "studio-rain-cc-by-4.0",
+    "einar-cc-by-4.0",
+  ])
+    copyFileSync(
+      join(repository, "docs", "licenses", `${name}.md`),
+      join(dist, "licenses", `${name}.txt`),
+    );
+  for (const notice of fontNotices)
+    copyFileSync(
+      join(repository, "docs", "licenses", `${notice.name}-ofl.md`),
+      join(dist, "licenses", notice.licenseFile),
+    );
+  writeFileSync(join(dist, "licenses", "rocketbox-mit.txt"), rocketboxLicense + "\n");
+  for (const notice of codeNotices)
+    copyFileSync(
+      join(repository, "packages", "character", "node_modules", notice.name, notice.licenseFile),
+      join(dist, "licenses", `${notice.name}.txt`),
+    );
+  const fromReactDom = createRequire(import.meta.resolve("react-dom"));
+  for (const notice of desktopCodeNotices) {
+    const directory =
+      notice.name === "scheduler"
+        ? dirname(fromReactDom.resolve("scheduler/package.json"))
+        : join(root, "node_modules", notice.name);
+    copyFileSync(join(directory, "LICENSE"), join(dist, "licenses", notice.licenseFile));
+  }
+  writeFileSync(
+    join(dist, "licenses", "notices.json"),
+    JSON.stringify(
+      {
+        code: [...codeNotices, ...desktopCodeNotices],
+        fonts: fontNotices,
+        humanPacks: [...humanPackFiles, humanPaintFile],
+        artwork: bundledAssets.map((a) => ({ file: a.file, digest: a.digest, origin: a.origin })),
+      },
+      null,
+      2,
+    ) + "\n",
   );
-for (const notice of fontNotices)
-  copyFileSync(
-    join(repository, "docs", "licenses", `${notice.name}-ofl.md`),
-    join(dist, "licenses", notice.licenseFile),
-  );
-writeFileSync(join(dist, "licenses", "rocketbox-mit.txt"), rocketboxLicense + "\n");
-for (const notice of codeNotices)
-  copyFileSync(
-    join(repository, "packages", "character", "node_modules", notice.name, notice.licenseFile),
-    join(dist, "licenses", `${notice.name}.txt`),
-  );
-const fromReactDom = createRequire(import.meta.resolve("react-dom"));
-for (const notice of desktopCodeNotices) {
-  const directory =
-    notice.name === "scheduler"
-      ? dirname(fromReactDom.resolve("scheduler/package.json"))
-      : join(root, "node_modules", notice.name);
-  copyFileSync(join(directory, "LICENSE"), join(dist, "licenses", notice.licenseFile));
 }
-writeFileSync(
-  join(dist, "licenses", "notices.json"),
-  JSON.stringify(
-    {
-      code: [...codeNotices, ...desktopCodeNotices],
-      fonts: fontNotices,
-      humanPacks: [...humanPackFiles, humanPaintFile],
-      artwork: bundledAssets.map((a) => ({ file: a.file, digest: a.digest, origin: a.origin })),
-    },
-    null,
-    2,
-  ) + "\n",
-);
 
 writeFileSync(
   join(dist, "build.json"),

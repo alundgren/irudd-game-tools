@@ -4,11 +4,10 @@ Run this benchmark before changing the workshop MCP tools and after the shared s
 
 `--run` starts nine Claude Code sessions. The baseline used 747,913 task input tokens, including cache reads and writes, and 12,769 task output tokens. Claude Code reported about $1.08 at list prices across the task and auxiliary models. Runs consume API or subscription quota. The default setup check and offline revalidation use zero model tokens.
 
-Run these commands from the repository root with the Node major in `package.json` and pnpm.
+Run these commands from the repository root with Vite+.
 
 ```powershell
 vp install --frozen-lockfile
-vp -C apps/desktop exec install-electron
 vp run @irudd/desktop#build
 vp node scripts/workshop-benchmark/run.mjs --setup-only
 ```
