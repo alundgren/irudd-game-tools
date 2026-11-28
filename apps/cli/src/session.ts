@@ -30,7 +30,14 @@ const subcommands = [
     ...actionVerb(actions.sessionRead),
     options: {
       ...captureFile,
-      capture: { type: "boolean", help: "Capture the live viewport to a PNG file." },
+      capture: {
+        type: "boolean",
+        help: "Capture the live viewport to a PNG file. Includes overlays while the window is visible.",
+      },
+      "capture-scene": {
+        type: "boolean",
+        help: "Capture the rendered scene without window overlays.",
+      },
     },
   },
   { ...actionVerb(actions.sessionQuery), options: {} },
@@ -114,7 +121,10 @@ async function runSession(
   switch (command) {
     case "read": {
       const result = await client.call("session.read", {
-        capture: context.options["capture"] === true || text(context, "capture-file") !== undefined,
+        capture:
+          context.options["capture-scene"] === true
+            ? "scene"
+            : context.options["capture"] === true || text(context, "capture-file") !== undefined,
       });
       output(
         result.image

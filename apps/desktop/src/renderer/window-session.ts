@@ -9,6 +9,8 @@ import type {
   SessionWindowResult,
 } from "@irudd/workshop/wire";
 import type { DesktopApi } from "../shared/api.js";
+import { captureCaption } from "./capture-caption.js";
+import type { SessionViewportFrame, ViewportFrame } from "./viewport-capture.js";
 import type { WindowStore } from "./window-state.js";
 
 type Agent = ReturnType<typeof createAgent>;
@@ -42,7 +44,7 @@ interface RunningAct {
   valueRedirect?: () => void;
   redirectedValues: number;
   activity?: string;
-  image?: Uint8Array;
+  image?: ViewportFrame;
   highlightChanged?: boolean;
   viewportActivity?: NonNullable<
     Extract<Parameters<DesktopApi["sessionRespond"]>[0], { kind: "act-progress" }>["activity"]
@@ -93,6 +95,10 @@ function pngBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+function captureReply({ bytes, ...imageDetails }: ViewportFrame) {
+  return { imagePng: pngBase64(bytes), imageDetails };
+}
+
 export function createWindowSession(
   api: Pick<
     DesktopApi,
@@ -113,7 +119,14 @@ export function createWindowSession(
   let lateActivity: string | undefined;
   let quietTimer: ReturnType<typeof setTimeout> | undefined;
   let cueTimer: ReturnType<typeof setTimeout> | undefined;
-  let capture: ((longEdge: number) => Promise<Uint8Array>) | undefined;
+  let capture:
+    | ((
+        longEdge: number,
+        signal: AbortSignal,
+        requestId: string,
+        sceneOnly: boolean,
+      ) => Promise<SessionViewportFrame>)
+    | undefined;
   let personCommit: DocumentCommit | undefined;
   let readCamera: (() => Json) | undefined;
   let publishedCamera: Json = null;
@@ -170,6 +183,16 @@ export function createWindowSession(
       pendingConfirm: state.session?.pendingConfirm ?? null,
       preview: draft ? { owner: draft.author, proposalId: draft.id, awaiting: "person" } : null,
       pins: editing ? state.viewportPins : [],
+    };
+  }
+
+  function caption(frame: SessionViewportFrame): ViewportFrame {
+    const { bytes, reason, overlays } = frame;
+    return {
+      bytes,
+      overlays,
+      ...(reason ? { reason } : {}),
+      caption: captureCaption(frame, store.read()),
     };
   }
 
@@ -466,7 +489,7 @@ export function createWindowSession(
       requests: act.requests.slice(),
       completedSteps: act.completedSteps,
       ...(act.activity ? { activity: act.activity } : {}),
-      ...(act.image && status === "completed" ? { imagePng: pngBase64(act.image) } : {}),
+      ...(act.image && status === "completed" ? captureReply(act.image) : {}),
       ...(act.confirm ? { confirmLabel: act.confirm.label.slice(0, 500) } : {}),
       ...(store.read().selection ? { targetPartId: store.read().selection ?? "" } : {}),
     };
@@ -621,15 +644,37 @@ export function createWindowSession(
           break;
         case "read": {
           const { stage, libraryOpen } = store.read();
-          const image =
-            job.capture && stage !== "start" && !libraryOpen && capture
-              ? await untilAborted(capture(job.captureLongEdge), controller.signal)
-              : null;
+          let image: ViewportFrame | undefined;
+          let imageError: string | undefined;
+          if (job.capture) {
+            if (stage === "start") imageError = "No viewport: Start stage";
+            else if (libraryOpen) imageError = "No viewport: library open";
+            else if (!capture) imageError = "No viewport: capture unavailable";
+            else {
+              try {
+                controller.signal.throwIfAborted();
+                const frame = await untilAborted(
+                  capture(
+                    job.captureLongEdge,
+                    controller.signal,
+                    job.requestId,
+                    job.capture === "scene",
+                  ),
+                  controller.signal,
+                );
+                image = caption(frame);
+              } catch (error) {
+                controller.signal.throwIfAborted();
+                imageError = message(error) || "No viewport: capture unavailable";
+              }
+            }
+          }
           await reply(job, {
             kind: "read",
             view: view(),
             snapshot: json(visible(agent.snapshot())),
-            ...(image ? { imagePng: pngBase64(image) } : {}),
+            ...(image ? captureReply(image) : {}),
+            ...(imageError ? { imageError } : {}),
           });
           break;
         }
@@ -706,9 +751,10 @@ export function createWindowSession(
         actor: Extract<SessionJob, { kind: "act" }>["actor"];
         signal: AbortSignal;
         captureLongEdge: number;
+        setImage: (bytes: Uint8Array) => void;
         cue: (text: string, partId?: string) => void;
         setHighlight: (partId: string | null) => void;
-        setImage: (bytes: Uint8Array) => void;
+        captureViewportImage: () => Promise<void>;
       }) => string | Promise<string>,
     ) {
       const act = acting;
@@ -721,6 +767,9 @@ export function createWindowSession(
             actor: act.job.actor,
             signal: act.signal,
             captureLongEdge: act.job.captureLongEdge,
+            setImage: (bytes) => {
+              if (!act.signal.aborted) act.image = caption({ bytes, overlays: "scene-only" });
+            },
             cue: (text, partId) =>
               store.set({
                 agentCue: { actor: act.job.actor, text, ...(partId ? { partId } : {}) },
@@ -733,8 +782,15 @@ export function createWindowSession(
                   : null,
               });
             },
-            setImage: (bytes) => {
-              if (!act.signal.aborted) act.image = bytes;
+            captureViewportImage: async () => {
+              if (!capture) throw new Error("The viewport is unavailable.");
+              const frame = await capture(
+                act.job.captureLongEdge,
+                act.signal,
+                act.job.requestId,
+                false,
+              );
+              if (!act.signal.aborted) act.image = caption(frame);
             },
           });
           act.signal.throwIfAborted();

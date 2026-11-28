@@ -2,6 +2,8 @@ import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
+import type { DesktopApi } from "../shared/api.js";
+import { captureViewportFrame, watchViewportObstructions } from "./viewport-capture.js";
 import {
   buildCharacter,
   clayMaterials,
@@ -1408,6 +1410,51 @@ export class EditorViewport {
     return this.capture("current", false, { includeOverlays: true, longEdge });
   }
 
+  async captureWindow(
+    longEdge: number,
+    signal: AbortSignal,
+    api: {
+      captureViewport: (
+        longEdge: number,
+        bounds: Parameters<DesktopApi["captureViewport"]>[2],
+      ) => ReturnType<DesktopApi["captureViewport"]>;
+      sceneOnly?: boolean;
+    },
+  ) {
+    const obstruction = api.sceneOnly ? undefined : watchViewportObstructions(this.host);
+    try {
+      const frame = await captureViewportFrame(
+        signal,
+        async () => {
+          await this.afterFrame(signal);
+          return this.captureLive(longEdge);
+        },
+        async () => {
+          await this.afterFrame(signal);
+          const { left, top, right, bottom } = this.host.getBoundingClientRect();
+          return api.captureViewport(longEdge, {
+            left,
+            top,
+            right,
+            bottom,
+            innerWidth,
+            innerHeight,
+          });
+        },
+        () => obstruction?.check() ?? false,
+        api.sceneOnly,
+      );
+      const draftParts = this.visibleDraftParts();
+      return {
+        ...frame,
+        ...(draftParts ? { draftParts } : {}),
+        cameraPreset: this.cameraChoice() ?? "custom",
+      };
+    } finally {
+      obstruction?.close();
+    }
+  }
+
   async capture(
     view: "current" | "front" | "side" | "back",
     frameHead: boolean,
@@ -1721,5 +1768,11 @@ export class EditorViewport {
       renderer.autoClear = autoClear;
       renderer.shadowMap.autoUpdate = shadowUpdate;
     }
+  }
+
+  private visibleDraftParts() {
+    return this.draftGhostVisible && !this.comparingDraft && !this.planPreview
+      ? this.draftGhost?.parts
+      : undefined;
   }
 }

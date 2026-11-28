@@ -481,8 +481,7 @@ export async function waitForSession(client: WorkshopClient, input: SessionWaitR
 export async function readSessionImage(client: WorkshopClient, id: string) {
   const chunks: Buffer[] = [];
   let chunk = await client.call("session.image", { id, offset: 0 });
-  const { mediaType, byteLength, width, height } = chunk;
-  const image = { id, mediaType, byteLength, width, height };
+  const { offset: _offset, base64: _base64, done: _done, ...image } = chunk;
   let offset = 0;
   for (;;) {
     const bytes = Buffer.from(chunk.base64, "base64");
@@ -492,6 +491,9 @@ export async function readSessionImage(client: WorkshopClient, id: string) {
       chunk.byteLength !== image.byteLength ||
       chunk.width !== image.width ||
       chunk.height !== image.height ||
+      chunk.overlays !== image.overlays ||
+      chunk.reason !== image.reason ||
+      chunk.caption !== image.caption ||
       chunk.offset !== offset ||
       bytes.length === 0 ||
       offset + bytes.length > image.byteLength ||
