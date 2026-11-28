@@ -113,7 +113,6 @@ export async function pickCharacter(page: Page, id: string) {
 }
 
 export async function characterChoices(page: Page) {
-  await tab(page, "Start");
   return page.locator("[data-recent-character]").evaluateAll((options) =>
     options.map((option) => ({
       id: option.getAttribute("data-recent-character") ?? "",
