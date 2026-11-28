@@ -2,7 +2,7 @@
 
 Each item requires a browser-left and desktop-right comparison of the same character and action. Character edits must undo in one entry and survive saving and reopening. Source files are under `character-view/`.
 
-Build both workshops, then run `pnpm --filter @irudd/desktop qa:proposal-parity`. For a focused run append `paint`, `review`, `coverage` or `files`. Chrome and Electron use the same feline worker, fitted portrait or adult seeded with 491. The paired client returns local artwork and operations. Screenshot paths below are relative to the repo. Open `.reference-cache/phase9-5/contact-sheet.png` for the gallery.
+This checklist records the earlier browser and desktop comparisons. The current packaged workshop uses the [parity gates](parity.md).
 
 The full hardware run took 8 minutes 41 seconds on an RTX 5070 Ti while other desktop checks were running. The jacket check samples the teal pixels in both viewports. The alternate check compares the saved parts with the preview and the original document with its previous digest.
 

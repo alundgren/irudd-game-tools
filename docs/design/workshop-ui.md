@@ -168,7 +168,7 @@ Every panel and control group in today's `index.html` and its panel modules, and
 | 7 | Sculpt by pulling the surface | Tool rail › Pull (P); Sculpt skin (Shift+P) for connected adult regions (see 7a–7b) | Refine |
 | 8 | Draw an appendage or place a branch | Tool rail › Draw (D) and Place (A), options in the Tool section (see 8a–8b) | Refine |
 | 9 | Protect parts during AI edits | Selection chip › Keep shape lock; lock column in the outliner | Any stage |
-| 10 | Frame the selection or whole character | Viewport HUD › Focus (F), Escape clears | Any stage |
+| 10 | Frame the selection or whole character | Viewport HUD › Focus view (F), Escape clears | Any stage |
 | 11 | Outfit versus base shape | Refine › Wear header toggle; Shift+B | Refine |
 | 12 | Try a new outfit and hairstyle; preference | TRY NEW LOOK action (human) with lean menu | Refine |
 | 13 | Skin tone, eye colour, facial detail | Refine › Face › Appearance | Refine |
@@ -430,7 +430,7 @@ Nothing is smaller than 11 px. Line height is 1.35 for controls and 1.5 for pros
 
 Rules: at most one decorative animation at a time. Nothing decorative loops, except the presence pulse while an agent is actively working and the prompt cursor while the prompt has focus. Never animate layout while you drag. No animation delays a response to your input.
 
-`prefers-reduced-motion: reduce` turns off the scan sweep, glitch, pulse and ink wipes; panels appear at once. Agent camera moves become cuts with a 120 ms crossfade, and the presence pulse becomes a static ring. Hatching stays, because it carries meaning.
+`prefers-reduced-motion: reduce` turns off the scan sweep, glitch, pulse and ink wipes; panels appear at once. Agent camera moves become cuts with a short crossfade, and the presence pulse becomes a static ring. Hatching stays, because it carries meaning.
 
 Use `data-workshop-motion="camera-crossfade"` on the camera overlay for the reduced-motion crossfade.
 
@@ -444,14 +444,14 @@ The renderer CSP is `style-src 'self'`, so markup carries no `style` attributes.
 
 Run `pnpm --filter @irudd/desktop test:ui` during control edits. It checks accessible names, agent actions and cancellation, and loads the theme through Vite. Before merging changes to shared styles, fonts or the renderer CSP, run `pnpm --filter @irudd/desktop build` and `pnpm --filter @irudd/desktop qa:design-system`. The Electron gate uses the built window's CSP to verify local fonts, keyboard interaction, reduced motion and a rendered frame. `pnpm check:bundles` also checks the built CSP. [Font sources and notices](../licenses/workshop-fonts.md).
 
-## 10. Open questions for you
+## 10. Integration decisions
 
-1. **Partial accept.** Should you be able to accept some changes in a draft and discard others? The inspector diff could support per-row checkboxes.
-2. **Export as a file action.** Writing a GLB to the library counts as files and is yours only in this proposal. Should the agent still be able to run the game inspection renders by itself?
-3. **Implicit stage moves.** Is moving from Start to Draft after creating a character welcome? Should opening an exported character land in Refine, or always in the stage you last used?
-4. **Agent-suggested stages.** Is the magenta rail dot plus a clickable suggestion chip enough, or would you like the agent to be able to switch stages after you allow it once?
-5. **Library placement.** A view under Export (proposed), or its own window you can keep open on a second screen next to the workshop?
-6. **Type and brand.** Is Bungee for moves and stage names the right voice? Would you rather have a custom logotype with a quieter display face?
-7. **Smaller screens.** What is the smallest window you work in? Below 1280 px the inspector overlays the viewport; below 1024 px the console would merge into one row.
-8. **Human and creature tabs.** Is it acceptable that Draft shows **Body plan** for creatures and **Body** for adults and hybrids, or should both use one tab name?
-9. **Dark only.** Is a dark-only theme fine, or do you need a light theme for daylight work or print checks?
+1. Accept or discard the entire draft. Use **Adjust** to request a smaller draft.
+2. The person writes GLBs and inspection files. The agent may run game inspection and read the resulting review.
+3. Creating a character advances from Start to Draft. Opening a character restores its saved stage preference when available.
+4. The agent suggests a stage through presence. The person chooses when to switch.
+5. Library stays under Export and is accessible from Test or Ctrl+L.
+6. Bungee remains the display face, with Barlow for UI text and JetBrains Mono for values.
+7. Use the existing responsive breakpoint below 1280 px for the overlay inspector, and the compact console near 1024 px. The 1440 × 900 gate measures the full layout.
+8. Keep **Body plan** for creatures and **Body** for adults.
+9. Keep the dark theme.

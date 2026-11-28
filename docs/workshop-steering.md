@@ -1,6 +1,10 @@
 # Steering a connected agent
 
-A Claude Code or Codex session connects on its first workshop tool call and gets an inbox (see [Connect an agent](workshop-clients.md#connect-an-agent)). An agent paired by hand calls `workshop_status` from its session to connect, and a person binds its inbox. Then send a message from the desktop Steer panel. The same commands in the CLI are:
+Ask Claude Code or Codex to read the workshop from its own session to connect it. Open **Agent chat** from the console, select the recipient, and send a message. When the agent is waiting, the message arrives through the shared session. Its presence, camera moves, pins and draft activity appear in the window. [Connect an agent](workshop-clients.md#connect-an-agent)
+
+After reading the shared window, the agent waits with its latest cursor. Codex receives messages while `session_wait` is active. Claude Code can also run `irudd session wait <cursor> --credential <file>` in a background shell between turns. A person can click, type or move the camera to take over. Hold **B** to compare a draft against the current character, then accept, adjust or discard it from the draft bar.
+
+For a manually paired agent, call `workshop_status` from its session and bind its inbox in the workshop presence menu. The same commands in the CLI are:
 
 ```sh
 irudd route artist --inbox agent

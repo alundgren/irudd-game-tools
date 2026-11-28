@@ -2,7 +2,7 @@
 
 Each comparison shows the same character and action in the browser workshop on the left and the desktop app on the right. Joint guiding uses real pointer drags on both canvases. A saved pose records one History entry and survives saving and reopening. Source files are in `character-view/` unless another directory is named. Screenshot filenames refer to the local `.reference-cache/phase9-7/` directory. Open `contact-sheet.png` there to see every comparison.
 
-Build both workshops before running `pnpm --filter @irudd/desktop qa:motion-parity`. Append `wrist`, `courier`, `tip`, `save`, `face` or `smooth` for a focused run.
+This checklist records the earlier browser and desktop comparisons. The current packaged workshop uses the [parity gates](parity.md).
 
 ## Wrist and limb-tip IK
 

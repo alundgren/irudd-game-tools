@@ -69,7 +69,7 @@ irudd agents status
 irudd agents disconnect
 ```
 
-The registered server is `irudd mcp`, without a credential. It starts with the session and stays quiet. On each tool call it looks for the running workshop. When the app is closed, the call answers that Irudd Workshop isn't running; the first call after it opens works. The first call against a project pairs the agent as `claude` or `codex`, taken from the MCP client's name, and binds its inbox, so it appears under Agents, Steer and Artwork. Further sessions of the same agent reuse that pairing. `--project <dir>` pins a project, and `--agent <id>` picks another agent ID.
+The registered server is `irudd mcp`, without a credential. It starts with the session and stays quiet. On each tool call it looks for the running workshop. When the app is closed, the call answers that Irudd Workshop isn't running; the first call after it opens works. The first call against a project pairs the agent as `claude` or `codex`, taken from the MCP client's name, and binds its inbox, so it appears in the presence menu, chat and Artwork. Further sessions of the same agent reuse that pairing. `--project <dir>` pins a project, and `--agent <id>` picks another agent ID.
 
 **Disconnect** in the desktop, or `irudd unpair claude`, revokes the pairing. Its next connection is refused, and the agent no longer pairs itself with this project until a person pairs it again in the desktop or with `irudd pair`.
 
