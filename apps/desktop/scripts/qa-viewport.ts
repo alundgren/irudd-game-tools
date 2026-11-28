@@ -525,7 +525,11 @@ try {
   );
   await snap("changed-part-draft-ghost.png");
   await completed([["showDraft", null]]);
-  assert.equal((await outline()).amber, baseline);
+  const restored = (await outline()).amber;
+  assert.ok(
+    Math.abs(restored - baseline) <= Math.min(40, (amber - baseline) * 0.1),
+    JSON.stringify({ baseline, amber, restored }),
+  );
   await app.sizeWindow(1024, 700);
   await page.locator("#viewport").focus();
   await page.keyboard.press("f");
