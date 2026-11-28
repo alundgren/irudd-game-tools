@@ -18,7 +18,8 @@
 }
 
 [data-workshop-action-idle],
-[data-workshop-action-busy] {
+[data-workshop-action-busy],
+[data-workshop-action-reserve]::after {
   grid-area: 1 / 1;
 }
 
@@ -26,11 +27,13 @@
   opacity: 0;
 }
 
-[data-workshop-action-busy]:not([data-busy]) {
+[data-workshop-action-reserve]::after {
+  content: attr(data-workshop-action-reserve);
   visibility: hidden;
 }
 
-[data-workshop-action-busy] {
+[data-workshop-action-busy],
+[data-workshop-action-reserve]::after {
   white-space: nowrap;
 }
 

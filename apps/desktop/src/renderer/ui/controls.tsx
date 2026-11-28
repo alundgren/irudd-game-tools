@@ -53,12 +53,15 @@ export function ActionButton({
           ) : null}
         </span>
       )}
-      <span data-workshop-action-copy>
+      <span
+        data-workshop-action-copy
+        data-workshop-action-reserve={iconSlot ? busyLabel : undefined}
+      >
         <span data-workshop-action-idle data-busy={pending || undefined}>
           {content}
         </span>
-        {(iconSlot || pending) && (
-          <span data-workshop-action-busy data-busy={pending || undefined} aria-hidden="true">
+        {pending && (
+          <span data-workshop-action-busy aria-hidden="true">
             {busyLabel}
           </span>
         )}
