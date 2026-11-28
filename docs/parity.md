@@ -178,18 +178,20 @@ disclosure triggers whose centers are visible and hit-testable. Each fixture
 has a part selected. Main at `14397b2` uses a single editor view, so its count
 applies across the five stage comparisons.
 
-| View | Main | Feline Worker | Adult `human-42` | Creature `creature-42` |
-| --- | ---: | ---: | ---: | ---: |
-| Start | 46 | 21 | 21 | 21 |
-| Draft | 46 | 23 | 23 | 23 |
-| Refine | 46 | 42 | 51 | 48 |
-| Test | 46 | 23 | 23 | 23 |
-| Export | 46 | 23 | 23 | 23 |
+| View | Feline Worker | Adult, seed 4242 | Creature, seed 4242 |
+| --- | ---: | ---: | ---: |
+| Start | 46 → 20 | 44 → 20 | 46 → 20 |
+| Draft | 46 → 22 | 44 → 24 | 46 → 37 |
+| Refine | 46 → 41 | 44 → 39 | 46 → 51 |
+| Test | 46 → 22 | 44 → 22 | 46 → 22 |
+| Export | 46 → 22 | 44 → 22 | 46 → 22 |
 
-The cap is 23 controls. Refine exceeds it with the pinned outliner, inspector
-lenses and contextual part controls. Start groups examples and studies under
-one disclosure. Test puts clip and playback settings in Motion. Export groups
-the export settings under Game export.
+The caps are 23, 22 and 23 respectively. Draft exceeds the cap for generated
+characters with their body sections and creature drag handles. Refine exceeds
+it with the pinned outliner, inspector lenses and contextual part controls.
+Start groups examples and studies. Draft folds Anatomy and Body plan. Test
+puts clip and playback settings in Motion. Export groups the settings under
+Game export.
 
 On the RTX 5070 Ti at device scale 1, axe reported zero contrast violations
 across the stages, chat, command palette and the live draft. Axe flagged

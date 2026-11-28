@@ -113,8 +113,9 @@ export async function verifySurface(
   await page.waitForFunction(
     () =>
       document
-        .querySelector<HTMLSelectElement>('select[aria-label="Character"]')
-        ?.value.startsWith("doc-frame-creature-") &&
+        .querySelector("[data-current-character]")
+        ?.getAttribute("data-current-character")
+        ?.startsWith("doc-frame-creature-") &&
       /revision 1\b/.test(
         document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
       ),
