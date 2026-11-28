@@ -745,15 +745,6 @@ export function createWindowSession(
       store.set({ agentCue: { actor: act.job.actor, text, ...(partId ? { partId } : {}) } });
       return act.signal;
     },
-    async commitLegacy(...args: Parameters<DocumentCommit>) {
-      if (acting) {
-        store.set({
-          status: "Character edits from an agent step must go through the shared session.",
-        });
-        return false;
-      }
-      return (await personCommit?.(...args)) ?? false;
-    },
     async runViewportAction(
       action: (context: {
         actor: Extract<SessionJob, { kind: "act" }>["actor"];

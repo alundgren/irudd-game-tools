@@ -1,6 +1,6 @@
 import {
+  currentCharacter,
   camera,
-  characterPicker,
   choose,
   createHuman,
   press,
@@ -18,9 +18,9 @@ import { changedPixels, hardwareRenderer, viewportScreenshot } from "./display-c
 export async function verifyWardrobe(page: Page, directory: string) {
   mkdirSync(directory, { recursive: true });
   console.log("Wardrobe GPU", await hardwareRenderer(page));
-  const previous = await characterPicker(page).inputValue();
+  const previous = await currentCharacter(page);
   await createHuman(page, 8973);
-  assert.notEqual(await characterPicker(page).inputValue(), previous);
+  assert.notEqual(await currentCharacter(page), previous);
   await tab(page, "Refine");
   await tab(page, "Wear");
   await camera(page, "Three-quarter");

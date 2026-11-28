@@ -13,27 +13,32 @@ interface Study {
   referenceRigs?: boolean;
 }
 
-interface StarterShelf {
+interface ShelfContents {
   starters: readonly Starter[];
   studies: readonly Study[];
   rig: boolean;
 }
 
-export function mountStart(
+export function createStarterShelf(
   ctx: PanelContext,
   onStarted: (id: string) => Promise<void>,
   setView: (mode: "studio" | "clay" | "silhouette", angle: CameraAngle) => void,
-  revealFitting: () => void,
+  revealFitting: (documentId: string) => void,
 ) {
   const { host, showBanner } = ctx;
   const listeners = new Set<() => void>();
-  let shelf: StarterShelf = { starters: [], studies: [], rig: false };
+  let shelf: ShelfContents = { starters: [], studies: [], rig: false };
   let busy = false;
   const requested = new URLSearchParams(location.hash.slice(1));
   let initialStudy = requested.get("study");
 
-  async function start(starter: string, params?: Json, label?: string, preset?: string) {
-    if (busy || !ctx.project) return false;
+  async function start(
+    starter: string,
+    params?: Json,
+    label?: string,
+    preset?: string,
+  ): Promise<string | undefined> {
+    if (busy || !ctx.project) return;
     const project = ctx.project;
     const id = `doc-${starter.replace(/[^a-z0-9-]/g, "")}-${crypto.randomUUID().slice(0, 8)}`;
     busy = true;
@@ -47,7 +52,7 @@ export function mountStart(
         ...(preset ? { preset } : {}),
       });
       if (result.kind === "rejected") throw new Error(describe(result.diagnostics));
-      if (project !== ctx.project) return false;
+      if (project !== ctx.project) return;
       await onStarted(id);
       const study = shelf.studies.find((item) => item.starter === starter);
       if (study) {
@@ -63,10 +68,10 @@ export function mountStart(
         );
       }
       ctx.say(`Started ${label ?? starter}`);
-      return true;
+      return id;
     } catch (error) {
       showBanner("error", `Could not start: ${failure(error)}`);
-      return false;
+      return undefined;
     } finally {
       busy = false;
     }
@@ -126,18 +131,8 @@ export function mountStart(
       showBanner("error", "Unknown workshop study.");
       return;
     }
-    if ((await start(study.starter)) && study.referenceRigs && requested.get("compare") === "3d") {
-      revealFitting();
-      for (let attempt = 0; attempt < 300; attempt++) {
-        const fit = document.getElementById("fit-study-reference");
-        if (fit) {
-          fit.click();
-          return;
-        }
-        await new Promise<void>((resolve) => setTimeout(resolve, 100));
-      }
-      showBanner("error", "The study's 3D reference could not be opened.");
-    }
+    const id = await start(study.starter);
+    if (id && study.referenceRigs && requested.get("compare") === "3d") revealFitting(id);
   }
 
   const stop = ctx.api.onTorsoStudy(() => void start("study.mhr-torso"));
@@ -158,4 +153,4 @@ export function mountStart(
   };
 }
 
-export type StartService = ReturnType<typeof mountStart>;
+export type StarterShelf = ReturnType<typeof createStarterShelf>;

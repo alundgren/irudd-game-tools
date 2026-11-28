@@ -15,7 +15,6 @@ export interface PanelContext {
   readonly selection: string | null;
   readonly part: (id: string) => Part | undefined;
   readonly selectPart: (id: string | null) => void;
-  readonly rename: (id: string, label: string) => Promise<void>;
   readonly commit: (
     command: Record<string, unknown>,
     what: string,

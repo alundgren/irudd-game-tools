@@ -9,6 +9,7 @@ export const press = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true }).click();
 
 export async function choose(page: Page, name: string, label: string | RegExp) {
+  if (name === "Pose or clip") await section(page, "Clips and playback");
   await page.getByRole("combobox", { name, exact: true }).click();
   await page.getByRole("option", { name: label, exact: typeof label === "string" }).click();
 }
@@ -31,6 +32,7 @@ export async function openExample(page: Page, starter: string | RegExp) {
   if (await closeChat.isVisible()) await closeChat.click();
   if (!(await page.getByRole("heading", { name: "Start a character" }).isVisible()))
     await tab(page, "Start");
+  await section(page, "Starters and studies");
   await choose(page, "Example forms", starter);
   await press(page, "Open example form");
 }
@@ -75,9 +77,35 @@ export const partItem = (page: Page, id: string) =>
 export const characterPicker = (page: Page) =>
   page.getByRole("combobox", { name: "Character", exact: true });
 
+export async function currentCharacter(page: Page) {
+  return (
+    (await page.locator("[data-current-character]").getAttribute("data-current-character")) ?? ""
+  );
+}
+
+export async function pickCharacter(page: Page, id: string) {
+  await characterPicker(page).click();
+  await page
+    .getByRole("option")
+    .and(page.locator(`[data-choice=${JSON.stringify(id)}]`))
+    .click();
+}
+
+export async function characterChoices(page: Page) {
+  await characterPicker(page).click();
+  const choices = await page.getByRole("option").evaluateAll((options) =>
+    options.map((option) => ({
+      id: option.getAttribute("data-choice") ?? "",
+      label: option.textContent?.trim() ?? "",
+    })),
+  );
+  await page.keyboard.press("Escape");
+  return choices;
+}
+
 export async function namedPart(page: Page, name: RegExp) {
   const current = await callEditor(page, "current", {
-    documentId: await characterPicker(page).inputValue(),
+    documentId: await currentCharacter(page),
   });
   const doc = decodeWith(CharacterDocument, Reflect.get(Object(current), "document"));
   assert.ok(doc.ok, JSON.stringify(doc));

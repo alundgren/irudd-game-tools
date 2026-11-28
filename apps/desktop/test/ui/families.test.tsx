@@ -83,14 +83,7 @@ function RegisteredInspector() {
   return (
     <>
       <FamilyPanels />
-      <Inspector
-        state={state}
-        store={store}
-        session={session}
-        panels={entries}
-        hidden={false}
-        showAccess={() => {}}
-      />
+      <Inspector state={state} store={store} session={session} panels={entries} hidden={false} />
     </>
   );
 }

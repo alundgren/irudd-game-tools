@@ -1,16 +1,6 @@
-import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { parseArgs } from "node:util";
-import { launchEditor, callEditor } from "./editor-session.js";
-import { loadHumanPacks, evaluateHuman } from "@irudd/character/human";
-import { appDir, appEnvironment } from "./electron.js";
-import { viewportScreenshot, changedPixels, hardwareRenderer } from "./display-check.js";
-import { portraitContactSheet } from "./contact-sheet.js";
 import {
+  currentCharacter,
   camera,
-  characterPicker,
   choose,
   createHuman,
   filesMenu,
@@ -23,6 +13,16 @@ import {
   tab,
   undo,
 } from "./core-controls.js";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, readdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+import { launchEditor, callEditor } from "./editor-session.js";
+import { loadHumanPacks, evaluateHuman } from "@irudd/character/human";
+import { appDir, appEnvironment } from "./electron.js";
+import { viewportScreenshot, changedPixels, hardwareRenderer } from "./display-check.js";
+import { portraitContactSheet } from "./contact-sheet.js";
 
 const started = performance.now();
 const { values } = parseArgs({
@@ -116,7 +116,7 @@ async function compare(name: string, edit: () => Promise<void>, threshold = 250)
 const current = async (id: string): Promise<unknown> =>
   Reflect.get(Object(await callEditor(page, "current", { documentId: id })), "documentDigest");
 async function save(name: string) {
-  const id = await characterPicker(page).inputValue();
+  const id = await currentCharacter(page);
   const path = join(work, name + ".irudd-character");
   await running.answerDialogs({ save: path });
   await filesMenu(page);
@@ -313,11 +313,15 @@ try {
   await save("Landmark profile");
   await compare("66-reference-study", async () => {
     await tab(page, "Start");
+    await section(page, "Starters and studies");
     await choose(page, "Reference study", /tide-pool naturalist/i);
-    const prior = await characterPicker(page).inputValue();
+    const prior = await currentCharacter(page);
     await press(page, "Open study");
     await page.waitForFunction(
-      (id) => document.querySelector<HTMLSelectElement>("#document")?.value !== id,
+      (id) =>
+        document
+          .querySelector("[data-current-character]")
+          ?.getAttribute("data-current-character") !== id,
       prior,
     );
     revision = 1;
@@ -342,6 +346,7 @@ try {
   await act("Adjust portrait depth");
   await save("Depth study");
   await tab(page, "Export");
+  await section(page, "Game export");
   await press(page, "Inspect game export");
   await page.locator("#game-results img").first().waitFor({ timeout: 90000 });
   assert.match(await page.locator("#game-results").innerText(), /triangles.*joints/);
@@ -350,10 +355,12 @@ try {
   const artwork = '.core-trace-dialog input[type="file"]';
   await load(artwork, join(root, "character-view/trader.atlas.webp"));
   await page.getByRole("textbox", { name: "Region name" }).fill("Courier body");
-  const previousId = await characterPicker(page).inputValue();
+  const previousId = await currentCharacter(page);
   await press(page, "Build traced form");
   await page.waitForFunction(
-    (id) => document.querySelector<HTMLSelectElement>("#document")?.value !== id,
+    (id) =>
+      document.querySelector("[data-current-character]")?.getAttribute("data-current-character") !==
+      id,
     previousId,
   );
   revision = 1;
@@ -382,7 +389,7 @@ try {
   await press(page, "Reuse turnaround");
   await load(artwork, join(root, "character-view/coast-portrait.atlas.webp"));
   await act("Repaint selected regions");
-  const traced = await characterPicker(page).inputValue();
+  const traced = await currentCharacter(page);
   const painted = await current(traced);
   await undo(page);
   revision++;
@@ -403,9 +410,10 @@ try {
   await page.getByText("Variations and alternates", { exact: true }).click();
   await page.getByRole("button", { name: "Compare Courier alternate", exact: true }).waitFor();
   await page.keyboard.press("Escape");
-  assert.equal(await characterPicker(page).inputValue(), traced);
+  assert.equal(await currentCharacter(page), traced);
 
   await tab(page, "Export");
+  await section(page, "Game export");
   await choose(page, "Export preset", "Game");
   await page.getByText("Include skeleton and motion in exports", { exact: true }).click();
   await press(page, "Export GLB");
@@ -427,7 +435,10 @@ try {
     await filesMenu(page);
     await press(page, "Open character");
     await page.waitForFunction(
-      (id) => document.querySelector<HTMLSelectElement>("#document")?.value === id,
+      (id) =>
+        document
+          .querySelector("[data-current-character]")
+          ?.getAttribute("data-current-character") === id,
       item.id,
     );
     assert.equal(await current(item.id), item.digest);

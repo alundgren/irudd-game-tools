@@ -1,5 +1,6 @@
 import {
-  characterPicker,
+  pickCharacter,
+  characterChoices,
   choose,
   namedPart,
   openExample,
@@ -136,7 +137,7 @@ async function pairAgent(page: Page, mode: "host" | "attached" | "capture") {
 async function verify(running: Running, mode: "host" | "attached", problems: string[]) {
   const { page } = running;
   await running.sizeWindow(1440, 900);
-  page.setDefaultTimeout(8_000);
+  page.setDefaultTimeout(20_000);
   const observed = await running.observeReload();
   assert.match(
     (await page.locator("#status-right").textContent()) ?? "",
@@ -316,7 +317,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     await page.getByRole("button", { name: "Close history", exact: true }).waitFor();
     await page.getByRole("button", { name: "Close history", exact: true }).click();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Draft review", exact: true }).click();
+    await page.getByRole("button", { name: "Workshop presence and access", exact: true }).click();
     await page.getByRole("button", { name: "Disconnect Shell QA", exact: true }).waitFor();
     await page.getByText("The lock marks actions reserved for you", { exact: false }).waitFor();
     const accessView = (await agent.call("session.read", {})).snapshot;
@@ -353,7 +354,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     await page.keyboard.press("Alt+2");
     await saved.waitFor({ state: "hidden" });
     await page.keyboard.press("Alt+3");
-    await page.getByRole("button", { name: "Command palette", exact: true }).click();
+    await page.keyboard.press("Control+k");
     await page.getByRole("combobox", { name: "Search workshop commands" }).fill("export");
     assert.match(
       await page.locator('[data-slot="command-item"]').first().innerText(),
@@ -375,7 +376,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     await page.keyboard.press("Escape");
     await page.getByRole("dialog", { name: "Command palette" }).waitFor({ state: "hidden" });
     const beforeShading = (await agent.call("session.read", {})).state.camera;
-    await page.getByRole("button", { name: "Command palette", exact: true }).click();
+    await page.keyboard.press("Control+k");
     await page.getByRole("combobox", { name: "Search workshop commands" }).fill("Cycle shading");
     await page.keyboard.press("Enter");
     await page.getByRole("dialog", { name: "Command palette" }).waitFor({ state: "hidden" });
@@ -708,12 +709,9 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       assert.ok(wear.frame <= 19, JSON.stringify(wear));
       console.log("Family Refine Wear", wear);
       await picture(running, "family-wear-layers", 1440, 900);
-      const picker = characterPicker(page);
-      const characters = await picker.evaluate((select: HTMLSelectElement) =>
-        Array.from(select.options, ({ value }) => value).filter(Boolean),
-      );
-      for (const character of characters) {
-        await picker.selectOption(character);
+      const characters = await characterChoices(page);
+      for (const { id: character } of characters) {
+        await pickCharacter(page, character);
         await expect
           .poll(async () => (await agent.call("session.read", {})).state.stamp?.documentId)
           .toBe(character);

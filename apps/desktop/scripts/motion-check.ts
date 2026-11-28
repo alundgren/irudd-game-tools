@@ -1,6 +1,7 @@
 import {
+  currentCharacter,
+  pickCharacter,
   camera,
-  characterPicker,
   choose,
   createHuman,
   openExample,
@@ -26,7 +27,7 @@ export async function verifyMotion(
 ) {
   mkdirSync(directory, { recursive: true });
   const gpu = await hardwareRenderer(page);
-  const originalDocument = await characterPicker(page).inputValue();
+  const originalDocument = await currentCharacter(page);
   const originalRevision = /revision (\d+)\b/.exec(
     (await page.getByLabel("Character revision").textContent()) ?? "",
   )?.[1];
@@ -81,13 +82,14 @@ export async function verifyMotion(
     );
   }
   async function start(match: string) {
-    const id = await characterPicker(page).inputValue();
+    const id = await currentCharacter(page);
     if (match === "human-adult/preset/seed-491") await createHuman(page, 491);
     else await openExample(page, match);
     await page.waitForFunction(
       (old) =>
-        document.querySelector<HTMLSelectElement>('select[aria-label="Character"]')?.value !==
-          old &&
+        document
+          .querySelector("[data-current-character]")
+          ?.getAttribute("data-current-character") !== old &&
         /revision 1\b/.test(
           document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
         ),
@@ -152,6 +154,7 @@ export async function verifyMotion(
     await control("Pose name").fill(title);
     await edit(() => click("Save pose"));
     await tab(page, "Motion");
+    await section(page, "Clips and playback");
     assert.match(
       await page.getByRole("combobox", { name: "Pose or clip" }).innerText(),
       new RegExp(title),
@@ -215,10 +218,11 @@ export async function verifyMotion(
   await namedPose("Folded wing", /left arm.*joint 1/i);
   await save("Creature motion", revision);
   await contactSheet(page, directory, rows);
-  await characterPicker(page).selectOption(originalDocument);
+  await pickCharacter(page, originalDocument);
   await page.waitForFunction(
     ({ id, revision }) =>
-      document.querySelector<HTMLSelectElement>('select[aria-label="Character"]')?.value === id &&
+      document.querySelector("[data-current-character]")?.getAttribute("data-current-character") ===
+        id &&
       new RegExp(`revision ${revision}\\b`).test(
         document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
       ) &&

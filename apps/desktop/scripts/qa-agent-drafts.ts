@@ -1,3 +1,13 @@
+import {
+  currentCharacter,
+  camera,
+  createHuman,
+  openExample,
+  press,
+  section,
+  selectPart,
+  tab,
+} from "./core-controls.js";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -5,6 +15,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
+import axe, { type AxeResults } from "axe-core";
+
+declare global {
+  interface Window {
+    axe: { run(options: { runOnly: string[] }): Promise<AxeResults> };
+  }
+}
 import {
   CharacterDocument,
   commandFormat,
@@ -18,16 +35,6 @@ import {
   type Json,
 } from "@irudd/document";
 import { ActResult, SessionState, type RevisionStamp } from "@irudd/workshop/wire";
-import {
-  camera,
-  characterPicker,
-  createHuman,
-  openExample,
-  press,
-  section,
-  selectPart,
-  tab,
-} from "./core-controls.js";
 import { callEditor, launchEditor } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
 import { inlineCapture, openMcp } from "./session-mcp.js";
@@ -129,14 +136,16 @@ try {
   const { page } = running;
   page.setDefaultTimeout(10_000);
   await running.sizeWindow(1440, 900);
+  const security = await running.observeReload();
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openExample(page, "feline-worker");
   await page.locator('[data-stage="draft"]').waitFor();
   await tab(page, "Refine");
+  if (phase === "highlight") await camera(page, "Three-quarter");
   await selectPart(page, ear);
-  await camera(page, "Portrait");
+  if (phase !== "highlight") await camera(page, "Portrait");
   await press(page, "Open nudge controls");
-  const documentId = await characterPicker(page).inputValue();
+  const documentId = await currentCharacter(page);
   const inspect = async (id = documentId) => {
     const item = await callEditor(page, "inspect", { documentId: id });
     assert.ok(isJson(item) && isJsonObject(item));
@@ -311,8 +320,8 @@ try {
     }
   }
 
-  if (phase === "all" || phase === "draft-in-view" || phase === "guardrails") {
-    const credential = await pair("draft-qa", "Draft QA");
+  draftCheck: if (["all", "draft-in-view", "guardrails", "highlight"].includes(phase)) {
+    const credential = await pair("draft-qa", phase === "highlight" ? "Quill" : "Draft QA");
     const agent = openMcp(credential, env, "codex", mcpPath);
     try {
       const info = await agent.start();
@@ -336,7 +345,31 @@ try {
       assert.equal(await page.getByRole("toolbar", { name: "Action deck" }).count(), 0);
       assert.match(await values.innerText(), /left ear.*Turn Z/i);
       assert.match(await values.innerText(), /→/);
+      if (phase === "highlight") {
+        await press(page, "Nudge");
+        await page.locator(".shell-inspector").evaluate((element) => {
+          element.scrollTop = 0;
+        });
+        await shot("desktop-workshop");
+      }
       await shot("agent-draft-in-view");
+      await page.evaluate(axe.source);
+      const draftAudit = await page.evaluate(async () => {
+        const audit = await window.axe.run({ runOnly: ["color-contrast"] });
+        return {
+          violations: audit.violations.flatMap(({ nodes }) => nodes.map(({ target }) => target)),
+          incomplete: audit.incomplete.flatMap(({ nodes }) => nodes.map(({ target }) => target)),
+          animations: document.getAnimations().length,
+        };
+      });
+      console.log("Draft contrast audit", JSON.stringify(draftAudit));
+      assert.deepEqual(draftAudit.violations, []);
+      assert.equal(draftAudit.animations, 0);
+      if (phase === "highlight") {
+        assert.deepEqual(await security(), { requests: [], violations: [] });
+        assert.deepEqual(problems, []);
+        break draftCheck;
+      }
       await shot("plain-language-inspector");
       await draftOutcome(agent, before.state.cursor, first.draftId, "shown", 1);
       await draftOption("Preview draft");
@@ -745,7 +778,7 @@ try {
         await reservedInView();
 
         await createHuman(page, 4242);
-        const adultId = await characterPicker(page).inputValue();
+        const adultId = await currentCharacter(page);
         await tab(page, "Test");
         await tab(page, "Pose");
         await section(page, "Posture");
@@ -928,6 +961,8 @@ try {
       );
     }
   }
+  assert.deepEqual(await security(), { requests: [], violations: [] });
+  console.log("Zero CSP violations or external renderer requests.");
   assert.deepEqual(problems, []);
 } finally {
   try {

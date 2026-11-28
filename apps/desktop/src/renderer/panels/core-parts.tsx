@@ -342,6 +342,7 @@ export function SelectionActions({
   return (
     <div className="core-selection-actions" data-panel-interior>
       {!outliner &&
+        state.stage === "refine" &&
         quick.map((entry) => (
           <PartCommandButton
             key={entry.id}
@@ -365,7 +366,7 @@ export function SelectionActions({
           {available
             .filter(
               (entry) =>
-                (outliner || entry.chip === "menu" || entry.shortcut) &&
+                (outliner || state.stage !== "refine" || entry.chip === "menu" || entry.shortcut) &&
                 !(entry.id === "part-protect" && locked),
             )
             .map((entry) => (

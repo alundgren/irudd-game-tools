@@ -38,8 +38,8 @@ import { WorkshopViewport } from "./workshop-viewport.js";
 import { useWorkshopWindow, WorkshopPanelContext } from "./workshop-context.js";
 import { CorePanels, LookDirection } from "./panels/core-registration.js";
 import { SelectionActions } from "./panels/core-parts.js";
+import { Choice } from "./panels/choice.js";
 import { FamilyPanels } from "./panels/family-registration.js";
-import { LegacyProject } from "./legacy-panels.js";
 import { ActionButton } from "./ui/controls.js";
 import { PresenceChip, WorkshopToasts } from "./ui/feedback.js";
 import type { WindowSession } from "./window-session.js";
@@ -362,7 +362,6 @@ export function WorkshopWindow({
         id={id}
         size="hud"
         yoursOnly={command.exposure === "person"}
-        {...(command.legacy ? { "data-agent-hidden": "" } : {})}
         aria-label={command.label}
         aria-keyshortcuts={command.viewportShortcut ? command.shortcut : undefined}
         aria-pressed={selected}
@@ -430,11 +429,35 @@ export function WorkshopWindow({
               {brandOpen && editor && (
                 <p className="muted">{gpuInfo(editor.viewport.renderer).renderer}</p>
               )}
+              <ActionButton
+                size="hud"
+                yoursOnly
+                onClick={(event) => {
+                  if (!session.isTrusted(event.nativeEvent)) return;
+                  setBrandOpen(false);
+                  setPaletteOpen(true);
+                }}
+              >
+                Command palette
+              </ActionButton>
               {historyActions()}
             </PopoverContent>
           </Popover>
-          <div className="shell-characters">
-            <select id="document" aria-label="Character" data-agent-hidden />
+          <div className="shell-characters" data-current-character={state.documentId ?? ""}>
+            <Choice
+              label="Character"
+              yoursOnly
+              disabled={state.characters.length === 0}
+              value={state.documentId ?? null}
+              items={state.characters.map(({ documentId, label, revision }) => ({
+                value: documentId,
+                label:
+                  documentId === state.documentId && state.document
+                    ? `${state.document.label} · r${state.inspect?.revision ?? revision}`
+                    : `${label ?? documentId} · r${revision}`,
+              }))}
+              onChange={(id) => void editor?.chooseCharacter(id)}
+            />
             <Popover
               open={state.characterMenuOpen}
               onOpenChange={(open) => store.set({ characterMenuOpen: open })}
@@ -453,8 +476,42 @@ export function WorkshopWindow({
               >
                 <PopoverTitle data-workshop-sr-only>Character and file actions</PopoverTitle>
                 {commandButton("start-new")}
-                <div data-agent-hidden>
-                  <LegacyProject />
+                <div className="shell-project" data-agent-hidden>
+                  <span
+                    title={
+                      state.project?.untitled
+                        ? "Characters stay in memory until you save them."
+                        : state.project?.directory
+                    }
+                  >
+                    {state.project?.label ?? "No project"}
+                  </span>
+                  <ActionButton
+                    yoursOnly
+                    onClick={(event) => {
+                      if (session.isTrusted(event.nativeEvent))
+                        void editor?.changeProject("untitled");
+                    }}
+                  >
+                    New untitled
+                  </ActionButton>
+                  <ActionButton
+                    yoursOnly
+                    onClick={(event) => {
+                      if (session.isTrusted(event.nativeEvent)) void editor?.changeProject("open");
+                    }}
+                  >
+                    Open project…
+                  </ActionButton>
+                  <ActionButton
+                    yoursOnly
+                    onClick={(event) => {
+                      if (session.isTrusted(event.nativeEvent))
+                        void editor?.changeProject("folder");
+                    }}
+                  >
+                    New folder project…
+                  </ActionButton>
                 </div>
                 {commandButton("character-save")}
                 {commandButton("character-open")}
@@ -495,18 +552,6 @@ export function WorkshopWindow({
             </TabsList>
           </Tabs>
           <div className="shell-header-actions">
-            <ActionButton
-              size="hud"
-              data-agent-hidden
-              aria-label="Command palette"
-              onClick={() => setPaletteOpen(true)}
-              title="Command palette (Ctrl+K)"
-            >
-              <span className="shell-command-glyph" aria-hidden="true">
-                ⌕
-              </span>
-              <kbd>Ctrl K</kbd>
-            </ActionButton>
             <Popover
               open={accessOpen || !!state.accessRequested}
               onOpenChange={(open) => {
@@ -684,7 +729,6 @@ export function WorkshopWindow({
                               tier={1}
                               {...(command === primaryMove ? { tone: "primary" } : {})}
                               yoursOnly={command.exposure === "person"}
-                              {...(command.legacy ? { "data-agent-hidden": "" } : {})}
                               disabled={!!reason}
                               title={reason ?? command.shortcut}
                               onClick={(event) =>
@@ -764,9 +808,6 @@ export function WorkshopWindow({
                 store={store}
                 session={session}
                 panels={panels}
-                showAccess={(event) => {
-                  if (session.isTrusted(event)) setAccessOpen(true);
-                }}
                 hidden={!showingCharacter || !state.inspectorOpen}
               />
             </div>
@@ -835,6 +876,15 @@ export function WorkshopWindow({
           <span id="status" role="status">
             {state.status}
           </span>
+          {state.inspect?.access.mode === "upgrade-required" && (
+            <ActionButton
+              yoursOnly
+              size="hud"
+              onClick={(event) => void editor?.upgrade(event.nativeEvent)}
+            >
+              Upgrade to edit
+            </ActionButton>
+          )}
           <span id="status-right" aria-label="Character revision" hidden />
         </footer>
 
@@ -973,14 +1023,12 @@ export function Inspector({
   store,
   session,
   panels,
-  showAccess,
   hidden,
 }: {
   state: WindowState;
   store: WindowStore;
   session: WindowSession;
   panels: readonly PanelRegistration[];
-  showAccess: (event: Event) => void;
   hidden: boolean;
 }) {
   const part = state.document?.parts.find((entry) => entry.id === state.selection);
@@ -1035,14 +1083,9 @@ export function Inspector({
                   ? `${state.selectionAuthor.name ?? state.selectionAuthor.id} selected`
                   : "Your selection"
                 : "Character"}
-              <ActionButton
-                tier={3}
-                data-agent-hidden
-                className="shell-policy"
-                onClick={(event) => showAccess(event.nativeEvent)}
-              >
+              <span className="shell-policy">
                 {state.inspect?.policy.agentDirectEdit ? "Direct edits" : "Draft review"}
-              </ActionButton>
+              </span>
             </small>
             <h2>{label}</h2>
           </header>

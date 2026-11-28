@@ -17,7 +17,7 @@ export async function checkLibrary(executable: string, output?: string): Promise
   try {
     app = await launchEditor(
       executable,
-      ["--project", join(root, "project"), "--create"],
+      ["--project", join(root, "project"), "--create", "--force-device-scale-factor=1"],
       join(root, "profile"),
       appEnvironment({ IRUDD_STATE_DIR: stateDir }),
       problems,
@@ -26,6 +26,7 @@ export async function checkLibrary(executable: string, output?: string): Promise
     );
     await app.sizeWindow(1440, 900);
     const { page } = app;
+    const security = await app.observeReload();
     await openExample(page, "marsh-draw-3");
     await page.locator('[data-stage="draft"]').waitFor();
     await page.keyboard.press("Alt+5");
@@ -115,6 +116,7 @@ export async function checkLibrary(executable: string, output?: string): Promise
     }
     const viewport = await agent.call("session.read", { capture: true });
     assert.ok(viewport.image && viewport.image.byteLength > 1_000);
+    assert.deepEqual(await security(), { requests: [], violations: [] });
     assert.deepEqual(problems, []);
     console.log(
       `Packaged Library, GLB provenance, Camera, Surface, inspection sheet and 20 visits with both WebGL contexts alive passed. ${renderer}`,

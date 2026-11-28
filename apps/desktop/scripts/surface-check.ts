@@ -1,5 +1,6 @@
-import { partItem, selectedPartItem } from "./core-controls.js";
 import {
+  partItem,
+  selectedPartItem,
   camera,
   choose,
   namedPart,

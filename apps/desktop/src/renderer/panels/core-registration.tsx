@@ -240,7 +240,7 @@ const panels: readonly PanelRegistration[] = [
     component: () => <SurfacePanel group="hair" />,
   },
   { id: "core-trace", tab: "refs", title: "Trace", tier: 3, component: TraceTools },
-  { id: "core-clips", tab: "motion", title: "Clips", tier: 2, component: MotionClips },
+  { id: "core-clips", tab: "motion", title: "Clips and playback", tier: 3, component: MotionClips },
   { id: "core-joints", tab: "pose", title: "Joint and guide", tier: 2, component: PoseJoints },
   { id: "core-save-pose", tab: "pose", title: "Save named pose", tier: 3, component: SavePose },
   { id: "core-arms", tab: "pose", title: "Arms", tier: 3, component: PoseArms },

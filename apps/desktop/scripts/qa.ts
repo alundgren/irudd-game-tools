@@ -1,5 +1,16 @@
-import { choose, characterPicker, partItem, partItems, selectedPartItem } from "./core-controls.js";
-import { namedPart, openExample, selectPart, section, press, tab } from "./core-controls.js";
+import {
+  currentCharacter,
+  choose,
+  partItem,
+  partItems,
+  selectedPartItem,
+  namedPart,
+  openExample,
+  selectPart,
+  section,
+  press,
+  tab,
+} from "./core-controls.js";
 import assert from "node:assert/strict";
 import {
   copyFileSync,
@@ -295,7 +306,7 @@ try {
     await waitRevision(page, 5);
   });
 
-  const documentId = await characterPicker(page).inputValue();
+  const documentId = await currentCharacter(page);
 
   await step("pair an agent and connect it", async () => {
     await page.getByRole("button", { name: "Workshop presence and access" }).click();

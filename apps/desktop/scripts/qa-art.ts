@@ -1,4 +1,13 @@
-import { camera, openExample, selectPart, tab } from "./core-controls.js";
+import {
+  characterChoices,
+  currentCharacter,
+  pickCharacter,
+  camera,
+  openExample,
+  press,
+  selectPart,
+  tab,
+} from "./core-controls.js";
 import { depthReply, paintJacket } from "./painted-reply.js";
 import { answerFileDialogs, callEditor, launchEditor } from "./editor-session.js";
 import assert from "node:assert/strict";
@@ -496,7 +505,7 @@ try {
     await page.getByRole("tree", { name: "Parts", exact: true }).waitFor();
     await waitRevision(page, 1);
   });
-  const documentId = await page.inputValue("#document");
+  const documentId = await currentCharacter(page);
 
   await step("pair the agent and bind its inbox", async () => {
     await page.getByRole("button", { name: "Workshop presence and access" }).click();
@@ -538,7 +547,7 @@ try {
     assert.ok(view.documentDigest);
     kept.push({ id, digest: view.documentDigest, file });
   }
-  const phase = join(repository, ".reference-cache", "phase8b");
+  const phase = join(evidence, "portraits");
   mkdirSync(phase, { recursive: true });
   const capture = async (name: string) =>
     writeFileSync(join(phase, name + ".png"), await viewportScreenshot(page));
@@ -600,7 +609,7 @@ try {
   const jacketDigest = sha256Digest(jacket);
   await step("the agent's sheet is proposed, previewed, accepted and undone", async () => {
     await focusPart(page, "p-body");
-    await page.click("#focus-selection");
+    await press(page, "Focus view");
     await capture("57-painted-edit-before");
     const before = await editorPixels(page);
     await assert.rejects(
@@ -798,8 +807,10 @@ try {
     await openExample(page, "coastal-biologist");
     await page.waitForFunction(
       (old) => {
-        const select = document.querySelector("#document");
-        return select instanceof HTMLSelectElement && select.value !== "" && select.value !== old;
+        const id = document
+          .querySelector("[data-current-character]")
+          ?.getAttribute("data-current-character");
+        return !!id && id !== old;
       },
       documentId,
       { timeout: 60_000 },
@@ -807,7 +818,7 @@ try {
     await waitRevision(page, 1);
     await tab(page, "Refine");
     await focusPart(page, portraitHead);
-    return page.inputValue("#document");
+    return currentCharacter(page);
   });
   const portraitStart = await paired.call("current", { documentId: portraitId });
   assert.ok(portraitStart.document);
@@ -1557,7 +1568,7 @@ try {
   );
 
   await step("compare a proposal, request refinement and reopen its alternate", async () => {
-    await page.selectOption("#document", documentId);
+    await pickCharacter(page, documentId);
     const original = await paired.call("current", { documentId });
     assert.ok(original.document);
     await waitRevision(page, original.revision);
@@ -1632,14 +1643,12 @@ try {
     const previewParts = await paired.call("draft", { documentId, proposalId: proposal });
     assert.ok(previewParts.ok);
     await page.getByRole("button", { name: "Keep as alternate", exact: true }).click();
-    const option = page
-      .locator("#document option")
-      .filter({ hasText: "Teal work jacket alternate" });
-    await option.waitFor({ state: "attached" });
-    assert.equal(await page.inputValue("#document"), documentId);
-    const alternate = await option.getAttribute("value");
+    await waitRevision(page, Number((await paired.call("current", { documentId })).revision));
+    const choices = await characterChoices(page);
+    assert.equal(await currentCharacter(page), documentId);
+    const alternate = choices.find(({ label }) => label.includes("Teal work jacket alternate"))?.id;
     assert.ok(alternate);
-    await page.selectOption("#document", alternate);
+    await pickCharacter(page, alternate);
     await waitRevision(page, 1);
     await capture("58-alternate-after");
     await keepFile("Refined alternate", alternate);
@@ -1653,10 +1662,8 @@ try {
       original.documentDigest,
     );
     await page.reload();
-    await page.waitForSelector('#document option[value="' + alternate + '"]', {
-      state: "attached",
-    });
-    await page.selectOption("#document", alternate);
+    await page.locator("body[data-ready=true]").waitFor();
+    await pickCharacter(page, alternate);
     await waitRevision(page, 1);
     assert.deepEqual(
       (await paired.call("current", { documentId: alternate })).document,
@@ -1691,7 +1698,7 @@ try {
           (name) => document.querySelector("#status")?.textContent?.includes(`from ${name}`),
           basename(entry.file),
         );
-        assert.equal(await replay.page.inputValue("#document"), entry.id);
+        assert.equal(await currentCharacter(replay.page), entry.id);
         const current = await callEditor(replay.page, "current", { documentId: entry.id });
         assert.equal(Reflect.get(Object(current), "documentDigest"), entry.digest);
       }

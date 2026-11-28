@@ -1,6 +1,7 @@
 import {
+  currentCharacter,
+  pickCharacter,
   camera,
-  characterPicker,
   choose,
   createHuman,
   press,
@@ -24,7 +25,7 @@ export async function verifyCreatures(
   console.log("Creature GPU", await hardwareRenderer(page));
   const rows: { name: string; image: string }[] = [];
   const click = (name: string) => press(page, name);
-  const original = await characterPicker(page).inputValue();
+  const original = await currentCharacter(page);
   let revision = 1;
   async function ready() {
     await page.waitForFunction(() => !document.querySelector("#viewport")?.hasAttribute("inert"));
@@ -35,11 +36,13 @@ export async function verifyCreatures(
     );
   }
   async function fresh(action: () => Promise<unknown>) {
-    const id = await characterPicker(page).inputValue();
+    const id = await currentCharacter(page);
     await action();
     await page.waitForFunction(
       (old) =>
-        document.querySelector<HTMLSelectElement>("#document")?.value !== old &&
+        document
+          .querySelector("[data-current-character]")
+          ?.getAttribute("data-current-character") !== old &&
         /revision 1\b/.test(
           document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
         ),
@@ -166,7 +169,7 @@ export async function verifyCreatures(
   await page.screenshot({ path: join(directory, "creature-refine.png") });
   await save("Creature study", revision);
   await contactSheet(page, directory, rows);
-  await characterPicker(page).selectOption(original);
+  await pickCharacter(page, original);
   await page.waitForFunction(() =>
     /revision 1\b/.test(
       document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",

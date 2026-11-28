@@ -31,34 +31,7 @@ export const sculptTools = [
 function reveal(context: CommandContext, tab: InspectorTab = "all", target?: string) {
   const available: readonly InspectorTab[] = stageTabs[context.state.stage];
   revealInspector(context.store, available.includes(tab) ? tab : "all");
-  if (target?.startsWith("part-") || target?.startsWith("core-") || target?.startsWith("family-")) {
-    context.store.set({ inspectorSection: { id: target } });
-    return;
-  }
-  if (target)
-    requestAnimationFrame(() => {
-      const element = document.getElementById(target);
-      if (element instanceof HTMLDetailsElement) element.open = true;
-      element?.scrollIntoView({ block: "nearest" });
-    });
-}
-
-export async function clickNamed(root: string, label: string | RegExp) {
-  const panel = document.getElementById(root);
-  if (!panel) return;
-  if (panel instanceof HTMLDetailsElement && !panel.open) {
-    await new Promise<void>((done) => {
-      panel.addEventListener("toggle", () => done(), { once: true });
-      panel.open = true;
-    });
-  }
-  const buttons = panel.querySelectorAll<HTMLButtonElement>("button");
-  [...buttons]
-    .find((button) => {
-      const text = button.textContent?.trim() ?? "";
-      return typeof label === "string" ? text === label : label.test(text);
-    })
-    ?.click();
+  if (target) context.store.set({ inspectorSection: { id: target, focus: true } });
 }
 
 export { fillSteering } from "./steering.js";
@@ -296,7 +269,7 @@ const builtIn: WindowCommand[] = [
   },
 ];
 
-const legacyHomes: Record<string, readonly [InspectorTab, string]> = {
+const inspectorHomes: Record<string, readonly [InspectorTab, string]> = {
   "1": ["part", "part-transform"],
   "3": ["part", "part-nudge-fields"],
   "4": ["body", "family-anatomy"],
@@ -342,19 +315,19 @@ const legacyHomes: Record<string, readonly [InspectorTab, string]> = {
   "47": ["face", "core-motion-face"],
   "48": ["pose", "core-joints"],
   "50": ["scale", "core-scale"],
-  "52": ["variation", "variation"],
-  "53": ["variation", "variation"],
-  "54": ["variation", "variation"],
+  "52": ["variation", "variation-settings"],
+  "53": ["variation", "variation-settings"],
+  "54": ["variation", "variation-settings"],
   "56": ["refs", "family-reference-pictures"],
-  "59": ["export", "export-options"],
+  "59": ["export", "export-settings"],
   "62": ["refs", "core-trace"],
-  "63": ["export", "export-options"],
+  "63": ["export", "export-settings"],
   "66": ["all", "study-shelf"],
 };
 
 const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCommand => {
   const key = number.replace(/[a-z]$/, "");
-  const [tab, target] = legacyHomes[key] ?? ["part", "part-shape"];
+  const [tab, target] = inspectorHomes[key] ?? ["part", "part-shape"];
   return {
     id: `feature-${number}`,
     label,
@@ -363,7 +336,6 @@ const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCom
     tab,
     tier,
     exposure: "look",
-    legacy: true,
     featureHome: true,
     ...(home.startsWith("Selection chip") ? { group: "selection" as const } : {}),
     ...(!["60", "61", "66"].includes(key) && !["10", "49", "51", "57"].includes(key)
@@ -382,7 +354,7 @@ const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCom
         case "59":
         case "63":
           context.store.switchStage("export");
-          return revealInspector(context.store, "export");
+          return reveal(context, "export", "export-settings");
         case "58":
           return document.querySelector<HTMLElement>('[aria-label="Draft options"]')?.click();
         case "65":

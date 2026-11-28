@@ -1,5 +1,5 @@
 import {
-  characterPicker,
+  currentCharacter,
   choose,
   createHuman,
   partItems,
@@ -97,6 +97,7 @@ async function exportAt(page: Page, preset: string): Promise<string> {
   if (await page.getByRole("button", { name: "Return to Export", exact: true }).isVisible())
     await press(page, "Return to Export");
   await tab(page, "Export");
+  await section(page, "Game export");
   await choose(page, "Export preset", preset.charAt(0).toUpperCase() + preset.slice(1));
   await press(page, "Export GLB");
   await page.waitForFunction(
@@ -196,7 +197,7 @@ try {
   });
 
   await page.keyboard.press("Escape");
-  const documentId = await characterPicker(page).inputValue();
+  const documentId = await currentCharacter(page);
   const head = async () => {
     assert.ok(agent);
     return adultOf((await agent.call("inspect", { documentId })).document);

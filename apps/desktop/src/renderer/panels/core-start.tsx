@@ -1,4 +1,5 @@
 import { useActInput } from "../act-field.js";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { useCoreEdit } from "./core-edit.js";
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -24,7 +25,7 @@ import { useWorkshopCommands, type WindowCommand } from "../commands.js";
 import type { DocumentCommit } from "../window-session.js";
 import { ChoiceField, NumberField, randomSeed } from "./core-fields.js";
 import { TraceTools } from "./trace-workbench.js";
-import type { StartService } from "./start.js";
+import type { StarterShelf as StarterShelfService } from "./starters.js";
 
 const forms = [
   {
@@ -282,15 +283,17 @@ export function Launchpad() {
         </ActionButton>
       </div>
       <aside className="core-launch-shelf" aria-label="Starters and studies">
-        <h2>Starters and studies</h2>
-        {editor && <StarterShelf service={editor.start} />}
+        <Collapsible className="core-section">
+          <CollapsibleTrigger id="start-studies">Starters and studies</CollapsibleTrigger>
+          <CollapsiblePanel>{editor && <StarterShelf service={editor.start} />}</CollapsiblePanel>
+        </Collapsible>
         <TraceTools launch />
       </aside>
     </div>
   );
 }
 
-function StarterShelf({ service }: { service: StartService }) {
+function StarterShelf({ service }: { service: StarterShelfService }) {
   const { starters, studies, rig } = useSyncExternalStore(service.subscribe, service.getShelf);
   const { session } = useWorkshopWindow();
   const choices = starters.flatMap((starter) =>

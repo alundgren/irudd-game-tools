@@ -657,7 +657,7 @@ try {
   const cliScene = join(shots, "live-cli-scene.png");
   assert.match(runCli("--capture-scene", cliScene), /"reason":"scene requested"/);
   assert.ok(readFileSync(cliScene).equals(scenePng), "CLI and MCP scene captures match");
-  await page.getByRole("button", { name: "Command palette", exact: true }).click();
+  await page.keyboard.press("Control+k");
   await page.getByRole("dialog", { name: "Command palette" }).waitFor();
   const covered = (await agent.call("session_read", { capture: true }))["structuredContent"];
   assert.ok(isJsonObject(covered) && isJsonObject(covered["image"]));

@@ -26,7 +26,6 @@ export type WindowCommand = {
   home: string;
   tab?: InspectorTab;
   exposure: "look" | "draft" | "person";
-  legacy?: boolean;
   featureHome?: boolean;
   group?: "selection" | "files";
   shortcut?: string;
@@ -102,7 +101,7 @@ export function runCommand(
   }
   const action = session.runEdit(
     (commit, agent) => {
-      if (agent && (command.exposure === "person" || command.legacy))
+      if (agent && (command.exposure === "person" || command.featureHome))
         throw new Error("This command needs a person.");
       const text = command.id.startsWith("camera-")
         ? `turned the camera to ${command.label.replace(/ camera$/, "")}`
@@ -132,8 +131,4 @@ export function runCommand(
 
 export function revealInspector(store: WindowStore, tab: InspectorTab) {
   store.set({ inspectorOpen: true, tab });
-}
-
-export function pressLegacy(id: string) {
-  document.getElementById(id)?.click();
 }

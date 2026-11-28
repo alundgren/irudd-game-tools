@@ -21,7 +21,7 @@ export const collaborationPanels = [
     id: "export-settings",
     tab: "export",
     title: "Game export",
-    tier: 2,
+    tier: 3,
     component: ExportSettings,
   },
   { id: "recent-glbs", tab: "library", title: "Recent GLBs", tier: 2, component: RecentGlbs },

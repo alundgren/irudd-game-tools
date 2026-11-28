@@ -439,7 +439,7 @@ test("an accepted confirmation reply survives the request deadline and SDK timeo
   }
 });
 
-test("taking control before approving does not let a synthetic legacy panel edit impersonate the person", async () => {
+test("taking control before approving does not let a synthetic edit impersonate the person", async () => {
   vi.useFakeTimers();
   const { session, store, start, responses, personEvent, confirm, humanCommit } =
     await sessionFixture();
@@ -450,7 +450,9 @@ test("taking control before approving does not let a synthetic legacy panel edit
         data-agent-confirm="Proceed?"
         onClick={() => {
           attempted();
-          void session.commitLegacy({ type: "policy.set", agentDirectEdit: true }, "Agent policy");
+          void session.runEdit((commit) => commit({ type: "edit", ops: [] }, "Synthetic edit"), {
+            event: new Event("click"),
+          });
           void session.runEdit((commit) => commit({ type: "edit", ops: [] }, "Trusted edit"), {
             event: personEvent("click"),
           });

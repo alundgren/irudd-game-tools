@@ -5,8 +5,14 @@ import type { ProjectState, SteerNotice } from "../shared/api.js";
 import type { ShapeMode } from "./shape-mode.js";
 import type { Tool } from "./viewport.js";
 
-export const stages = ["start", "draft", "refine", "test", "export"] as const;
-export type Stage = (typeof stages)[number];
+export type Stage = NonNullable<SessionView["stage"]>;
+export const stages = [
+  "start",
+  "draft",
+  "refine",
+  "test",
+  "export",
+] as const satisfies readonly Stage[];
 
 export function isStage(value: unknown): value is Stage {
   return stages.some((stage) => stage === value);
@@ -31,7 +37,7 @@ export interface WindowState {
   document: CharacterDocument | undefined;
   inspect: InspectView | undefined;
   project: ProjectState["project"];
-  characters: readonly { documentId: string; label?: string | null }[];
+  characters: readonly { documentId: string; label?: string | null; revision: number }[];
   selection: string | null;
   selectionAuthor: Actor | null;
   tool: Tool;
@@ -52,6 +58,7 @@ export interface WindowState {
   outlinerOpen: boolean;
   inspectorOpen: boolean;
   inspectorSection: { id: string; item?: string; focus?: boolean } | null;
+  studyComparison: string | null;
   chatOpen: boolean;
   artworkOpen: boolean;
   artworkKind: import("@irudd/workshop/wire").ArtKind | "painted-part" | null;
@@ -101,6 +108,7 @@ export function createWindowStore() {
     outlinerOpen: false,
     inspectorOpen: true,
     inspectorSection: null,
+    studyComparison: null,
     chatOpen: false,
     artworkOpen: false,
     artworkKind: null,
@@ -136,6 +144,7 @@ export function createWindowStore() {
       next.characterMenuOpen = false;
     if (next.libraryOpen) next.libraryVisited = true;
     if (next.documentId !== state.documentId) {
+      next.studyComparison = null;
       next.draftComparison = null;
       next.refinement = null;
       next.refinementJob = null;

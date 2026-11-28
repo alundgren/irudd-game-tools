@@ -41,7 +41,7 @@ import { personHistory } from "./panels/person-history.js";
 import { createVariation } from "./panels/variation.js";
 import { mountShape } from "./panels/shape.js";
 import { planHandles } from "./panels/creature-handles.js";
-import { mountStart } from "./panels/start.js";
+import { createStarterShelf } from "./panels/starters.js";
 import { exportGlb } from "./panels/export-files.js";
 import { describe, failure, type PanelContext } from "./panels/context.js";
 import type { WindowSession } from "./window-session.js";
@@ -154,8 +154,7 @@ export function mountEditor(
     base?: { readonly documentId: string; readonly revision: number },
     event?: Event,
   ): Promise<boolean> {
-    if (!event) return session.commitLegacy(command, what, base);
-    if (!session.isTrusted(event)) return false;
+    if (!event || !session.isTrusted(event)) return false;
     return (await session.runEdit((apply) => apply(command, what, base), { event })) === true;
   }
 
@@ -269,19 +268,6 @@ export function mountEditor(
     );
   }
 
-  async function rename(id: string, label: string): Promise<void> {
-    const trimmed = label.trim();
-    if (!trimmed || trimmed === part(id)?.label) return;
-    await commit(
-      {
-        type: "edit",
-        ops: [{ op: "part.rename", part: id, label: trimmed }],
-        summary: `Rename to ${trimmed}`,
-      },
-      `Rename to ${trimmed}`,
-    );
-  }
-
   const panels: PanelContext = {
     api,
     host,
@@ -305,7 +291,6 @@ export function mountEditor(
     },
     part,
     selectPart,
-    rename,
     commit,
     say,
     showBanner,
@@ -474,7 +459,7 @@ export function mountEditor(
       syncMotion();
     }
   });
-  const start = mountStart(
+  const start = createStarterShelf(
     panels,
     async (id) => {
       viewport.select(null);
@@ -486,9 +471,10 @@ export function mountEditor(
       viewport.setDisplay(mode);
       viewport.setAngle(angle);
     },
-    () => {
+    (id) => {
       store.switchStage("refine");
       store.set({
+        studyComparison: id,
         tab: "refs",
         inspectorOpen: true,
         inspectorSection: { id: "family-reference-fit" },
@@ -591,9 +577,6 @@ export function mountEditor(
     if (notice.documentId === documentId) void art.refresh();
   });
 
-  const projectLabel = byId("project-label", HTMLSpanElement);
-  const documentSelect = byId("document", HTMLSelectElement);
-
   function renderAll(): void {
     store.set({ documentId, document: doc, inspect: view, selection: viewport.selection });
     shape.render();
@@ -611,20 +594,6 @@ export function mountEditor(
     ]
       .filter(Boolean)
       .join(" · ");
-    renderUpgrade();
-  }
-
-  function renderUpgrade(): void {
-    if (!view || !documentId || view.access.mode !== "upgrade-required" || proposals.active) return;
-    const base = { documentId, revision: view.revision };
-    statusRight.prepend(
-      button(
-        "Upgrade to edit",
-        () => void commit({ type: "document.upgrade" }, "Upgrade", base),
-        "Save the updated character as one new revision. Earlier revisions stay in history.",
-      ),
-      " ",
-    );
   }
 
   let adultPaint: Promise<HumanPaintSources> | undefined;
@@ -800,11 +769,8 @@ export function mountEditor(
         : undefined;
     if (view.document && !doc) {
       const read = readDocument(view.document, { registry });
-      if (read.ok) {
-        doc = read.value;
-        const option = documentSelect.selectedOptions[0];
-        if (option?.value === documentId) option.text = `${doc.label} · r${view.revision}`;
-      } else
+      if (read.ok) doc = read.value;
+      else
         showBanner("error", `This build cannot show the document: ${describe(read.diagnostics)}`);
     }
     if (!proposals.active && (!doc || !viewport.shows(doc))) await showHead();
@@ -815,7 +781,6 @@ export function mountEditor(
     const seq = ++listRequest;
     if (!project) {
       store.set({ characters: [] });
-      documentSelect.replaceChildren(new Option("No project", ""));
       documentId = undefined;
       await loadDocument();
       return;
@@ -823,23 +788,20 @@ export function mountEditor(
     const list = await host.call("documents", {});
     if (seq !== listRequest) return;
     store.set({ characters: list });
-    documentSelect.replaceChildren(
-      ...(list.length ? [] : [new Option("No characters yet", "")]),
-      ...list.map((d) => new Option(`${d.label ?? d.documentId} · r${d.revision}`, d.documentId)),
-    );
     const keep = select ?? documentId;
     documentId = list.some((d) => d.documentId === keep) ? keep : list[0]?.documentId;
-    documentSelect.value = documentId ?? "";
     await loadDocument();
   }
 
-  documentSelect.onchange = () => {
-    documentId = documentSelect.value || undefined;
+  async function chooseCharacter(id: string) {
+    if (!store.read().characters.some(({ documentId }) => documentId === id)) return;
+    documentId = id;
     proposals.reset();
     hideBanner();
     viewport.select(null);
-    void loadDocument().then(() => (project ? art.refresh() : undefined));
-  };
+    await loadDocument();
+    if (project) await art.refresh();
+  }
 
   async function adopt(state: ProjectState): Promise<void> {
     if (disposed) return;
@@ -868,10 +830,6 @@ export function mountEditor(
         .catch((error: unknown) => say(`Shared session unavailable: ${failure(error)}`));
     }
     if (disposed) return;
-    projectLabel.textContent = project?.label ?? "No project";
-    projectLabel.title = project?.untitled
-      ? "Characters stay in memory until you save them."
-      : (project?.directory ?? "");
     if (state.error) showBanner("error", state.error);
     await start.loadStarters();
     await loadDocuments();
@@ -940,10 +898,22 @@ export function mountEditor(
     }
   }
 
-  byId("project-open", HTMLButtonElement).onclick = async () => adopt(await api.openProject());
-  byId("project-new", HTMLButtonElement).onclick = async () => adopt(await api.createProject());
-  byId("project-untitled", HTMLButtonElement).onclick = async () =>
-    adopt(await api.createProject("untitled"));
+  let changingProject = false;
+  async function changeProject(kind: "untitled" | "folder" | "open") {
+    if (changingProject) return;
+    changingProject = true;
+    try {
+      await adopt(
+        await (kind === "open"
+          ? api.openProject()
+          : api.createProject(kind === "untitled" ? "untitled" : undefined)),
+      );
+    } catch (error) {
+      showBanner("error", failure(error));
+    } finally {
+      changingProject = false;
+    }
+  }
 
   api.onCommit((notice) => {
     if (dragBase && notice.documentId === dragBase.documentId && viewport.cancelDrag()) {
@@ -1060,6 +1030,7 @@ export function mountEditor(
     exportGlb: (): Promise<void> => exportGlb({ api, store, host }),
     saveCharacter,
     openCharacter,
+    upgrade: (event: Event) => commit({ type: "document.upgrade" }, "Upgrade", undefined, event),
     documentRegistry: () => registry,
     setAgentPolicy: (agentDirectEdit: boolean, event: Event) =>
       commit({ type: "policy.set", agentDirectEdit }, "Agent policy", undefined, event),
@@ -1115,10 +1086,8 @@ export function mountEditor(
         viewport.focusSelection();
       }
     },
-    chooseCharacter: (id: string) => {
-      documentSelect.value = id;
-      documentSelect.dispatchEvent(new Event("change"));
-    },
+    chooseCharacter,
+    changeProject,
     say,
   };
   return editor;

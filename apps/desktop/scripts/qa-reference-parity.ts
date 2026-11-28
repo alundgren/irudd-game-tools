@@ -1,3 +1,14 @@
+import {
+  currentCharacter,
+  choose as chooseControl,
+  createHuman,
+  filesMenu,
+  press,
+  redo,
+  section,
+  tab,
+  undo,
+} from "./core-controls.js";
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import {
@@ -12,21 +23,9 @@ import {
 } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { chromium, type Page } from "@playwright/test";
+import { chromium, type Locator, type Page } from "@playwright/test";
 import { appDir, electronExecutable, appEnvironment } from "./electron.js";
 import { launchEditor, callEditor } from "./editor-session.js";
-import {
-  characterPicker,
-  choose as chooseControl,
-  createHuman,
-  filesMenu,
-  press,
-  redo,
-  section,
-  tab,
-  undo,
-} from "./core-controls.js";
-import { openDetails } from "./qa-field-parity.js";
 import { contactSheet } from "./contact-sheet.js";
 import { build } from "vite-plus";
 import type {} from "../qa/shape/probe.js";
@@ -119,6 +118,13 @@ const pages = [web, desk] as const;
 const both = async (fn: (p: Page) => Promise<unknown>) => {
   await Promise.all(pages.map(fn));
 };
+async function openDetails(control: Locator) {
+  await control.waitFor({ state: "attached" });
+  const details = control.locator("xpath=ancestor::details");
+  for (const el of await details.all())
+    if (!(await el.evaluate((node) => node.hasAttribute("open"))))
+      await el.locator(":scope > summary").click();
+}
 const rid = (id: string) => "#hfit-" + id;
 const buttonLabels: Record<string, string> = {
   close: "Close fitting room",
@@ -743,7 +749,7 @@ async function markedChecks() {
 }
 async function snapshot(p: Page = desk) {
   const current = await callEditor(p, "current", {
-    documentId: await characterPicker(p).inputValue(),
+    documentId: await currentCharacter(p),
   });
   return String(Reflect.get(Object(current), "documentDigest"));
 }
@@ -792,9 +798,12 @@ async function applySave(label: string) {
     await loaded.answerDialogs({ open: file });
     await filesMenu(loaded.page);
     await press(loaded.page, "Open character");
-    const id = await characterPicker(desk).inputValue();
+    const id = await currentCharacter(desk);
     await loaded.page.waitForFunction(
-      (id) => document.querySelector<HTMLSelectElement>('[aria-label="Character"]')?.value === id,
+      (id) =>
+        document
+          .querySelector("[data-current-character]")
+          ?.getAttribute("data-current-character") === id,
       id,
     );
     assert.equal(await snapshot(loaded.page), after);

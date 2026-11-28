@@ -1,4 +1,4 @@
-import { openExample } from "./core-controls.js";
+import { currentCharacter, openExample, section } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -677,7 +677,7 @@ try {
     await page.keyboard.press("Alt+3");
     await page.waitForSelector("#outliner [data-part]");
     await revisionShown(page, 1);
-    const shown = await page.inputValue("#document");
+    const shown = await currentCharacter(page);
     const starter = (await ownerA.call("starters", {})).starters.find(
       (x) => x.id === "feline-worker",
     );
@@ -889,7 +889,7 @@ try {
       await page.waitForSelector("#outliner [data-part]");
       await revisionShown(page, 1);
       const expect = {
-        ...(await head(ownerA, await page.inputValue("#document"))),
+        ...(await head(ownerA, await currentCharacter(page))),
         preset: "game" as const,
       };
       const looks = array(field(expect.doc, "features", "outfit.looks", "looks")).map((look) =>
@@ -897,6 +897,7 @@ try {
       );
       assert.ok(looks.length >= 2, `field-wardrobe has saved outfits (${looks.join(", ")})`);
       await page.keyboard.press("Alt+5");
+      await section(page, "Game export");
       await page.getByRole("combobox", { name: "Export preset" }).click();
       await page.getByRole("option", { name: "Game", exact: true }).click();
       await page.getByRole("switch", { name: "All saved outfits as scenes" }).click();
