@@ -112,7 +112,7 @@ export function makeFields(
       commit: (value: number, event: Event) => void;
     },
   ) {
-    if (!gesture) track(name, initial);
+    if (!gesture || draft(name)) track(name, initial);
     const read = () => {
       const value = readValue(name);
       return typeof value === "number" ? value : initial;
