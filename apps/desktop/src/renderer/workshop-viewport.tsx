@@ -85,6 +85,7 @@ export function WorkshopViewport({
   const pins = state.viewportPins;
   const viewport = editor?.viewport;
   const playback = useViewportMotion(state.stage === "test" ? editor : undefined);
+  const showPartChip = !playback?.preview?.playing && !(playback?.bones && playback.joint);
   const cue = state.agentCue;
   const author = state.selectionAuthor;
   const agentSelected = author?.kind === "agent";
@@ -205,7 +206,7 @@ export function WorkshopViewport({
       observer?.disconnect();
       stop();
     };
-  }, [viewport, showing, part?.id, pins, cue]);
+  }, [viewport, showing, showPartChip, part?.id, pins, cue]);
 
   return (
     <>
@@ -335,7 +336,7 @@ export function WorkshopViewport({
             <PinMarker key={pin.id} pin={pin} number={index + 1} runtime={runtime} />
           ))}
           {editor && state.stage === "test" && <JointHud editor={editor} area={availableArea} />}
-          {part && !(playback?.bones && !playback.preview?.playing && playback.joint) && (
+          {part && showPartChip && (
             <div
               className="viewport-part-chip"
               data-part-chip={part.id}
