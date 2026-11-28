@@ -92,7 +92,7 @@ For an action that reveals an inspector drill-in, switch to its stage and tab an
 
 ## Trace reply subscription
 
-Trace subscribes to typed artwork notices with ctx.api.onArt and matches the request by artId. It reads the current reply when the subscription opens so a fast reply cannot be missed. Closing the workbench or changing sheets aborts the request and removes the listener.
+Trace listens to `ctx.api.onArt` and refreshes when `notice.artId` matches the request. It reads the current reply after subscribing, which also covers replies sent while the request was opening. Closing the workbench or changing sheets aborts the request and removes the listener.
 
 ## Core editing verification
 
@@ -108,9 +108,11 @@ The UI suite covers session attribution without starting Electron. The packaged 
 
 The pointer transform callback keeps the trusted pointer-up event until Three.js reports that the drag ended. Clearing it in a microtask could remove the event between the capture and target listeners. The base gate checks that a pointer drag creates one revision and that a competing revision cancels an active drag.
 
-The Windows verification used ANGLE with the RTX 5070 Ti. A fresh desktop package took 54.27 seconds with other local checks running. Reusing that package, the base gate took 32.69 seconds, the four selected character checks took 171.99 seconds, the visible shell gate took 48.96 seconds, the hidden shell gate took 155.61 seconds and the viewport gate took 41.17 seconds. The visible design-system fixture took 5.54 seconds and the jsdom UI suite took 16.28 seconds without Electron and 10.55 seconds on a warm rerun. Timings come from isolated profiles and projects. Graphics and type checks also ran concurrently on this machine.
+The UI coverage runs the Start, Parts and Surface, Shape and Trace, and Display and Test fixtures in separate workers. It checks visible names, captured edit requests and the absence of person commits for agent steps. The Start fixture loads the real adult pack. Its two runs took 5.96 and 5.76 seconds end to end, with the Create test taking 3.68 and 3.69 seconds. The full reviewed suite took 21.24 seconds and 18.77 seconds on the repeat. Some packaged checks were running in parallel. Run the focused UI file during edits to its controls and the full suite after changing session attribution or command registration.
 
-The expanded UI gate renders the launchpad with the real adult pack, checks the visible names of each exercised panel, and sends agent steps through the window session. It took 35.55 seconds on the same checkout. Run it after changes to control names, draft actions, view commands or contextual tool settings. The follow-up package took 23.69 seconds. Using it, the visible and hidden shell gates took 70.16 and 136.27 seconds. In Start, Draft, Refine, Test and Export the fixed-frame counts matched their baselines at both sizes, with 11, 19, 19, 17 and 18 for the host and 10, 18, 19, 18 and 18 for the attached window.
+The packaged gates ran on Windows with ANGLE and an RTX 5070 Ti. Each run used a fresh project and Electron profile. A build and packaging run took 8.91 and 5.68 seconds respectively. The repeat took 15.07 and 3.34 seconds with other checks active. With the package built, base QA took 37.71 seconds and 34.02 seconds on the repeat. The four selected character checks took 254.78 seconds with other graphics checks running. The first visible and hidden shell gates took 91.87 and 174.22 seconds. A visible shell repeat took 80.89 seconds. The viewport gate took 40.52 seconds and the design-system fixture took 5.49 seconds.
+
+Use `qa:window-shell` after changes to keyboard routing, panel layout or the docked frame. It counts hit-tested controls at 1440×900 and 1024×700 and checks the 100-entry snapshot limit. The 52-part human produced 26 snapshot entries with branches collapsed and 27 with branches expanded. The Parts Tree entry described all 52 rows. At 1440×900 in the host window, Start, Draft, Refine, Test and Export had 11, 19, 19, 18 and 18 fixed-frame controls. Their total counts were 26, 25, 47, 27 and 27. Toasts count toward the total while visible and sit outside the fixed frame.
 
 ## Artwork requests and refinements
 

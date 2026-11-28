@@ -361,9 +361,9 @@ try {
         ops: [{ op: "extension.set", namespace: "com.example.notes", value: { mood: "curious" } }],
       });
       await waitRevision(page, 7);
-      await page.waitForFunction(() =>
-        document.querySelector("#outliner")?.textContent?.includes("Carried trunk"),
-      );
+      await page
+        .getByRole("treeitem", { name: "Carried trunk", exact: true, includeHidden: true })
+        .waitFor({ state: "attached" });
     });
     await step(
       "a catalog dependency is refused because this desktop installs no catalog",
@@ -391,9 +391,9 @@ try {
       await waitRevision(page, 8);
       await undo(page);
       await waitRevision(page, 9);
-      await page.waitForFunction(
-        () => !document.querySelector("#outliner")?.textContent?.includes("Oops"),
-      );
+      await page
+        .getByRole("treeitem", { name: "Oops", exact: true, includeHidden: true })
+        .waitFor({ state: "detached" });
     });
     const savedText = await step("click Save character… and write the file", async () => {
       await app?.answerDialogs({ save: saved });
@@ -466,9 +466,9 @@ try {
       const text = await waitStatus(page, /^Opened /);
       assert.equal(await characterPicker(page).inputValue(), documentId);
       await waitRevision(page, 9);
-      await page.waitForFunction(() =>
-        document.querySelector("#outliner")?.textContent?.includes("Carried trunk"),
-      );
+      await page
+        .getByRole("treeitem", { name: "Carried trunk", exact: true, includeHidden: true })
+        .waitFor({ state: "attached" });
       const inspect: unknown = await call(page, "inspect", { documentId });
       const doc: unknown = Reflect.get(Object(inspect), "document");
       const poses: unknown = Reflect.get(Object(doc), "poses");
@@ -494,14 +494,14 @@ try {
     await step("Redo brings back the undone rename; Undo removes it again", async () => {
       await redo(page);
       await waitRevision(page, 10);
-      await page.waitForFunction(() =>
-        document.querySelector("#outliner")?.textContent?.includes("Oops"),
-      );
+      await page
+        .getByRole("treeitem", { name: "Oops", exact: true, includeHidden: true })
+        .waitFor({ state: "attached" });
       await undo(page);
       await waitRevision(page, 11);
-      await page.waitForFunction(
-        () => !document.querySelector("#outliner")?.textContent?.includes("Oops"),
-      );
+      await page
+        .getByRole("treeitem", { name: "Oops", exact: true, includeHidden: true })
+        .waitFor({ state: "detached" });
     });
 
     const cliSaved = join(files, "from-cli.irudd-character");

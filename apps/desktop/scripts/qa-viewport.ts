@@ -1,4 +1,11 @@
-import { openExample, choose, createCreature } from "./core-controls.js";
+import {
+  choose,
+  createCreature,
+  namedPart,
+  openExample,
+  partItem,
+  selectPart,
+} from "./core-controls.js";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -130,9 +137,7 @@ try {
   await openExample(page, "marsh-draw-3");
   await page.locator('[data-stage="draft"]').waitFor();
   await page.getByRole("tab", { name: "Refine", exact: true }).first().click();
-  const tail = page.getByRole("treeitem", { name: /^Tail\b/i, includeHidden: true }).first();
-  const tailId = await tail.getAttribute("data-part-id");
-  assert.ok(tailId, await page.locator("#outliner").innerText());
+  const tailId = await namedPart(page, /\btail\b/i);
   const pair = await callEditor(page, "pair.agent", { agent: "viewport-qa", name: "Viewport QA" });
   assert.ok(isJson(pair) && isJsonObject(pair) && typeof pair["credentialFile"] === "string");
   const agent = (mcp = openMcp(pair["credentialFile"], env));
@@ -362,7 +367,7 @@ try {
   assert.equal(beforePerson.selection, null);
   assert.deepEqual(beforePerson.camera, initial.state.camera);
   await camera("Side");
-  await tail.click();
+  await selectPart(page, tailId);
   const personView = await selected();
   assert.deepEqual(personView, agentView);
   assert.equal(agentView.selection, tailId);
@@ -526,8 +531,7 @@ try {
   await createCreature(page, 8);
   await page.locator('[data-stage="draft"]').waitFor();
   await page.locator(".creature-handle").first().waitFor();
-  const creatureTail = await tail.getAttribute("data-part");
-  assert.ok(creatureTail);
+  const creatureTail = await namedPart(page, /\btail\b/i);
   await quiet();
   await completed([["setCameraPreset", "front"]]);
   await page.getByText("Turn the view to see the body from its side", { exact: true }).waitFor();
@@ -622,7 +626,7 @@ try {
   await openExample(page, "feline-worker");
   await page.locator('[data-stage="draft"]').waitFor();
   const muzzleId = "p-muzzle";
-  await page.locator(`#outliner [data-part="${muzzleId}"]`).waitFor({ state: "attached" });
+  await partItem(page, muzzleId).waitFor({ state: "attached" });
   await quiet();
   await completed([
     ["setCameraPreset", "portrait"],

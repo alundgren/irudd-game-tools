@@ -101,10 +101,29 @@ export async function verifyVariation(
   assert.equal(await rows.first().getByRole("switch").getAttribute("aria-checked"), "true");
   await choose(page, "Reference role", "Body silhouette");
   const picture = await viewportScreenshot(page);
+  const guide = join(out, "guide.png");
+  writeFileSync(guide, picture);
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const { root } = await cdp.send("DOM.getDocument");
+    const { nodeId } = await cdp.send("DOM.querySelector", {
+      nodeId: root.nodeId,
+      selector: '#variation input[type="file"]',
+    });
+    assert.ok(nodeId, "The visual reference chooser is mounted");
+    await cdp.send("DOM.setFileInputFiles", { nodeId, files: [guide] });
+  } finally {
+    await cdp.detach();
+  }
   await page
-    .locator("#variation input[type=file]")
-    .setInputFiles({ name: "guide.png", mimeType: "image/png", buffer: picture });
-  await page.getByRole("button", { name: /Remove.*guide\.png/ }).waitFor();
+    .getByRole("button", { name: /Remove.*guide\.png/ })
+    .waitFor()
+    .catch(async (error: unknown) => {
+      throw new Error(
+        `The visual reference did not attach. ${await page.locator("#variation").innerText()}`,
+        { cause: error },
+      );
+    });
   await page.locator("#variation").scrollIntoViewIfNeeded();
   await captureWindow(page, join(out, "direction.png"));
   const items = expected.map((s) => s.trim().replace(/^Pin /, ""));
@@ -133,7 +152,8 @@ export async function verifyVariation(
     assert.deepEqual(Buffer.from(read.base64, "base64"), picture);
     return request;
   }
-  await page.getByRole("button", { name: /^(Ask qa-agent|Open agent chat)/ }).click();
+  await tab(page, "Refine");
+  await press(page, "Request artwork");
   await choose(page, "Kind of artwork", "Variation (geometry proposal)");
   await page
     .getByRole("textbox", { name: "Direction", exact: true })

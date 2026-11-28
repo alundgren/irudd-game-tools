@@ -259,6 +259,7 @@ export async function verifyShapes(
   await page.waitForFunction(
     () =>
       !document.querySelector("#viewport")?.hasAttribute("inert") &&
-      document.querySelectorAll("#outliner [data-part]").length === 52,
+      document.querySelectorAll('[role="tree"][aria-label="Parts"] [role="treeitem"]').length ===
+        52,
   );
 }

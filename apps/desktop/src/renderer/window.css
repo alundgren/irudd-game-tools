@@ -651,9 +651,11 @@ html[data-workshop-theme] body {
   margin-bottom: 4px;
 }
 
-.core-outliner-row {
+.core-outliner [data-slot="tree-label"].core-outliner-row {
+  height: auto;
   min-height: 27px;
-  padding-inline-start: var(--core-indent, 0);
+  padding: 4px 3px 4px var(--core-indent, 0);
+  white-space: normal;
   cursor: pointer;
 }
 
@@ -667,10 +669,12 @@ html[data-workshop-theme] body {
   --core-indent: 24px;
 }
 
-.core-tree-name {
+.core-outliner [data-slot="tree-label"] > .core-tree-name {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
+  overflow: visible;
+  text-overflow: clip;
 }
 
 .core-tree-leaf,

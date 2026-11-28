@@ -2,12 +2,14 @@ import { partItem, selectedPartItem } from "./core-controls.js";
 import {
   camera,
   choose,
+  namedPart,
   openExample,
   press,
   redo,
   section,
   selectPart,
   tab,
+  tint,
   undo,
 } from "./core-controls.js";
 import assert from "node:assert/strict";
@@ -95,19 +97,9 @@ export async function verifySurface(
     return id;
   }
   const select = (id: string) => selectPart(page, id);
-  async function tint(name: string, value: string) {
-    await page.getByRole("button", { name: `Choose ${name.toLowerCase()}`, exact: true }).click();
-    const hex = page.getByRole("textbox", { name: `${name} hex`, exact: true });
-    await hex.fill(value);
-    await hex.press("Enter");
-    await hex.press("Escape");
-  }
   await tab(page, "Refine");
-  const humanHead = page.getByRole("button", { name: /^Select head/ }).first();
-  if (await humanHead.count()) {
-    await humanHead.click();
-    await focus();
-  }
+  await select(await namedPart(page, /^head$/i));
+  await focus();
   await expand("Face marks");
   await choose(page, "New face mark", "Paint band");
   await compare("18-face-mark", async () => {
@@ -120,7 +112,7 @@ export async function verifySurface(
   await page.waitForFunction(
     () =>
       document
-        .querySelector<HTMLSelectElement>("#document")
+        .querySelector<HTMLSelectElement>('select[aria-label="Character"]')
         ?.value.startsWith("doc-frame-creature-") &&
       /revision 1\b/.test(
         document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
@@ -149,7 +141,7 @@ export async function verifySurface(
   await expand("Movable eyes");
   await compare("28-eyes", async () => {
     await edit(() => click("Fit from face paint"));
-    await tint("Iris colour", "#31b6e6");
+    await tint(page, "Iris colour", "#31b6e6");
     await edit(() => click("Fit eyes"));
   });
   await expand("Hair groom");
@@ -171,12 +163,12 @@ export async function verifySurface(
     await choose(page, "Surface finish", "fur");
     await choose(page, "Clothing region", "accessory");
     await choose(page, "Movement role", "rigid");
-    await tint("Part colour", "#4d963c");
+    await tint(page, "Part colour", "#4d963c");
     await edit(() => click("Apply material"));
   });
   await expand("Surface markings");
   await choose(page, "Marking pattern", "Rosettes");
-  await tint("Marking colour", "#eec8ac");
+  await tint(page, "Marking colour", "#eec8ac");
   await compare("32-markings", () => edit(() => click("Apply markings")));
   await expand("Build parts");
   await compare("33-build", async () => {
@@ -199,7 +191,7 @@ export async function verifySurface(
   await focus();
   await expand("Shared skin");
   await choose(page, "Skin texture", "scales");
-  await tint("Skin tint", "#317f79");
+  await tint(page, "Skin tint", "#317f79");
   await compare("31-joined-skin", () => edit(() => click("Join shared skin")));
   await select(lobe);
   const guide = await add("sweep");

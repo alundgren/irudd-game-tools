@@ -1,5 +1,5 @@
 import { choose, characterPicker, partItem, partItems, selectedPartItem } from "./core-controls.js";
-import { openExample, selectPart, section, press } from "./core-controls.js";
+import { namedPart, openExample, selectPart, section, press, tab } from "./core-controls.js";
 import assert from "node:assert/strict";
 import {
   copyFileSync,
@@ -734,7 +734,7 @@ try {
     await page.getByRole("textbox", { name: "Steering message" }).fill("Never mind the ears");
     await press(page, "Send to qa-agent");
     const second = messageRow(page, "Never mind the ears");
-    await second.getByRole("button", { name: "Cancel", exact: true }).click();
+    await second.getByRole("button", { name: "Cancel message", exact: true }).click();
     await second.getByText("Cancelled", { exact: true }).waitFor();
     results.push({ step: "steering identity", ms: 0, detail: route });
   });
@@ -756,7 +756,7 @@ try {
   await step("export the head as a clay GLB and play it", async () => {
     await page.getByRole("tab", { name: "Export", exact: true }).click();
     await press(page, "Export GLB");
-    await page.waitForSelector("#library:not([hidden])");
+    await page.getByRole("main", { name: "GLB library" }).waitFor();
     await page
       .getByRole("status")
       .filter({ hasText: /\d clips/ })
@@ -793,10 +793,24 @@ try {
     }
   });
 
-  const finalRevision = await (async () => {
+  const finalRevision = await step("use the selection keyboard commands", async () => {
     await page.getByRole("button", { name: /^Return to / }).click();
+    await tab(page, "Refine");
+    const id = await namedPart(page, /\btail\b/i);
+    await selectPart(page, id);
+    await page.locator("#viewport").focus();
+    const protect = page.getByRole("button", { name: "Keep shape", exact: true });
+    await page.keyboard.press("L");
+    assert.equal(await protect.getAttribute("aria-pressed"), "true");
+    await page.keyboard.press("L");
+    assert.equal(await protect.getAttribute("aria-pressed"), "false");
+    const before = await revision(page);
+    for (const [index, key] of ["Shift+D", "Control+M", "Delete"].entries()) {
+      await page.keyboard.press(key);
+      await waitRevision(page, before + index + 1);
+    }
     return revision(page);
-  })();
+  });
   agent?.close();
   agent = undefined;
   await step("quit", () => (app ? app.close() : Promise.resolve()));

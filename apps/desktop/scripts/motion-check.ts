@@ -1,5 +1,6 @@
 import {
   camera,
+  characterPicker,
   choose,
   createHuman,
   openExample,
@@ -8,6 +9,7 @@ import {
   section,
   selectPart,
   tab,
+  tint,
   undo,
 } from "./core-controls.js";
 import assert from "node:assert/strict";
@@ -24,9 +26,9 @@ export async function verifyMotion(
 ) {
   mkdirSync(directory, { recursive: true });
   const gpu = await hardwareRenderer(page);
-  const originalDocument = await page.inputValue("#document");
+  const originalDocument = await characterPicker(page).inputValue();
   const originalRevision = /revision (\d+)\b/.exec(
-    (await page.textContent("#status-right")) ?? "",
+    (await page.getByLabel("Character revision").textContent()) ?? "",
   )?.[1];
   const originalStage = await page.locator(".shell-stage-rail [aria-selected=true]").textContent();
   assert.ok(originalRevision);
@@ -79,7 +81,7 @@ export async function verifyMotion(
     );
   }
   async function start(match: string) {
-    const id = await page.inputValue("#document");
+    const id = await characterPicker(page).inputValue();
     if (match === "human-adult/preset/seed-491") await createHuman(page, 491);
     else await openExample(page, match);
     await page.waitForFunction(
@@ -181,7 +183,7 @@ export async function verifyMotion(
   await section(page, "Arms");
   await edit(() => click("Bend elbow"));
   await edit(() => click("Open elbow"));
-  await control("Sleeve colour").fill("#804456");
+  await tint(page, "Sleeve colour", "#804456");
   await edit(() => click("Recut sleeves"));
   await edit(() => page.getByRole("switch", { name: "Hold carry pose" }).click());
   await shot("35-cut-sleeves-and-carry");
@@ -213,7 +215,7 @@ export async function verifyMotion(
   await namedPose("Folded wing", /left arm.*joint 1/i);
   await save("Creature motion", revision);
   await contactSheet(page, directory, rows);
-  await page.selectOption("#document", originalDocument);
+  await characterPicker(page).selectOption(originalDocument);
   await page.waitForFunction(
     ({ id, revision }) =>
       document.querySelector<HTMLSelectElement>('select[aria-label="Character"]')?.value === id &&

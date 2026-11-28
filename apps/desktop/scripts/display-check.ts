@@ -1,4 +1,4 @@
-import { camera, press, setShading, tab } from "./core-controls.js";
+import { camera, namedPart, press, selectPart, setShading, tab } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -103,10 +103,7 @@ export async function verifyDisplay(page: Page, directory: string): Promise<stri
     (await changedPixels(page, studio, await shot())) < 100,
     "studio restores the original paint and camera",
   );
-  await page
-    .getByRole("button", { name: /^Select .*head/i })
-    .first()
-    .click();
+  await selectPart(page, await namedPart(page, /\bhead\b/i));
   const selected = await shot();
   await press(page, "Focus view");
   assert.ok(

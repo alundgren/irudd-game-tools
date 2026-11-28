@@ -1,10 +1,4 @@
-import {
-  createHuman,
-  openExample,
-  partItems,
-  selectPart,
-  selectedPartItem,
-} from "./core-controls.js";
+import { openExample, partItems, selectPart, selectedPartItem } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -56,7 +50,9 @@ function countControls(page: Page) {
           !!element.closest("label")?.contains(hit))
       );
     });
-    const frame = visible.filter((element) => !element.closest("[data-panel-interior]"));
+    const frame = visible.filter(
+      (element) => !element.closest("[data-panel-interior], [data-workshop-toasts]"),
+    );
     return {
       total: visible.length,
       frame: frame.length,
@@ -189,10 +185,17 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       if (visible) {
         await page.keyboard.press("H");
         await page.getByRole("button", { name: "Create human" }).waitFor();
-        await page.getByLabel("Starting seed").fill("4242");
-        assert.equal(await page.getByLabel("Starting seed").inputValue(), "4242");
+        const seed = page.getByLabel("Starting seed");
+        await seed.fill("4242");
+        await seed.blur();
+        assert.equal(await seed.inputValue(), "4242");
+        await page.evaluate(
+          () =>
+            new Promise<void>((done) =>
+              requestAnimationFrame(() => requestAnimationFrame(() => done())),
+            ),
+        );
         await picture(running, "start-form-1440", 1440, 900);
-        await page.getByLabel("Starting seed").blur();
         await page.keyboard.press("F");
         await page.getByRole("button", { name: "Create figure" }).waitFor();
         await page.keyboard.press("C");
@@ -227,10 +230,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         if (mode === "host")
           await picture(running, `${stage.toLowerCase()}-${width}`, width, height);
         if (mode === "host" && stage === "Refine") {
-          const partId = await page
-            .locator("#outliner [data-part]")
-            .first()
-            .getAttribute("data-part");
+          const partId = await partItems(page).first().getAttribute("data-part-id");
           assert.ok(partId);
           await selectPart(page, partId);
           await picture(running, `refine-selected-${width}`, width, height);
@@ -450,7 +450,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.deepEqual(camera.requests, []);
 
     if (mode === "host") {
-      await page.locator('#outliner [data-part="p-body"]').click();
+      await selectPart(page, "p-body");
       await page.getByRole("button", { name: "Request artwork", exact: true }).click();
       const direction = page.getByRole("textbox", { name: "Direction", exact: true });
       await direction.waitFor();
@@ -490,8 +490,6 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       );
       assert.equal(await page.getByRole("button", { name: "Apply name" }).isDisabled(), true);
       await page.locator(".shell-draft-changes output").getByText(title).waitFor();
-      const cameraToast = page.getByRole("button", { name: "Dismiss You have the camera" });
-      if (await cameraToast.isVisible()) await cameraToast.click();
       const withDraft = await countControls(page);
       assert.ok(withDraft.frame <= 19, JSON.stringify(withDraft));
       const compareHint = page.getByText("B compare", { exact: true });
@@ -615,8 +613,15 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.deepEqual(await observed(), { requests: [], violations: [] });
     assert.deepEqual(problems, []);
     if (visible && mode === "host") {
-      await createHuman(page, 4242);
+      await page.getByRole("tab", { name: "Start", exact: true }).first().click();
+      await page.keyboard.press("H");
+      await page.getByRole("button", { name: "Create human" }).waitFor();
+      await page.getByLabel("Starting seed").fill("4242");
+      await page.getByLabel("Starting seed").blur();
+      await page.keyboard.press("Enter");
+      await page.locator('[data-stage="draft"]').waitFor();
       await page.getByRole("tab", { name: "Refine", exact: true }).first().click();
+      await partItems(page).first().waitFor({ state: "attached" });
       assert.equal(await partItems(page).count(), 52);
       await quiet(agent);
       const { state, snapshot } = await agent.call("session.read", {});

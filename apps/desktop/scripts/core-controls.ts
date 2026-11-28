@@ -1,4 +1,7 @@
+import { CharacterDocument, decodeWith } from "@irudd/document";
+import assert from "node:assert/strict";
 import type { Page } from "@playwright/test";
+import { callEditor } from "./editor-session.js";
 
 export const tab = (page: Page, name: string) =>
   page.getByRole("tab", { name, exact: true }).last().click();
@@ -68,6 +71,26 @@ export const partItem = (page: Page, id: string) =>
   partItems(page).and(page.locator(`[data-part-id=${JSON.stringify(id)}]`));
 export const characterPicker = (page: Page) =>
   page.getByRole("combobox", { name: "Character", exact: true });
+
+export async function namedPart(page: Page, name: RegExp) {
+  const current = await callEditor(page, "current", {
+    documentId: await characterPicker(page).inputValue(),
+  });
+  const doc = decodeWith(CharacterDocument, Reflect.get(Object(current), "document"));
+  assert.ok(doc.ok, JSON.stringify(doc));
+  const part = doc.value.parts.find(({ label }) => name.test(label));
+  assert.ok(part, `${name} among ${doc.value.parts.map(({ label }) => label).join(", ")}`);
+  return part.id;
+}
+
+export async function tint(page: Page, name: string, value: string) {
+  const trigger = page.getByRole("button", { name: `Choose ${name.toLowerCase()}`, exact: true });
+  await trigger.click();
+  const hex = page.getByRole("textbox", { name: `${name} hex`, exact: true });
+  await hex.fill(value);
+  await hex.press("Enter");
+  if (await hex.isVisible()) await trigger.click();
+}
 
 export async function setShading(page: Page, name: string) {
   await press(page, "Shading");
