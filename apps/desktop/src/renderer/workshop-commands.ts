@@ -1,5 +1,12 @@
-import { creatureGenerator } from "@irudd/character/creature";
-import { humanAdultId } from "@irudd/character/human";
+import {
+  creatureEdits,
+  creatureGenerator,
+  currentCreature,
+  shuffleCreature,
+} from "@irudd/character/creature";
+import { humanAdultId, lookDirections, newHumanLook, tintSkin } from "@irudd/character/human";
+import { adultWardrobeParams } from "@irudd/character";
+import { randomSeed } from "./panels/core-fields.js";
 import {
   type CommandContext,
   type CommandTier,
@@ -8,7 +15,7 @@ import {
   revealInspector,
 } from "./commands.js";
 import { featureHomes } from "./feature-homes.js";
-import type { ShapeMode } from "./panels/shape.js";
+import type { ShapeMode } from "./shape-mode.js";
 import { stageTabs, type InspectorTab } from "./window-state.js";
 import { cameraPresets, type Tool } from "./viewport.js";
 
@@ -30,30 +37,16 @@ export const sculptTools = [
 function reveal(context: CommandContext, tab: InspectorTab = "all", target?: string) {
   const available: readonly InspectorTab[] = stageTabs[context.state.stage];
   revealInspector(context.store, available.includes(tab) ? tab : "all");
+  if (target?.startsWith("part-") || target?.startsWith("core-")) {
+    context.store.set({ inspectorSection: { id: target } });
+    return;
+  }
   if (target)
     requestAnimationFrame(() => {
       const element = document.getElementById(target);
       if (element instanceof HTMLDetailsElement) element.open = true;
       element?.scrollIntoView({ block: "nearest" });
     });
-}
-
-async function clickNamed(root: string, label: string | RegExp) {
-  const panel = document.getElementById(root);
-  if (!panel) return;
-  if (panel instanceof HTMLDetailsElement && !panel.open) {
-    await new Promise<void>((done) => {
-      panel.addEventListener("toggle", () => done(), { once: true });
-      panel.open = true;
-    });
-  }
-  const buttons = panel.querySelectorAll<HTMLButtonElement>("button");
-  [...buttons]
-    .find((button) => {
-      const text = button.textContent?.trim() ?? "";
-      return typeof label === "string" ? text === label : label.test(text);
-    })
-    ?.click();
 }
 
 export function fillSteering(text: string, send = false) {
@@ -116,7 +109,7 @@ const builtIn: WindowCommand[] = [
     run: (context) => {
       context.editor?.setTool("select");
       context.editor?.setShapeMode(label);
-      reveal(context, "part", "shape-editor");
+      reveal(context, "part");
     },
   })),
   ...cameraPresets.map(({ angle, label, key }): WindowCommand => ({
@@ -259,14 +252,33 @@ const builtIn: WindowCommand[] = [
     stage: "draft",
     tier: 1,
     exposure: "draft",
-    legacy: true,
     shortcut: "Mod+R",
     deck: { order: 1, primary: true },
     unavailable: ({ state }) =>
       state.document?.generation?.generator === creatureGenerator.id
         ? undefined
         : "Open a creature body plan first.",
-    run: () => clickNamed("creature-editor", "Shuffle region"),
+    run: ({ state, editor, commit }) => {
+      const document = state.document;
+      const plan = document && currentCreature(document);
+      if (!document || !plan) return;
+      const { scope = "Whole creature", strength = "exploratory" } =
+        editor?.coreChoices.get() ?? {};
+      const direction = editor?.variationDirection();
+      const summary = `Shuffle ${scope.toLowerCase()}`;
+      return commit(
+        {
+          type: "edit",
+          summary,
+          ops: creatureEdits(
+            document,
+            plan,
+            shuffleCreature(plan, scope, randomSeed(), { strength, decks: direction?.decks ?? [] }),
+          ),
+        },
+        summary,
+      );
+    },
   },
   {
     id: "limbs",
@@ -286,15 +298,42 @@ const builtIn: WindowCommand[] = [
     stage: "refine",
     tier: 1,
     exposure: "draft",
-    legacy: true,
     shortcut: "Mod+G",
     deck: { order: 1, primary: true },
-    unavailable: noCharacter,
-    run: (context) => {
-      const human = context.state.document?.generation?.generator === humanAdultId;
-      return clickNamed(
-        human ? "human-styling" : "creature-editor",
-        human ? "Try a new outfit and hairstyle" : "Generate coat",
+    unavailable: ({ state }) =>
+      state.document &&
+      (state.document.generation?.generator === humanAdultId || currentCreature(state.document))
+        ? undefined
+        : "Open a creature or adult human first.",
+    run: ({ state, editor, commit }) => {
+      const document = state.document;
+      if (!document) return;
+      const direction = editor?.variationDirection();
+      const adult = adultWardrobeParams(document);
+      if (adult) {
+        const pick = (name: string) =>
+          direction?.decks.find(({ label }) => label.toLowerCase() === name)?.value;
+        const lean =
+          lookDirections.find((name) => name.toLowerCase() === pick("outfit")?.toLowerCase()) ??
+          editor?.coreChoices.get().lean ??
+          "Any";
+        const look = newHumanLook(adult, randomSeed(), lean);
+        const skin = pick("skin");
+        const params = skin && /^#[0-9a-f]{6}$/i.test(skin) ? tintSkin(look, skin) : look;
+        return commit({ type: "edit", ops: [{ op: "generation.steer", params }] }, "Try new look");
+      }
+      const plan = currentCreature(document);
+      if (!plan) return;
+      return commit(
+        {
+          type: "edit",
+          ops: creatureEdits(
+            document,
+            plan,
+            shuffleCreature(plan, "Coat", randomSeed(), direction),
+          ),
+        },
+        "Generate creature coat",
       );
     },
   },
@@ -321,15 +360,11 @@ const builtIn: WindowCommand[] = [
     stage: "test",
     tier: 1,
     exposure: "look",
-    legacy: true,
     shortcut: "Space",
     viewportShortcut: true,
     deck: { order: 1, primary: true },
     unavailable: noCharacter,
-    run: (context) => {
-      reveal(context, "motion", "motion-editor");
-      return clickNamed("motion-editor", /^(Play|Pause)$/);
-    },
+    run: ({ editor }) => editor?.motion.play(),
   },
   {
     id: "chat",
@@ -348,18 +383,18 @@ const builtIn: WindowCommand[] = [
 ];
 
 const legacyHomes: Record<string, readonly [InspectorTab, string]> = {
-  "1": ["part", "properties"],
-  "3": ["part", "properties"],
+  "1": ["part", "part-transform"],
+  "3": ["part", "part-nudge-fields"],
   "4": ["body", "human-anatomy"],
   "5": ["body", "creature-editor"],
   "6": ["refs", "portrait-editor"],
-  "9": ["variation", "variation"],
+  "9": ["part", "core-identity"],
   "11": ["wear", "wardrobe"],
   "12": ["wear", "human-styling"],
   "13": ["face", "human-appearance"],
   "14": ["hair", "human-styling"],
   "15": ["face", "human-appearance"],
-  "16": ["pose", "motion-editor"],
+  "16": ["pose", "core-posture"],
   "17": ["wear", "tailor"],
   "18": ["face", "human-appearance"],
   "19": ["refs", "portrait-editor"],
@@ -368,40 +403,44 @@ const legacyHomes: Record<string, readonly [InspectorTab, string]> = {
   "22": ["body", "creature-editor"],
   "23": ["surface", "creature-editor"],
   "24": ["refs", "portrait-editor"],
-  "25": ["part", "surface-editor"],
+  "25": ["part", "part-fit"],
   "26": ["refs", "portrait-editor"],
   "27": ["refs", "portrait-editor"],
-  "28": ["face", "surface-editor"],
-  "29": ["hair", "surface-editor"],
-  "30": ["hair", "surface-editor"],
-  "31": ["surface", "surface-editor"],
-  "32": ["surface", "surface-editor"],
-  "35": ["pose", "motion-editor"],
-  "36": ["part", "surface-editor"],
-  "37": ["part", "surface-editor"],
-  "40": ["surface", "surface-editor"],
+  "28": ["face", "core-face-detail"],
+  "29": ["hair", "core-groom"],
+  "30": ["hair", "core-groom"],
+  "31": ["surface", "core-surface"],
+  "32": ["surface", "core-surface"],
+  "33": ["part", "part-build"],
+  "38": ["part", "part-plates"],
+  "39": ["part", "part-plates"],
+  "64": ["part", "part-graft"],
+  "35": ["pose", "core-arms"],
+  "36": ["part", "part-fit"],
+  "37": ["part", "part-fit"],
+  "40": ["surface", "core-surface"],
   "41": ["wear", "wardrobe"],
   "42": ["wear", "wardrobe"],
   "43": ["wear", "wardrobe"],
   "44": ["wear", "wardrobe"],
   "45": ["wear", "wardrobe"],
-  "46": ["motion", "motion-editor"],
-  "47": ["face", "motion-editor"],
-  "48": ["pose", "motion-editor"],
-  "50": ["scale", "creature-editor"],
+  "46": ["motion", "core-clips"],
+  "47": ["face", "core-motion-face"],
+  "48": ["pose", "core-joints"],
+  "50": ["scale", "core-scale"],
   "52": ["variation", "variation"],
   "53": ["variation", "variation"],
   "54": ["variation", "variation"],
   "56": ["refs", "portrait-editor"],
   "59": ["export", "export-options"],
-  "62": ["refs", "portrait-editor"],
+  "62": ["refs", "core-trace"],
   "63": ["export", "export-options"],
   "66": ["all", "study-shelf"],
 };
 
 const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCommand => {
   const key = number.replace(/[a-z]$/, "");
-  const [tab, target] = legacyHomes[key] ?? ["part", "shape-editor"];
+  const [tab, target] = legacyHomes[key] ?? ["part", "part-shape"];
   return {
     id: `feature-${number}`,
     label,

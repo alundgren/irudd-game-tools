@@ -1,4 +1,16 @@
 import {
+  Combobox,
+  ComboboxContent,
+  ComboboxInput,
+  ComboboxLabel,
+  ComboboxList,
+  ComboboxTrigger,
+} from "@ui-sdk/react/combobox";
+import type { ShapeMode } from "../shape-mode.js";
+import { createElement, type ReactNode } from "react";
+import type { WindowSession } from "../window-session.js";
+import { makeFields, type FormValues } from "./core-form-model.js";
+import {
   branchKinds,
   branchStroke,
   cageFace,
@@ -41,43 +53,38 @@ import { byId, el } from "../dom.js";
 import type { EditorViewport } from "../viewport.js";
 import { stagePicture } from "../art-files.js";
 import { failure, type PanelContext } from "./context.js";
-import { choices, field } from "./garment-fields.js";
 import { spinePlates } from "./spine-plates.js";
-import { surfaceFields } from "./surface-fields.js";
-
-const modes = [
-  "Select",
-  "Face",
-  "Build",
-  "Cloth",
-  "Spine",
-  "Cage",
-  "Pull",
-  "Sculpt skin",
-  "Place branch",
-  "Draw",
-  "Mark",
-] as const;
-export type ShapeMode = (typeof modes)[number];
 
 export function mountShape(
-  ctx: PanelContext,
+  ctx: Pick<
+    PanelContext,
+    "doc" | "view" | "selection" | "part" | "host" | "showBanner" | "say" | "selectPart"
+  > & {
+    api: Pick<PanelContext["api"], "bundledImage" | "openCharacter">;
+  },
   viewport: EditorViewport,
   read: (id: string) => Promise<CharacterDocument>,
   registry: () => Registry,
   changed: (mode: ShapeMode) => void,
+  session: WindowSession,
+  characters: () => readonly { documentId: string; label?: string | null }[],
+  editing: () => boolean,
 ) {
-  const panel = byId("shape-editor", HTMLDetailsElement),
-    body = panel.querySelector("div");
   const host = byId("viewport", HTMLDivElement),
     canvas = viewport.renderer.domElement;
   const overlay = el("div", { className: "shape-overlay" });
   host.append(overlay);
-  const opened = new Set(["Edit mode"]);
+  const listeners = new Set<() => void>();
+  let sections: readonly { name: string; fields: ReactNode[] }[] = [];
+  const values: FormValues = new Map();
+  let actionEvent: Event | undefined;
+  let valueDocument = "";
+
   let mode: ShapeMode = "Select",
     donor: CharacterDocument | undefined,
     request = 0,
     pending = false;
+  let comparison: { doc: CharacterDocument; image: string } | undefined;
   let pinned: { label: string; height: number; image: string } | undefined;
   let graftMode: (typeof graftModes)[number] = graftModes[0],
     matchHeight = true;
@@ -126,7 +133,6 @@ export function mountShape(
   let placementClick: ((e: PointerEvent) => void) | undefined;
   let placementDown: { id: number; x: number; y: number } | undefined;
   let pin: { source: string; world: Vec3; revision: number } | undefined;
-  const settings = new Map<string, string>();
   const ring = el("div", { className: "skin-brush-ring" });
   canvas.addEventListener("pointerleave", () => {
     if (!active) ring.hidden = true;
@@ -134,7 +140,7 @@ export function mountShape(
   canvas.addEventListener(
     "pointerdown",
     (e) => {
-      if (placementClick && e.isPrimary && e.button === 0)
+      if (session.isTrusted(e) && placementClick && e.isPrimary && e.button === 0)
         placementDown = { id: e.pointerId, x: e.clientX, y: e.clientY };
     },
     true,
@@ -178,7 +184,14 @@ export function mountShape(
   canvas.addEventListener(
     "pointerdown",
     (e) => {
-      if (e.button === 0 && !pending && !active && startStroke && !viewport.motion) {
+      if (
+        session.isTrusted(e) &&
+        e.button === 0 &&
+        !pending &&
+        !active &&
+        startStroke &&
+        !viewport.motion
+      ) {
         try {
           startStroke(e);
         } catch (err) {
@@ -249,14 +262,22 @@ export function mountShape(
       pin = undefined;
       lastId = doc?.id;
     }
-    if ((!panel.open || viewport.motion) && (mode === "Place branch" || mode === "Sculpt skin")) {
-      pin = undefined;
-      mode = "Select";
-    }
-    panel.hidden = !doc || Boolean(viewport.motion);
-    viewport.setLocations(panel.open && !viewport.motion);
+    viewport.setLocations(editing() && mode === "Mark");
     changed(mode);
-    if (!doc || !body || !view || viewport.motion || !viewport.shows(doc)) return;
+    const valueKey = `${doc?.id}:${view?.revision}:${ctx.selection}`;
+    if (valueDocument !== valueKey) {
+      values.clear();
+      valueDocument = valueKey;
+    }
+    const next: { name: string; fields: ReactNode[] }[] = [];
+    const publish = () => {
+      sections = next;
+      listeners.forEach((listener) => listener());
+    };
+    if (!doc || !view || !viewport.shows(doc)) {
+      publish();
+      return;
+    }
     const p = ctx.part(ctx.selection ?? ""),
       base = { documentId: doc.id, revision: view.revision };
     function marker(
@@ -280,7 +301,7 @@ export function mountShape(
       const selected = p,
         origin = world;
       node.onpointerdown = (e) => {
-        if (e.button !== 0 || pending) return;
+        if (!session.isTrusted(e) || e.button !== 0 || pending) return;
         intercept(e);
         node.setPointerCapture(e.pointerId);
       };
@@ -312,54 +333,65 @@ export function mountShape(
           );
       };
     }
-    if (!panel.open) return;
     function edit(
       summary: string,
-      make: () => readonly object[],
+      make: () => readonly object[] | Promise<readonly object[]>,
       select?: () => string | null,
       event?: Event,
     ) {
-      if (pending) return;
-      try {
-        const ops = make();
-        pending = true;
-        panel.inert = true;
-        void ctx
-          .commit({ type: "edit", summary, ops }, summary, base, event)
-          .then((ok) => {
-            if (ok && select) ctx.selectPart(select());
-          })
-          .finally(() => {
-            pending = false;
-            panel.inert = false;
-          });
-      } catch (e) {
-        ctx.showBanner("error", failure(e));
-      }
+      const source = event ?? actionEvent;
+      if (pending || !source) return;
+      void session
+        .runEdit(
+          async (commit, agent) => {
+            const ops = await make();
+            if (!ops.length) return;
+            if (!agent) pending = true;
+            try {
+              if ((await commit({ type: "edit", summary, ops }, summary, base)) && !agent && select)
+                ctx.selectPart(select());
+            } finally {
+              if (!agent) pending = false;
+            }
+          },
+          { event: source },
+        )
+        .catch((error: unknown) => ctx.showBanner("error", failure(error)));
     }
-    for (const box of body.querySelectorAll<HTMLDetailsElement>(":scope > details")) {
-      const title = box.querySelector("summary")?.textContent;
-      if (!title) continue;
-      if (box.open) opened.add(title);
-      else opened.delete(title);
-    }
-    body.replaceChildren();
     const section = (name: string) => {
-      const f = surfaceFields(name, opened);
-      body.append(f.box);
-      return f;
-    };
-    const f = section("Edit mode"),
-      m = choices(
-        doc.generation?.generator === "irudd.human-adult"
-          ? modes
-          : modes.filter((v) => v !== "Sculpt skin"),
-        mode,
+      const fields = makeFields(
+        values,
+        render,
+        (event, run) => {
+          actionEvent = event;
+          try {
+            run();
+          } catch (error) {
+            ctx.showBanner("error", failure(error));
+          } finally {
+            actionEvent = undefined;
+          }
+        },
+        name === "Tool" ? mode : name,
       );
-    f.rows.append(field("Shape mode", m.input));
-    m.input.onchange = () => setMode(m.read());
+      next.push({ name, fields: fields.rows });
+      return fields;
+    };
+    const sculpt = ["Cage", "Pull", "Sculpt skin", "Place branch", "Draw", "Mark"].includes(mode);
+    const shape = section("Shape");
+    const editModes = ["Select", "Face", "Build", "Cloth", "Spine"] as const;
+    shape.choose(
+      "Shape mode",
+      editModes,
+      editModes.find((name) => name === mode) ?? "Select",
+      (value) => {
+        values.delete("ShapeShape mode");
+        setMode(value);
+      },
+    );
+    const f = sculpt ? section("Tool") : shape;
     function hint(text: string) {
-      f.rows.append(el("p", { className: "muted", text }));
+      f.rows.push(createElement("p", { key: "hint", className: "muted" }, text));
     }
     if (mode === "Face") {
       if (
@@ -414,7 +446,7 @@ export function mountShape(
       const cage = p && figureCage.read(p.features),
         sweep = p && figureSweep.read(p.features);
       const pts = mode === "Cage" ? cage?.vertices : sweep?.knots;
-      if (p && pts) {
+      if (editing() && !viewport.motion && p && pts) {
         for (const [index, pt] of pts.entries())
           marker(p.id, [pt[0], pt[1], pt[2]], mode + " point " + (index + 1), {
             kind: mode,
@@ -444,31 +476,12 @@ export function mountShape(
         }
       } else hint(mode === "Cage" ? "Select a cage part." : "Select a swept part.");
     }
-    function remember() {
-      for (const control of f.rows.querySelectorAll("input,select")) {
-        if (
-          !(control instanceof HTMLInputElement || control instanceof HTMLSelectElement) ||
-          control === m.input
-        )
-          continue;
-        const key = mode + " " + control.getAttribute("aria-label");
-        const value = settings.get(key),
-          check = control instanceof HTMLInputElement && control.type === "checkbox";
-        if (value !== undefined) {
-          if (check) control.checked = value === "true";
-          else control.value = value;
-        }
-        const update = () => settings.set(key, check ? String(control.checked) : control.value);
-        control.addEventListener("change", update);
-        control.addEventListener("input", update);
-      }
-    }
     const shifted = (v: Vec3, n: Vec3, amount: number): Vec3 => [
       v[0] + n[0] * amount,
       v[1] + n[1] * amount,
       v[2] + n[2] * amount,
     ];
-    if (mode === "Place branch") {
+    if (editing() && !viewport.motion && mode === "Place branch") {
       const operation = f.choose(
           "Placement",
           ["Copy branch", "Move branch"] as const,
@@ -477,8 +490,8 @@ export function mountShape(
         scale = f.numeric("Branch size (%)", 100, 10, 400),
         axis = f.choose("Turn around", ["Surface normal", "View axis"] as const, "Surface normal"),
         twist = f.numeric("Turn (degrees)", 0, -360, 360),
-        depth = f.numeric("Seat inside surface (mm)", 8, 0, 100);
-      remember();
+        depth = f.numeric("Seat inside surface (mm)", 8, 0, 100),
+        match = f.check("Match destination height", false);
       if (pin?.revision !== base.revision) pin = undefined;
       hint(
         pin
@@ -527,7 +540,10 @@ export function mountShape(
             axis: axis() === "View axis" ? viewport.viewAxis() : hit.normal,
             depth: depth() / 1000,
             twist: twist(),
-            scale: scale() / 100,
+            scale: Math.max(
+              0.1,
+              Math.min(4, (scale() / 100) * (match() ? target.size[1] / source.size[1] : 1)),
+            ),
             copy: operation() === "Copy branch",
           },
         );
@@ -543,7 +559,11 @@ export function mountShape(
         );
       };
     }
-    if (mode === "Draw" || mode === "Mark" || mode === "Pull" || mode === "Sculpt skin") {
+    if (
+      editing() &&
+      !viewport.motion &&
+      (mode === "Draw" || mode === "Mark" || mode === "Pull" || mode === "Sculpt skin")
+    ) {
       const tool = mode,
         skin = tool === "Sculpt skin",
         pull = tool === "Pull",
@@ -570,9 +590,7 @@ export function mountShape(
           : f.check(pull ? "Mirror across this part" : "Mirror across the character", skin);
       const branch = draw ? f.choose("Appendage", branchKinds, "Horn") : undefined,
         colour = draw ? f.color("Branch colour", "#987453") : undefined;
-      const name = el("input");
-      name.value = "Location";
-      if (tool === "Mark") f.rows.append(field("Location name", name));
+      const name = tool === "Mark" ? f.text("Location name", "Location", 48) : () => "";
       if (skin) {
         hint("Drag on bare skin. Drag up to raise, down to sink, or across to soften.");
         f.action("Remove surface corrections", () => {
@@ -592,7 +610,6 @@ export function mountShape(
               ? "Drag the surface. In Normal mode, drag up to raise or down to indent."
               : "Click the model to place the named location.",
         );
-      remember();
       const mark = (world: Vec3, size: number) => {
         const [x, y] = viewport.project(world);
         ring.style.left = x + "px";
@@ -703,12 +720,7 @@ export function mountShape(
           finish: (event) => {
             sample(event);
             if (tool === "Mark")
-              return edit(
-                "Mark " + name.value,
-                () => [markLocation(q, name.value, at)],
-                undefined,
-                event,
-              );
+              return edit("Mark " + name(), () => [markLocation(q, name(), at)], undefined, event);
             if (stroke && branch && colour && stroke.points.length > 1) {
               const parts = drawBranches(
                 doc,
@@ -753,33 +765,31 @@ export function mountShape(
     if (p) spinePlates(doc, p, section, edit);
     const scale = section("World scale"),
       height = viewport.height();
-    scale.rows.append(el("p", { text: "Height " + height.toFixed(3) + " m" }));
-    if (pinned)
-      scale.rows.append(
-        el("p", {
-          text:
-            pinned.label +
-            ", " +
-            pinned.height.toFixed(3) +
-            " m. Current character " +
-            (height / pinned.height).toFixed(2) +
-            " times as tall",
-        }),
-      );
+    scale.rows.push(createElement("p", { key: "height" }, "Height " + height.toFixed(3) + " m"));
     if (pinned) {
-      const display = el("div", { className: "size-comparison" }),
-        largest = Math.max(height, pinned.height);
-      for (const item of [
-        pinned,
-        { label: doc.label, height, image: viewport.comparisonImage() },
-      ]) {
-        const img = el("img");
-        img.src = item.image;
-        img.alt = item.label;
-        img.style.height = (96 * item.height) / largest + "px";
-        display.append(img);
-      }
-      scale.rows.append(display);
+      const largest = Math.max(height, pinned.height);
+      if (comparison?.doc !== doc) comparison = { doc, image: viewport.comparisonImage() };
+      scale.rows.push(
+        createElement(
+          "div",
+          { className: "size-comparison", key: "comparison" },
+          createElement("img", {
+            src: pinned.image,
+            alt: pinned.label,
+            style: { height: (96 * pinned.height) / largest },
+          }),
+          createElement("img", {
+            src: comparison.image,
+            alt: doc.label,
+            style: { height: (96 * height) / largest },
+          }),
+          createElement(
+            "output",
+            null,
+            `${pinned.label} ? ${pinned.height.toFixed(3)} m. Current character ${(height / pinned.height).toFixed(2)} times as tall.`,
+          ),
+        ),
+      );
     }
     scale.action("Pin height for comparison", () => {
       pinned = { label: doc.label, height, image: viewport.comparisonImage() };
@@ -789,88 +799,107 @@ export function mountShape(
     scale.action("Set height", () =>
       edit("Set world height", () => resizeCharacter(doc, height, target())),
     );
-    const graft = section("Graft a saved part"),
-      source = el("select");
+    const graft = section("Graft a saved part");
     loadShelf();
-    source.append(new Option("Choose a character", ""));
-    for (const [key, entry] of shelf) source.append(new Option(entry.label, "shelf-" + key));
-    for (const option of byId("document", HTMLSelectElement).options)
-      if (option.value !== doc.id) source.append(new Option(option.text, option.value));
-    if (donor && !shelfKey && !Array.from(source.options).some((o) => o.value === donor?.id))
-      source.add(new Option(donor.label, donor.id));
-    source.value = shelfKey ? "shelf-" + shelfKey : (donor?.id ?? "");
-    graft.rows.append(field("Source character", source));
-    source.onchange = () => {
-      const seq = ++request;
-      donor = undefined;
-      sourcePart = "";
-      shelfKey = source.value.startsWith("shelf-") ? source.value.slice(6) : "";
-      const entry = shelf.get(shelfKey);
-      render();
-      if (entry) {
-        void Promise.all(
-          entry.doc.assets.map(async (a) =>
-            stagePicture(ctx.host, await ctx.api.bundledImage(a.digest)),
-          ),
-        )
-          .then(() => {
+    const projectSources = characters()
+      .filter(({ documentId }) => documentId !== doc.id)
+      .map(({ documentId, label }) => ({ value: documentId, label: label ?? documentId }));
+    const shelfSources = [...shelf].map(([key, entry]) => ({
+      value: "shelf-" + key,
+      label: entry.label,
+    }));
+    const fromFile =
+      donor && !shelfKey && !projectSources.some(({ value }) => value === donor?.id)
+        ? [{ value: donor.id, label: donor.label }]
+        : [];
+    const sources = [
+      { type: "group" as const, label: "Project characters", items: projectSources },
+      { type: "group" as const, label: "Shelf components", items: shelfSources },
+      { type: "group" as const, label: "From a file", items: fromFile },
+    ];
+    const source = values.get("Graft a saved partSource character");
+    const sourceValue =
+      typeof source === "string" ? source : shelfKey ? "shelf-" + shelfKey : (donor?.id ?? null);
+    graft.rows.push(
+      <Combobox<string>
+        key="graft-source"
+        value={sourceValue}
+        items={sources}
+        onValueChange={(value) => {
+          const seq = ++request;
+          donor = undefined;
+          sourcePart = "";
+          values.set("Graft a saved partSource character", value ?? "");
+          values.delete("Graft a saved partSource part");
+          shelfKey = value?.startsWith("shelf-") ? value.slice(6) : "";
+          const entry = shelf.get(shelfKey);
+          render();
+          if (!value) return;
+          const load = entry ? Promise.resolve(entry.doc) : read(value);
+          void load
+            .then((result) => {
+              if (seq !== request) return;
+              donor = result;
+              sourcePart = entry?.root ?? "";
+              render();
+            })
+            .catch((error: unknown) => ctx.showBanner("error", failure(error)));
+        }}
+      >
+        <ComboboxLabel>Source character</ComboboxLabel>
+        <div className="core-graft-source">
+          <ComboboxInput placeholder="Search graft sources" />
+          <ComboboxTrigger aria-label="Show graft sources">▾</ComboboxTrigger>
+        </div>
+        <ComboboxContent>
+          <ComboboxList />
+        </ComboboxContent>
+      </Combobox>,
+    );
+    graft.action(
+      "Use a saved form",
+      () => {
+        const seq = ++request;
+        void ctx.api
+          .openCharacter(true)
+          .then((opened) => {
+            if (!opened.ok) {
+              if (!opened.canceled) throw new Error(opened.error.message);
+              return;
+            }
+            if (opened.action !== "opened") throw new Error("Expected a donor character.");
+            const result = readDocument(opened.document, { registry: registry() });
+            if (!result.ok) throw new Error("The donor character is invalid.");
+            const d = result.value;
             if (seq === request) {
-              donor = entry.doc;
-              sourcePart = entry.root;
+              values.delete("Graft a saved partSource character");
+              values.delete("Graft a saved partSource part");
+              donor = d;
+              sourcePart = "";
+              shelfKey = "";
               render();
             }
           })
           .catch((e) => ctx.showBanner("error", failure(e)));
-        return;
-      }
-      if (!source.value) return;
-      void read(source.value)
-        .then((d) => {
-          if (seq === request) {
-            donor = d;
-            render();
-          }
-        })
-        .catch((e) => ctx.showBanner("error", failure(e)));
-    };
-    graft.action("Use a saved form", () => {
-      const seq = ++request;
-      void ctx.api
-        .openCharacter(true)
-        .then((opened) => {
-          if (!opened.ok) {
-            if (!opened.canceled) throw new Error(opened.error.message);
-            return;
-          }
-          if (opened.action !== "opened") throw new Error("Expected a donor character.");
-          const result = readDocument(opened.document, { registry: registry() });
-          if (!result.ok) throw new Error("The donor character is invalid.");
-          const d = result.value;
-          if (seq === request) {
-            donor = d;
-            sourcePart = "";
-            shelfKey = "";
-            render();
-          }
-        })
-        .catch((e) => ctx.showBanner("error", failure(e)));
-    });
+      },
+      true,
+      true,
+    );
     if (donor && p) {
-      const selected = donor,
-        list = el("select");
-      for (const q of selected.parts) list.append(new Option(q.label, q.id));
-      if (selected.parts.some((q) => q.id === sourcePart)) list.value = sourcePart;
-      list.onchange = () => {
-        sourcePart = list.value;
-      };
-      if (!shelfKey) graft.rows.append(field("Source part", list));
-      const which = choices(graftModes, graftMode);
-      graft.rows.append(field("Attachment", which.input));
-      which.input.onchange = () => {
-        sourcePart = list.value;
-        graftMode = which.read();
-        render();
-      };
+      const selected = donor;
+      const list = shelfKey
+        ? () => sourcePart
+        : graft.choose(
+            "Source part",
+            selected.parts.map((part) => ({
+              value: String(part.id),
+              label: part.label,
+            })),
+            sourcePart || selected.parts[0]?.id || "",
+          );
+      graft.choose("Attachment", graftModes, graftMode, (value) => {
+        graftMode = value;
+      });
       const fit =
         graftMode === "Recut garment pattern"
           ? undefined
@@ -879,18 +908,20 @@ export function mountShape(
         let id: string | null = null;
         edit(
           "Graft saved branch",
-          () => {
-            const root = selected.parts.find((q) => q.id === list.value);
+          async () => {
+            const root = selected.parts.find((q) => q.id === list());
             if (!root) throw new Error("Choose a source part.");
             matchHeight = fit?.() ?? matchHeight;
-            const result = viewport.graft(
-              selected,
-              root,
-              p,
-              graftMode,
-              matchHeight,
-              shelf.get(shelfKey)?.children,
-            );
+            const shelfDonor = shelf.get(shelfKey);
+            const mode = graftMode;
+            const match = matchHeight;
+            if (shelfDonor)
+              await Promise.all(
+                shelfDonor.doc.assets.map(async (asset) =>
+                  stagePicture(ctx.host, await ctx.api.bundledImage(asset.digest)),
+                ),
+              );
+            const result = viewport.graft(selected, root, p, mode, match, shelfDonor?.children);
             id = result.id;
             return result.ops;
           },
@@ -901,20 +932,24 @@ export function mountShape(
         );
       });
     } else
-      graft.rows.append(
-        el("p", {
-          className: "muted",
-          text: "Open the saved source in this project, then select a destination part.",
-        }),
+      graft.rows.push(
+        createElement(
+          "p",
+          { key: "graft-hint", className: "muted" },
+          "Choose a donor and select a destination part.",
+        ),
       );
+    publish();
   }
-  byId("motion-editor", HTMLDetailsElement).addEventListener("toggle", render);
-  panel.ontoggle = render;
   return {
     render,
-    setMode: (next: ShapeMode) => {
-      if (next !== "Select") panel.open = true;
-      setMode(next);
+    setMode,
+    getSections: () => sections,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
     },
     place: () => {
       for (const f of projectHandle) f();

@@ -1,0 +1,39 @@
+import { useReducer, useRef, useState } from "react";
+import { useCoreEdit } from "./core-edit.js";
+import { makeFields, type Edit, type Fields, type FormValues } from "./core-form-model.js";
+
+export function useCoreForm(select: (part: string | null) => void, scope: string) {
+  const [memory, setMemory] = useState<{ scope: string; values: FormValues }>(() => ({
+    scope,
+    values: new Map(),
+  }));
+  if (memory.scope !== scope) setMemory({ scope, values: new Map() });
+  const [, refresh] = useReducer((n: number) => n + 1, 0);
+  const { ops, report } = useCoreEdit();
+  const currentEvent = useRef<Event | undefined>(undefined);
+  const sections: { title: string; fields: Fields }[] = [];
+  function section(title: string) {
+    const fields = makeFields(
+      memory.values,
+      refresh,
+      (event, run) => {
+        currentEvent.current = event;
+        try {
+          run();
+        } catch (error) {
+          report(error);
+        } finally {
+          currentEvent.current = undefined;
+        }
+      },
+      title,
+    );
+    sections.push({ title, fields });
+    return fields;
+  }
+  const edit: Edit = (summary, make, next) => {
+    if (currentEvent.current)
+      void ops(currentEvent.current, summary, make, next ? () => select(next()) : undefined);
+  };
+  return { section, sections, edit, refresh };
+}

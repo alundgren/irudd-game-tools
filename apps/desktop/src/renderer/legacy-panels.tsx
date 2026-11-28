@@ -36,93 +36,6 @@ export const LegacyCharacter = memo(function LegacyCharacter() {
   );
 });
 
-export const LegacyOutliner = memo(function LegacyOutliner() {
-  return (
-    <>
-      <aside className="panel outliner">
-        <h2>Outliner</h2>
-        <ul id="outliner" className="tree" role="tree"></ul>
-      </aside>
-    </>
-  );
-});
-
-export const LegacyLaunch = memo(function LegacyLaunch() {
-  return (
-    <>
-      <select id="start" aria-label="Start a new character" disabled />
-      <button id="random-human" className="quick-start" hidden>
-        New random human
-      </button>
-      <button id="random-creature" className="quick-start" hidden>
-        New random creature
-      </button>
-      <dialog id="creature-start">
-        <form method="dialog">
-          <h2 id="creature-start-title">New random creature</h2>
-          <label>
-            Starting form<select id="creature-form"></select>
-          </label>
-          <label>
-            Archetype<select id="form-frame"></select>
-          </label>
-          <label>
-            Family<select id="creature-family"></select>
-          </label>
-          <label>
-            Colour range<select id="creature-colours"></select>
-          </label>
-          <label>
-            Seed (optional)
-            <input
-              type="number"
-              min="0"
-              max="4294967295"
-              step="1"
-              id="creature-seed"
-              placeholder="Random"
-            />
-          </label>
-          <div className="display-controls">
-            <button type="button" id="creature-cancel">
-              Cancel
-            </button>
-            <button type="submit" id="create-form">
-              Create creature
-            </button>
-          </div>
-        </form>
-      </dialog>
-      <dialog id="human-start">
-        <form method="dialog">
-          <h2>New random human</h2>
-          <label>
-            Archetype
-            <select id="human-archetype">
-              <option value="any">Any</option>
-              <option value="female">Female</option>
-              <option value="male">Male</option>
-              <option value="neutral">Neutral</option>
-            </select>
-          </label>
-          <label>
-            Colour range
-            <select id="human-colours"></select>
-          </label>
-          <div className="display-controls">
-            <button value="cancel" type="button" id="human-start-cancel">
-              Cancel
-            </button>
-            <button value="create" type="submit">
-              Create human
-            </button>
-          </div>
-        </form>
-      </dialog>
-    </>
-  );
-});
-
 export const LegacyExportControls = memo(function LegacyExportControls() {
   return (
     <>
@@ -189,7 +102,6 @@ export const LegacyLibrary = memo(function LegacyLibrary() {
 export const LegacyPanels = memo(function LegacyPanels() {
   return (
     <>
-      <div id="properties" data-legacy-tab="part"></div>
       <details id="portrait-editor" data-legacy-tab="refs">
         <summary>Portraits and references</summary>
         <div id="portrait-actions"></div>
@@ -209,14 +121,6 @@ export const LegacyPanels = memo(function LegacyPanels() {
         <button id="portrait-apply">Apply</button>
         <button id="portrait-close">Close</button>
       </dialog>
-      <details id="shape-editor" data-legacy-tab="part">
-        <summary>Shape tools</summary>
-        <div></div>
-      </details>
-      <details id="surface-editor" data-legacy-tab="surface face hair part">
-        <summary>Parts and surface details</summary>
-        <div></div>
-      </details>
       <details id="variation" data-legacy-tab="variation">
         <summary>Variation</summary>
         <div className="variation-controls">
@@ -273,10 +177,6 @@ export const LegacyPanels = memo(function LegacyPanels() {
           <p id="variation-note" className="muted" role="status"></p>
         </div>
       </details>
-      <details id="motion-editor" data-legacy-tab="motion pose face review" hidden>
-        <summary>Motion and poses</summary>
-        <div className="surface-fields"></div>
-      </details>
       <details id="creature-editor" data-legacy-tab="body scale surface" hidden>
         <summary>Creature workshop</summary>
         <div></div>
@@ -315,23 +215,6 @@ export const LegacyPanels = memo(function LegacyPanels() {
             <div id="saved-outfits"></div>
           </details>
         </details>
-      </section>
-    </>
-  );
-});
-
-export const LegacyDisplay = memo(function LegacyDisplay() {
-  return (
-    <>
-      <section aria-labelledby="display-heading">
-        <h2 id="display-heading">Display</h2>
-        <div className="display-controls">
-          <select id="display-mode" aria-label="Viewport shading">
-            <option value="studio">Studio colour</option>
-            <option value="clay">Clay</option>
-            <option value="silhouette">Silhouette</option>
-          </select>
-        </div>
       </section>
     </>
   );
@@ -396,21 +279,5 @@ export const LegacyChat = memo(function LegacyChat() {
         <div id="art" className="steering art"></div>
       </section>
     </>
-  );
-});
-
-export const LegacyStudies = memo(function LegacyStudies() {
-  return (
-    <details id="study-shelf">
-      <summary>Reference studies</summary>
-      <a id="study-source" target="_blank" rel="noopener" hidden>
-        View the original body scan
-      </a>
-      <a id="study-rig" href="./rig-study.html" target="_blank" rel="noopener" hidden>
-        Compare the editable torso with a rigged 3D reference
-      </a>
-      <select id="study-choice" aria-label="Reference study"></select>
-      <button id="open-study">Open study</button>
-    </details>
   );
 });

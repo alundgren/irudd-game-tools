@@ -1,3 +1,5 @@
+import { viewportScreenshot } from "./display-check.js";
+import { openExample, selectPart, section, press } from "./core-controls.js";
 import assert from "node:assert/strict";
 import {
   copyFileSync,
@@ -101,7 +103,6 @@ async function launch(extra: string[]): Promise<Running> {
     installed ?? electronExecutable(),
     [
       ...(installed ? [] : [distribution]),
-      "--hidden",
       "--remote-debugging-port=0",
       ...(scale !== undefined ? [`--force-device-scale-factor=${scale}`] : []),
       "--user-data",
@@ -209,7 +210,7 @@ async function decodeInPage(
 let agent: WorkshopClient | undefined;
 let app: Running | undefined;
 try {
-  app = await step("launch hidden on a new project", () =>
+  app = await step("launch visibly on a new project", () =>
     launch(["--project", projectDir, "--create"]),
   );
   let page = app.page;
@@ -234,29 +235,30 @@ try {
   assert.equal(existsSync(join(projectDir, "workshop.sqlite")), true);
 
   await step("start the marsh-draw-3 form", async () => {
-    await page.selectOption("#start", "marsh-draw-3");
+    await openExample(page, "marsh-draw-3");
     await waitRevision(page, 1);
     await page.getByRole("tab", { name: "Refine", exact: true }).click();
     await page.waitForSelector("#outliner [data-part]");
   });
 
   await step("select a part in the outliner", async () => {
-    await page.click('#outliner [data-part="p-head"]');
-    await page.waitForSelector('#outliner .row.selected[data-part="p-head"]');
+    await selectPart(page, "p-head");
+    await page.waitForSelector('#outliner [data-selected=true][data-part="p-head"]');
   });
 
   await step("rename with one commit", async () => {
-    await page.dblclick('#outliner [data-part="p-head"]');
-    await page.fill("#outliner input", "snout");
-    await page.press("#outliner input", "Enter");
+    await page.getByRole("textbox", { name: "Selected part name" }).fill("snout");
+    await press(page, "Apply name");
     await waitRevision(page, 2);
     await page.waitForSelector('#outliner [data-part="p-head"] >> text=snout');
   });
 
   await step("resize with one commit", async () => {
-    const size = page.locator("#properties .triple").first().locator("input").first();
+    await section(page, "Transform");
+    const size = page.locator('input[aria-label="Size X"]');
     await size.fill("2.1");
     await size.press("Tab");
+    await press(page, "Apply transform");
     await waitRevision(page, 3);
     const history = await page.locator("#history li").count();
     assert.equal(history, 3, "create, rename and resize are three revisions");
@@ -407,81 +409,119 @@ try {
   };
   const xArrow = async () => {
     await pickTransform("Select");
-    await page.evaluate(async () => {
-      const canvas = document.querySelector("#viewport canvas");
-      if (!(canvas instanceof HTMLCanvasElement)) throw new Error("No viewport canvas.");
-      const bitmap = await new Promise<ImageBitmap>((resolve, reject) => {
-        requestAnimationFrame(() => createImageBitmap(canvas).then(resolve, reject));
-      });
-      Reflect.set(window, "qaSelectFrame", bitmap);
-    });
+    const before = await viewportScreenshot(page);
     await pickTransform("Move");
-    return page.evaluate(async () => {
-      const canvas = document.querySelector("#viewport canvas");
-      const selectFrame: unknown = Reflect.get(window, "qaSelectFrame");
-      if (!(canvas instanceof HTMLCanvasElement) || !(selectFrame instanceof ImageBitmap))
-        throw new Error("The viewport comparison frame is missing.");
-      Reflect.deleteProperty(window, "qaSelectFrame");
-      const pixels = (bitmap: ImageBitmap) => {
-        const c = new OffscreenCanvas(bitmap.width, bitmap.height);
-        const g = c.getContext("2d");
-        if (!g) throw new Error("No 2D context.");
-        g.drawImage(bitmap, 0, 0);
-        return g.getImageData(0, 0, bitmap.width, bitmap.height).data;
-      };
-      const plain = pixels(selectFrame);
-      selectFrame.close();
-      const moving = await new Promise<ImageBitmap>((resolve, reject) => {
-        requestAnimationFrame(() => createImageBitmap(canvas).then(resolve, reject));
-      });
-      const lit = pixels(moving);
-      const points: [number, number][] = [];
-      for (let i = 0; i < lit.length; i += 4) {
-        const [r, g, b] = [lit[i] ?? 0, lit[i + 1] ?? 0, lit[i + 2] ?? 0];
-        const changed =
-          Math.abs(r - (plain[i] ?? 0)) +
-          Math.abs(g - (plain[i + 1] ?? 0)) +
-          Math.abs(b - (plain[i + 2] ?? 0));
-        if (changed > 60 && r > 150 && g < 90 && b < 90)
-          points.push([(i / 4) % moving.width, Math.floor(i / 4 / moving.width)]);
-      }
-      if (points.length < 20) throw new Error(`Only ${points.length} red gizmo pixels.`);
-      const mx = points.reduce((s, p) => s + p[0], 0) / points.length;
-      const my = points.reduce((s, p) => s + p[1], 0) / points.length;
-      let sxx = 0;
-      let sxy = 0;
-      let syy = 0;
-      for (const [x, y] of points) {
-        sxx += (x - mx) ** 2;
-        sxy += (x - mx) * (y - my);
-        syy += (y - my) ** 2;
-      }
-      const angle = 0.5 * Math.atan2(2 * sxy, sxx - syy);
-      const ux = Math.cos(angle);
-      const uy = Math.sin(angle);
-      const along = points
-        .map((p) => ({ p, t: (p[0] - mx) * ux + (p[1] - my) * uy }))
-        .sort((a, b) => a.t - b.t);
-      const pick = along[Math.floor(along.length * 0.85)]?.p ?? [mx, my];
-      const rect = canvas.getBoundingClientRect();
-      const scale = rect.width / canvas.width;
-      const dpr = moving.width / rect.width;
-      moving.close();
-      return {
-        x: rect.left + (pick[0] + 0.5) * scale,
-        y: rect.top + (pick[1] + 0.5) * scale,
-        ux,
-        uy,
-        red: points.length,
-        dpr,
-      };
-    });
+    const after = await viewportScreenshot(page);
+    const handle = await page.evaluate(
+      async ([baseline, transform]) => {
+        const canvas = document.querySelector("#viewport canvas");
+        if (!(canvas instanceof HTMLCanvasElement)) throw new Error("No viewport canvas.");
+        async function pixels(data: string) {
+          const png = new Blob([Uint8Array.from(atob(data), (byte) => byte.charCodeAt(0))], {
+            type: "image/png",
+          });
+          const bitmap = await createImageBitmap(png);
+          const { width, height } = bitmap;
+          const offscreen = new OffscreenCanvas(width, height);
+          const context = offscreen.getContext("2d");
+          if (!context) throw new Error("No 2D context.");
+          context.drawImage(bitmap, 0, 0);
+          bitmap.close();
+          return context.getImageData(0, 0, width, height);
+        }
+        const [first, moving] = await Promise.all([pixels(baseline), pixels(transform)]);
+        const plain = first.data;
+        const lit = moving.data;
+        const points: [number, number][] = [];
+        for (let i = 0; i < lit.length; i += 4) {
+          const [r, g, b] = [lit[i] ?? 0, lit[i + 1] ?? 0, lit[i + 2] ?? 0];
+          const changed =
+            Math.abs(r - (plain[i] ?? 0)) +
+            Math.abs(g - (plain[i + 1] ?? 0)) +
+            Math.abs(b - (plain[i + 2] ?? 0));
+          if (changed > 60 && r > 150 && g < 90 && b < 90)
+            points.push([(i / 4) % moving.width, Math.floor(i / 4 / moving.width)]);
+        }
+        if (points.length < 20) throw new Error(`Only ${points.length} red gizmo pixels.`);
+        const mx = points.reduce((s, p) => s + p[0], 0) / points.length;
+        const my = points.reduce((s, p) => s + p[1], 0) / points.length;
+        let sxx = 0;
+        let sxy = 0;
+        let syy = 0;
+        for (const [x, y] of points) {
+          sxx += (x - mx) ** 2;
+          sxy += (x - mx) * (y - my);
+          syy += (y - my) ** 2;
+        }
+        const angle = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+        const ux = Math.cos(angle);
+        const uy = Math.sin(angle);
+        const rect = canvas.getBoundingClientRect();
+        const scale = rect.width / moving.width;
+        const dpr = moving.width / rect.width;
+        const visible = points.filter(
+          ([x, y]) =>
+            document.elementFromPoint(
+              rect.left + (x + 0.5) * scale,
+              rect.top + (y + 0.5) * scale,
+            ) === canvas,
+        );
+        const axis = visible
+          .map((point) => ({ point, along: (point[0] - mx) * ux + (point[1] - my) * uy }))
+          .sort((a, b) => a.along - b.along);
+        if (!axis.length) throw new Error("The red move axis is covered by workshop controls.");
+        const samples = [0.65, 0.55, 0.75, 0.45, 0.85, 0.35, 0.25, 0.9].flatMap((fraction) => {
+          const point = axis[Math.floor(axis.length * fraction)]?.point;
+          return point
+            ? [{ x: rect.left + (point[0] + 0.5) * scale, y: rect.top + (point[1] + 0.5) * scale }]
+            : [];
+        });
+        return {
+          samples,
+          redPixels: points,
+          ux,
+          uy,
+          red: points.length,
+          dpr,
+        };
+      },
+      [before.toString("base64"), after.toString("base64")] as const,
+    );
+    for (const sample of handle.samples) {
+      await page.mouse.move(sample.x, sample.y);
+      const hovered = await viewportScreenshot(page);
+      const highlighted = await page.evaluate(
+        async ({ data, pixels }) => {
+          const bytes = Uint8Array.from(atob(data), (byte) => byte.charCodeAt(0));
+          const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+          const canvas = new OffscreenCanvas(image.width, image.height);
+          const context = canvas.getContext("2d");
+          if (!context) throw new Error("No 2D context.");
+          context.drawImage(image, 0, 0);
+          image.close();
+          const colors = context.getImageData(0, 0, canvas.width, canvas.height).data;
+          return pixels.filter(([x, y]) => {
+            const offset = (y * canvas.width + x) * 4;
+            return (
+              (colors[offset] ?? 0) > 150 &&
+              (colors[offset + 1] ?? 0) > 150 &&
+              (colors[offset + 2] ?? 0) < 130
+            );
+          }).length;
+        },
+        { data: hovered.toString("base64"), pixels: handle.redPixels },
+      );
+      if (highlighted > 20)
+        return { ...sample, ux: handle.ux, uy: handle.uy, red: handle.red, dpr: handle.dpr };
+    }
+    throw new Error("A pointer could not highlight the projected X handle.");
   };
 
   await step("move a part along one gizmo axis with one commit, then undo", async () => {
-    await page.click('#outliner [data-part="p-body"]');
-    await page.waitForSelector('#outliner .row.selected[data-part="p-body"]');
+    await selectPart(page, "p-body");
+    await page.waitForSelector('#outliner [data-selected=true][data-part="p-body"]');
     const arrow = await xArrow();
+    console.log("Move axis", arrow);
     const before = await position("p-body");
     const head = await position("p-head");
     const at = await revision(page);
@@ -532,8 +572,9 @@ try {
 
   await step("another edit during a drag cancels the move visibly", async () => {
     assert.ok(agent);
-    await page.click('#outliner [data-part="p-body"]');
+    await selectPart(page, "p-body");
     const arrow = await xArrow();
+    console.log("Move axis", arrow);
     const before = await position("p-body");
     const at = await revision(page);
     await page.mouse.move(arrow.x, arrow.y);
@@ -751,7 +792,7 @@ try {
     await page.waitForSelector('#outliner [data-part="p-body"] >> text=torso');
   });
   await step("a GLB opened with --open has no recipe and still plays", async () => {
-    await page.locator(".shell-character-menu > summary").click();
+    await press(page, "Character and file actions");
     await page.click("#tab-library");
     await page.click("#library-list li:has-text('fen-crown.glb')");
     await page.waitForSelector(".pl-status:has-text('fen-crown.glb')");

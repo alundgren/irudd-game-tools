@@ -1,3 +1,26 @@
+import { mountShape } from "../../src/renderer/panels/shape.js";
+import { ShapeSection } from "../../src/renderer/panels/core-registration.js";
+import { resolve } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { useSyncExternalStore, type ReactNode } from "react";
+import { createAgent } from "@ui-sdk/react/agent";
+import { CharacterDocument, createRegistry, familyFeatures } from "@irudd/document";
+import { MotionPreview } from "@irudd/character";
+import { EditorViewport } from "../../src/renderer/viewport.js";
+import { createCoreChoices } from "../../src/renderer/panels/core-choices.js";
+import { WorkshopPanelContext } from "../../src/renderer/workshop-context.js";
+import type { Editor } from "../../src/renderer/editor.js";
+import { Launchpad } from "../../src/renderer/panels/core-start.js";
+import {
+  Outliner,
+  PartBuild,
+  PartNudge,
+  PartTransform,
+} from "../../src/renderer/panels/core-parts.js";
+import { SurfacePanel } from "../../src/renderer/panels/core-surface.js";
+import { createMotionControls } from "../../src/renderer/panels/motion-controls.js";
+import { MotionClips, MotionTransport, SavePose } from "../../src/renderer/panels/motion.js";
+import { workshopCommands } from "../../src/renderer/workshop-commands.js";
 import assert from "node:assert/strict";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { decodeWith, DocumentId, type Proposal } from "@irudd/document";
@@ -16,18 +39,19 @@ import { createWindowStore } from "../../src/renderer/window-state.js";
 import { createCommandRegistry, type WindowCommand } from "../../src/renderer/commands.js";
 import { createPanelRegistry } from "../../src/renderer/panel-registry.js";
 
-async function fixture() {
+async function fixture(document?: CharacterDocument) {
   const windowId = crypto.randomUUID();
   const id = decodeWith(DocumentId, "doc-test");
   if (!id.ok) throw new Error("The fixture needs a valid document ID.");
-  const stamp = { documentId: id.value, revision: 1 };
+  const stamp = { documentId: document?.id ?? id.value, revision: 1 };
   const actor = { kind: "agent", id: "atlas", name: "Atlas" } as const;
   const store = createWindowStore();
   store.set({
+    document,
     documentId: stamp.documentId,
     inspect: {
       ...stamp,
-      document: {
+      document: document ?? {
         format: "irudd.character",
         version: 1,
         id: stamp.documentId,
@@ -572,6 +596,56 @@ test("an agent rename stays in the amber draft diff and never becomes editable p
   }
 });
 
+test("a hidden window returns the draft name while animation frames are suspended", async () => {
+  const { session, store, start, responses, humanCommit } = await fixture();
+  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
+  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  try {
+    render(
+      <NameEdit
+        label="Mosswing"
+        partId={undefined}
+        disabled={false}
+        pending={false}
+        session={session}
+        store={store}
+      />,
+    );
+    const job = start([{ ref: "Character name", action: "setValue", args: ["Nightwing"] }]);
+    await waitFor(
+      () => {
+        const response = responses.find(
+          (item) => "requestId" in item && item.requestId === job.requestId,
+        );
+        assert.ok(
+          response &&
+            "outcome" in response &&
+            response.outcome.ok &&
+            response.outcome.value.kind === "act",
+        );
+        expect(response.outcome.value.completedSteps).toBe(1);
+        expect(response.outcome.value.requests.map(({ command }) => command)).toEqual([
+          {
+            type: "edit",
+            summary: "Rename character",
+            ops: [{ op: "document.label", label: "Nightwing" }],
+          },
+        ]);
+      },
+      { timeout: 450 },
+    );
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Character name" }).value).toBe(
+      "Mosswing",
+    );
+    expect(humanCommit).not.toHaveBeenCalled();
+  } finally {
+    visibility.mockRestore();
+    frame.mockRestore();
+    session.dispose();
+    cleanup();
+  }
+});
+
 test("registration replies to a buffered job for another window", async () => {
   const { session, request, responses } = await fixture();
   try {
@@ -629,5 +703,316 @@ test("registries preserve the first ID and reject a fourth deck move or a second
     expect(warn).toHaveBeenCalledTimes(4);
   } finally {
     warn.mockRestore();
+  }
+});
+
+function character(name: string): CharacterDocument {
+  const relative = `verification/families/fixtures/${name}.json`;
+  const directory = existsSync(resolve(relative)) ? "." : "../..";
+  const parsed: unknown = JSON.parse(readFileSync(resolve(directory, relative), "utf8"));
+  const result = decodeWith(CharacterDocument, parsed);
+  assert.ok(result.ok, JSON.stringify(result));
+  return result.value;
+}
+
+function viewportFixture() {
+  const fixture: unknown = Object.create(EditorViewport.prototype);
+  assert.ok(fixture instanceof EditorViewport);
+  return fixture;
+}
+
+async function coreFixture(doc: CharacterDocument, viewport = viewportFixture()) {
+  const harness = await fixture(doc);
+  const { store, session, start, responses } = harness;
+  const registry = createCommandRegistry();
+  registry.register(workshopCommands);
+  const panels = createPanelRegistry();
+  const locks = new Set<string>();
+  const defaultShelf = { starters: [], studies: [], rig: false };
+  const unused = () => {
+    throw new Error("The fixture does not provide that editor action.");
+  };
+  const editor: Editor = {
+    ready: Promise.resolve(),
+    dispose: () => {},
+    acceptDraft: unused,
+    discardDraft: unused,
+    draftAction: unused,
+    compareDraft: unused,
+    setAgentPolicy: unused,
+    disconnectAgent: unused,
+    undo: unused,
+    redo: unused,
+    viewport,
+    toggleHandles: unused,
+    showDraftGhost: unused,
+    refreshDraftGhost: unused,
+    setTool: unused,
+    setShapeMode: unused,
+    shape: {
+      render: unused,
+      setMode: unused,
+      getSections: () => [],
+      subscribe: () => () => {},
+      place: unused,
+    },
+    motion: createMotionControls(viewport),
+    coreChoices: createCoreChoices(),
+    traceContext: () => undefined,
+    createTracedCharacter: unused,
+    variationDirection: () => undefined,
+    closePreview: unused,
+    chooseCharacter: unused,
+    say: () => {},
+    session,
+    isProtected: (id: string) => locks.has(id),
+    protectPart(id: string, locked: boolean) {
+      if (locked) locks.add(id);
+      else locks.delete(id);
+      store.set({ status: id + ":" + locked });
+    },
+    selectPart: (selection: string | null) => store.set({ selection }),
+    humanBody: () => undefined,
+    start: {
+      getShelf: () => defaultShelf,
+      subscribe: () => () => {},
+      loadStarters: unused,
+      start: unused,
+      stop: () => {},
+      fromPlan: unused,
+    },
+  };
+  store.set({
+    project: { directory: "fixture", label: "Fixture", mode: "host" },
+    selection: doc.parts[0]?.id ?? null,
+  });
+  const bridge = createAgent();
+  function Provider({ children }: { children: ReactNode }) {
+    const state = useSyncExternalStore(store.subscribe, store.read);
+    return (
+      <WorkshopPanelContext.Provider value={{ state, store, registry, panels, session, editor }}>
+        {children}
+      </WorkshopPanelContext.Provider>
+    );
+  }
+  async function drive(
+    label: string,
+    action: string,
+    args?: (string | number | boolean)[],
+    requests = 0,
+  ) {
+    const live = bridge.snapshot().filter((entry) => !entry.offPage && entry.component !== "more");
+    for (const entry of live) expect(entry.label, `${entry.component} ${entry.ref}`).toBeTruthy();
+    const target = live.find((entry) => entry.label === label);
+    expect(target, live.map((entry) => entry.label).join(", ")).toBeDefined();
+    assert.ok(target);
+    const job = start([{ ref: target.ref, action, ...(args ? { args } : {}) }]);
+    await waitFor(() => {
+      const response = responses.find(
+        (entry) => "requestId" in entry && entry.requestId === job.requestId,
+      );
+      assert.ok(
+        response &&
+          "outcome" in response &&
+          response.outcome.ok &&
+          response.outcome.value.kind === "act",
+      );
+      expect(
+        response.outcome.value.completedSteps,
+        JSON.stringify(response.outcome.value.result),
+      ).toBe(1);
+      expect(response.outcome.value.requests).toHaveLength(requests);
+    });
+    await waitFor(() => expect(store.read().control).toBe("idle"));
+    expect(harness.humanCommit).not.toHaveBeenCalled();
+  }
+  return {
+    ...harness,
+    editor,
+    render: (child: ReactNode) => render(<Provider>{child}</Provider>),
+    drive,
+  };
+}
+
+test("Start and Part controls are named and return draft requests for character edits", async () => {
+  const doc = character("arched-glider");
+  const core = await coreFixture(doc);
+  try {
+    const launch = core.render(<Launchpad />);
+    await core.drive("Choose Figure", "press");
+    await core.drive("Figure form", "setValue", ["Humanoid"]);
+    await core.drive("Starting seed", "setValue", [27]);
+    await core.drive("Create figure", "press", undefined, 1);
+    await core.drive("Choose Creature", "press");
+    await core.drive("Creature family", "setValue", ["glider"]);
+    await core.drive("Biome", "setValue", ["reef"]);
+    await core.drive("Colour range", "setValue", ["Natural"]);
+    await core.drive("Create creature", "press", undefined, 1);
+    launch.unmount();
+
+    const part = doc.parts.find(({ parent }) => parent !== null);
+    assert.ok(part);
+    const outliner = core.render(<Outliner />);
+    await core.drive(`Select ${part.label}`, "press");
+    expect(core.store.read().selection).toBe(part.id);
+    await core.drive(`Protect ${part.label}`, "press");
+    outliner.unmount();
+
+    const panels = core.render(<PartBuild />);
+    await core.drive("New part shape", "setValue", ["sweep"]);
+    for (const action of ["Add part", "Mirror branch", "Duplicate branch", "Remove branch"])
+      await core.drive(action, "press", undefined, 1);
+    panels.unmount();
+
+    const nudge = core.render(<PartNudge />);
+    await core.drive("Small reroll", "press");
+    await core.drive("Reset nudge", "press");
+    await core.drive("Nudge operation", "setValue", ["Move (cm)"]);
+    await core.drive("Nudge axis", "setValue", ["Z"]);
+    await core.drive("Nudge amount", "setValue", [7]);
+    await core.drive("Apply nudge", "press", undefined, 1);
+    nudge.unmount();
+
+    core.render(<PartTransform />);
+    await core.drive("Position X", "setValue", [0.15]);
+    await core.drive("Turn Y", "setValue", [30]);
+    await core.drive("Size Z", "setValue", [0.22]);
+    await core.drive("Part colour", "setValue", ["#223344"]);
+    await core.drive("Apply transform", "press", undefined, 1);
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+}, 15_000);
+
+test("surface materials and markings on a figure draft through the bridge", async () => {
+  const core = await coreFixture(character("figure-42"));
+  try {
+    core.render(<SurfacePanel group="surface" />);
+    await core.drive("Material and roles", "setOpen", [true]);
+    await core.drive("Part colour", "setValue", ["#416c81"]);
+    await core.drive("Surface finish", "setValue", ["metal"]);
+    await core.drive("Apply material", "press", undefined, 1);
+    await core.drive("Surface markings", "setOpen", [true]);
+    await core.drive("Marking pattern", "setValue", ["Rosettes"]);
+    await core.drive("Apply markings", "press", undefined, 1);
+    await core.drive("Clear markings", "press", undefined, 1);
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+});
+
+test("Shape and Scale drive the same edit operations as the workshop panels", async () => {
+  const doc = character("figure-42");
+  const viewport = viewportFixture();
+  const canvas = document.createElement("canvas");
+  Object.assign(viewport, {
+    renderer: { domElement: canvas },
+    setLocations: vi.fn(),
+    request: vi.fn(),
+    shows: () => true,
+    height: () => 1.75,
+  });
+  const core = await coreFixture(doc, viewport);
+  const originalFetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("[]"));
+  const unused = () => {
+    throw new Error("The shape fixture cannot open files.");
+  };
+  try {
+    const ui = core.render(<div id="viewport" />);
+    const shape = mountShape(
+      {
+        get doc() {
+          return core.store.read().document;
+        },
+        get view() {
+          return core.store.read().inspect;
+        },
+        get selection() {
+          return core.store.read().selection;
+        },
+        part: (id) => doc.parts.find((part) => part.id === id),
+        api: { bundledImage: unused, openCharacter: unused },
+        host: { call: unused },
+        showBanner: unused,
+        say: () => {},
+        selectPart: (part) => core.store.set({ selection: part }),
+      },
+      viewport,
+      unused,
+      () => createRegistry({ features: familyFeatures }),
+      (shapeMode) => core.store.set({ shapeMode }),
+      core.session,
+      () => [],
+      () => true,
+    );
+    Object.assign(core.editor, { shape });
+    shape.render();
+    ui.unmount();
+    core.render(
+      <>
+        <ShapeSection name="Shape" />
+        <ShapeSection name="World scale" />
+      </>,
+    );
+    await core.drive("Shape mode", "setValue", ["Build"]);
+    await core.drive("Build multiplier", "setValue", [1.25]);
+    await core.drive("Shape build", "press", undefined, 1);
+    await core.drive("Target height (m)", "setValue", [2.1]);
+    await core.drive("Set height", "press", undefined, 1);
+  } finally {
+    originalFetch.mockRestore();
+    core.session.dispose();
+    cleanup();
+  }
+});
+
+test("Test transport operates through the session without committing a person edit", async () => {
+  const doc = character("human-42");
+  const preview: unknown = Object.create(MotionPreview.prototype);
+  assert.ok(preview instanceof MotionPreview);
+  const seek = vi.fn((time: number) => {
+    preview.time = time;
+  });
+  Object.assign(preview, {
+    clips: [{ name: "Walk" }],
+    select: vi.fn(),
+    playing: false,
+    time: 0,
+    rig: { bindings: new Map() },
+    posing: vi.fn(),
+    capture: (name: string) => ({ name, joints: [] }),
+    seek,
+  });
+  const viewport = viewportFixture();
+  Object.assign(viewport, {
+    motion: preview,
+    preview: () => preview,
+    shows: () => true,
+    showJoints: vi.fn(),
+    request: vi.fn(),
+  });
+  const core = await coreFixture(doc, viewport);
+  core.editor.motion.sync(doc, true);
+  try {
+    core.render(
+      <>
+        <MotionClips />
+        <MotionTransport />
+        <SavePose />
+      </>,
+    );
+    await core.drive("Pose or clip", "setValue", ["Walk"]);
+    await core.drive("Show joints", "setChecked", [false]);
+    await core.drive("Play motion", "press");
+    expect(preview.playing).toBe(true);
+    await core.drive("Clip time", "setValue", [0.25]);
+    expect(seek).toHaveBeenCalledWith(0.25);
+    await core.drive("Pose name", "setValue", ["Lifted pose"]);
+    await core.drive("Save pose", "press", undefined, 1);
+  } finally {
+    core.session.dispose();
+    cleanup();
   }
 });

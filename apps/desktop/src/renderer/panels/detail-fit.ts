@@ -11,8 +11,7 @@ import {
   type Vec3,
 } from "@irudd/document";
 import { acceptsGuide, viewPart, setDetail, type BuildPart } from "@irudd/character";
-import { choices, field } from "./garment-fields.js";
-import { seed, type Fields, type Edit } from "./surface-fields.js";
+import { seed, type Fields, type Edit } from "./core-form-model.js";
 
 export function fittedDetails(
   section: (title: string) => Fields,
@@ -70,16 +69,20 @@ export function fittedDetails(
       const rigid = section("Rigid accessories"),
         names = children.map((q) => String(q.id)),
         label = (id: string) => children.find((q) => q.id === id)?.label ?? id;
-      const pieces = choices(names, names[0] ?? "", label),
-        pivot = choices(names, names[0] ?? "", label);
-      pieces.input.multiple = true;
-      pieces.input.selectedIndex = 0;
-      rigid.rows.append(field("Attach pieces", pieces.input), field("Pivot piece", pivot.input));
+      const pieces = children.map((part, index) => ({
+        id: part.id,
+        checked: rigid.check("Attach " + part.label, index === 0),
+      }));
+      const pivot = rigid.choose(
+        "Pivot piece",
+        names.map((value) => ({ value, label: label(value) })),
+        names[0] ?? "",
+      );
       const clearance = rigid.numeric("Face clearance (mm)", 0, 0, 25, 1);
       function mount(release: boolean) {
-        const selected = new Set(Array.from(pieces.input.selectedOptions, (o) => o.value));
+        const selected = new Set(pieces.filter(({ checked }) => checked()).map(({ id }) => id));
         if (!selected.size) throw new Error("Select at least one attached piece.");
-        const point = release ? undefined : anchor(p.id, pivot.read()),
+        const point = release ? undefined : anchor(p.id, pivot()),
           gap = clearance() / 1000;
         return children
           .filter((q) => selected.has(q.id))
@@ -135,49 +138,40 @@ export function fittedDetails(
   const firstGuide = guides.find((q) => q.id === p.id) ?? guides[0];
   if (firstGuide) {
     const f = section("Guide strands");
-    const list = choices(
-      guides.map((q) => String(q.id)),
-      String(firstGuide.id),
-      (id) => guides.find((q) => q.id === id)?.label ?? id,
-    );
-    list.input.multiple = true;
-    const label = field("Guide curves", list.input);
-    const selected = () =>
-      guides.filter((q) => Array.from(list.input.selectedOptions, (o) => o.value).includes(q.id));
-    function settings() {
-      f.rows.replaceChildren(label);
-      const g = selected()[0],
-        current = g && figureFibres.read(g.features);
-      const count = f.numeric("Strand count", current?.count ?? 32, 4, 96, 1),
-        wave = f.numeric("Wave", current?.wave ?? 0.28, 0, 1),
-        fall = f.numeric("Fall", current?.fall ?? 0.2, 0, 1),
-        grey = f.numeric("Grey fraction", current?.grey ?? 0.12, 0, 1),
-        rooted = f.check("Root strands", current?.rooted ?? true);
-      function apply(roll: boolean) {
-        return selected().map((q) => {
-          const saved = figureFibres.read(q.features);
-          const style =
-            roll && saved
-              ? saved
-              : { count: count(), wave: wave(), fall: fall(), grey: grey(), rooted: rooted() };
-          return setDetail(
-            q,
-            figureFibres.id,
-            figureFibres.json({ ...style, seed: roll ? seed() : (saved?.seed ?? seed()) }),
-          );
-        });
-      }
-      f.action("Grow strands", () => edit("Grow guide strands", () => apply(false)), !!g);
-      f.action("Reroll strands", () => edit("Reroll strands", () => apply(true)), !!g);
-      f.action(
-        "Restore guide",
-        () =>
-          edit("Restore guides", () => selected().map((q) => setDetail(q, figureFibres.id, null))),
-        !!g,
-      );
+    const list = guides.map((part) => ({
+      part,
+      checked: f.check("Grow along " + part.label, part.id === firstGuide.id),
+    }));
+    const selected = () => list.filter(({ checked }) => checked()).map(({ part }) => part);
+    const g = selected()[0],
+      current = g && figureFibres.read(g.features);
+    const count = f.numeric("Strand count", current?.count ?? 32, 4, 96, 1),
+      wave = f.numeric("Wave", current?.wave ?? 0.28, 0, 1),
+      fall = f.numeric("Fall", current?.fall ?? 0.2, 0, 1),
+      grey = f.numeric("Grey fraction", current?.grey ?? 0.12, 0, 1),
+      rooted = f.check("Root strands", current?.rooted ?? true);
+    function apply(roll: boolean) {
+      return selected().map((q) => {
+        const saved = figureFibres.read(q.features);
+        const style =
+          roll && saved
+            ? saved
+            : { count: count(), wave: wave(), fall: fall(), grey: grey(), rooted: rooted() };
+        return setDetail(
+          q,
+          figureFibres.id,
+          figureFibres.json({ ...style, seed: roll ? seed() : (saved?.seed ?? seed()) }),
+        );
+      });
     }
-    list.input.onchange = settings;
-    settings();
+    f.action("Grow strands", () => edit("Grow guide strands", () => apply(false)), !!g);
+    f.action("Reroll strands", () => edit("Reroll strands", () => apply(true)), !!g);
+    f.action(
+      "Restore guide",
+      () =>
+        edit("Restore guides", () => selected().map((q) => setDetail(q, figureFibres.id, null))),
+      !!g,
+    );
   }
   if (b.hand) {
     const f = section("Hand"),

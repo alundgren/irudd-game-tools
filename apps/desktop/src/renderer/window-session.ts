@@ -39,6 +39,7 @@ interface RunningAct {
   errors: string[];
   steps: StepResult[];
   completedSteps: number;
+  valueRedirect?: () => void;
   redirectedValues: number;
   activity?: string;
   image?: Uint8Array;
@@ -279,7 +280,9 @@ export function createWindowSession(
         const connected = new Set(
           participants.filter(({ status }) => status !== "offline").map(({ actor }) => actor.id),
         );
-        const pins = viewportPins.filter(({ author }) => connected.has(author.id));
+        const pins = viewportPins.filter(
+          ({ author }) => author.kind === "human" || connected.has(author.id),
+        );
         store.set({
           session: change.state,
           ...(pins.length !== viewportPins.length ? { viewportPins: pins } : {}),
@@ -410,7 +413,10 @@ export function createWindowSession(
       if (!["edit", "proposal.create", "proposal.refine"].includes(String(command["type"])))
         throw new Error(`Only you can run ${label}.`);
       act.requests.push({ requestId: `desk-${crypto.randomUUID()}`, command: json(command) });
-      if (redirectValue) act.redirectedValues++;
+      if (redirectValue) {
+        act.redirectedValues++;
+        act.valueRedirect?.();
+      }
       return true;
     };
     return track(act, (async () => action(commit, true))());
@@ -503,23 +509,39 @@ export function createWindowSession(
         delete act.viewportActivity;
         const previousConfirm = act.confirm;
         const redirectedBefore = act.redirectedValues;
-        let result = await untilAborted(agent.act({ steps: [step] }, { signal }), signal);
+        const draftResult: StepResult = {
+          ok: true,
+          values: {},
+          appeared: [],
+          steps: [{ step: 0, ref: step.ref, result: { status: "draft-requested" } }],
+        };
+        const runStep = async (): Promise<StepResult> => {
+          const controller = new AbortController();
+          const stepSignal = AbortSignal.any([signal, controller.signal]);
+          const redirected = new Promise<StepResult>((resolve) => {
+            act.valueRedirect = () => resolve(draftResult);
+          });
+          try {
+            return await untilAborted(
+              Promise.race([agent.act({ steps: [step] }, { signal: stepSignal }), redirected]),
+              signal,
+            );
+          } finally {
+            delete act.valueRedirect;
+            controller.abort();
+          }
+        };
+        let result = await runStep();
         if (act.confirm && act.confirm !== previousConfirm) {
           acting = undefined;
           if (!(await untilAborted(act.confirm.decision, signal))) break;
           acting = act;
-          result = await untilAborted(agent.act({ steps: [step] }, { signal }), signal);
+          result = await runStep();
         }
         while (act.work.size) await untilAborted(Promise.allSettled(act.work), signal);
         acting = undefined;
-        if (!result.ok && act.redirectedValues > redirectedBefore && !act.errors.length) {
-          result = {
-            ...result,
-            ok: true,
-            error: undefined,
-            steps: [{ step: 0, ref: step.ref, result: { status: "draft-requested" } }],
-          };
-        }
+        if (!result.ok && act.redirectedValues > redirectedBefore && !act.errors.length)
+          result = draftResult;
         act.steps.push(result);
         if (!result.ok || act.errors.length) break;
         act.completedSteps++;

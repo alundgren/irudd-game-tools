@@ -34,19 +34,16 @@ import { readImageChunks } from "./art-files.js";
 import { ViewportPaint } from "./viewport-paint.js";
 import { mountSteering } from "./steering.js";
 import { mountUpdates } from "./update.js";
-import { mountMotion } from "./panels/motion.js";
+import { createMotionControls } from "./panels/motion-controls.js";
+import { createCoreChoices } from "./panels/core-choices.js";
 import { EditorViewport, type Tool, type Transform } from "./viewport.js";
 
-import { mountDisplay } from "./panels/display.js";
-import { mountOutliner } from "./panels/outliner.js";
-import { mountProperties } from "./panels/properties.js";
 import { mountProposals } from "./panels/proposals.js";
 import { mountHistory } from "./panels/history.js";
 import { mountAgents } from "./panels/agents.js";
 import { mountVariation } from "./panels/variation.js";
 import { mountPortrait } from "./panels/portrait.js";
 import { mountShape } from "./panels/shape.js";
-import { mountSurface } from "./panels/surface.js";
 import { mountWardrobe } from "./panels/wardrobe.js";
 import { mountCreature } from "./panels/creature.js";
 import { planHandles } from "./panels/creature-handles.js";
@@ -150,12 +147,9 @@ export function mountEditor(
         ? { tab: "part" }
         : {}),
     });
-    outliner.select(part);
     wardrobe.render();
-    surface.render();
     shape.render();
     portrait.render();
-    properties.render();
     variation.render();
     art.redraw();
   }
@@ -308,10 +302,10 @@ export function mountEditor(
     showBanner,
   };
 
-  mountDisplay(viewport);
-  const motion = mountMotion(panels, viewport);
-  const outliner = mountOutliner(panels);
-  const properties = mountProperties(panels);
+  const motion = createMotionControls(viewport);
+  const coreChoices = createCoreChoices();
+  const syncMotion = (character = doc) =>
+    motion.sync(character, store.read().stage === "test" && !store.read().libraryOpen);
   const variation = mountVariation(panels, () => proposals.render());
   const proposals = mountProposals(panels, {
     protectedParts: (id: string): readonly string[] => [
@@ -373,11 +367,7 @@ export function mountEditor(
     viewport.frame();
     return id;
   }
-  const portrait = mountPortrait(
-    panels,
-    viewport,
-    async (source, label) => !!(await createCopy(source, label)),
-  );
+  const portrait = mountPortrait(panels, viewport);
   const history = mountHistory(panels);
   const shape = mountShape(
     panels,
@@ -390,12 +380,9 @@ export function mountEditor(
     },
     () => registry,
     (shapeMode) => store.set({ shapeMode }),
-  );
-  const surface = mountSurface(
-    panels,
-    (face, pivot) => viewport.accessoryAnchor(face, pivot),
-    (id) => viewport.fitEyes(id),
-    (p) => viewport.fitHand(p),
+    session,
+    () => store.read().characters,
+    () => store.read().stage === "refine" && !store.read().libraryOpen,
   );
   const wardrobe = mountWardrobe(panels, (host, kind, color) => viewport.cut(host, kind, color));
   const handles = planHandles(
@@ -480,7 +467,10 @@ export function mountEditor(
   const stopHandles = store.subscribe(() => {
     const stageChanged = handleStage !== store.read().stage;
     refreshHandles();
-    if (stageChanged) creature.render();
+    if (stageChanged) {
+      creature.render();
+      syncMotion();
+    }
   });
   const human = mountHuman(panels, () => variation.current()?.direction);
   const library = mountLibrary(panels, () => viewport.request(), proposals.inspectVisible, {
@@ -495,7 +485,10 @@ export function mountEditor(
       if (store.read().stage === "start") store.switchStage("draft");
       viewport.frame();
     },
-    (angle) => viewport.setAngle(angle),
+    (mode, angle) => {
+      viewport.setDisplay(mode);
+      viewport.setAngle(angle);
+    },
   );
 
   const steering = mountSteering(byId("steering", HTMLDivElement), {
@@ -589,17 +582,13 @@ export function mountEditor(
 
   function renderAll(): void {
     store.set({ documentId, document: doc, inspect: view, selection: viewport.selection });
-    start.render();
     human.render();
     creature.render();
     wardrobe.render();
-    surface.render();
     shape.render();
     portrait.render();
     library.render();
     syncCharacterFiles();
-    outliner.render();
-    properties.render();
     variation.render();
     proposals.render();
     history.render();
@@ -703,7 +692,7 @@ export function mountEditor(
       viewport.show(character, registry, prepared?.studio, prepared?.humanPaint);
       viewport.showDraftGhost(character === doc);
       refreshHandles();
-      motion.render();
+      syncMotion(character);
       return true;
     } catch (error) {
       if (seq !== displaySequence) return false;
@@ -718,7 +707,7 @@ export function mountEditor(
       await displayDocument(doc);
     } catch (error) {
       viewport.show(undefined, registry);
-      motion.render();
+      syncMotion(undefined);
       showBanner("error", `Cannot render this character: ${failure(error)}`);
     }
   }
@@ -1037,6 +1026,7 @@ export function mountEditor(
       session.setCapture(undefined);
       session.setCamera(undefined);
       stopHandles();
+      start.stop();
       handles.show();
       library.dispose();
       viewport.dispose();
@@ -1068,6 +1058,29 @@ export function mountEditor(
     refreshDraftGhost,
     setTool,
     setShapeMode: shape.setMode,
+    session,
+    shape,
+    start,
+    motion,
+    coreChoices,
+    humanBody: () => panels.humanBody,
+    traceContext: () => (project ? panels : undefined),
+    createTracedCharacter: createCopy,
+    variationDirection: () => variation.current()?.direction,
+    isProtected: (part: string) => variation.current()?.protected.has(part) ?? false,
+    protectPart(part: string, locked: boolean) {
+      const protectedParts = variation.current()?.protected;
+      if (!protectedParts || protectedParts.has(part) === locked) return;
+      if (locked && protectedParts.size >= 32) {
+        say("Choose up to 32 protected parts.");
+        return;
+      }
+      if (locked) protectedParts.add(part);
+      else protectedParts.delete(part);
+      variation.render();
+      proposals.render();
+      say(locked ? `Protecting ${part} during AI edits` : `Released protection for ${part}`);
+    },
     selectPart,
     closePreview: () => {
       if (viewport.cancelDrag()) say("Drag cancelled.");

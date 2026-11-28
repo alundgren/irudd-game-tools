@@ -1,8 +1,6 @@
 import { humanAdultId } from "@irudd/character/human";
 import {
-  createContext,
   useCallback,
-  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -17,6 +15,7 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@ui-sdk/react/dialog";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { createToaster } from "@ui-sdk/react/toast";
@@ -29,10 +28,13 @@ import {
 } from "./panel-registry.js";
 import { DraftChanges, NameEdit } from "./draft-fields.js";
 import { CommandPalette } from "./command-palette.js";
-import { runCommand, type CommandContext, type CommandRegistry } from "./commands.js";
+import { runCommand, type CommandRegistry } from "./commands.js";
 import type { Editor } from "./editor.js";
 import { ShellMenu } from "./shell-menu.js";
 import { WorkshopViewport } from "./workshop-viewport.js";
+import { useWorkshopWindow, WorkshopPanelContext } from "./workshop-context.js";
+import { CorePanels } from "./panels/core-registration.js";
+import { SelectionActions } from "./panels/core-parts.js";
 import {
   LegacyAgents,
   LegacyCharacter,
@@ -40,13 +42,10 @@ import {
   LegacyDialog,
   LegacyExportControls,
   LegacyHistory,
-  LegacyLaunch,
   LegacyLibrary,
-  LegacyOutliner,
   LegacyPanels,
   LegacyProject,
   LegacyProposals,
-  LegacyStudies,
 } from "./legacy-panels.js";
 import { ActionButton } from "./ui/controls.js";
 import { DraftBar, PresenceChip, WorkshopToasts } from "./ui/feedback.js";
@@ -60,6 +59,8 @@ import {
   type WindowStore,
 } from "./window-state.js";
 import { fillSteering, sculptTools, transformTools } from "./workshop-commands.js";
+
+export { useWorkshopWindow } from "./workshop-context.js";
 
 const stageNames = {
   start: "Start",
@@ -86,19 +87,6 @@ const tabNames: Record<InspectorTab, string> = {
   library: "Library",
 };
 
-type PanelContext = CommandContext & {
-  registry: CommandRegistry;
-  panels: PanelRegistry;
-  session: WindowSession;
-};
-const context = createContext<PanelContext | null>(null);
-
-export function useWorkshopWindow(): PanelContext {
-  const value = useContext(context);
-  if (!value) throw new Error("Mount workshop panels inside WorkshopWindow.");
-  return value;
-}
-
 export function WorkshopWindow({
   api,
   store,
@@ -116,6 +104,7 @@ export function WorkshopWindow({
   const commands = useSyncExternalStore(registry.subscribe, registry.read);
   const panels = useSyncExternalStore(panelRegistry.subscribe, panelRegistry.read);
   const slot = (name: WorkshopSlot) => renderSlot(panels, name);
+  const [characterMenu, setCharacterMenu] = useState(false);
   const [accessOpen, setAccessOpen] = useState(false);
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
@@ -277,7 +266,8 @@ export function WorkshopWindow({
   }
 
   return (
-    <context.Provider value={runtime}>
+    <WorkshopPanelContext.Provider value={runtime}>
+      <CorePanels />
       <div
         className="workshop-shell"
         data-stage={activeStage}
@@ -294,9 +284,23 @@ export function WorkshopWindow({
           </div>
           <div className="shell-characters">
             <select id="document" aria-label="Character" data-agent-hidden />
-            <details className="shell-character-menu" data-agent-hidden>
-              <summary aria-label="Character and file actions">⋯</summary>
-              <div className="shell-menu">
+            <Popover open={characterMenu} onOpenChange={setCharacterMenu}>
+              <PopoverTrigger
+                className="shell-menu-trigger"
+                aria-label="Character and file actions"
+              >
+                ⋯
+              </PopoverTrigger>
+              <PopoverContent
+                className="shell-menu shell-character-actions"
+                keepMounted
+                onClick={(event) => {
+                  if (event.target instanceof Element && event.target.closest("button"))
+                    setCharacterMenu(false);
+                }}
+              >
+                <PopoverTitle data-workshop-sr-only>Character and file actions</PopoverTitle>
+                {commandButton("start-new")}
                 <LegacyProject />
                 <LegacyCharacter />
                 <button id="tab-library" type="button" aria-selected={state.libraryOpen}>
@@ -305,8 +309,8 @@ export function WorkshopWindow({
                 <span id="update" className="update" hidden />
                 {slot("characterMenu")}
                 {draft && historyActions()}
-              </div>
-            </details>
+              </PopoverContent>
+            </Popover>
           </div>
           <Tabs<ShellStage>
             value={activeStage}
@@ -486,40 +490,20 @@ export function WorkshopWindow({
                   toolbar={slot("viewToolbar")}
                   overlay={slot("viewportOverlay")}
                   commandButton={commandButton}
+                  selectionActions={<SelectionActions />}
                 />
                 <div
                   className="shell-launchpad"
                   data-panel-interior
                   hidden={activeStage !== "start"}
                 >
-                  <h1>Start a character</h1>
-                  <div className="shell-launch-actions" data-agent-hidden>
-                    <LegacyLaunch />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const starter = document.querySelector<HTMLSelectElement>("#start");
-                        if (starter) {
-                          starter.value = "workshop-form/seed";
-                          starter.dispatchEvent(new Event("change"));
-                        }
-                      }}
-                    >
-                      Figure or hybrid
-                    </button>
-                  </div>
-                  <div id="start-studies" data-agent-hidden tabIndex={-1}>
-                    <LegacyStudies />
-                  </div>
                   {slot("launchpad")}
                 </div>
                 <div
                   className="shell-outliner"
+                  data-panel-interior
                   hidden={!state.outlinerOpen || activeStage === "start"}
                 >
-                  <div data-agent-hidden>
-                    <LegacyOutliner />
-                  </div>
                   {slot("outliner")}
                 </div>
                 <div id="banner" className="banner" hidden data-agent-hidden />
@@ -729,7 +713,7 @@ export function WorkshopWindow({
           </div>
         </DialogContent>
       </Dialog>
-    </context.Provider>
+    </WorkshopPanelContext.Provider>
   );
 }
 
@@ -748,11 +732,25 @@ function InspectorSection({
   stage: ShellStage;
 }) {
   const Panel = item.component;
+  const { state } = useWorkshopWindow();
+  const request = state.inspectorSection;
+  const [open, setOpen] = useState(item.defaultOpen?.includes(stage) ?? false);
+  const [previousRequest, rememberRequest] = useState<typeof request>(null);
+  if (request !== previousRequest) {
+    rememberRequest(request);
+    if (request?.id === item.id) setOpen(true);
+  }
+  const trigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (request?.id === item.id) trigger.current?.scrollIntoView({ block: "nearest" });
+  }, [item.id, request]);
   return item.tier === 3 ? (
-    <details key={stage} open={item.defaultOpen?.includes(stage)}>
-      <summary>{item.title}</summary>
-      <Panel />
-    </details>
+    <Collapsible id={item.id} className="core-section" open={open} onOpenChange={setOpen}>
+      <CollapsibleTrigger ref={trigger}>{item.title}</CollapsibleTrigger>
+      <CollapsiblePanel>
+        <Panel />
+      </CollapsiblePanel>
+    </Collapsible>
   ) : (
     <section aria-label={item.title}>
       <h3>{item.title}</h3>

@@ -1,3 +1,4 @@
+import { openExample, selectPart } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -184,7 +185,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     if (mode === "host") {
       await picture(running, "start-empty-1440", 1440, 900);
       console.log(`Start empty 1440×900 ${JSON.stringify(await countControls(page))}`);
-      await page.selectOption("#start", "marsh-draw-3");
+      await openExample(page, "marsh-draw-3");
       await page.locator('[data-stage="draft"]').waitFor();
       await sampleViewport(running, "Start to Draft");
     }
@@ -212,8 +213,14 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         if (mode === "host")
           await picture(running, `${stage.toLowerCase()}-${width}`, width, height);
         if (mode === "host" && stage === "Refine") {
-          await page.locator("#outliner [data-part]").first().click();
-          const highlight = await page.locator("#outliner .selected").evaluate((row) => {
+          const partId = await page
+            .locator("#outliner [data-part]")
+            .first()
+            .getAttribute("data-part");
+          assert.ok(partId);
+          await selectPart(page, partId);
+          await picture(running, `refine-selected-${width}`, width, height);
+          const highlight = await page.locator("#outliner [data-selected=true]").evaluate((row) => {
             const { outlineColor, backgroundColor } = getComputedStyle(row);
             return { outlineColor, backgroundColor };
           });
@@ -262,7 +269,10 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     });
     assert.deepEqual(clipping, []);
     const historyMenu = page.getByRole("button", { name: "Edit history", exact: true });
-    const characterMenu = page.getByLabel("Character and file actions", { exact: true });
+    const characterMenu = page.getByRole("button", {
+      name: "Character and file actions",
+      exact: true,
+    });
     await (mode === "host" ? historyMenu : characterMenu).click();
     await page.getByRole("button", { name: "Redo", exact: true }).waitFor();
     if (mode === "host") await page.keyboard.press("Escape");

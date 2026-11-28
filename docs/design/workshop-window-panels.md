@@ -76,4 +76,26 @@ Run `qa:viewport` after viewport or session-action changes. The visible packaged
 
 The minimized check verifies Electron's native window state. On an isolated Windows desktop, Chromium can omit the page visibility change. In that case the QA harness supplies the hidden flag to exercise the synchronous frame path and reports that it did so.
 
-Reproduce the Windows hidden-shell issue with `pnpm --filter @irudd/desktop qa:window-shell -- $packagedExecutable $screenshotDirectory --hidden`. The hidden renderer reaches the camera and capture checks, then the ui-sdk `Character name` `setValue` step waits for the host deadline with zero completed steps and no draft request. That edit runs through the field redirect and is outside the viewport frame wait. Use the default visible mode for this gate. The minimized viewport selection and capture checks are in `qa:viewport`.
+Run the same shell gate with `--hidden` after changes to the session field bridge. The name field deliberately cancels the ui-sdk value update to keep draft text out of the person's field. The bridge could then wait for the UI value to settle on animation frames that Electron did not deliver while hidden. The workshop now completes the step as soon as it captures the document request and cancels the outstanding ui-sdk step. The window-session test suspends animation frames and checks the request, the unchanged field and the absence of a person commit.
+
+## Selection commands
+
+Register selection actions through `useWorkshopCommands` like other commands. Use the `SelectionCommand` type from `panels/core-parts.tsx`, set `group: "selection"`, and choose `chip: "quick"` or `chip: "menu"`. Supply an `unavailable` predicate for contextual actions. The selection chip and outliner read the same registry. Shift+F10 opens the selected part's actions when the viewport has focus. The outliner opens its actions with Shift+F10 or a context click.
+
+For an action that reveals an inspector drill-in, switch to its stage and tab and set `store.set({ inspectorSection: { id: "registered-section-id" } })`. Agent actions that edit the document use the command's supplied `commit` and keep any asynchronous preparation in the same action.
+
+## Trace reply subscription
+
+`agentTraceMap` accepts a subscription callback and an abort signal. The current adapter uses the desktop's steering notices, matching the request by `messageId` before reading the typed art reply once. The workbench aborts the request when it closes or changes sheets. A later art-event adapter can replace the subscription callback when the collaboration panel's typed events land.
+
+## Core editing verification
+
+Run these gates after changing the core panels, viewport tool settings or edit attribution.
+
+```powershell
+pnpm --filter @irudd/desktop test:ui
+pnpm --filter @irudd/desktop qa --executable $packagedExecutable
+pnpm --filter @irudd/desktop qa:character --executable $packagedExecutable --only shape,surface,display,motion
+```
+
+The UI suite covers session attribution without starting Electron. The packaged checks use the real host, deterministic starters, hardware WebGL and pointer or keyboard gestures. The character gate captures the composited canvas with the surrounding controls hidden for the duration of each capture. Use it for model changes such as dragging a spine point, growing plates, applying a material or saving a pose, where a component test cannot validate the resulting geometry.

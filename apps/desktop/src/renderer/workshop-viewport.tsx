@@ -14,7 +14,6 @@ import { markLocation } from "@irudd/character";
 import type { SessionView } from "@irudd/workshop/wire";
 import type { DesktopApi } from "../shared/api.js";
 import { mountEditor, type Editor } from "./editor.js";
-import { LegacyDisplay } from "./legacy-panels.js";
 import { ShellMenu } from "./shell-menu.js";
 import { ActionButton } from "./ui/controls.js";
 import {
@@ -69,6 +68,7 @@ export function WorkshopViewport({
   toolbar,
   overlay,
   commandButton,
+  selectionActions,
 }: {
   api: DesktopApi;
   runtime: Runtime;
@@ -77,6 +77,7 @@ export function WorkshopViewport({
   toolbar: ReactNode;
   overlay: ReactNode;
   commandButton: (id: string, label?: ReactNode, selected?: boolean) => ReactNode;
+  selectionActions?: ReactNode;
 }) {
   const { editor, session, store, state } = runtime;
   const host = useRef<HTMLDivElement>(null);
@@ -266,9 +267,6 @@ export function WorkshopViewport({
           {state.document?.label ?? "Workshop"} <span>›</span> {stageName}
         </div>
         <div className="shell-view-controls hudbar" role="group" aria-label="Viewport controls">
-          <div hidden data-agent-hidden>
-            <LegacyDisplay />
-          </div>
           <ShellMenu
             id="display"
             className="shell-menu-trigger viewport-hud-button"
@@ -345,6 +343,7 @@ export function WorkshopViewport({
               <span aria-hidden="true" />
               {agentSelected && <small>{author.name ?? author.id} selected</small>}
               <b data-part-name>{readableName(part.label)}</b>
+              {selectionActions}
             </div>
           )}
           {cue && (

@@ -1,3 +1,4 @@
+import { openExample, choose, createCreature } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
@@ -112,7 +113,7 @@ try {
   await page.emulateMedia({ reducedMotion: "reduce" });
   assert.match(await page.locator("#status-right").innerText(), /this window hosts/);
   const observe = await app.observeReload();
-  await page.selectOption("#start", "marsh-draw-3");
+  await openExample(page, "marsh-draw-3");
   await page.locator('[data-stage="draft"]').waitFor();
   await page.getByRole("tab", { name: "Refine", exact: true }).first().click();
   const tail = page
@@ -217,7 +218,7 @@ try {
     return {
       camera: state.camera,
       selection: isJsonObject(state.selection) ? state.selection["partId"] : null,
-      outliner: await page.locator("#outliner .selected").getAttribute("data-part"),
+      outliner: await page.locator("#outliner [data-selected=true]").getAttribute("data-part"),
       inspector: {
         tab: state.tab,
         partName: await page
@@ -453,11 +454,9 @@ try {
   }
 
   await page.getByRole("tab", { name: "Start", exact: true }).first().click();
-  await page.selectOption("#start", "creature-plan/seed");
-  await page.selectOption("#creature-family", "glider");
-  await page.selectOption("#creature-colours", "Natural");
-  await page.fill("#creature-seed", "8");
-  await page.getByRole("button", { name: "Create creature", exact: true }).click();
+  await choose(page, "Creature family", "glider");
+  await choose(page, "Colour range", "Natural");
+  await createCreature(page, 8);
   await page.locator('[data-stage="draft"]').waitFor();
   await page.locator(".creature-handle").first().waitFor();
   const creatureTail = await tail.getAttribute("data-part");

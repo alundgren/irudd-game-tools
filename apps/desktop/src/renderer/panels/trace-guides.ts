@@ -1,5 +1,5 @@
 import type { SheetPanels } from "@irudd/character/trace-build";
-import { button, el } from "../dom.js";
+import { el } from "../dom.js";
 import { pictureMarks } from "./picture-marks.js";
 
 export function traceGuides(getPanels: () => SheetPanels | undefined, method: () => string) {
@@ -19,6 +19,21 @@ export function traceGuides(getPanels: () => SheetPanels | undefined, method: ()
   for (const [index, view] of views.entries()) {
     const { canvas, marks } = view;
     view.node.querySelector("button")?.remove();
+    canvas.addEventListener(
+      "click",
+      (event) => {
+        const kind = method();
+        const a = front.marks.length;
+        const b = side.marks.length;
+        if (
+          !event.isTrusted ||
+          (kind === "face" && (index !== 0 || a >= 5)) ||
+          (kind === "depth" && (index === 0 ? a > 0 : a !== 1 || b > 0))
+        )
+          event.stopImmediatePropagation();
+      },
+      true,
+    );
     canvas.addEventListener("click", () => {
       active = view;
     });
@@ -54,8 +69,8 @@ export function traceGuides(getPanels: () => SheetPanels | undefined, method: ()
         marks.forEach(([u, v], i) => ctx.fillText(String(i + 1), u * size + 9, v * size - 4));
       }
       const panel = getPanels()?.[index];
-      if (panel && hover !== undefined) {
-        const y = ((panel.feet - hover * panel.span) / panel.size) * size;
+      if (panel) {
+        const y = ((panel.feet - (hover ?? 1) * panel.span) / panel.size) * size;
         ctx.setLineDash([8, 6]);
         ctx.beginPath();
         ctx.moveTo(0, y);
@@ -66,22 +81,17 @@ export function traceGuides(getPanels: () => SheetPanels | undefined, method: ()
     });
   }
   const node = el("div", { className: "trace-guides" }, front.node, side.node);
-  const controls = el(
-    "div",
-    {},
-    button("Undo point", () => {
-      const view =
-        method() === "depth"
-          ? side.marks.length
-            ? side
-            : front
-          : method() === "face"
-            ? front
-            : active;
-      view.marks.pop();
-      draw();
-    }),
-    button("Clear outlines", clear),
-  );
-  return { front, side, node, controls, clear, draw };
+  function undo() {
+    const view =
+      method() === "depth"
+        ? side.marks.length
+          ? side
+          : front
+        : method() === "face"
+          ? front
+          : active;
+    view.marks.pop();
+    draw();
+  }
+  return { front, side, node, undo, clear, draw };
 }

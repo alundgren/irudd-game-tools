@@ -1,296 +1,159 @@
-import {
-  colourRanges,
-  randomCreature,
-  otherForms,
-  formArchetypes,
-  formParams,
-} from "@irudd/character/creature";
-import {
-  creatureFamilies,
-  isJson,
-  isJsonObject,
-  isJsonArray,
-  type Json,
-  type CreaturePlan,
-} from "@irudd/document";
-import { adultColourRanges, randomDressedAdult } from "@irudd/character/human";
-import { describe, failure } from "./context.js";
-import { byId } from "../dom.js";
-import type { PanelContext } from "./context.js";
+import { isJson, isJsonArray, isJsonObject, type CreaturePlan, type Json } from "@irudd/document";
+import type { Starter } from "@irudd/workshop/wire";
+import type { CameraAngle } from "../viewport.js";
+import { describe, failure, type PanelContext } from "./context.js";
+
+interface Study {
+  id: string;
+  starter: string;
+  title: string;
+  source?: string;
+  angle: string;
+  mode?: string;
+  referenceRigs?: boolean;
+}
+
+interface StarterShelf {
+  starters: readonly Starter[];
+  studies: readonly Study[];
+  rig: boolean;
+}
 
 export function mountStart(
   ctx: PanelContext,
   onStarted: (id: string) => Promise<void>,
-  setAngle: (angle: import("../viewport.js").CameraAngle) => void,
+  setView: (mode: "studio" | "clay" | "silhouette", angle: CameraAngle) => void,
 ) {
-  const { host, showBanner, say } = ctx;
-  const startSelect = byId("start", HTMLSelectElement);
-  const randomHuman = byId("random-human", HTMLButtonElement);
-  const randomBeast = byId("random-creature", HTMLButtonElement);
-  const creatureDialog = byId("creature-start", HTMLDialogElement);
-  const family = byId("creature-family", HTMLSelectElement);
-  const palette = byId("creature-colours", HTMLSelectElement);
-  const seedField = byId("creature-seed", HTMLInputElement);
-  family.replaceChildren(...["Any", ...creatureFamilies].map((name) => new Option(name, name)));
-  palette.replaceChildren(...colourRanges.map((name) => new Option(name, name)));
-  const kind = byId("creature-form", HTMLSelectElement),
-    frameField = byId("form-frame", HTMLSelectElement);
-  kind.replaceChildren(...["Creature", ...otherForms].map((n) => new Option(n, n)));
-  frameField.replaceChildren(...formArchetypes.map((n) => new Option(n, n)));
-  function showKind() {
-    family.disabled = kind.value === "Figure" || kind.value === "Humanoid";
-    frameField.disabled = kind.value === "Creature";
-    byId("create-form", HTMLButtonElement).textContent = "Create " + kind.value.toLowerCase();
-    byId("creature-start-title", HTMLElement).textContent =
-      "New random " + kind.value.toLowerCase();
-  }
-  kind.onchange = showKind;
-  function openForm(type: string) {
-    kind.value = type;
-    showKind();
-    creatureDialog.showModal();
-  }
-  randomBeast.onclick = () => openForm("Creature");
-  byId("creature-cancel", HTMLButtonElement).onclick = () => creatureDialog.close();
-  creatureDialog.onsubmit = (event) => {
-    event.preventDefault();
-    const seed =
-      seedField.value === ""
-        ? (crypto.getRandomValues(new Uint32Array(1))[0] ?? 0)
-        : seedField.valueAsNumber;
-    const type = otherForms.find((f) => f === kind.value);
-    if (type) {
-      const params = formParams(
-        type,
-        seed,
-        formArchetypes.find((f) => f === frameField.value) ?? "any",
-        colourRanges.find((c) => c === palette.value) ?? "Mixed",
-        creatureFamilies.find((f) => f === family.value),
-      );
-      creatureDialog.close();
-      void startCharacter("workshop-form", params, type + " " + seed);
-      return;
-    }
-    const plan = randomCreature(
-      seed,
-      creatureFamilies.find((f) => f === family.value),
-      colourRanges.find((c) => c === palette.value),
-    );
-    creatureDialog.close();
-    void startCharacter("creature-plan", plan, `${plan.family ?? "Creature"} ${seed}`);
-  };
-  const dialog = byId("human-start", HTMLDialogElement);
-  const archetype = byId("human-archetype", HTMLSelectElement);
-  const colours = byId("human-colours", HTMLSelectElement);
-  colours.replaceChildren(...adultColourRanges.map((name) => new Option(name, name)));
-  byId("human-start-cancel", HTMLButtonElement).onclick = () => dialog.close();
-  dialog.onsubmit = (event) => {
-    event.preventDefault();
-    const body = ctx.humanBody;
-    if (!body) return;
-    const seed = crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;
-    const frame = archetype.value;
-    const range = adultColourRanges.find((name) => name === colours.value);
-    if (
-      !range ||
-      !(frame === "any" || frame === "male" || frame === "female" || frame === "neutral")
-    )
-      return;
-    const params = randomDressedAdult(body, seed, frame, range);
-    dialog.close();
-    void startCharacter("human-adult", params, `Adult human ${params.seed}`);
-  };
-  ctx.api.onTorsoStudy(() => {
-    const studies = byId("study-choice", HTMLSelectElement);
-    studies.value = "study.mhr-torso";
-    studies.dispatchEvent(new Event("change"));
-    void startCharacter(studies.value);
-  });
-  const studyMetadata = new Map<
-    string,
-    {
-      id: string;
-      title: string;
-      game: string;
-      source?: string;
-      angle: string;
-      mode?: string;
-      referenceRigs: boolean;
-    }
-  >();
+  const { host, showBanner } = ctx;
+  const listeners = new Set<() => void>();
+  let shelf: StarterShelf = { starters: [], studies: [], rig: false };
+  let busy = false;
   const requested = new URLSearchParams(location.hash.slice(1));
   let initialStudy = requested.get("study");
-  async function loadStarters(): Promise<void> {
-    startSelect.disabled = true;
-    startSelect.replaceChildren(new Option("New character from…", ""));
-    if (!ctx.project) return;
-    const list = await host.call("starters", {});
-    const studies = byId("study-choice", HTMLSelectElement);
-    const response = await fetch("./studies.json");
-    const metadata: unknown = await response.json();
-    studyMetadata.clear();
-    if (isJson(metadata) && isJsonArray(metadata))
-      for (const item of metadata) {
-        if (
-          isJsonObject(item) &&
-          typeof item["id"] === "string" &&
-          typeof item["game"] === "string" &&
-          typeof item["starter"] === "string" &&
-          typeof item["title"] === "string" &&
-          typeof item["angle"] === "string"
-        )
-          studyMetadata.set(item["starter"], {
-            id: item["id"],
-            title: item["title"],
-            referenceRigs: item["referenceRigs"] === true,
-            game: item["game"],
-            ...(typeof item["source"] === "string" ? { source: item["source"] } : {}),
-            ...(typeof item["mode"] === "string" ? { mode: item["mode"] } : {}),
-            angle: item["angle"],
-          });
-      }
-    const link = byId("study-source", HTMLAnchorElement);
-    studies.onchange = () => {
-      const study = studyMetadata.get(studies.value);
-      link.hidden = !study?.source;
-      if (study?.source) link.href = study.source;
-      else link.removeAttribute("href");
-    };
-    studies.replaceChildren();
-    const available = new Set(list.starters.map((s) => s.id));
-    for (const [id, study] of studyMetadata)
-      if (available.has(id)) studies.add(new Option(study.title + " \u00b7 " + study.game, id));
-    byId("study-rig", HTMLAnchorElement).hidden = !(
-      (await fetch("./rig-available.json").then((r) => r.json())) === true
-    );
-    const examples = document.createElement("optgroup");
-    examples.label = "Example forms";
-    for (const s of list.starters) {
-      if (studyMetadata.has(s.id)) continue;
-      if (s.kind === "form") examples.append(new Option(s.label, s.id));
-      const reference = Reflect.get(s, "kind") !== "form" && s.reference;
-      const label = reference ? `${s.label} (protocol reference)` : s.label;
-      if (s.presets.length && !s.presets.some((p) => p.id === "default")) {
-        for (const p of s.presets)
-          startSelect.append(new Option(`${label}: ${p.label}`, `${s.id}/preset/${p.id}`));
-        if (s.seeded) {
-          const action =
-            s.id === "human-adult" ? "New random human" : `New random ${s.label.toLowerCase()}`;
-          startSelect.add(new Option(action, `${s.id}/seed`), 1);
-        }
-      } else if (s.id === "creature-plan")
-        startSelect.add(new Option("New random creature", "creature-plan/seed"), 1);
-      else if (s.id === "workshop-form")
-        startSelect.add(new Option("New figure, humanoid or hybrid", "workshop-form/seed"), 2);
-      else startSelect.append(new Option(label, s.id));
-    }
-    studies.append(examples);
-    studies.dispatchEvent(new Event("change"));
-    startSelect.disabled = startSelect.options.length < 2;
-    if (initialStudy) {
-      const entry = [...studyMetadata].find(([, s]) => s.id === initialStudy);
-      initialStudy = null;
-      if (entry && available.has(entry[0])) {
-        studies.value = entry[0];
-        studies.dispatchEvent(new Event("change"));
-        await startCharacter(entry[0], undefined, undefined, requested.get("compare") === "3d");
-      } else showBanner("error", "Unknown workshop study.");
-    }
-  }
 
-  function startChoice(value: string): {
-    readonly starter: string;
-    readonly preset?: string;
-    readonly seed?: number;
-  } {
-    const [starter = "", kind, preset] = value.split("/");
-    if (kind === "preset" && preset) return { starter, preset };
-    if (kind === "seed")
-      return { starter, seed: crypto.getRandomValues(new Uint32Array(1))[0] ?? 0 };
-    return { starter };
-  }
-
-  startSelect.onchange = () => {
-    if (startSelect.value === "human-adult/seed") {
-      startSelect.value = "";
-      dialog.showModal();
-    } else if (
-      startSelect.value === "creature-plan/seed" ||
-      startSelect.value === "workshop-form/seed"
-    ) {
-      const type = startSelect.value === "creature-plan/seed" ? "Creature" : "Figure";
-      startSelect.value = "";
-      openForm(type);
-    } else void startCharacter(startSelect.value);
-  };
-  byId("open-study", HTMLButtonElement).onclick = () =>
-    void startCharacter(byId("study-choice", HTMLSelectElement).value);
-  randomHuman.onclick = () => dialog.showModal();
-
-  async function startCharacter(
-    value: string,
-    params?: Json,
-    label?: string,
-    compare = false,
-  ): Promise<void> {
-    if (startSelect.disabled) return;
-    const choice = startChoice(value);
-    const starter = choice.starter;
-    startSelect.value = "";
-    if (!starter) return;
-    startSelect.disabled = true;
-    randomHuman.disabled = true;
+  async function start(starter: string, params?: Json, label?: string, preset?: string) {
+    if (busy || !ctx.project) return false;
+    const project = ctx.project;
     const id = `doc-${starter.replace(/[^a-z0-9-]/g, "")}-${crypto.randomUUID().slice(0, 8)}`;
+    busy = true;
     try {
-      const started = await host.call("start", {
+      const { result } = await host.call("start", {
         documentId: id,
         requestId: "desk-" + crypto.randomUUID(),
-        ...choice,
-        ...(params ? { params } : {}),
+        starter,
+        ...(params === undefined ? {} : { params }),
         ...(label ? { label } : {}),
+        ...(preset ? { preset } : {}),
       });
-      if (started.result.kind === "rejected") {
-        showBanner("error", `Could not start: ${describe(started.result.diagnostics)}`);
-        return;
-      }
-      say(`Started ${starter}`);
+      if (result.kind === "rejected") throw new Error(describe(result.diagnostics));
+      if (project !== ctx.project) return false;
       await onStarted(id);
-      const study = studyMetadata.get(starter);
+      const study = shelf.studies.find((item) => item.starter === starter);
       if (study) {
-        if (study.mode) {
-          const display = byId("display-mode", HTMLSelectElement);
-          display.value =
-            study.mode === "Clay" ? "clay" : study.mode === "Silhouette" ? "silhouette" : "studio";
-          display.dispatchEvent(new Event("change"));
-        }
-        const angle =
-          ({ Front: "front", Portrait: "portrait", Side: "side", Back: "back" } as const)[
-            study.angle
-          ] ?? "threequarter";
-        setAngle(angle);
-        if (compare && study.referenceRigs) {
-          for (let i = 0; i < 300 && !document.getElementById("fit-study-reference"); i++)
-            await new Promise((done) => setTimeout(done, 100));
-          const fit = document.getElementById("fit-study-reference");
-          if (fit) fit.click();
-          else showBanner("error", "The study's 3D reference could not be opened.");
-        }
+        const angle = new Map<string, CameraAngle>([
+          ["Front", "front"],
+          ["Side", "side"],
+          ["Back", "back"],
+          ["Portrait", "portrait"],
+        ]);
+        setView(
+          study.mode === "Clay" ? "clay" : study.mode === "Silhouette" ? "silhouette" : "studio",
+          angle.get(study.angle) ?? "threequarter",
+        );
       }
+      ctx.say(`Started ${label ?? starter}`);
+      return true;
     } catch (error) {
       showBanner("error", `Could not start: ${failure(error)}`);
+      return false;
     } finally {
-      startSelect.disabled = !ctx.project;
-      randomHuman.disabled = false;
+      busy = false;
     }
   }
 
-  function render(): void {
-    randomBeast.hidden = !startSelect.querySelector('option[value="creature-plan/seed"]');
-    randomHuman.hidden = !startSelect.querySelector('option[value="human-adult/seed"]');
+  async function loadStudies(): Promise<Study[]> {
+    const raw: unknown = await fetch("./studies.json").then((response) => response.json());
+    if (!isJson(raw) || !isJsonArray(raw)) return [];
+    return raw.flatMap((entry) => {
+      if (!isJsonObject(entry)) return [];
+      const { id, starter, title, angle, source, mode, referenceRigs } = entry;
+      if (
+        typeof id !== "string" ||
+        typeof starter !== "string" ||
+        typeof title !== "string" ||
+        typeof angle !== "string"
+      )
+        return [];
+      return [
+        {
+          id,
+          starter,
+          title,
+          angle,
+          ...(typeof source === "string" ? { source } : {}),
+          ...(typeof mode === "string" ? { mode } : {}),
+          referenceRigs: referenceRigs === true,
+        },
+      ];
+    });
   }
+
+  async function loadStarters() {
+    const project = ctx.project;
+    if (!project) {
+      shelf = { starters: [], studies: [], rig: false };
+      listeners.forEach((listener) => listener());
+      return;
+    }
+    const [list, studies, rig] = await Promise.all([
+      host.call("starters", {}),
+      loadStudies(),
+      fetch("./rig-available.json").then(async (response) => (await response.json()) === true),
+    ]);
+    if (project !== ctx.project) return;
+    const available = new Set(list.starters.map(({ id }) => id));
+    shelf = {
+      starters: list.starters,
+      studies: studies.filter(({ starter }) => available.has(starter)),
+      rig,
+    };
+    listeners.forEach((listener) => listener());
+    if (!initialStudy) return;
+    const study = shelf.studies.find(({ id }) => id === initialStudy);
+    initialStudy = null;
+    if (!study) {
+      showBanner("error", "Unknown workshop study.");
+      return;
+    }
+    if ((await start(study.starter)) && study.referenceRigs && requested.get("compare") === "3d") {
+      for (let attempt = 0; attempt < 300; attempt++) {
+        const fit = document.getElementById("fit-study-reference");
+        if (fit) {
+          fit.click();
+          return;
+        }
+        await new Promise<void>((resolve) => setTimeout(resolve, 100));
+      }
+      showBanner("error", "The study's 3D reference could not be opened.");
+    }
+  }
+
+  const stop = ctx.api.onTorsoStudy(() => void start("study.mhr-torso"));
   return {
-    render,
     loadStarters,
-    fromPlan: (plan: CreaturePlan, label: string) => startCharacter("creature-plan", plan, label),
+    start,
+    stop,
+    getShelf: () => shelf,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    fromPlan: async (plan: CreaturePlan, label: string) => {
+      await start("creature-plan", plan, label);
+    },
   };
 }
+
+export type StartService = ReturnType<typeof mountStart>;
