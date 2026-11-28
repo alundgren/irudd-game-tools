@@ -1,5 +1,10 @@
 import { paintNudge } from "@irudd/character/paint-nudge";
-import { formGenerator, creatureGenerator } from "@irudd/character/creature";
+import {
+  formGenerator,
+  creatureGenerator,
+  creatureEdits,
+  currentCreature,
+} from "@irudd/character/creature";
 import "@irudd/player/player.css";
 import {
   commandFormat,
@@ -43,6 +48,7 @@ import { mountShape } from "./panels/shape.js";
 import { mountSurface } from "./panels/surface.js";
 import { mountWardrobe } from "./panels/wardrobe.js";
 import { mountCreature } from "./panels/creature.js";
+import { planHandles } from "./panels/creature-handles.js";
 import { mountHuman } from "./panels/human.js";
 import { mountStart } from "./panels/start.js";
 import { mountLibrary } from "./panels/library.js";
@@ -82,6 +88,8 @@ export function mountEditor(
   const host = workshop(api);
   const viewportPaint = new ViewportPaint((digest) => api.bundledImage(digest));
   let displaySequence = 0;
+  let ghostSequence = 0;
+  let renderedGhost: string | undefined;
   let headRequest = 0;
   let listRequest = 0;
   let registry = createRegistry({ features: familyFeatures, generators: [frameCreature] });
@@ -157,7 +165,7 @@ export function mountEditor(
     what: string,
     base?: { readonly documentId: string; readonly revision: number },
   ): Promise<boolean> {
-    if (session.isAgentExecuting()) {
+    if (session.isAgentExecuting() && store.read().control !== "person") {
       say("Character edits from an agent step must go through the shared session.");
       return false;
     }
@@ -225,9 +233,7 @@ export function mountEditor(
   }
 
   session.setPersonCommit(commitPerson);
-  session.setCapture((longEdge) =>
-    viewport.capture("current", false, { includeOverlays: true, longEdge }),
-  );
+  session.setCapture((longEdge) => viewport.captureLive(longEdge));
   session.setCamera(() => viewport.sessionCamera());
 
   function part(id: string): Part | undefined {
@@ -387,17 +393,90 @@ export function mountEditor(
     (p) => viewport.fitHand(p),
   );
   const wardrobe = mountWardrobe(panels, (host, kind, color) => viewport.cut(host, kind, color));
+  const handles = planHandles(
+    viewportElement,
+    (point) => viewport.project(point),
+    () => viewport.handleAxes(),
+    (plan) => {
+      try {
+        viewport.previewPlan(plan);
+      } catch (error) {
+        showBanner("error", failure(error));
+      }
+    },
+    say,
+    session.isTrusted,
+  );
+  let showHandles = store.read().stage === "draft";
+  let handleStage = store.read().stage;
+  let handleDocument: CharacterDocument | undefined;
+  let handleRevision: number | undefined;
+  function refreshHandles() {
+    const { stage, libraryOpen, shapeMode, tool } = store.read();
+    if (stage !== handleStage) {
+      handleStage = stage;
+      showHandles = stage === "draft";
+    }
+    const current =
+      showHandles &&
+      stage !== "start" &&
+      !libraryOpen &&
+      shapeMode === "Select" &&
+      tool === "select" &&
+      doc &&
+      viewport.shows(doc)
+        ? doc
+        : undefined;
+    const revision = current ? view?.revision : undefined;
+    if (current === handleDocument && revision === handleRevision) return;
+    handleDocument = current;
+    handleRevision = revision;
+    const plan = current && currentCreature(current);
+    const base =
+      current && revision !== undefined ? { documentId: current.id, revision } : undefined;
+    handles.show(
+      plan,
+      current && plan && base
+        ? (next, label, event) => {
+            void session
+              .runEdit(
+                (commit) =>
+                  commit(
+                    {
+                      type: "edit",
+                      ops: creatureEdits(current, plan, next),
+                      summary: label,
+                    },
+                    label,
+                    base,
+                  ),
+                { event },
+              )
+              .catch((error: unknown) => showBanner("error", failure(error)));
+          }
+        : undefined,
+    );
+  }
+  function toggleHandles() {
+    showHandles = !showHandles;
+    refreshHandles();
+  }
   const creature = mountCreature(
     panels,
     () => variation.current()?.direction,
-    viewport,
+    { visible: () => showHandles, toggle: toggleHandles },
     (p, label) => start.fromPlan(p, label),
   );
   viewport.onFrame = () => {
-    creature.place();
+    handles.place();
     shape.place();
     session.notifyCamera();
   };
+  const stopHandles = store.subscribe(() => {
+    const stageChanged = handleStage !== store.read().stage;
+    refreshHandles();
+    if (stageChanged) creature.render();
+  });
   const human = mountHuman(panels, () => variation.current()?.direction);
   const library = mountLibrary(panels, () => viewport.request(), proposals.inspectVisible, {
     viewChanged: (libraryOpen) => store.set({ libraryOpen }),
@@ -552,27 +631,61 @@ export function mountEditor(
 
   let adultPaint: Promise<HumanPaintSources> | undefined;
 
+  async function prepareView(character: CharacterDocument) {
+    const finish = viewportPaint.prepare(host, character);
+    const body = viewport.human;
+    const paint =
+      body &&
+      (character.generation?.generator === humanAdultId ||
+        character.parts.some((p) => p.features["human.region-copy"]))
+        ? (adultPaint ??= loadHumanPaint((file) => api.humanPack(file))
+            .then((pack) => prepareHumanPaint(domRaster(), pack, body))
+            .catch((error: unknown) => {
+              adultPaint = undefined;
+              throw error;
+            }))
+        : undefined;
+    const [studio, humanPaint] = await Promise.all([finish, paint]);
+    return { document: character, studio, humanPaint };
+  }
+
+  async function showDraftGhost(proposalId?: string, version?: number, signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    const id = documentId;
+    const original = doc;
+    const key = proposalId && JSON.stringify([id, view?.revision, proposalId, version]);
+    if (key && key === renderedGhost) return;
+    const sequence = ++ghostSequence;
+    viewport.setDraftGhost();
+    renderedGhost = undefined;
+    if (!proposalId || !id || !original) {
+      return;
+    }
+    const result = await host.call("draft", {
+      documentId: id,
+      proposalId,
+      ...(version === undefined ? {} : { version }),
+    });
+    if (!result.ok) throw new Error(describe(result.diagnostics));
+    const next = readDocument(result.preview, { registry });
+    if (!next.ok) throw new Error(describe(next.diagnostics));
+    const prepared = await prepareView(next.value);
+    signal?.throwIfAborted();
+    if (disposed || sequence !== ghostSequence || documentId !== id || doc !== original) return;
+    viewport.setDraftGhost(prepared);
+    renderedGhost = key;
+  }
+
   async function displayDocument(character: CharacterDocument | undefined): Promise<boolean> {
     const seq = ++displaySequence;
     const element = viewportElement;
     element.inert = true;
     try {
-      const preparing = character && viewportPaint.prepare(host, character);
-      const finish = preparing ? await preparing : undefined;
-      const body = viewport.human;
-      const paint =
-        body &&
-        (character?.generation?.generator === humanAdultId ||
-          character?.parts.some((p) => p.features["human.region-copy"]))
-          ? await (adultPaint ??= loadHumanPaint((file) => api.humanPack(file))
-              .then((pack) => prepareHumanPaint(domRaster(), pack, body))
-              .catch((error: unknown) => {
-                adultPaint = undefined;
-                throw error;
-              }))
-          : undefined;
+      const prepared = character && (await prepareView(character));
       if (seq !== displaySequence) return false;
-      viewport.show(character, registry, finish, paint);
+      viewport.show(character, registry, prepared?.studio, prepared?.humanPaint);
+      viewport.showDraftGhost(character === doc);
+      refreshHandles();
       motion.render();
       return true;
     } catch (error) {
@@ -626,6 +739,7 @@ export function mountEditor(
   async function loadDocument(incremental = false): Promise<void> {
     const seq = ++headRequest;
     if (store.read().documentId !== documentId || restoreStageOnLoad) {
+      void showDraftGhost();
       store.restoreStage(documentId);
       store.set({ documentId, inspect: undefined, document: undefined, selection: null });
       restoreStageOnLoad = false;
@@ -903,6 +1017,8 @@ export function mountEditor(
       session.setPersonCommit(undefined);
       session.setCapture(undefined);
       session.setCamera(undefined);
+      stopHandles();
+      handles.show();
       library.dispose();
       viewport.dispose();
       viewportElement.replaceChildren();
@@ -925,11 +1041,17 @@ export function mountEditor(
     undo: history.undoLast,
     redo: history.redoLast,
     viewport,
+    toggleHandles() {
+      toggleHandles();
+      creature.render();
+    },
+    showDraftGhost,
     setTool,
     setShapeMode: shape.setMode,
     selectPart,
     closePreview: () => {
-      if (proposals.active) proposals.endPreview();
+      if (viewport.cancelDrag()) say("Drag cancelled.");
+      else if (proposals.active) proposals.endPreview();
       else selectPart(null);
     },
     chooseCharacter: (id: string) => {

@@ -41,6 +41,9 @@ interface RunningAct {
   completedSteps: number;
   redirectedValues: number;
   activity?: string;
+  viewportActivity?: NonNullable<
+    Extract<Parameters<DesktopApi["sessionRespond"]>[0], { kind: "act-progress" }>["activity"]
+  >;
   confirm?: Confirm;
   answered?: boolean;
   readyToSettle: boolean;
@@ -155,7 +158,7 @@ export function createWindowSession(
       control: state.control,
       pendingConfirm: state.session?.pendingConfirm ?? null,
       preview: draft ? { owner: draft.author, proposalId: draft.id, awaiting: "person" } : null,
-      pins: state.session?.pins ?? [],
+      pins: editing ? state.viewportPins : [],
     };
   }
 
@@ -207,9 +210,30 @@ export function createWindowSession(
       jobs.get(active.job.requestId)?.controller.abort(new Error("The person took control."));
     }
     store.set({ control: "person" });
+    holdPersonControl();
+  }
+
+  const heldPointers = new Set<number>();
+  function holdPersonControl() {
     schedulePublish();
     clearTimeout(quietTimer);
-    quietTimer = setTimeout(() => store.set({ control: "idle" }), 1_500);
+    if (!heldPointers.size) quietTimer = setTimeout(() => store.set({ control: "idle" }), 1_500);
+  }
+
+  function startPointer(event: PointerEvent) {
+    if (isTrusted(event) && event.target instanceof Element && event.target.closest("#viewport"))
+      heldPointers.add(event.pointerId);
+    onPersonInput(event);
+  }
+
+  function endPointer(event: PointerEvent) {
+    if (isTrusted(event) && heldPointers.delete(event.pointerId)) holdPersonControl();
+  }
+
+  function releasePointers() {
+    if (!heldPointers.size) return;
+    heldPointers.clear();
+    holdPersonControl();
   }
 
   const unsubscribeStore = store.subscribe(schedulePublish);
@@ -221,7 +245,18 @@ export function createWindowSession(
       const ui = JSON.stringify({ participants, pendingConfirm, driver, activity, pins, preview });
       if (sessionUi !== ui) {
         sessionUi = ui;
-        store.set({ session: change.state });
+        const { viewportPins, viewportHighlight } = store.read();
+        const connected = new Set(
+          participants.filter(({ status }) => status !== "offline").map(({ actor }) => actor.id),
+        );
+        const pins = viewportPins.filter(({ author }) => connected.has(author.id));
+        store.set({
+          session: change.state,
+          ...(pins.length !== viewportPins.length ? { viewportPins: pins } : {}),
+          ...(viewportHighlight && !connected.has(viewportHighlight.actorId)
+            ? { viewportHighlight: null }
+            : {}),
+        });
       }
     }
     if (
@@ -234,9 +269,13 @@ export function createWindowSession(
         ?.controller.abort(new Error("The workshop confirmation was canceled."));
   });
   const unsubscribeRequests = api.onSessionRequest(handle);
-  const personEvents = ["pointerdown", "wheel", "keydown", "input"];
+  const personEvents = ["wheel", "keydown", "input"];
   for (const event of personEvents)
     document.addEventListener(event, onPersonInput, { capture: true, passive: true });
+  document.addEventListener("pointerdown", startPointer, true);
+  document.addEventListener("pointerup", endPointer, true);
+  document.addEventListener("pointercancel", endPointer, true);
+  window.addEventListener("blur", releasePointers);
 
   function disconnect() {
     registration++;
@@ -255,7 +294,7 @@ export function createWindowSession(
     for (const job of buffered?.splice(0) ?? [])
       if (job.kind !== "cancel")
         void fail(job, "The workshop project changed before this request could run.");
-    store.set({ session: null, agentStage: null });
+    store.set({ session: null, agentStage: null, viewportPins: [], viewportHighlight: null });
   }
 
   async function connect() {
@@ -405,6 +444,7 @@ export function createWindowSession(
         if (agent.snapshot().some((entry) => entry.offPage && entry.ref === step.ref))
           throw new Error("That control is outside the visible workshop view.");
         acting = act;
+        delete act.viewportActivity;
         const previousConfirm = act.confirm;
         const redirectedBefore = act.redirectedValues;
         let result = await untilAborted(agent.act({ steps: [step] }, { signal }), signal);
@@ -427,13 +467,16 @@ export function createWindowSession(
         act.steps.push(result);
         if (!result.ok || act.errors.length) break;
         act.completedSteps++;
-        if (!act.confirm)
+        if (!act.confirm) {
+          const activity = act.viewportActivity;
           await api.sessionRespond({
             kind: "act-progress",
             actId: job.actId,
             windowId: job.windowId,
             completedSteps: act.completedSteps,
+            ...(activity ? { activity } : {}),
           });
+        }
       }
       act.closed = true;
       if (!act.confirm) await reply(job, outcome(act, "completed"));
@@ -562,6 +605,29 @@ export function createWindowSession(
     },
     isTrusted,
     isAgentExecuting: () => !!acting,
+    async runViewportAction(
+      action: (context: {
+        actor: Extract<SessionJob, { kind: "act" }>["actor"];
+        signal: AbortSignal;
+        captureLongEdge: number;
+      }) => string | Promise<string>,
+    ) {
+      const act = acting;
+      if (!act || act.closed || act.signal.aborted || store.read().control === "person")
+        throw new Error("The person is driving the workshop.");
+      const label = await action({
+        actor: act.job.actor,
+        signal: act.signal,
+        captureLongEdge: act.job.captureLongEdge,
+      });
+      act.signal.throwIfAborted();
+      const { camera } = view();
+      act.viewportActivity = {
+        label: label.slice(0, 500),
+        targetPartId: store.read().selection,
+        camera,
+      };
+    },
     setCamera: (read: typeof readCamera) => {
       readCamera = read;
     },
@@ -584,6 +650,10 @@ export function createWindowSession(
       unsubscribeEvents();
       unsubscribeRequests();
       for (const event of personEvents) document.removeEventListener(event, onPersonInput, true);
+      document.removeEventListener("pointerdown", startPointer, true);
+      document.removeEventListener("pointerup", endPointer, true);
+      document.removeEventListener("pointercancel", endPointer, true);
+      window.removeEventListener("blur", releasePointers);
       clearTimeout(quietTimer);
       disconnect();
     },

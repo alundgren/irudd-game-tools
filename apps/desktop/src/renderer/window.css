@@ -398,7 +398,6 @@ details > .shell-menu {
 }
 
 .shell-crumb,
-.shell-selection,
 .shell-handoff {
   padding: 6px 10px;
   border: 1px solid var(--edge);
@@ -406,8 +405,7 @@ details > .shell-menu {
   background: var(--s1);
 }
 
-.shell-crumb span,
-.shell-selection span {
+.shell-crumb span {
   color: var(--you);
 }
 
@@ -499,18 +497,10 @@ details > .shell-menu {
   border: 0;
 }
 
-.shell-selection,
 .shell-handoff {
   position: absolute;
-  top: 60px;
-  right: 12px;
-  display: flex;
-  gap: 8px;
-}
-
-.shell-handoff {
-  top: auto;
   bottom: 80px;
+  right: 12px;
   color: var(--agent);
 }
 

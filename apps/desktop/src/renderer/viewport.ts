@@ -29,6 +29,7 @@ import {
 } from "@irudd/character";
 import { currentCreature, creatureEdits } from "@irudd/character/creature";
 import type { HumanBody } from "@irudd/character/human";
+import { buildDraftGhost, draftLayer } from "./viewport-ghost.js";
 import {
   applyOperations,
   decodeOperations,
@@ -68,12 +69,72 @@ const directions = {
   threequarter: new T.Vector3(2.1, 1.36, 4.25).normalize(),
 };
 export type CameraAngle = keyof typeof directions;
+export type CameraPose = { position: Vec3; target: Vec3 };
+export const cameraPresets = [
+  { angle: "front", label: "Front", key: "F" },
+  { angle: "side", label: "Side", key: "S" },
+  { angle: "back", label: "Back", key: "B" },
+  { angle: "threequarter", label: "Three-quarter", key: "¾" },
+  { angle: "portrait", label: "Portrait", key: "P" },
+] as const satisfies readonly { angle: CameraAngle; label: string; key: string }[];
 
 function isMesh(object: T.Object3D): object is T.Mesh {
   return object instanceof T.Mesh;
 }
 
 const clampScale = (value: number): number => Math.min(Math.max(value, 0.01), 100);
+
+function outline(color: number) {
+  const material = new T.LineDashedMaterial({
+    color,
+    dashSize: 0.025,
+    gapSize: 0.013,
+    depthTest: false,
+    depthWrite: false,
+    toneMapped: false,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "discard;",
+      "diffuseColor.rgb = vec3(0.005, 0.009, 0.007);",
+    );
+  };
+  const geometry = new T.BufferGeometry()
+    .setAttribute("position", new T.BufferAttribute(new Float32Array(72), 3))
+    .setAttribute("lineDistance", new T.BufferAttribute(new Float32Array(24), 1));
+  const helper = new T.LineSegments(geometry, material);
+  helper.frustumCulled = false;
+  helper.renderOrder = 100;
+  helper.visible = false;
+  return helper;
+}
+
+function positionOutline(helper: ReturnType<typeof outline>, object: T.Object3D) {
+  const { min, max } = partBounds(object);
+  const positions = helper.geometry.getAttribute("position");
+  const distances = helper.geometry.getAttribute("lineDistance");
+  const corners = Array.from(
+    { length: 8 },
+    (_, index) =>
+      new T.Vector3(
+        index & 1 ? max.x : min.x,
+        index & 2 ? max.y : min.y,
+        index & 4 ? max.z : min.z,
+      ),
+  );
+  let vertex = 0;
+  for (const [index, start] of corners.entries())
+    for (const axis of [1, 2, 4]) {
+      const end = corners[index | axis];
+      if (!end || end === start) continue;
+      positions.setXYZ(vertex, start.x, start.y, start.z);
+      distances.setX(vertex++, 0);
+      positions.setXYZ(vertex, end.x, end.y, end.z);
+      distances.setX(vertex++, start.distanceTo(end));
+    }
+  positions.needsUpdate = true;
+  distances.needsUpdate = true;
+}
 
 export class EditorViewport {
   readonly renderer: T.WebGLRenderer;
@@ -153,8 +214,19 @@ export class EditorViewport {
     shadow.updateProjectionMatrix();
   }
   private readonly orbit: OrbitControls;
+  private readonly reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+  private readonly syncDamping = () => {
+    this.orbit.enableDamping = !this.reducedMotion.matches;
+    this.request();
+  };
   private readonly gizmo: TransformControls;
-  private readonly highlight = new T.BoxHelper(new T.Object3D(), 0x38e2ff);
+  private readonly highlight = outline(0x38e2ff);
+  private readonly agentOutline = outline(0xff5cdb);
+  private agentPart: string | null = null;
+  private draftGhost: ReturnType<typeof buildDraftGhost> | undefined;
+  private draftGhostVisible = true;
+  private comparingDraft = false;
+  private readonly frameListeners = new Set<() => void>();
   private readonly observer: ResizeObserver;
   private readonly environment: T.WebGLRenderTarget;
   private needsResize = true;
@@ -165,7 +237,7 @@ export class EditorViewport {
     roughness: 0.86,
     side: T.DoubleSide,
   });
-  private readonly silhouette = new T.MeshBasicMaterial({ color: "#203733", side: T.DoubleSide });
+  private readonly silhouette = new T.MeshBasicMaterial({ color: "#0b1310", side: T.DoubleSide });
   private readonly studio = new Map<T.Mesh, T.Material | T.Material[]>();
 
   private built: BuiltCharacter | undefined;
@@ -230,12 +302,18 @@ export class EditorViewport {
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
-    this.scene.add(floor, new T.GridHelper(20, 40, 0x657a71, 0x26332e));
-    this.highlight.visible = false;
-    this.scene.add(this.highlight);
+    this.scene.add(
+      floor,
+      new T.GridHelper(20, 40, 0x657a71, 0x26332e),
+      this.highlight,
+      this.agentOutline,
+    );
+    for (const object of this.scene.children)
+      if (object instanceof T.Light) object.layers.enable(draftLayer);
 
     this.orbit = new OrbitControls(this.camera, canvas);
-    this.orbit.enableDamping = true;
+    this.syncDamping();
+    this.reducedMotion.addEventListener("change", this.syncDamping);
     this.orbit.addEventListener("change", () => this.request());
     this.camera.position.set(2.4, 1.6, 3.2);
     this.orbit.target.set(0, 0.7, 0);
@@ -244,7 +322,7 @@ export class EditorViewport {
     this.gizmo.setSize(0.9);
     this.gizmo.addEventListener("change", () => this.request());
     this.gizmo.addEventListener("objectChange", () => {
-      this.highlight.update();
+      this.updateOutlines();
       if (this.motion && this.posing) {
         this.posing.guide();
         this.onPoseChange?.();
@@ -337,9 +415,12 @@ export class EditorViewport {
   }
 
   cancelDrag(): boolean {
-    if (!this.dragStart) return false;
+    const drag = this.dragStart;
+    if (!drag) return false;
     this.dragStart = undefined;
-    this.gizmo.detach();
+    this.gizmo.reset();
+    this.gizmo.pointerUp(null);
+    this.events.onDragEnd(drag.part, undefined);
     this.request();
     return true;
   }
@@ -366,7 +447,7 @@ export class EditorViewport {
         if (isMesh(node)) this.studio.set(node, node.material);
       });
       this.built.group.visible = false;
-      this.highlight.visible = false;
+      this.updateOutlines();
       this.gizmo.detach();
       return this.motion;
     } finally {
@@ -516,17 +597,7 @@ export class EditorViewport {
     this.doc = doc;
     this.registry = registry;
     if (doc && studio) {
-      this.buildOptions = () => {
-        const materials = surfaceMaterials(studio.kit);
-        return {
-          materials,
-          groomMaterials: materials,
-          wingMaterials: materials,
-          human: this.human,
-          humanPaint,
-          finish: studio.finish,
-        };
-      };
+      this.buildOptions = () => this.characterOptions(studio, humanPaint);
       this.built = buildCharacter(doc, this.buildOptions());
       this.fan = fanDisplay(this.built);
       this.built.group.traverse((node) => {
@@ -557,14 +628,64 @@ export class EditorViewport {
 
   select(partId: string | null): void {
     this.selected = partId;
-    const part = partId === null ? undefined : this.built?.parts.get(partId);
-    if (part && !this.motion) {
-      this.highlight.setFromObject(part.object);
-      this.highlight.visible = true;
-    } else {
-      this.highlight.visible = false;
-    }
+    this.updateOutlines();
     this.attachGizmo();
+    this.request();
+  }
+
+  private updateOutlines() {
+    for (const [helper, id] of [
+      [this.highlight, this.selected],
+      [this.agentOutline, this.agentPart],
+    ] as const) {
+      const part = id === null ? undefined : this.built?.parts.get(id);
+      helper.visible =
+        !!part && !this.motion && (helper !== this.agentOutline || id !== this.selected);
+      if (part && helper.visible) positionOutline(helper, part.object);
+    }
+  }
+
+  highlightPart(id: string | null) {
+    this.agentPart = id;
+    this.updateOutlines();
+    this.request();
+  }
+
+  private characterOptions(
+    studio: { readonly kit: SurfaceKit; readonly finish: NonNullable<BuildOptions["finish"]> },
+    humanPaint?: BuildOptions["humanPaint"],
+  ): BuildOptions {
+    const materials = surfaceMaterials(studio.kit);
+    return {
+      materials,
+      groomMaterials: materials,
+      wingMaterials: materials,
+      human: this.human,
+      humanPaint,
+      finish: studio.finish,
+    };
+  }
+
+  setDraftGhost(next?: {
+    document: CharacterDocument;
+    studio: Parameters<EditorViewport["characterOptions"]>[0];
+    humanPaint?: BuildOptions["humanPaint"];
+  }) {
+    const replacement =
+      next && buildDraftGhost(next.document, this.characterOptions(next.studio, next.humanPaint));
+    this.draftGhost?.dispose();
+    this.draftGhost = replacement;
+    if (replacement) this.scene.add(replacement.group);
+    this.request();
+  }
+
+  showDraftGhost(visible: boolean) {
+    this.draftGhostVisible = visible;
+    this.request();
+  }
+
+  peekBeforeDraft(peeking: boolean) {
+    this.comparingDraft = peeking;
     this.request();
   }
 
@@ -611,16 +732,36 @@ export class EditorViewport {
           : Array.isArray(original)
             ? original.map(() => material)
             : material;
-    this.scene.background = new T.Color(mode === "silhouette" ? 0xdce3de : 0x30383a);
+    this.scene.background = new T.Color(mode === "silhouette" ? 0xd9e4df : 0x30383a);
     this.request();
   }
 
   setAngle(angle: CameraAngle): void {
-    const target = this.orbit.target;
-    const distance = this.camera.position.distanceTo(target);
-    this.camera.position.copy(target).addScaledVector(directions[angle], distance);
-    this.orbit.update();
+    const target = this.orbit.target.clone();
+    const position = target
+      .clone()
+      .addScaledVector(directions[angle], this.camera.position.distanceTo(target));
+    this.setCameraPose({ position: position.toArray(), target: target.toArray() });
+  }
+
+  setCameraPose({ position, target }: CameraPose) {
+    const damping = this.orbit.enableDamping;
+    this.orbit.enableDamping = false;
+    try {
+      this.orbit.update();
+      this.orbit.target.set(...target);
+      this.camera.position.set(...position);
+      this.orbit.update();
+    } finally {
+      this.orbit.enableDamping = damping;
+    }
     this.request();
+  }
+
+  cycleDisplay() {
+    const next =
+      displayModes[(displayModes.indexOf(this.mode) + 1) % displayModes.length] ?? "studio";
+    this.setDisplay(next);
   }
 
   focusSelection(): void {
@@ -1132,6 +1273,10 @@ export class EditorViewport {
     };
   }
 
+  captureLive(longEdge: number) {
+    return this.capture("current", false, { includeOverlays: true, longEdge });
+  }
+
   async capture(
     view: "current" | "front" | "side" | "back",
     frameHead: boolean,
@@ -1180,15 +1325,16 @@ export class EditorViewport {
       camera.lookAt(target);
     }
     const helper = this.gizmo.getHelper();
-    const shown = [this.highlight.visible, helper.visible] as const;
+    const shown = [this.highlight.visible, this.agentOutline.visible, helper.visible] as const;
     if (!includeOverlays) {
       this.highlight.visible = false;
+      this.agentOutline.visible = false;
       helper.visible = false;
     }
     let image: Promise<Blob>;
     try {
       this.fitShadow(camera, target);
-      this.renderer.render(this.scene, camera);
+      this.renderScene(camera, includeOverlays && view === "current");
       const canvas = this.renderer.domElement;
       const size = Math.max(canvas.width, canvas.height);
       if (longEdge && size > longEdge) {
@@ -1209,7 +1355,7 @@ export class EditorViewport {
         });
       }
     } finally {
-      [this.highlight.visible, helper.visible] = shown;
+      [this.highlight.visible, this.agentOutline.visible, helper.visible] = shown;
       this.request();
     }
     return new Uint8Array(await (await image).arrayBuffer());
@@ -1221,6 +1367,87 @@ export class EditorViewport {
     return [((v.x + 1) * this.host.clientWidth) / 2, ((1 - v.y) * this.host.clientHeight) / 2];
   }
 
+  private anchorWorld(id: string, point: Vec3) {
+    const part = this.built?.parts.get(id);
+    if (!part) return undefined;
+    const world = part.object.localToWorld(new T.Vector3(...point));
+    const region = this.motion?.rig.regions.get(id);
+    if (!region) return world;
+    const rig = this.motion?.rig;
+    let distance = Infinity;
+    let anchor = world;
+    for (const [index, centre] of region.points.entries()) {
+      const bone = region.bones[index];
+      const inverse = bone && rig?.skeleton.boneInverses[rig.skeleton.bones.indexOf(bone)];
+      const squared = centre.distanceToSquared(world);
+      if (!bone || !inverse || squared >= distance) continue;
+      anchor = bone.localToWorld(world.clone().applyMatrix4(inverse));
+      distance = squared;
+    }
+    return anchor;
+  }
+
+  projectAnchor(id: string, point: Vec3) {
+    const projected = this.anchorWorld(id, point)?.project(this.camera);
+    if (
+      !projected ||
+      Math.abs(projected.x) > 1 ||
+      Math.abs(projected.y) > 1 ||
+      Math.abs(projected.z) > 1 ||
+      !Number.isFinite(projected.z)
+    )
+      return undefined;
+    return [
+      ((1 + projected.x) * this.host.clientWidth) / 2,
+      ((1 - projected.y) * this.host.clientHeight) / 2,
+    ] as const;
+  }
+
+  projectPartBounds(id: string) {
+    const part = this.built?.parts.get(id);
+    if (!part) return undefined;
+    const bounds = partBounds(part.object);
+    const projected = new T.Box2();
+    for (const x of [bounds.min.x, bounds.max.x])
+      for (const y of [bounds.min.y, bounds.max.y])
+        for (const z of [bounds.min.z, bounds.max.z]) {
+          const local = part.object.worldToLocal(new T.Vector3(x, y, z));
+          const point = this.anchorWorld(id, local.toArray())?.project(this.camera);
+          if (point && Math.abs(point.z) <= 1)
+            projected.expandByPoint(
+              new T.Vector2(
+                ((1 + point.x) * this.host.clientWidth) / 2,
+                ((1 - point.y) * this.host.clientHeight) / 2,
+              ),
+            );
+        }
+    return projected.isEmpty() ? undefined : projected;
+  }
+
+  subscribeFrame(listener: () => void) {
+    this.frameListeners.add(listener);
+    return () => {
+      this.frameListeners.delete(listener);
+    };
+  }
+
+  afterFrame(signal: AbortSignal) {
+    signal.throwIfAborted();
+    return new Promise<void>((resolve, reject) => {
+      const unsubscribe = this.subscribeFrame(() => {
+        unsubscribe();
+        signal.removeEventListener("abort", abort);
+        resolve();
+      });
+      const abort = () => {
+        unsubscribe();
+        reject(signal.reason);
+      };
+      signal.addEventListener("abort", abort, { once: true });
+      this.request();
+    });
+  }
+
   request(): void {
     if (!this.disposed && this.pending === null)
       this.pending = requestAnimationFrame(() => this.draw());
@@ -1229,8 +1456,11 @@ export class EditorViewport {
   dispose(): void {
     this.disposed = true;
     this.observer.disconnect();
+    this.reducedMotion.removeEventListener("change", this.syncDamping);
     if (this.pending !== null) cancelAnimationFrame(this.pending);
     if (this.registry) this.show(undefined, this.registry);
+    this.draftGhost?.dispose();
+    this.frameListeners.clear();
     this.orbit.dispose();
     this.gizmo.getHelper().removeFromParent();
     this.gizmo.dispose();
@@ -1266,8 +1496,39 @@ export class EditorViewport {
     this.lastFrame = now;
     const moved = this.orbit.update();
     this.fitShadow(this.camera, this.orbit.target);
-    this.renderer.render(this.scene, this.camera);
+    this.renderScene(this.camera, true);
     this.onFrame?.();
+    for (const listener of this.frameListeners) listener();
     if (moved) this.request();
+  }
+
+  private renderScene(camera: T.Camera, includeDraft: boolean) {
+    const renderer = this.renderer;
+    renderer.render(this.scene, camera);
+    if (
+      !includeDraft ||
+      !this.draftGhost ||
+      !this.draftGhostVisible ||
+      this.comparingDraft ||
+      this.planPreview
+    )
+      return;
+    const { background } = this.scene;
+    const { autoClear } = renderer;
+    const shadowUpdate = renderer.shadowMap.autoUpdate;
+    const layers = camera.layers.mask;
+    try {
+      camera.layers.set(draftLayer);
+      this.scene.background = null;
+      renderer.autoClear = false;
+      renderer.shadowMap.autoUpdate = false;
+      renderer.clearDepth();
+      renderer.render(this.scene, camera);
+    } finally {
+      camera.layers.mask = layers;
+      this.scene.background = background;
+      renderer.autoClear = autoClear;
+      renderer.shadowMap.autoUpdate = shadowUpdate;
+    }
   }
 }

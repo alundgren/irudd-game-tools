@@ -274,6 +274,13 @@ const ActProgress = Schema.Struct({
   actId: Id,
   completedSteps: NumberIndex,
   result: Schema.optionalKey(JsonValue),
+  activity: Schema.optionalKey(
+    Schema.Struct({
+      label: Text,
+      targetPartId: Schema.NullOr(Text),
+      camera: Schema.NullOr(JsonValue),
+    }),
+  ),
 });
 export const SessionResponse = Schema.Union([WindowReply, ActSettled, ActProgress]);
 export type SessionResponse = typeof SessionResponse.Encoded;

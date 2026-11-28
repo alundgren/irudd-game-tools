@@ -38,6 +38,8 @@ export interface WindowState {
   inspectorOpen: boolean;
   chatOpen: boolean;
   session: SessionState | null;
+  viewportPins: SessionView["pins"];
+  viewportHighlight: { partId: string; actorId: string } | null;
   steer: SteerNotice | null;
   agentStage: Stage | null;
   control: SessionView["control"];
@@ -61,6 +63,8 @@ export function createWindowStore() {
     inspectorOpen: true,
     chatOpen: false,
     session: null,
+    viewportPins: [],
+    viewportHighlight: null,
     steer: null,
     agentStage: null,
     control: "idle",
@@ -72,6 +76,10 @@ export function createWindowStore() {
     const next = { ...state, ...update };
     if (Object.entries(update).every(([key, value]) => Object.is(Reflect.get(state, key), value)))
       return;
+    if (next.documentId !== state.documentId) {
+      next.viewportPins = [];
+      next.viewportHighlight = null;
+    }
     state = next;
     listeners.forEach((listener) => listener());
   }

@@ -1,0 +1,93 @@
+.viewport-anchors {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.viewport-part-chip,
+.viewport-pin {
+  position: absolute;
+  left: var(--scene-x);
+  top: var(--scene-y);
+}
+
+.viewport-part-chip {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: min(240px, 45%);
+  padding: 4px 9px;
+  border: 2px solid var(--you);
+  border-radius: var(--r-hud);
+  background: var(--s1);
+  box-shadow: 3px 3px var(--ink);
+  color: var(--text);
+  font: 600 14px/1.15 var(--f-ui);
+  overflow-wrap: anywhere;
+}
+
+.viewport-part-chip span {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  background: var(--you);
+  transform: rotate(45deg);
+}
+
+.viewport-pin {
+  transform: translate(-50%, -88%);
+  pointer-events: auto;
+}
+
+.viewport-pin-marker {
+  display: grid;
+  width: 29px;
+  height: 29px;
+  padding: 0;
+  place-items: center;
+  transform: rotate(-45deg);
+  border: 2px solid var(--ink);
+  border-radius: 50% 50% 50% 3px;
+  background: var(--agent);
+  box-shadow: 2px 2px var(--ink);
+  color: var(--on-bright);
+  font: 400 12px/1 var(--f-display);
+}
+
+.viewport-pin-marker span {
+  transform: rotate(45deg);
+}
+
+.viewport-pin-note {
+  width: min(248px, calc(100vw - 20px));
+  padding: 10px;
+  border: 2px solid var(--agent);
+  border-radius: var(--r-drawer);
+  background: var(--s1);
+  box-shadow: 4px 4px var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.viewport-pin-note [data-slot="popover-title"] {
+  color: var(--agent);
+}
+
+.viewport-pin-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.shell-viewport .creature-handle {
+  width: 15px;
+  height: 15px;
+  border-color: var(--ink);
+  background: var(--you);
+  box-shadow: 1px 1px var(--ink);
+}
+
+.shell-viewport .creature-handle:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: 2px;
+}

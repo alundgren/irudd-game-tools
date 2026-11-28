@@ -156,6 +156,7 @@ interface ActiveAct {
   result: ActResult["result"];
   requests: ActResult["requests"];
   completedSteps: number;
+  loggedSteps: number;
   targetPartId: string | null;
 }
 
@@ -311,7 +312,21 @@ export class LiveSession {
         return false;
       if (response.value.kind === "act-progress") {
         if (active.phase !== "driving") return false;
+        const previous = active.completedSteps;
         this.progress(active, response.value.completedSteps, response.value.result);
+        const activity = response.value.activity;
+        if (activity && active.completedSteps > previous) {
+          active.loggedSteps++;
+          this.record(
+            active.actor,
+            "look",
+            activity.label,
+            activity.targetPartId,
+            null,
+            activity.camera,
+          );
+          this.changed();
+        }
         return true;
       }
       if (active.phase !== "confirming" || !active.confirmation) return false;
@@ -427,6 +442,7 @@ export class LiveSession {
       result: null,
       requests: [],
       completedSteps: 0,
+      loggedSteps: 0,
       targetPartId: focusPart(this.view),
     };
     this.activeAct = active;
@@ -709,13 +725,15 @@ export class LiveSession {
             : applied?.applied.some((value) => value.kind !== "rejected")
               ? "edit"
               : "look";
-      this.record(
-        active.actor,
-        kind,
-        label ?? reason?.message ?? "Acted in the workshop",
-        active.targetPartId,
-        applied?.draftId ?? null,
-      );
+      const logged = active.loggedSteps > 0 && active.loggedSteps === active.request.steps.length;
+      if (!logged || kind !== "look")
+        this.record(
+          active.actor,
+          kind,
+          label ?? reason?.message ?? "Acted in the workshop",
+          active.targetPartId,
+          applied?.draftId ?? null,
+        );
       this.changed();
     } else if (presenceChanged) this.changed();
     const result = {
@@ -887,6 +905,7 @@ export class LiveSession {
     label: string,
     targetPartId = focusPart(this.view),
     proposalId: string | null = null,
+    camera = this.view.camera,
   ): void {
     this.activity = [
       ...this.activity.slice(1 - activityLimit),
@@ -898,7 +917,7 @@ export class LiveSession {
         targetPartId,
         proposalId,
         revision: this.view.stamp?.revision ?? null,
-        camera: this.view.camera,
+        camera,
       },
     ];
   }
@@ -1076,7 +1095,7 @@ export class LiveSession {
         this.cancelAct(
           new SessionError(
             "PersonTookControl",
-            "The person took control. Read the workshop again before retrying.",
+            "The person is driving the workshop. Read the workshop again before retrying.",
           ),
         );
     }

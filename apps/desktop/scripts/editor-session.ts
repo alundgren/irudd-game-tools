@@ -12,6 +12,9 @@ export interface Running {
   answerDialogs(answers: { save?: string; open?: string }): Promise<void>;
   sizeWindow(width: number, height: number): Promise<void>;
   observeReload(): Promise<() => Promise<{ requests: string[]; violations: string[] }>>;
+  pauseAfterActStep(
+    step: number,
+  ): Promise<{ wait: () => Promise<void>; resume: () => Promise<void> }>;
   close(): Promise<void>;
 }
 
@@ -179,6 +182,56 @@ export async function launchEditor(
             return violations.map(String);
           }),
         });
+      },
+      async pauseAfterActStep(step) {
+        await evaluateInMain(
+          inspector,
+          `(() => {
+          const { ipcMain } = require("electron");
+          const channel = "workshop:session-respond";
+          const original = ipcMain._invokeHandlers.get(channel);
+          if (!original || globalThis.viewportProgressGate) throw new Error("No session progress handler.");
+          let signal, release;
+          const reached = new Promise(resolve => { signal = resolve; });
+          const paused = new Promise(resolve => { release = resolve; });
+          ipcMain.removeHandler(channel);
+          ipcMain.handle(channel, async (event, request) => {
+            const result = await original(event, request);
+            if (result === true && request?.kind === "act-progress" && request.completedSteps === ${step}) {
+              signal();
+              await paused;
+            }
+            return result;
+          });
+          globalThis.viewportProgressGate = {
+            reached,
+            resume: () => {
+              ipcMain.removeHandler(channel);
+              ipcMain.handle(channel, original);
+              delete globalThis.viewportProgressGate;
+              release();
+            }
+          };
+        })()`,
+        );
+        return {
+          async wait() {
+            assert.equal(
+              await evaluateInMain(
+                inspector,
+                `Promise.race([
+              globalThis.viewportProgressGate.reached.then(() => true),
+              new Promise(resolve => setTimeout(resolve, 8_000, false))
+            ])`,
+              ),
+              true,
+              `act reached step ${step}`,
+            );
+          },
+          async resume() {
+            await evaluateInMain(inspector, "globalThis.viewportProgressGate?.resume()");
+          },
+        };
       },
       async close() {
         await page.evaluate(() => window.close()).catch(() => undefined);

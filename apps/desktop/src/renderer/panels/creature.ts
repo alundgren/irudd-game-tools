@@ -41,36 +41,20 @@ import { byId } from "../dom.js";
 import { failure, type PanelContext } from "./context.js";
 import { surfaceFields, seed } from "./surface-fields.js";
 import { limbFields } from "./creature-limbs.js";
-import type { EditorViewport } from "../viewport.js";
-import { planHandles } from "./creature-handles.js";
 
 export function mountCreature(
   ctx: PanelContext,
   direction: () => Direction | undefined,
-  viewport: EditorViewport,
+  handles: { visible: () => boolean; toggle: () => void },
   fromPlan: (plan: CreaturePlan, label: string) => Promise<void>,
 ) {
   const panel = byId("creature-editor", HTMLDetailsElement),
-    body = panel.querySelector("div"),
-    handles = planHandles(
-      (p) => viewport.project(p),
-      () => viewport.handleAxes(),
-      (p) => {
-        try {
-          viewport.previewPlan(p);
-        } catch (e) {
-          ctx.showBanner("error", failure(e));
-        }
-      },
-      ctx.say,
-    );
+    body = panel.querySelector("div");
   const open = new Set(["Shuffle", "Adult wings"]);
   let selected = 0,
     scope: Scope = "Whole creature",
-    drag = false,
     last = "";
   function render() {
-    handles.show();
     const { doc, view, humanBody } = ctx;
     const p = doc && currentCreature(doc),
       adult = doc?.generation?.generator === humanAdultId;
@@ -79,7 +63,6 @@ export function mountCreature(
     if (last !== doc.id) {
       last = doc.id;
       selected = 0;
-      drag = false;
     }
     body.replaceChildren();
     const section = (name: string) => {
@@ -169,11 +152,10 @@ export function mountCreature(
           "Edit creature spine",
         ),
       );
-      form.action(drag ? "Hide drag handles" : "Show drag handles", () => {
-        drag = !drag;
+      form.action(handles.visible() ? "Hide drag handles" : "Show drag handles", () => {
+        handles.toggle();
         render();
       });
-      if (drag) handles.show(p, apply);
       const face = section("Head and tail"),
         shape = face.choose("Skull", headShapes, p.head.shape),
         snout = face.choose("Mouth parts", snouts, p.head.snout),
@@ -482,5 +464,5 @@ export function mountCreature(
     );
   }
   panel.ontoggle = render;
-  return { render, place: handles.place };
+  return { render };
 }

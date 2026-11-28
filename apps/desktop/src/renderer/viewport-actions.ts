@@ -1,0 +1,161 @@
+import type { Vec3 } from "@irudd/document";
+import type { CommandContext, CommandRegistry } from "./commands.js";
+import { cameraPresets, displayModes, type CameraPose } from "./viewport.js";
+import type { ViewportAction } from "./viewport-primitive.js";
+import type { WindowSession } from "./window-session.js";
+import { sculptTools, transformTools } from "./workshop-commands.js";
+
+function vector(value: unknown): value is Vec3 {
+  return (
+    Array.isArray(value) &&
+    value.length === 3 &&
+    value.every(
+      (coordinate) =>
+        typeof coordinate === "number" &&
+        Number.isFinite(coordinate) &&
+        Math.abs(coordinate) <= 10_000,
+    )
+  );
+}
+
+function cameraPose(value: unknown): CameraPose {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("position" in value) ||
+    !("target" in value) ||
+    !vector(value.position) ||
+    !vector(value.target)
+  )
+    throw new Error("Provide position and target as finite three-coordinate vectors in metres.");
+  const [x, y, z] = value.position;
+  const [a, b, c] = value.target;
+  if (Math.hypot(x - a, y - b, z - c) < 0.001)
+    throw new Error("The camera position must differ from its target.");
+  return { position: value.position, target: value.target };
+}
+
+export function performViewportAction(
+  context: CommandContext & { registry: CommandRegistry; session: WindowSession },
+  action: ViewportAction,
+  [first, second, third, fourth]: readonly unknown[],
+) {
+  const { editor, registry, session, store } = context;
+  return session.runViewportAction(async ({ actor, signal, captureLongEdge }) => {
+    const state = store.read();
+    const document = state.document;
+    if (!editor || !document || state.stage === "start" || state.libraryOpen)
+      throw new Error("Open the character viewport first.");
+    const { viewport } = editor;
+    function findPart(id: unknown) {
+      const match = document?.parts.find((part) => part.id === id);
+      if (!match) throw new Error("Use a part ID from the current character.");
+      return match;
+    }
+    async function rendered(label: string) {
+      await viewport.afterFrame(signal);
+      return label;
+    }
+
+    switch (action) {
+      case "selectPart": {
+        const part = first === null ? null : findPart(first);
+        editor.selectPart(part?.id ?? null);
+        return rendered(part ? `Selected ${part.label}` : "Cleared selection");
+      }
+      case "setCameraPreset": {
+        const preset = cameraPresets.find(({ angle }) => angle === first);
+        if (!preset) throw new Error("Choose front, side, back, threequarter or portrait.");
+        viewport.setAngle(preset.angle);
+        return rendered(`Turned camera to ${preset.label}`);
+      }
+      case "setCameraPose":
+        viewport.setCameraPose(cameraPose(first));
+        return rendered("Set camera pose");
+      case "focus":
+        viewport.focusSelection();
+        return rendered("Focused view");
+      case "setTool": {
+        const tool = [...transformTools, ...sculptTools].find(
+          (entry) =>
+            ("tool" in entry && entry.tool === first) ||
+            entry.label === first ||
+            entry.id === first,
+        );
+        const command = registry.read().find(({ id }) => id === (tool?.id ?? first));
+        if (!command || (!tool && command.id !== "sculpt-skin"))
+          throw new Error(
+            "Choose Select, Move, Rotate, Scale, Pull, Draw, Place branch, Mark, Cage or Sculpt skin.",
+          );
+        const unavailable = command.unavailable?.({ ...context, state });
+        if (unavailable) throw new Error(unavailable);
+        await session.runEdit(
+          (commit) => command.run({ ...context, state, commit }),
+          { source: "agent" },
+          false,
+        );
+        return rendered(`Selected ${command.label} tool`);
+      }
+      case "setDisplayMode": {
+        const mode = displayModes.find((value) => value === first);
+        if (!mode) throw new Error("Choose studio, clay or silhouette.");
+        viewport.setDisplay(mode);
+        return rendered(`Set shading to ${mode}`);
+      }
+      case "highlight": {
+        const part = first === null ? null : findPart(first);
+        store.set({ viewportHighlight: part ? { partId: part.id, actorId: actor.id } : null });
+        viewport.highlightPart(part?.id ?? null);
+        return rendered(part ? `Highlighted ${part.label}` : "Cleared highlight");
+      }
+      case "pin": {
+        const part = findPart(first);
+        if (!vector(second))
+          throw new Error("Provide three finite part-local coordinates for the pin.");
+        if (typeof third !== "string" || !third.trim() || third.length > 500)
+          throw new Error("Provide a pin note of 1 to 500 characters.");
+        if (fourth !== undefined && (typeof fourth !== "string" || fourth.length > 500))
+          throw new Error("The optional message ID must be a string of up to 500 characters.");
+        if (state.viewportPins.length >= 16)
+          throw new Error("Dismiss a viewport pin before adding another.");
+        store.set({
+          viewportPins: [
+            ...state.viewportPins,
+            {
+              id: crypto.randomUUID(),
+              partId: part.id,
+              point: second,
+              text: third.trim(),
+              author: actor,
+              createdAt: Date.now(),
+              ...(typeof fourth === "string" ? { messageId: fourth } : {}),
+            },
+          ],
+        });
+        return rendered(`Pinned a note on ${part.label}`);
+      }
+      case "showDraft": {
+        const id =
+          first === undefined
+            ? state.inspect?.proposals.find(({ status }) => status === "draft")?.id
+            : first;
+        if (
+          id !== null &&
+          (typeof id !== "string" || !state.inspect?.proposals.some((draft) => draft.id === id))
+        )
+          throw new Error("There is no matching draft to show.");
+        if (
+          second !== undefined &&
+          (typeof second !== "number" || !Number.isSafeInteger(second) || second < 1)
+        )
+          throw new Error("Use a positive draft version number.");
+        await editor.showDraftGhost(id ?? undefined, second, signal);
+        return rendered(id ? "Showed the draft ghost" : "Cleared the draft ghost");
+      }
+      case "capture":
+        await viewport.afterFrame(signal);
+        await viewport.captureLive(captureLongEdge);
+        return "Captured the viewport";
+    }
+  });
+}
