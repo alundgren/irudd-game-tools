@@ -663,7 +663,7 @@ try {
 
   await step("steer the paired agent: bind, send, acknowledge, apply, cancel", async () => {
     assert.ok(agent);
-    await press(page, "Workshop presence and access");
+    await page.getByRole("button", { name: /Workshop presence and access/ }).click();
     await press(page, "Bind conversation");
     await choose(page, "How to reach the conversation", "Inbox only (no push)");
     await page.getByRole("textbox", { name: "Conversation", exact: true }).fill("qa-session");

@@ -43,6 +43,21 @@ test("the leave prompt focuses Save, keeps editing on Escape and forwards indivi
 
 test("drawer filters file cards and hides person-only commands from the agent snapshot", async () => {
   const { store, session } = await sessionFixture();
+  const current = store.read().session;
+  if (!current) throw new Error("The test needs a workshop session.");
+  store.set({
+    session: {
+      ...current,
+      participants: [
+        {
+          actor: { kind: "agent", id: "atlas", name: "Atlas" },
+          status: "ready",
+          lastActiveAt: 0,
+          focusPartId: null,
+        },
+      ],
+    },
+  });
   render(
     <CommandPalette
       open
@@ -52,6 +67,12 @@ test("drawer filters file cards and hides person-only commands from the agent sn
       session={session}
     />,
   );
+  const search = screen.getByRole("combobox", { name: "Search workshop commands" });
+  fireEvent.change(search, { target: { value: "check file" } });
+  const results = screen.getAllByRole("option");
+  expect(results[0]?.textContent).toContain("Check file");
+  expect(results.at(-1)?.textContent).toContain("Ask Atlas");
+  fireEvent.change(search, { target: { value: "" } });
   fireEvent.click(screen.getByRole("button", { name: "Files" }));
   expect(screen.getByRole("option", { name: /Check file/ }).hasAttribute("data-navigation")).toBe(
     true,

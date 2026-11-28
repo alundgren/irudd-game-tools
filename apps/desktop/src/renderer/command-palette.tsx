@@ -244,7 +244,7 @@ export function CommandPalette({
     ({ actor, status }) => actor.kind === "agent" && status !== "offline",
   );
   if (!mode && text && participant)
-    entries.unshift({
+    entries.push({
       id: "ask",
       category: "Agent",
       label: "Ask " + (participant.actor.name ?? participant.actor.id),
