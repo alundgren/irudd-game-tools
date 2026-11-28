@@ -70,15 +70,16 @@ test("help, usage errors and a missing host give an operator the next step", asy
   assert.match(help.stdout, /--base/);
   assert.equal(verb.code, 0);
   assert.match(verb.stdout, /--request-id <id>/);
+  const showDescription = actions.document.cliDescription ?? actions.document.description;
   assert.equal(sharedHelp.code, 0, sharedHelp.stderr);
-  assert.ok(sharedHelp.stdout.replace(/\s+/g, " ").includes(actions.document.description));
+  assert.ok(sharedHelp.stdout.replace(/\s+/g, " ").includes(showDescription));
   assert.equal(artHelp.code, 0, artHelp.stderr);
   assert.ok(artHelp.stdout.replace(/\s+/g, " ").includes(actions.artBrief.description));
   assert.match(artHelp.stdout, /^Usage: irudd art show <art-id>/);
   assert.equal(rejectHelp.code, 0, rejectHelp.stderr);
   assert.match(rejectHelp.stdout, /Turn down an agent's draft proposal/);
   assert.equal(guide.code, 0, guide.stderr);
-  assert.ok(guide.stdout.replace(/\s+/g, " ").includes(actions.document.description));
+  assert.ok(guide.stdout.replace(/\s+/g, " ").includes(showDescription));
   assert.match(guide.stdout, /irudd show <doc-id>/);
   assert.match(guide.stdout, /irudd art submit <art-id>/);
   assert.match(guide.stdout, /--by human/);

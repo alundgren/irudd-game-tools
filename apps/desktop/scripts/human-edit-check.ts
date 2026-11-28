@@ -1,6 +1,6 @@
 import {
+  currentCharacter,
   camera,
-  characterPicker,
   choose,
   namedPart,
   press,
@@ -27,17 +27,18 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
   await choose(page, "Adult archetype", "Androgynous");
   await choose(page, "Adult colour range", "Natural");
   await page.getByLabel("Starting seed", { exact: true }).fill("491");
-  const previous = await characterPicker(page).inputValue();
+  const previous = await currentCharacter(page);
   await press(page, "Create human");
   await page.waitForFunction(
     (old) =>
-      document.querySelector<HTMLSelectElement>("#document")?.value !== old &&
+      document.querySelector("[data-current-character]")?.getAttribute("data-current-character") !==
+        old &&
       /revision 1\b/.test(
         document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
       ),
     previous,
   );
-  const id = await characterPicker(page).inputValue();
+  const id = await currentCharacter(page);
   await page.evaluate(() => {
     const original = crypto.getRandomValues.bind(crypto);
     const seeds = [8950, 42];
@@ -76,7 +77,7 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
       rev,
       { timeout: 60_000 },
     );
-    assert.equal(await page.locator("#banner.error:not([hidden])").count(), 0);
+    assert.equal(await page.locator("[data-workshop-banner=error]:not([hidden])").count(), 0);
     return shot(name);
   };
   const click = (name: string) => press(page, name);
@@ -89,9 +90,10 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
   await shot("01-start");
   await tab(page, "Refine");
   await selectPart(page, await namedPart(page, /^head$/i));
-  await click("Focus view");
+  await press(page, "Focus view");
   await tab(page, "Draft");
   const originalFace = await shot("02-original-face");
+  await section(page, "Anatomy");
   await choose(page, "Region", "Face");
   const faceShot = await change(click("Reroll Face"), "03-face-reroll");
   assert.ok((await changedPixels(page, originalFace, faceShot)) > 200);
@@ -128,6 +130,7 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
   assert.notEqual(look.style.hair, start.style.hair);
   assert.deepEqual(look.human, face.human);
   await tab(page, "Draft");
+  await section(page, "Anatomy");
   await choose(page, "Region", "Body");
   await choose(page, "Measurement", "Stature");
   const before = await shot("09-before-measurement");

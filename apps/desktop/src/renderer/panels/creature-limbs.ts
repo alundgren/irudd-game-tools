@@ -11,11 +11,29 @@ import {
 import type { Fields } from "./core-form-model.js";
 import { seed } from "./core-form-model.js";
 
-export function limbFields(f: Fields, l: CreatureLimb): () => CreatureLimb {
+export function limbFields(
+  f: Fields,
+  l: CreatureLimb,
+  wingLength?: { preview: (value: number) => void; commit: (value: number, event: Event) => void },
+): () => CreatureLimb {
   const pairs = f.numeric("Pairs", l.pairs, 1, 6, 1),
     side = f.choose("Sides", limbSides, l.side),
-    from = f.numeric("First station", l.from, 0, 1),
-    to = f.numeric("Last station", l.to, 0, 1),
+    from = f.numeric(
+      "Front attachment",
+      l.from,
+      0,
+      1,
+      0.01,
+      "First attachment along the spine from head to tail",
+    ),
+    to = f.numeric(
+      "Rear attachment",
+      l.to,
+      0,
+      1,
+      0.01,
+      "Last attachment along the spine from head to tail",
+    ),
     girth = f.numeric("Limb thickness", l.girth, 0.3, 3),
     muscle = f.numeric("Muscle", l.muscle, 0, 1.6);
   const placement = () => ({
@@ -67,7 +85,7 @@ export function limbFields(f: Fields, l: CreatureLimb): () => CreatureLimb {
           ["plain", ...wingSurfaceStructures] as const,
           l.structure,
         ),
-        length = f.numeric("Limb length", l.length, 0.1, 4),
+        length = f.numeric("Wing length", l.length, 0.1, 4, 0.01, undefined, wingLength),
         rise = f.numeric("Wing rise", l.rise, -30, 85),
         sweep = f.numeric("Wing sweep", l.sweep, -40, 70),
         chord = f.numeric("Wing chord", l.chord, 0.03, 1.5),

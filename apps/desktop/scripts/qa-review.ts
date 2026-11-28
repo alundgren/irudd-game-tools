@@ -1,4 +1,5 @@
-import { openExample } from "./core-controls.js";
+import { observeEditorErrors } from "./editor-session.js";
+import { currentCharacter, openExample, section } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -229,10 +230,7 @@ async function launch(project: string, create: boolean): Promise<App> {
   const browser = await chromium.connectOverCDP(endpoint);
   browsers.add(browser);
   const page = await editorPage(browser);
-  page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
-  page.on("console", (message) => {
-    if (message.type() === "error") problems.push(`console: ${message.text()}`);
-  });
+  await observeEditorErrors(page, problems);
   await page
     .waitForSelector("body[data-ready=true]", { timeout: 60_000 })
     .catch((error: unknown) => {
@@ -586,7 +584,7 @@ async function revisionShown(page: Page, at: number): Promise<void> {
   await page.waitForFunction(
     (n) =>
       new RegExp(`revision ${n}\\b`).test(
-        document.querySelector("#status-right")?.textContent ?? "",
+        document.querySelector("[data-workshop-revision]")?.textContent ?? "",
       ),
     at,
     { timeout: 20_000 },
@@ -677,7 +675,7 @@ try {
     await page.keyboard.press("Alt+3");
     await page.waitForSelector("#outliner [data-part]");
     await revisionShown(page, 1);
-    const shown = await page.inputValue("#document");
+    const shown = await currentCharacter(page);
     const starter = (await ownerA.call("starters", {})).starters.find(
       (x) => x.id === "feline-worker",
     );
@@ -889,7 +887,7 @@ try {
       await page.waitForSelector("#outliner [data-part]");
       await revisionShown(page, 1);
       const expect = {
-        ...(await head(ownerA, await page.inputValue("#document"))),
+        ...(await head(ownerA, await currentCharacter(page))),
         preset: "game" as const,
       };
       const looks = array(field(expect.doc, "features", "outfit.looks", "looks")).map((look) =>
@@ -897,8 +895,9 @@ try {
       );
       assert.ok(looks.length >= 2, `field-wardrobe has saved outfits (${looks.join(", ")})`);
       await page.keyboard.press("Alt+5");
-      await page.getByRole("combobox", { name: "Export preset" }).click();
-      await page.getByRole("option", { name: "Game", exact: true }).click();
+      await section(page, "Game export");
+      const preset = page.locator('[aria-label="Export preset"]');
+      await preset.getByText("Game", { exact: true }).click();
       await page.getByRole("switch", { name: "All saved outfits as scenes" }).click();
       await page.getByRole("button", { name: "Export GLB", exact: true }).click();
       await page.waitForSelector("#status:has-text('with outfits')", {

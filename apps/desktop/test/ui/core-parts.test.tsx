@@ -33,6 +33,7 @@ test("Part controls and the Tree route selection and edits through the session",
     expect(row.querySelector("button")?.tabIndex).toBe(-1);
     outliner.unmount();
 
+    core.store.switchStage("refine");
     const chip = core.render(<SelectionActions />);
     await core.drive("Open nudge controls", "press");
     expect(

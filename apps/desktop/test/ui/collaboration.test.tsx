@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vite-plus/test";
 import {
   createRegistry,
@@ -7,6 +7,7 @@ import {
   DocumentId,
   isJsonObject,
   readDocument,
+  sha256Digest,
   type Json,
   type Proposal,
 } from "@irudd/document";
@@ -32,7 +33,7 @@ import { workshop } from "../../src/renderer/bridge.js";
 import type { DesktopApi } from "../../src/shared/api.js";
 import type { SteeringMessage } from "@irudd/workshop/wire";
 import { Agents } from "../../src/renderer/panels/agent-controls.js";
-import { ExportSettings } from "../../src/renderer/panels/export-settings.js";
+import { ExportPreset, ExportSettings } from "../../src/renderer/panels/export-settings.js";
 import { RecentGlbs } from "../../src/renderer/panels/glb-library.js";
 import { personHistory } from "../../src/renderer/panels/person-history.js";
 import type { HistoryItem } from "@irudd/workshop/contract";
@@ -204,7 +205,13 @@ async function fixture() {
     return response;
   }
 
-  const press = async (ref: string, action = "press", args?: Json[], expected = 1) => {
+  const press = async (
+    ref: string,
+    action = "press",
+    args?: Json[],
+    expected = 1,
+    requestCount = 0,
+  ) => {
     const result = await call({
       kind: "act",
       act: {
@@ -216,9 +223,11 @@ async function fixture() {
       kind: "act",
       status: "completed",
       completedSteps: expected,
-      requests: [],
     });
+    if (result.kind !== "act") throw new Error("Missing action result.");
+    expect(result.requests).toHaveLength(requestCount);
     await waitFor(() => expect(store.read().control).toBe("idle"));
+    return result.requests;
   };
 
   const labels = async () => {
@@ -233,6 +242,8 @@ async function fixture() {
   });
   const compareDraft = vi.fn(async () => undefined);
   const setCameraPose = vi.fn();
+  const picture = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const offlineRequests: unknown[] = [];
   const hostCall = vi.fn(async (method: string, parameters: unknown) => {
     switch (method) {
       case "review.inspect":
@@ -253,11 +264,39 @@ async function fixture() {
       case "recipient.list":
         return art.paired;
       case "art.list":
-        return { requests: art.requests };
+        return { requests: [...art.requests, ...offlineRequests] };
       case "art.put":
         return { stored: { width: 1, height: 1, byteLength: 8 } };
-      case "art.request":
+      case "art.read":
+        return {
+          digest: sha256Digest(picture),
+          offset: 0,
+          mediaType: "image/png",
+          base64: Buffer.from(picture).toString("base64"),
+          done: true,
+        };
+      case "art.request": {
+        const offline = Reflect.get(Object(parameters), "offline") === true;
+        if (offline) {
+          const brief = Schema.decodeUnknownSync(ArtBrief)(
+            Reflect.get(Object(parameters), "brief"),
+          );
+          const request = {
+            artId: `art-offline-${offlineRequests.length + 1}`,
+            agent: "offline",
+            pairingId: "file:offline",
+            state: "open",
+            head: brief.revision,
+            brief,
+            apply: { available: true },
+            attachments: brief.attachments.map((item) => ({ ...item, width: 1, height: 1 })),
+            submissions: [],
+          };
+          offlineRequests.push(request);
+          return request;
+        }
         return parameters;
+      }
       default:
         return { messages: [] };
     }
@@ -333,7 +372,6 @@ async function fixture() {
     say: vi.fn(),
     showBanner: vi.fn(),
   };
-  const picture = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
   const artwork = createArtwork({
     host,
     api,
@@ -399,6 +437,7 @@ async function fixture() {
     compareDraft,
     host,
     artwork,
+    say: vi.fn(),
   };
   const panels = createPanelRegistry();
   const registry = createCommandRegistry();
@@ -420,6 +459,7 @@ async function fixture() {
     artwork,
     proposals,
     hostCall,
+    picture,
   };
 }
 
@@ -435,6 +475,7 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
         <SteeringChat />
         <Artwork />
         <Agents />
+        <ExportPreset />
         <ExportSettings />
         <RecentGlbs />
       </main>,
@@ -499,6 +540,12 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
     await f.press("Draft options", "setOpen", [true]);
     await f.press("Show previous proposal");
     expect(f.store.read().draftGhost?.version).toBe(1);
+    await f.press("Draft options", "setOpen", [true]);
+    const [restored] = await f.press("Restore this proposal", "press", undefined, 1, 1);
+    expect(restored?.command).toMatchObject({
+      type: "proposal.refine",
+      content: { kind: "replace" },
+    });
     await f.press("Draft options", "setOpen", [true]);
     await f.press("Show latest proposal");
     expect(f.store.read().draftGhost?.version).toBe(2);
@@ -578,6 +625,82 @@ test("person undo passes over a revision accepted from an agent", async () => {
   }
 });
 
+test("the person can save a whole-character brief and import an illustrated reply with its map", async () => {
+  const f = await fixture();
+  const urls = vi.fn(() => "blob:artwork");
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static override createObjectURL = urls;
+      static override revokeObjectURL() {}
+    },
+  );
+  let filename = "";
+  const download = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+    this: HTMLAnchorElement,
+  ) {
+    filename = this.download;
+  });
+  vi.spyOn(f.session, "isTrusted").mockReturnValue(true);
+  try {
+    render(<Artwork />);
+    await f.press("Compose artwork brief");
+    await f.press("Kind of artwork", "setValue", ["turnaround"]);
+    await f.press("Painted edit", "setValue", ["whole"]);
+    fireEvent.input(screen.getByLabelText("Direction"), {
+      target: { value: "A salt-marsh worker" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Capture measured views" }));
+    await screen.findByRole("img", { name: "back" });
+    fireEvent.click(screen.getByRole("button", { name: "Prepare offline brief" }));
+    const marker = await screen.findByText("A salt-marsh worker", { selector: "article p" });
+    const card = marker.closest("article");
+    if (!card) throw new Error("Missing saved brief card.");
+    const request = f.hostCall.mock.calls.find(([method]) => method === "art.request")?.[1];
+    expect(request).toMatchObject({
+      offline: true,
+      brief: {
+        paintAction: "whole",
+        height: 1,
+        attachments: [{ role: "whole" }, { role: "back" }],
+      },
+    });
+    fireEvent.click(within(card).getByRole("button", { name: "Save brief" }));
+    await waitFor(() => expect(filename).toBe("art-offline-1-brief.json"));
+    expect(urls).toHaveBeenCalledWith(expect.objectContaining({ type: "application/json" }));
+    fireEvent.click(within(card).getByRole("button", { name: /Import file/ }));
+    const image = card.querySelector('input[type="file"]');
+    if (!image) throw new Error("Missing artwork file picker.");
+    const buffer = new Uint8Array(f.picture);
+    const file = Object.assign(new File([buffer], "worker.png", { type: "image/png" }), {
+      arrayBuffer: async () => buffer.buffer,
+    });
+    fireEvent.change(image, { target: { files: [file] } });
+    const dialog = await screen.findByRole("dialog", { name: "Import worker.png" });
+    const map = { format: "irudd.trace-map.v1", regions: [{ id: "crest", method: "loft" }] };
+    const bytes = new TextEncoder().encode(JSON.stringify(map));
+    const mapFile = Object.assign(new File([bytes], "parts.json", { type: "application/json" }), {
+      arrayBuffer: async () => bytes.buffer,
+    });
+    fireEvent.change(within(dialog).getByLabelText("Trace map (optional)"), {
+      target: { files: [mapFile] },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Import artwork" }));
+    await waitFor(() => {
+      const submission = f.hostCall.mock.calls.find(([method]) => method === "art.submit")?.[1];
+      expect(submission).toMatchObject({
+        artId: "art-offline-1",
+        reply: { image: sha256Digest(buffer), traceMap: map },
+      });
+    });
+  } finally {
+    cleanup();
+    f.session.dispose();
+    download.mockRestore();
+    vi.unstubAllGlobals();
+  }
+}, 10_000);
+
 test("refine builds an ArtBrief with typed guide and marks and keeps the person's direction intact", async () => {
   const f = await fixture();
   try {
@@ -598,6 +721,134 @@ test("refine builds an ArtBrief with typed guide and marks and keeps the person'
     f.session.dispose();
   }
 });
+
+test("a refinement file picked by the person becomes a draft edit against its exported stamp", async () => {
+  const f = await fixture();
+  vi.spyOn(f.session, "isTrusted").mockReturnValue(true);
+  const read = f.proposals.importRefinement;
+  vi.spyOn(f.proposals, "importRefinement").mockImplementation((id, version, file, event) =>
+    read(
+      id,
+      version,
+      file,
+      new Proxy(event, {
+        get(target, property, receiver): unknown {
+          return property === "isTrusted" ? true : Reflect.get(target, property, receiver);
+        },
+      }),
+    ),
+  );
+  try {
+    render(<DraftControls />);
+    await f.press("Draft options", "setOpen", [true]);
+    const input = document.querySelector('#pending-draft input[type="file"][accept=".json"]');
+    if (!input) throw new Error("Missing refinement file input.");
+    const open = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "Import refinement" }));
+      expect(open).toHaveBeenCalledOnce();
+    } finally {
+      open.mockRestore();
+    }
+    const operations = [{ op: "part.set", part: "p-crest", set: { color: "#345744" } }];
+    const stamp = { documentId: "doc-example", revision: 3 };
+    const reply = {
+      ...stamp,
+      proposal: proposal.id,
+      version: proposal.version,
+      summary: "Darker crest",
+      operations,
+    };
+    const json = JSON.stringify(reply);
+    const file = Object.assign(new File([json], "refinement.json"), { text: async () => json });
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() => expect(f.commit).toHaveBeenCalledOnce());
+    expect(f.commit.mock.calls[0]).toEqual([
+      {
+        type: "proposal.refine",
+        proposal: proposal.id,
+        version: proposal.version,
+        summary: reply.summary,
+        content: { kind: "draft-ops", ops: operations },
+      },
+      "Import refinement",
+      stamp,
+      expect.any(Event),
+    ]);
+  } finally {
+    cleanup();
+    f.session.dispose();
+  }
+});
+
+test("painted-edit briefs send the redesign target and both garment coverage options", async () => {
+  const f = await fixture();
+  vi.stubGlobal(
+    "URL",
+    class extends URL {
+      static override createObjectURL() {
+        return "blob:artwork";
+      }
+      static override revokeObjectURL() {}
+    },
+  );
+  vi.spyOn(f.session, "isTrusted").mockReturnValue(true);
+  try {
+    f.store.set({ selection: "p-crest", artworkKind: "painted-part" });
+    render(<Artwork />);
+    const buffer = new Uint8Array(f.picture);
+    const picture = Object.assign(new File([buffer], "garment.png", { type: "image/png" }), {
+      arrayBuffer: async () => buffer.buffer,
+    });
+    for (const [mode, direction, coverage] of [
+      ["replace", "Reshape the crest", undefined],
+      ["wear", "Fit a hood", "closed"],
+      ["wear", "Fit an open mantle", "open"],
+    ] as const) {
+      await f.press("Painted edit", "setValue", [mode]);
+      fireEvent.input(screen.getByLabelText("Direction"), { target: { value: direction } });
+      fireEvent.click(screen.getByRole("button", { name: "Capture measured views" }));
+      await screen.findByRole("img", { name: "close-up" });
+      fireEvent.click(screen.getByRole("button", { name: "Prepare offline brief" }));
+      const label = await screen.findByText(direction, { selector: "article p" });
+      const card = label.closest("article");
+      if (!card) throw new Error("Missing painted-edit brief card.");
+      const request = f.hostCall.mock.calls
+        .filter(([method]) => method === "art.request")
+        .at(-1)?.[1];
+      expect(request).toMatchObject({
+        brief: { paintAction: mode, direction, parts: ["p-crest"] },
+      });
+      fireEvent.click(within(card).getByRole("button", { name: /Import file/ }));
+      const input = card.querySelector('input[type="file"]');
+      if (!input) throw new Error("Missing painted artwork file input.");
+      fireEvent.change(input, { target: { files: [picture] } });
+      const dialog = await screen.findByRole("dialog", { name: "Import garment.png" });
+      if (coverage === "open") {
+        fireEvent.click(within(dialog).getByRole("combobox", { name: "Garment coverage" }));
+        fireEvent.click(await screen.findByRole("option", { name: "Open garment" }));
+      } else if (coverage === "closed") {
+        expect(
+          within(dialog).getByRole("combobox", { name: "Garment coverage" }).textContent,
+        ).toContain("Continuous shell");
+      }
+      fireEvent.click(within(dialog).getByRole("button", { name: "Import artwork" }));
+      await waitFor(() =>
+        expect(screen.queryByRole("dialog", { name: "Import garment.png" })).toBeNull(),
+      );
+      const submission = f.hostCall.mock.calls
+        .filter(([method]) => method === "art.submit")
+        .at(-1)?.[1];
+      expect(submission).toMatchObject({
+        reply: { image: sha256Digest(buffer), ...(coverage ? { coverage } : {}) },
+      });
+    }
+  } finally {
+    cleanup();
+    f.session.dispose();
+    vi.unstubAllGlobals();
+  }
+}, 10_000);
 
 test("late steering snapshots cannot reverse reported, applied or closed states", () => {
   const row: SteeringMessage = {

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import {
   Select,
   SelectContent,
@@ -83,31 +84,42 @@ export function Timeline() {
   const activity = activityEntries(state.session?.activity).slice(-12);
   const draft = state.inspect?.proposals.find(({ status }) => status === "draft");
   return (
-    <div className="shell-timeline" aria-label="Workshop timeline" data-panel-interior>
+    <Toolbar className="shell-timeline" aria-label="Workshop timeline" data-panel-interior>
       <div className="shell-lane">
         <span className="shell-lane-name">Edits</span>
-        {history.map((item) => (
-          <ActionButton
-            tier={3}
-            className="timeline-mark"
-            key={item.revision}
-            data-author={item.author.kind === "agent" ? "agent" : "person"}
-            aria-label={`Show edit ${item.revision} for ${labelFor(item)}`}
-            onClick={(event) =>
-              void session.runEdit(
-                () => store.set({ historyFocus: { revision: item.revision } }),
-                { event: event.nativeEvent },
-                false,
-              )
-            }
-          />
-        ))}
+        {history.map((item) =>
+          item.kind === "create" ? (
+            <span
+              className="timeline-mark"
+              key={item.revision}
+              data-author={item.author.kind === "agent" ? "agent" : "person"}
+              title={`Revision ${item.revision} · ${labelFor(item)}`}
+            />
+          ) : (
+            <ActionButton
+              render={<ToolbarButton />}
+              tier={3}
+              className="timeline-mark"
+              key={item.revision}
+              data-author={item.author.kind === "agent" ? "agent" : "person"}
+              aria-label={`Show edit ${item.revision} for ${labelFor(item)}`}
+              onClick={(event) =>
+                void session.runEdit(
+                  () => store.set({ historyFocus: { revision: item.revision } }),
+                  { event: event.nativeEvent },
+                  false,
+                )
+              }
+            />
+          ),
+        )}
         {draft && <span data-state="draft" title={draft.summary} />}
       </div>
       <div className="shell-lane">
         <span className="shell-lane-name">Agent</span>
         {activity.map((item) => (
           <ActionButton
+            render={<ToolbarButton />}
             tier={3}
             className="timeline-mark"
             key={activityKey(item)}
@@ -125,7 +137,7 @@ export function Timeline() {
           />
         ))}
       </div>
-    </div>
+    </Toolbar>
   );
 }
 

@@ -156,13 +156,22 @@ test("capture reads report a scene fallback and stop on cancellation", async () 
   const compose = vi.fn(async () => null);
   const scene = vi.fn(async () => new Uint8Array([1, 2, 3]));
   try {
+    store.set({
+      banner: { kind: "error", message: "Move cancelled.", details: ["The revision changed."] },
+    });
     read();
     await waitFor(() =>
       expect(responses.at(-1)).toMatchObject({
-        outcome: { ok: true, value: { imageError: "No viewport: Start stage" } },
+        outcome: {
+          ok: true,
+          value: {
+            imageError: "No viewport: Start stage",
+            view: { error: "Move cancelled.\nThe revision changed." },
+          },
+        },
       }),
     );
-    store.set({ stage: "refine", libraryOpen: true });
+    store.set({ stage: "refine", libraryOpen: true, banner: null });
     read();
     await waitFor(() =>
       expect(responses.at(-1)).toMatchObject({
@@ -441,7 +450,7 @@ test("an accepted confirmation reply survives the request deadline and SDK timeo
   }
 });
 
-test("taking control before approving does not let a synthetic legacy panel edit impersonate the person", async () => {
+test("taking control before approving does not let a synthetic edit impersonate the person", async () => {
   vi.useFakeTimers();
   const { session, store, start, responses, personEvent, confirm, humanCommit } =
     await sessionFixture();
@@ -452,7 +461,9 @@ test("taking control before approving does not let a synthetic legacy panel edit
         data-agent-confirm="Proceed?"
         onClick={() => {
           attempted();
-          void session.commitLegacy({ type: "policy.set", agentDirectEdit: true }, "Agent policy");
+          void session.runEdit((commit) => commit({ type: "edit", ops: [] }, "Synthetic edit"), {
+            event: new Event("click"),
+          });
           void session.runEdit((commit) => commit({ type: "edit", ops: [] }, "Trusted edit"), {
             event: personEvent("click"),
           });

@@ -1,6 +1,8 @@
 import {
+  currentCharacter,
+  pickCharacter,
+  characterChoices,
   camera,
-  characterPicker,
   partItem,
   partItems,
   selectedPartItem,
@@ -29,7 +31,7 @@ export async function verifyShapes(
 ) {
   mkdirSync(directory, { recursive: true });
   console.log("Shape GPU", await hardwareRenderer(page));
-  const original = await characterPicker(page).inputValue(),
+  const original = await currentCharacter(page),
     shape = page.getByRole("complementary", { name: "Inspector" }),
     stage = page.locator("#viewport");
   const shots: { name: string; image: string }[] = [];
@@ -62,18 +64,20 @@ export async function verifyShapes(
     revision++;
     await ready();
     assert.equal(
-      await page.locator("#banner.error:not([hidden])").count(),
+      await page.locator("[data-workshop-banner=error]:not([hidden])").count(),
       0,
-      await page.locator("#banner").innerText(),
+      await page.locator("[data-workshop-banner]").innerText(),
     );
   }
   async function fresh(value: string) {
-    const old = await characterPicker(page).inputValue();
+    const old = await currentCharacter(page);
     if (value === "human-adult/preset/seed-491") await createHuman(page, 491);
     else await openExample(page, value);
     await page.waitForFunction(
       (id) =>
-        document.querySelector<HTMLSelectElement>('select[aria-label="Character"]')?.value !== id,
+        document
+          .querySelector("[data-current-character]")
+          ?.getAttribute("data-current-character") !== id,
       old,
     );
     revision = 1;
@@ -103,10 +107,19 @@ export async function verifyShapes(
     await page.mouse.up();
   }
   async function handle(kind: string) {
-    const node = page.getByRole("button", { name: kind + " point 2", exact: true }),
-      b = await node.boundingBox();
-    assert.ok(b);
-    await edit(() => drag(b.x + b.width / 2, b.y + b.height / 2, 17, -12));
+    const controls = page.getByRole("button", { name: new RegExp(`^${kind} point \\d+$`) });
+    await controls.first().waitFor();
+    const point = await controls.evaluateAll((nodes) => {
+      for (const node of nodes) {
+        const box = node.getBoundingClientRect();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        if (box.width && box.height && document.elementFromPoint(x, y) === node) return { x, y };
+      }
+      return null;
+    });
+    assert.ok(point, `${kind} must have an unobstructed point`);
+    await edit(() => drag(point.x, point.y, 17, -12));
   }
   await fresh("human-adult/preset/seed-491");
   await tab(page, "Wear");
@@ -209,7 +222,7 @@ export async function verifyShapes(
   await edit(() => redo(page));
   assert.equal(await partItems(page).count(), platedCount);
   await selectPart(carrierId);
-  const source = await characterPicker(page).inputValue(),
+  const source = await currentCharacter(page),
     part = await selectedPartItem(page).getAttribute("data-part-id");
   assert.ok(part);
   const donorPart = await partItem(page, part).getAttribute("aria-label");
@@ -234,8 +247,9 @@ export async function verifyShapes(
   await fresh("figure-42");
   await selectPart("p-head");
   await press(page, "Focus view");
+  await section(page, "Build parts");
   await section(page, "Graft");
-  const sourceName = await characterPicker(page).locator(`option[value="${source}"]`).textContent();
+  const sourceName = (await characterChoices(page)).find(({ id }) => id === source)?.label;
   assert.ok(sourceName);
   const donorLabel = sourceName.replace(/\s+·\s+r\d+$/, "").trim();
   await press(page, "Show graft sources");
@@ -244,7 +258,7 @@ export async function verifyShapes(
   await pair("64-graft", () => edit(() => action("Graft branch")));
   await save("Grafted figure", revision);
   await contactSheet(page, directory, shots);
-  await characterPicker(page).selectOption(original);
+  await pickCharacter(page, original);
   await page.waitForFunction(
     () =>
       !document.querySelector("#viewport")?.hasAttribute("inert") &&

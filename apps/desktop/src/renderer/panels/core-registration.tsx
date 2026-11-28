@@ -11,7 +11,6 @@ import { Launchpad } from "./core-start.js";
 import {
   Outliner,
   PartBuild,
-  PartIdentity,
   PartNudge,
   PartTransform,
   useCorePartCommands,
@@ -62,7 +61,7 @@ function ToolOptions() {
   );
 }
 
-function DraftDrawOptions() {
+export function DraftDrawOptions() {
   const { editor, state, session, registry, store } = useWorkshopWindow();
   const settings = editor?.coreChoices;
   useSyncExternalStore(settings?.subscribe ?? subscribeNone, settings?.read ?? zero);
@@ -120,6 +119,19 @@ export function LookDirection() {
   );
 }
 
+function BuildParts() {
+  const { state } = useWorkshopWindow();
+  return (
+    <>
+      <PartBuild />
+      <details open={state.inspectorSection?.item === "graft" || undefined}>
+        <summary>Graft</summary>
+        <ShapeSection name="Graft a saved part" />
+      </details>
+    </>
+  );
+}
+
 const selectedPart = (state: WindowState) =>
   state.document?.parts.find(({ id }) => id === state.selection);
 const hasSelection = (state: WindowState) => !!selectedPart(state);
@@ -133,27 +145,11 @@ const panels: readonly PanelRegistration[] = [
   { id: "core-tool", slot: "tool", component: ToolOptions },
   { id: "core-transport", slot: "transport", component: MotionTransport },
   {
-    id: "core-shuffle",
-    visible: (state) => !!state.document && !!generatedCreature(state.document),
-    tab: "body",
-    title: "Shuffle",
-    tier: 3,
-    component: DraftDrawOptions,
-  },
-  {
     id: "core-scale",
     tab: "scale",
     title: "World scale",
     tier: 2,
     component: () => <ShapeSection name="World scale" />,
-  },
-  {
-    id: "core-identity",
-    visible: hasSelection,
-    tab: "part",
-    title: "Part",
-    tier: 2,
-    component: PartIdentity,
   },
   {
     id: "part-transform",
@@ -165,21 +161,13 @@ const panels: readonly PanelRegistration[] = [
   },
   {
     id: "part-nudge-fields",
-    visible: hasSelection,
+    visible: (state) => hasSelection(state) && state.inspectorSection?.id === "part-nudge-fields",
     tab: "part",
     title: "Nudge",
     tier: 3,
     component: PartNudge,
   },
-  { id: "part-build", tab: "part", title: "Build parts", tier: 3, component: PartBuild },
-  {
-    id: "part-graft",
-    visible: hasSelection,
-    tab: "part",
-    title: "Graft",
-    tier: 3,
-    component: () => <ShapeSection name="Graft a saved part" />,
-  },
+  { id: "part-build", tab: "part", title: "Build parts", tier: 3, component: BuildParts },
   {
     id: "part-shape",
     tab: "part",
@@ -191,7 +179,11 @@ const panels: readonly PanelRegistration[] = [
     id: "part-plates",
     visible: (state) => {
       const part = selectedPart(state);
-      return !!part && !!(figurePlateSite.read(part.features) || figureSweep.read(part.features));
+      return (
+        !!part &&
+        !/\bwing\b/i.test(part.label) &&
+        !!(figurePlateSite.read(part.features) || figureSweep.read(part.features))
+      );
     },
     tab: "part",
     title: "Spine plates",
@@ -202,7 +194,7 @@ const panels: readonly PanelRegistration[] = [
     id: "part-fit",
     visible: (state) => {
       const part = selectedPart(state);
-      if (!part) return false;
+      if (!part || /\bwing\b/i.test(part.label)) return false;
       const built = viewPart(part);
       return !!(
         built.hand ||
@@ -240,7 +232,7 @@ const panels: readonly PanelRegistration[] = [
     component: () => <SurfacePanel group="hair" />,
   },
   { id: "core-trace", tab: "refs", title: "Trace", tier: 3, component: TraceTools },
-  { id: "core-clips", tab: "motion", title: "Clips", tier: 2, component: MotionClips },
+  { id: "core-clips", tab: "motion", title: "Clips and playback", tier: 3, component: MotionClips },
   { id: "core-joints", tab: "pose", title: "Joint and guide", tier: 2, component: PoseJoints },
   { id: "core-save-pose", tab: "pose", title: "Save named pose", tier: 3, component: SavePose },
   { id: "core-arms", tab: "pose", title: "Arms", tier: 3, component: PoseArms },
@@ -293,7 +285,12 @@ export const corePanelCommands: readonly SelectionCommand[] = [
     exposure: "look",
     unavailable: ({ state }) => (state.stage === "test" ? undefined : "Open Test first."),
     run: ({ editor, store }) => {
-      store.set({ tab: "pose" });
+      store.set({
+        tab: "pose",
+        inspectorOpen: true,
+        outlinerOpen: false,
+        status: label + " selected. Pick a limb joint in the viewport.",
+      });
       editor?.motion.tool(tool);
     },
   })),

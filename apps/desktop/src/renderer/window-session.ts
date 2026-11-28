@@ -168,6 +168,9 @@ export function createWindowSession(
     const selected = state.inspect;
     const editing = state.stage !== "start" && !state.libraryOpen;
     return {
+      ...(state.banner?.kind === "error"
+        ? { error: [state.banner.message, ...state.banner.details].join("\n").slice(0, 2000) }
+        : {}),
       stamp:
         selected?.document && selected.documentId === state.documentId
           ? { documentId: selected.documentId, revision: selected.revision }
@@ -766,15 +769,6 @@ export function createWindowSession(
       const partId = store.read().selection;
       store.set({ agentCue: { actor: act.job.actor, text, ...(partId ? { partId } : {}) } });
       return act.signal;
-    },
-    async commitLegacy(...args: Parameters<DocumentCommit>) {
-      if (acting) {
-        store.set({
-          status: "Character edits from an agent step must go through the shared session.",
-        });
-        return false;
-      }
-      return (await personCommit?.(...args)) ?? false;
     },
     async runViewportAction(
       action: (context: {

@@ -87,7 +87,7 @@ export function performViewportAction(
       }
       async function command(id: string, display?: DisplayMode) {
         const entry = registry.read().find((item) => item.id === id);
-        if (!entry || entry.exposure !== "look" || entry.legacy)
+        if (!entry || entry.exposure !== "look" || entry.featureHome)
           throw new Error("That viewport command is unavailable.");
         const runtime = {
           ...context,

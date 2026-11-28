@@ -1,5 +1,6 @@
 "use client";
 
+import { generatedCreature } from "@irudd/character/creature";
 import {
   useLayoutEffect,
   useEffect,
@@ -263,6 +264,14 @@ export function WorkshopViewport({
           restoreShading();
         }}
       />
+      {showing &&
+        state.stage === "draft" &&
+        state.document &&
+        generatedCreature(state.document) && (
+          <span className="shell-handle-help">
+            <kbd>H</kbd> · handles
+          </span>
+        )}
       {showing && <div className="shell-view-finish" key={state.stage} aria-hidden="true" />}
       <div className="shell-hud" hidden={!showing}>
         <div className="shell-crumb">

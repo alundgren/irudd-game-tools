@@ -2,16 +2,44 @@ import { useEffect, useState } from "react";
 import type { ReviewPreset } from "@irudd/workshop/wire";
 import { ActionButton, SwitchField } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { Choice } from "./choice.js";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control";
 import { failure } from "./context.js";
 import { artifactBytes, outfitCount } from "./export-files.js";
 
 export const presets = [
   { value: "clay", label: "Clay" },
-  { value: "full", label: "Full" },
+  { value: "full", label: "Colour" },
   { value: "game", label: "Game" },
   { value: "portrait", label: "Portrait" },
 ] as const;
+
+export function ExportPreset() {
+  const { state, store, session } = useWorkshopWindow();
+  return (
+    <SegmentedControl<ReviewPreset>
+      aria-label="Export preset"
+      value={state.exportOptions.preset}
+      onValueChange={(preset, details) => {
+        if (details.source !== "agent" && !session.isTrusted(details.event)) {
+          details.cancel();
+          return;
+        }
+        if (preset) store.set({ exportOptions: { ...store.read().exportOptions, preset } });
+      }}
+    >
+      <SegmentedControlIndicator />
+      {presets.map(({ value, label }) => (
+        <SegmentedControlItem key={value} value={value}>
+          {label}
+        </SegmentedControlItem>
+      ))}
+    </SegmentedControl>
+  );
+}
 
 export function ExportSettings() {
   const { state } = useWorkshopWindow();
@@ -75,13 +103,6 @@ function ExportOptions() {
 
   return (
     <div id="export-options" className="collab-fields">
-      <Choice<ReviewPreset>
-        id="export-preset"
-        label="Export preset"
-        items={presets}
-        value={exportOptions.preset}
-        onChange={(preset) => update({ preset })}
-      />
       <SwitchField
         id="export-motion"
         label="Include skeleton and motion in exports"

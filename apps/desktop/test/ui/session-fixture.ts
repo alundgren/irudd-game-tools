@@ -8,7 +8,7 @@ import {
   type SessionResponse,
   type SessionState,
 } from "@irudd/workshop/wire";
-import { createWindowSession } from "../../src/renderer/window-session.js";
+import { createWindowSession, type DocumentCommit } from "../../src/renderer/window-session.js";
 import { createWindowStore } from "../../src/renderer/window-state.js";
 
 export async function sessionFixture(document?: CharacterDocument) {
@@ -88,7 +88,7 @@ export async function sessionFixture(document?: CharacterDocument) {
     store,
     (event) => personEvents.has(event),
   );
-  const humanCommit = vi.fn(async () => true);
+  const humanCommit = vi.fn<DocumentCommit>(async () => true);
   session.setPersonCommit(humanCommit);
   await session.connect();
   const start = (
@@ -109,8 +109,8 @@ export async function sessionFixture(document?: CharacterDocument) {
     return job;
   };
 
-  const personEvent = (type: string) => {
-    const input = new Event(type, { bubbles: true });
+  const personEvent = (event: string | Event) => {
+    const input = typeof event === "string" ? new Event(event, { bubbles: true }) : event;
     personEvents.add(input);
     return input;
   };

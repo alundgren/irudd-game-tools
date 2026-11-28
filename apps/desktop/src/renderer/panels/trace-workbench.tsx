@@ -1,7 +1,7 @@
 import { useCoreEdit } from "./core-edit.js";
 import { useActInput } from "../act-field.js";
 import { useEffect, useRef, useState } from "react";
-import { bundledAsset, bundledAssets, bundledEntry } from "@irudd/character";
+import { bundledAsset, bundledAssets, bundledEntry, type Mark } from "@irudd/character";
 import { traceFitOperations } from "@irudd/character/art-fit";
 import {
   attachManualRegion,
@@ -38,7 +38,7 @@ import { ActionButton, SwitchField, TextField } from "../ui/controls.js";
 import { ChoiceField, NumberField } from "./core-fields.js";
 import { importTurnaround, quadrants } from "./sheet-tools.js";
 import { agentTraceMap } from "./trace-agent.js";
-import { traceGuides } from "./trace-guides.js";
+import { TraceGuides, type TraceOutlines } from "./trace-guides.js";
 
 const techniques = [
   { value: "loft", label: "Rounded loft" },
@@ -139,11 +139,13 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
   }>();
   const [status, setStatus] = useState("");
   const [building, setBuilding] = useState(false);
-  const gui = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController>(null);
-  const panels = useRef<SheetPanels | undefined>(undefined);
-  const method = useRef<Technique>(technique);
-  const guides = useRef<ReturnType<typeof traceGuides> | null>(null);
+  const [outlines, setOutlines] = useState<TraceOutlines>([[], []]);
+  const [activeView, setActiveView] = useState<0 | 1>(0);
+  const [outlineSource, setOutlineSource] = useState<{
+    technique: Technique;
+    sheet: ReturnType<typeof quadrants> | undefined;
+  }>({ technique, sheet: undefined });
   const active = technique === "agent" || technique === "map" || technique === "biped";
   const sources = new Map<Digest, AssetEntry>(
     bundledAssets
@@ -171,25 +173,7 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
     doc?.parts.filter(({ paint }) => paint && paint.atlas !== asset?.digest) ?? [];
   const repaintTargets = repaintable.flatMap(({ id }) => (targets.includes(id) ? [id] : []));
 
-  useEffect(() => {
-    if (!gui.current) return;
-    const marks = traceGuides(
-      () => panels.current,
-      () => method.current,
-    );
-    guides.current = marks;
-    gui.current.append(marks.node);
-    return () => {
-      request.current?.abort();
-      marks.node.remove();
-      guides.current = null;
-    };
-  }, []);
-
-  useEffect(() => {
-    method.current = technique;
-    guides.current?.clear();
-  }, [technique]);
+  useEffect(() => () => request.current?.abort(), []);
 
   useEffect(() => {
     if (!ctx || mode === "reuse") return;
@@ -217,13 +201,14 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
     loaded && loaded.source === (digest ?? "imported") && loaded.uploaded === uploaded
       ? loaded.views
       : undefined;
+  if (outlineSource.technique !== technique || outlineSource.sheet !== sheet) {
+    setOutlineSource({ technique, sheet });
+    setOutlines([[], []]);
+    setActiveView(0);
+  }
   useEffect(() => {
     if (!ctx || mode === "reuse") return;
     let current = true;
-    panels.current = undefined;
-    guides.current?.clear();
-    if (guides.current)
-      guides.current.front.canvas.hidden = guides.current.side.canvas.hidden = true;
     async function load() {
       if (!ctx) return;
       const bundle = digest && bundledAsset(digest);
@@ -242,9 +227,6 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
       try {
         if (!current) return;
         const next = quadrants(image);
-        panels.current = [next[0].panel, next[1].panel, next[2].panel, next[3].panel];
-        guides.current?.front.set(next[0].canvas, next[0].canvas.width, next[0].canvas.height);
-        guides.current?.side.set(next[1].canvas, next[1].canvas.width, next[1].canvas.height);
         setLoaded({ source: digest ?? "imported", uploaded, views: next });
         setStatus("");
       } finally {
@@ -291,10 +273,14 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
           if ((await commit({ type: "edit", summary, ops }, summary)) && !agentStep) close();
           return;
         }
-        const marks = guides.current;
-        const images = panels.current;
-        if (!marks || !images) throw new Error("Choose a loaded turnaround sheet.");
-        const outline = [[...marks.front.marks], [...marks.side.marks]] as const;
+        if (!sheet) throw new Error("Choose a loaded turnaround sheet.");
+        const images: SheetPanels = [
+          sheet[0].panel,
+          sheet[1].panel,
+          sheet[2].panel,
+          sheet[3].panel,
+        ];
+        const outline = outlines;
         if (doc && part && (technique === "face" || technique === "depth")) {
           const a = outline[0][0],
             b = outline[1][0];
@@ -331,14 +317,15 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
         );
         if (active) {
           if (technique === "map" && !partMap) throw new Error("Import a part map first.");
+          const recipe = technique === "biped" ? undefined : partMap;
           const result = fittedPaintOperations(
             doc ?? traced,
             "whole",
             undefined,
             atlas,
             images,
-            partMap?.height ?? height,
-            partMap?.regions ?? [],
+            recipe?.height ?? height,
+            recipe?.regions ?? [],
             "open",
             [],
             undefined,
@@ -587,10 +574,39 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
                   ? "Mark matching centres from root to tip in each view."
                   : "Mark the same region in front and profile. An empty outline uses the full silhouette."}
           </p>
-          <div ref={gui} />
+          <TraceGuides
+            sheet={sheet}
+            technique={technique}
+            outlines={outlines}
+            onMark={(view, mark: Mark) => {
+              const [front, side] = outlines;
+              if (
+                outlines[view].length >= 96 ||
+                (technique === "face" && (view !== 0 || front.length >= 5)) ||
+                (technique === "depth" &&
+                  (view === 0 ? front.length > 0 : front.length !== 1 || side.length > 0))
+              )
+                return;
+              setActiveView(view);
+              setOutlines(view === 0 ? [[...front, mark], side] : [front, [...side, mark]]);
+            }}
+          />
           <div className="core-trace-buttons">
-            <ActionButton onClick={() => guides.current?.undo()}>Undo point</ActionButton>
-            <ActionButton onClick={() => guides.current?.clear()}>Clear outlines</ActionButton>
+            <ActionButton
+              onClick={() => {
+                const [front, side] = outlines;
+                const view =
+                  technique === "depth"
+                    ? Number(side.length > 0)
+                    : technique === "face"
+                      ? 0
+                      : activeView;
+                setOutlines(view === 0 ? [front.slice(0, -1), side] : [front, side.slice(0, -1)]);
+              }}
+            >
+              Undo point
+            </ActionButton>
+            <ActionButton onClick={() => setOutlines([[], []])}>Clear outlines</ActionButton>
           </div>
         </>
       )}

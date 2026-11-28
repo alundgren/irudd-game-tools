@@ -16,7 +16,7 @@ The viewport is the hero, and everything else is arranged by how big a decision 
 | Inspector | 364 px, resizable 320–480, collapsible with I | yes, except on the Start launchpad | Header for the selection or character, stage tabs, sections |
 | Console | 60 px tall under the viewport | yes | Timeline with Edits and Agent lanes, and the agent prompt, which opens into the chat drawer |
 
-The outliner is a drawer on the tool rail. It is pinned open in Refine and closed elsewhere. The chat drawer opens up from the prompt over the right of the viewport and closes with Escape.
+The outliner is a drawer on the tool rail. In Refine it opens when no part is selected. Press O to open it with a selection. Below 1280 px, it shares the overlay position with the inspector. The chat drawer opens up from the prompt over the right of the viewport and closes with Escape.
 
 While a sculpt tool (Pull, Draw, Place, Mark or Cage) is active, the inspector pins a **Tool** section above the stage tabs with that tool's options, such as reach, mirroring, drag direction, appendage kind or branch placement. It closes when you return to Select. Tool options never sit in the viewport, so the character stays clear while you sculpt.
 
@@ -27,14 +27,14 @@ While a sculpt tool (Pull, Draw, Place, Mark or Cage) is active, the inspector p
 | # | Stage | Question it answers | Default view | Action deck (tier 1) |
 | --- | --- | --- | --- | --- |
 | 1 | Start | What am I making? | Launchpad replaces the viewport | New creature · New human · Figure or hybrid → Create |
-| 2 | Draft | Is the big shape right? | Clay, body-plan handles, world-scale ruler | Shuffle body (split: scope) · Draw variation · Limbs (split: kind) |
-| 3 | Refine | Are the parts, surface and clothes right? | Studio colour, outliner pinned, selection chip | Generate coat (creature) or Try new look (human) · Request artwork |
+| 2 | Draft | Is the big shape right? | Clay, contextual body-plan handles, world-scale ruler | Shuffle body (split: scope) · Draw variation · Limbs (split: kind) |
+| 3 | Refine | Are the parts, surface and clothes right? | Studio colour, selection chip, outliner when unselected | Generate coat (creature) or Try new look (human) · Request artwork |
 | 4 | Test | Does it move and read? | Studio colour, joints, motion trails, silhouette turnaround | Transport bar: Play, clip, scrub, loop, speed, Player |
 | 5 | Export | Is it ready to ship? | Export bay: turntable, inspection renders, budget meters | Export GLB with preset · Save character |
 
 ### Stages set emphasis. They are not modes.
 
-A stage decides four things: which moves the action deck shows, which inspector tabs and sections open first, which viewport overlays are on by default (handles, joints, trails, ruler), and whether the outliner is pinned. A stage never removes a capability. You can rotate a joint in Draft or paint markings in Test through the selection chip, the inspector's **All** tab or the palette.
+A stage decides four things: which moves the action deck shows, which inspector tabs and sections open first, which viewport overlays are on by default (handles, joints, trails, ruler), and when the outliner opens. A stage never removes a capability. You can rotate a joint in Draft or paint markings in Test through the selection chip, the inspector's **All** tab or the palette.
 
 Why emphasis rather than modes:
 
@@ -81,7 +81,7 @@ Rules:
 | Always visible | Contextual (appears with its trigger) | On demand (only when asked) |
 | --- | --- | --- |
 | Stage rail, character switcher, presence chips, Undo and Redo | Selection chip: appears with any selection, positioned beside the part's screen bounds, and moves away from the agent's pins | Command palette (Ctrl+K) |
-| Tool rail | Handles: Draft, or H; joints: Test, or J; trails: Test; wrist and limb-tip targets: Test, while Guide wrist or Guide limb tip is on | Outliner drawer outside Refine (O) |
+| Tool rail | Handles: body hover or open Body plan in Draft, or H; joints: Test, or J; trails: Test; wrist and limb-tip targets: Test, while Guide wrist or Guide limb tip is on | Outliner drawer outside Refine (O) |
 | Viewport view toolbar: shading, camera (Front, Portrait, Side, Back, Three-quarter), focus, and scale in Draft | Draft bar and amber ghost: while a draft is pending. It replaces the action deck | Chat drawer (/ or a click on the prompt) |
 | Action deck, or transport bar in Test | Pins and agent pointer: while the agent is pointing | Portrait workbench, Fitting room, Trace workbench (dialogs) |
 | Inspector header and the stage tabs | Inspector sections that depend on the part kind (Hand, Plates, Spine plates, Cage, Garment) | Drill-ins: decks editor, garment cut, tailored layer, limb group, plate field, graft source |
@@ -127,7 +127,7 @@ Every panel and control group in today's `index.html` and its panel modules, and
 | Viewport toolbar: Select, Move, Rotate, Scale | Tool rail (Q, G, R, S) | Any stage | T2 |
 | Viewport toolbar: Undo, Redo | Top bar right (Ctrl+Z, Ctrl+Shift+Z). Yours only | Any stage | T2 |
 | Viewport toolbar: export preset, All outfits, Export GLB | Export bay: preset segmented control beside the EXPORT GLB action | Export | T1 |
-| Outliner | Outliner drawer on the tool rail (O); pinned by default in Refine | Refine | T3 |
+| Outliner | Outliner drawer on the tool rail (O); opens by default in Refine without a selection | Refine | T3 |
 | Properties (name, parent, colour, agent policy, small reroll) | Inspector › Part header and Nudge section; agent policy moves to the presence menu (yours only) | Refine | T2 |
 | Reference studies (studies, example forms, original scan link, rigged torso comparison) | Start launchpad › Starters and studies; each study card's ⋯ menu has View the original scan and Compare with a rigged reference | Start | T2 |
 | Portraits and references | Inspector › Refs lens › Portrait and Fit to reference; marking opens the Portrait workbench dialog | Refine | T3 |
@@ -168,7 +168,7 @@ Every panel and control group in today's `index.html` and its panel modules, and
 | 7 | Sculpt by pulling the surface | Tool rail › Pull (P); Sculpt skin (Shift+P) for connected adult regions (see 7a–7b) | Refine |
 | 8 | Draw an appendage or place a branch | Tool rail › Draw (D) and Place (A), options in the Tool section (see 8a–8b) | Refine |
 | 9 | Protect parts during AI edits | Selection chip › Keep shape lock; lock column in the outliner | Any stage |
-| 10 | Frame the selection or whole character | Viewport HUD › Focus (F), Escape clears | Any stage |
+| 10 | Frame the selection or whole character | Viewport HUD › Focus view (F), Escape clears | Any stage |
 | 11 | Outfit versus base shape | Refine › Wear header toggle; Shift+B | Refine |
 | 12 | Try a new outfit and hairstyle; preference | TRY NEW LOOK action (human) with lean menu | Refine |
 | 13 | Skin tone, eye colour, facial detail | Refine › Face › Appearance | Refine |
@@ -179,7 +179,7 @@ Every panel and control group in today's `index.html` and its panel modules, and
 | 18 | Freckles, scars, moles | Refine › Face › Face marks | Refine |
 | 19 | Portrait on an adult's own head | Refine › Refs › Portrait → Portrait workbench | Refine |
 | 20 | Mount wings on an adult; plan wings on a creature | + LIMBS action menu › Adult wings or Wings; creature wing membrane, ribs and colours in Body plan › Wings (see 20a) | Draft |
-| 21 | Body plan drag handles | The Viewport shows handles on the spine frame and limb sockets by default in Draft. H toggles them in any editing stage. See 21a and Inspector › Body plan | Draft |
+| 21 | Body plan drag handles | In Draft, hover the body or open Body plan to show handles on the spine frame and limb sockets. H toggles them in any editing stage. See 21a and Inspector › Body plan | Draft |
 | 22 | Shuffle a chosen part of a creature, rebuilt by the plan builder | SHUFFLE scope menu; selection chip › Shuffle region | Draft |
 | 23 | Creature coat and markings | Refine › Surface › Coat; GENERATE COAT action (see 23a) | Refine |
 | 24 | Match a face to portrait landmarks | Portrait workbench › Landmarks | Refine |
@@ -327,7 +327,7 @@ Each renderer file added since 4660b25 goes to the plan item that owns its home 
 | View | F focus selection or whole character · Escape clear selection or close the top popover · V cycle Studio, Clay, Silhouette · hold Shift+V silhouette peek · 1 front · 2 side · 3 back · 4 three-quarter · 5 portrait · H handles · J joints · O outliner · I inspector |
 | Selection | Shift+D duplicate branch · Ctrl+M mirror · Delete remove (undoable) · L keep shape lock · Shift+F10 or the Menu key opens the selection chip menu |
 | Moves | Ctrl+R shuffle (with the current scope) · Ctrl+D draw variation · Ctrl+G generate coat · Space play or pause · , and . step a frame · Ctrl+Shift+R review renders |
-| Handles and guides | Tab moves between body plan handles · arrow keys nudge the focused handle (Shift for larger steps) · Escape cancels a drag in progress · in Test, W guide wrist · T guide limb tip |
+| Handles and guides | Tab enters the handle set and Alt+Left or Alt+Right moves between handles · arrow keys nudge the focused handle (Shift for larger steps) · Escape cancels a drag in progress · in Test, W guide wrist · T guide limb tip |
 | Draft | hold B compare with the current shape · Ctrl+Enter accept (yours only) · / adjust (opens the prompt with the draft attached) · Ctrl+Backspace discard |
 | Launchpad | C creature · H human · F figure or hybrid · Enter create |
 
@@ -430,7 +430,7 @@ Nothing is smaller than 11 px. Line height is 1.35 for controls and 1.5 for pros
 
 Rules: at most one decorative animation at a time. Nothing decorative loops, except the presence pulse while an agent is actively working and the prompt cursor while the prompt has focus. Never animate layout while you drag. No animation delays a response to your input.
 
-`prefers-reduced-motion: reduce` turns off the scan sweep, glitch, pulse and ink wipes; panels appear at once. Agent camera moves become cuts with a 120 ms crossfade, and the presence pulse becomes a static ring. Hatching stays, because it carries meaning.
+`prefers-reduced-motion: reduce` turns off the scan sweep, glitch, pulse and ink wipes; panels appear at once. Agent camera moves become cuts with a short crossfade, and the presence pulse becomes a static ring. Hatching stays, because it carries meaning.
 
 Use `data-workshop-motion="camera-crossfade"` on the camera overlay for the reduced-motion crossfade.
 
@@ -444,14 +444,14 @@ The renderer CSP is `style-src 'self'`, so markup carries no `style` attributes.
 
 Run `pnpm --filter @irudd/desktop test:ui` during control edits. It checks accessible names, agent actions and cancellation, and loads the theme through Vite. Before merging changes to shared styles, fonts or the renderer CSP, run `pnpm --filter @irudd/desktop build` and `pnpm --filter @irudd/desktop qa:design-system`. The Electron gate uses the built window's CSP to verify local fonts, keyboard interaction, reduced motion and a rendered frame. `pnpm check:bundles` also checks the built CSP. [Font sources and notices](../licenses/workshop-fonts.md).
 
-## 10. Open questions for you
+## 10. Integration decisions
 
-1. **Partial accept.** Should you be able to accept some changes in a draft and discard others? The inspector diff could support per-row checkboxes.
-2. **Export as a file action.** Writing a GLB to the library counts as files and is yours only in this proposal. Should the agent still be able to run the game inspection renders by itself?
-3. **Implicit stage moves.** Is moving from Start to Draft after creating a character welcome? Should opening an exported character land in Refine, or always in the stage you last used?
-4. **Agent-suggested stages.** Is the magenta rail dot plus a clickable suggestion chip enough, or would you like the agent to be able to switch stages after you allow it once?
-5. **Library placement.** A view under Export (proposed), or its own window you can keep open on a second screen next to the workshop?
-6. **Type and brand.** Is Bungee for moves and stage names the right voice? Would you rather have a custom logotype with a quieter display face?
-7. **Smaller screens.** What is the smallest window you work in? Below 1280 px the inspector overlays the viewport; below 1024 px the console would merge into one row.
-8. **Human and creature tabs.** Is it acceptable that Draft shows **Body plan** for creatures and **Body** for adults and hybrids, or should both use one tab name?
-9. **Dark only.** Is a dark-only theme fine, or do you need a light theme for daylight work or print checks?
+1. Accept or discard the entire draft. Use **Adjust** to request a smaller draft.
+2. The person writes GLBs and inspection files. The agent may run game inspection and read the resulting review.
+3. Creating a character advances from Start to Draft. Opening a character restores its saved stage preference when available.
+4. The agent suggests a stage through presence. The person chooses when to switch.
+5. Library stays under Export and is accessible from Test or Ctrl+L.
+6. Bungee remains the display face, with Barlow for UI text and JetBrains Mono for values.
+7. Use the existing responsive breakpoint below 1280 px for the overlay inspector, and the compact console near 1024 px. The 1440 × 900 gate measures the full layout.
+8. Keep **Body plan** for creatures and **Body** for adults.
+9. Keep the dark theme.

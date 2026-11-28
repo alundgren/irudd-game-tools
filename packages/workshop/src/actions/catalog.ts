@@ -245,13 +245,18 @@ export const actions = {
     summary: "Read the current character.",
     mcp: true,
     cliArgs: "<doc-id>",
+    cliDescription: "Read the current character, including sculpt and mesh data.",
     title: "Read a document",
     description:
-      "Read the head revision, policy, parts tree and generator parameters. Use its revision as the base for changes. Pass detail: full for the complete character including sculpt and mesh data.",
+      "Read the head revision, policy, parts tree and generator parameters. Use its revision as the base for changes. Pass partId for one part's complete data. Full character detail can exceed client output limits. Use partId to read only the part you need.",
     input: Schema.Struct({
       documentId,
       detail: Schema.optionalKey(Schema.Literals(["summary", "full"])).annotate({
-        description: "Defaults to summary. Use full for the complete character.",
+        description:
+          "Defaults to summary. Full returns the complete character. Pass partId to limit the response to one part.",
+      }),
+      partId: Schema.optionalKey(PartId).annotate({
+        description: "Return full detail for this part only, with the head revision and policy.",
       }),
     }),
     permission: "read",

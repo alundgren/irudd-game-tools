@@ -36,12 +36,24 @@ function useMotion() {
 
 export function MotionTransport() {
   const context = useMotion();
-  const { registry, session, playback, motion } = context;
+  const { state, registry, session, playback, motion } = context;
   const command = registry.read().find(({ id }) => id === "play");
-  const player = registry.read().find(({ id }) => id === "tab-library");
   const preview = playback?.preview;
+  const adult = state.document?.generation?.generator === humanAdultId;
+  const items = [
+    { value: "Rest", label: adult ? "Standing" : "Rest" },
+    ...(preview?.clips.map(({ name }) => ({ value: name, label: name })) ?? []),
+  ];
   return (
-    <div className="shell-moves core-transport" aria-label="Transport">
+    <div className="shell-moves core-transport" role="toolbar" aria-label="Transport">
+      {motion && playback && (
+        <ChoiceField
+          label="Pose or clip"
+          items={items}
+          value={playback.clip}
+          onChange={(value) => motion.changeClip(value)}
+        />
+      )}
       <ActionButton
         tier={1}
         tone="primary"
@@ -61,6 +73,24 @@ export function MotionTransport() {
         format={(fraction) => `${(fraction * (preview?.duration ?? 0)).toFixed(2)} s`}
         disabled={!playback?.moving}
         onValueChange={(value) => motion?.seek(value)}
+      />
+    </div>
+  );
+}
+
+export function MotionClips() {
+  const context = useMotion();
+  const { motion, playback, registry, session } = context;
+  const player = registry.read().find(({ id }) => id === "tab-library");
+  const preview = playback?.preview;
+  if (!motion || !playback?.preview) return null;
+  return (
+    <div className="core-fields">
+      <SwitchField
+        label="Show joints"
+        aria-label="Show joints"
+        checked={playback.bones}
+        onCheckedChange={(value) => motion.showJoints(value)}
       />
       <Popover>
         <PopoverTrigger className="shell-menu-trigger" aria-label="Playback settings">
@@ -83,7 +113,7 @@ export function MotionTransport() {
           {player && (
             <ActionButton
               size="hud"
-              data-agent-hidden={player.legacy || undefined}
+              yoursOnly={player.exposure === "person"}
               onClick={(event) =>
                 void runCommand(player, context, session, { event: event.nativeEvent })
               }
@@ -93,32 +123,6 @@ export function MotionTransport() {
           )}
         </PopoverContent>
       </Popover>
-    </div>
-  );
-}
-
-export function MotionClips() {
-  const { motion, playback, state } = useMotion();
-  if (!motion || !playback?.preview) return null;
-  const adult = state.document?.generation?.generator === humanAdultId;
-  const items = [
-    { value: "Rest", label: adult ? "Standing" : "Rest" },
-    ...playback.preview.clips.map(({ name }) => ({ value: name, label: name })),
-  ];
-  return (
-    <div className="core-fields">
-      <ChoiceField
-        label="Pose or clip"
-        items={items}
-        value={playback.clip}
-        onChange={(value) => motion.changeClip(value)}
-      />
-      <SwitchField
-        label="Show joints"
-        aria-label="Show joints"
-        checked={playback.bones}
-        onCheckedChange={(value) => motion.showJoints(value)}
-      />
     </div>
   );
 }

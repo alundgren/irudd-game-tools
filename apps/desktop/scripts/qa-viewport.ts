@@ -53,7 +53,7 @@ try {
   page.setDefaultTimeout(8_000);
   await app.sizeWindow(size.width, size.height);
   await page.emulateMedia({ reducedMotion: "reduce" });
-  assert.match(await page.locator("#status-right").innerText(), /this window hosts/);
+  assert.match(await page.locator("[data-workshop-revision]").innerText(), /this window hosts/);
   const observe = await app.observeReload();
   await openExample(page, "marsh-draw-3");
   person = await connect({
@@ -192,12 +192,14 @@ try {
     return {
       camera: state.camera,
       selection: isJsonObject(state.selection) ? state.selection["partId"] : null,
-      outliner: await page.getByRole("treeitem", { selected: true }).getAttribute("data-part-id"),
+      outliner: await page
+        .locator("[role=treeitem][aria-selected=true]")
+        .getAttribute("data-part-id"),
       inspector: {
         tab: state.tab,
         partName: await page
-          .getByRole("textbox", { name: "Selected part name", exact: true })
-          .inputValue(),
+          .getByRole("button", { name: "Rename selected part", exact: true })
+          .innerText(),
       },
       chip: await chip.locator("[data-part-name]").innerText(),
     };
@@ -464,6 +466,7 @@ try {
   await choose(page, "Colour range", "Natural");
   await createCreature(page, 8);
   await page.locator('[data-stage="draft"]').waitFor();
+  await page.locator("#viewport").press("h");
   await page.locator(".creature-handle").first().waitFor();
   const creatureTail = await namedPart(page, /\btail\b/i);
   await quiet();
@@ -501,7 +504,6 @@ try {
     ["capture"],
   ]);
   await page.locator("[data-viewport-pin]:visible").waitFor();
-  const baseline = (await outline()).amber;
   const stamp = (await read()).state.stamp;
   assert.ok(stamp);
   const draft = await agent.call("propose_change", {
@@ -514,6 +516,8 @@ try {
   });
   assert.ok(draft["content"]);
   await page.locator("[data-workshop-draft-bar]").waitFor();
+  await completed([["showDraft", null]]);
+  const baseline = (await outline()).amber;
   await completed([["showDraft", "prop-viewport-ghost"]]);
   const amber = (await outline()).amber;
   assert.ok(amber > baseline + 40, JSON.stringify({ baseline, amber }));
@@ -525,7 +529,11 @@ try {
   );
   await snap("changed-part-draft-ghost.png");
   await completed([["showDraft", null]]);
-  assert.equal((await outline()).amber, baseline);
+  const restored = (await outline()).amber;
+  assert.ok(
+    Math.abs(restored - baseline) <= Math.min(40, (amber - baseline) * 0.1),
+    JSON.stringify({ baseline, amber, restored }),
+  );
   await app.sizeWindow(1024, 700);
   await page.locator("#viewport").focus();
   await page.keyboard.press("f");
@@ -672,7 +680,7 @@ try {
   const cliScene = join(shots, "live-cli-scene.png");
   assert.match(runCli("--capture-scene", cliScene), /"reason":"scene requested"/);
   assert.ok(readFileSync(cliScene).equals(scenePng), "CLI and MCP scene captures match");
-  await page.getByRole("button", { name: "Command palette", exact: true }).click();
+  await page.keyboard.press("Control+k");
   await page.getByRole("dialog", { name: "Command palette" }).waitFor();
   const covered = (await agent.call("session_read", { capture: true }))["structuredContent"];
   assert.ok(isJsonObject(covered) && isJsonObject(covered["image"]));

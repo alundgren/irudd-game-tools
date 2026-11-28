@@ -1,4 +1,5 @@
 import { useActInput } from "../act-field.js";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { useCoreEdit } from "./core-edit.js";
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -24,7 +25,7 @@ import { useWorkshopCommands, type WindowCommand } from "../commands.js";
 import type { DocumentCommit } from "../window-session.js";
 import { ChoiceField, NumberField, randomSeed } from "./core-fields.js";
 import { TraceTools } from "./trace-workbench.js";
-import type { StartService } from "./start.js";
+import type { StarterShelf as StarterShelfService } from "./starters.js";
 
 const forms = [
   {
@@ -49,6 +50,71 @@ const forms = [
     description: "Build a geometric figure, humanoid or hybrid.",
   },
 ] as const;
+
+const firstNames = [
+  "Alder",
+  "Bracken",
+  "Cinder",
+  "Dapple",
+  "Ember",
+  "Fable",
+  "Gorse",
+  "Hollow",
+  "Juniper",
+  "Lumen",
+  "Moss",
+  "Sable",
+  "Thistle",
+  "Umber",
+  "Vesper",
+  "Willow",
+];
+const lastNames = [
+  "Brook",
+  "Crest",
+  "Dell",
+  "Dune",
+  "Fen",
+  "Glen",
+  "Hearth",
+  "Lark",
+  "Marsh",
+  "Mere",
+  "Reed",
+  "Ridge",
+  "Shoal",
+  "Vale",
+  "Wisp",
+  "Wold",
+];
+
+function characterName(seed: number) {
+  const key = Math.imul(seed ^ (seed >>> 16), 0x45d9f3b) >>> 0;
+  return firstNames[key % firstNames.length] + " " + lastNames[(key >>> 8) % lastNames.length];
+}
+
+const descriptions = {
+  Any: "Choose a family to start with a specific body plan.",
+  envoy: "An upright figure with a humanlike stance.",
+  hopper: "Long hind legs for springing off the ground.",
+  grazer: "A four-legged body with a long reach.",
+  stalker: "A low, balanced four-legged body.",
+  glider: "A winged body built to glide and fly.",
+  brute: "A heavy, broad-shouldered body.",
+  tank: "A wide, sturdy body close to the ground.",
+  wader: "Long legs for walking through water.",
+  skitter: "A low body with many quick legs.",
+  mantis: "An insectlike body with grasping forelimbs.",
+  strider: "Tall limbs and a long stride.",
+  drifter: "A soft body with trailing limbs.",
+  swimmer: "A streamlined body with fins.",
+  wild: "A mixed body plan with varied features.",
+};
+
+const familyChoices = (["Any", ...creatureFamilies] as const).map((value) => ({
+  value,
+  label: value === "glider" ? "Glider (winged)" : value.charAt(0).toUpperCase() + value.slice(1),
+}));
 
 export function Launchpad() {
   const { editor, state, session, registry } = useWorkshopWindow();
@@ -91,7 +157,7 @@ export function Launchpad() {
             humanAdultId,
             humanAdultVersion,
             randomDressedAdult(humanBody, key, frame, adultColour),
-            `Adult human ${key}`,
+            characterName(key),
           ] as const)
         : card === "figure"
           ? ([
@@ -99,14 +165,14 @@ export function Launchpad() {
               formGenerator.id,
               formGenerator.version,
               formParams(form, key, archetype, colour, family === "Any" ? undefined : family),
-              `${form} ${key}`,
+              characterName(key),
             ] as const)
           : ([
               "creature-plan",
               creatureGenerator.id,
               creatureGenerator.version,
               randomCreature(key, family, colour, biome),
-              `${family === "Any" ? "Creature" : family} ${key}`,
+              characterName(key),
             ] as const);
     if (!isJson(params)) throw new Error("The starter parameters are invalid.");
     if (agent) {
@@ -234,13 +300,16 @@ export function Launchpad() {
                 </>
               )}
               {(card === "creature" || form === "Hybrid") && (
-                <ChoiceField
-                  label="Creature family"
-                  items={["Any", ...creatureFamilies]}
-                  value={family}
-                  draft={familyDraft}
-                  onChange={setFamily}
-                />
+                <>
+                  <ChoiceField
+                    label="Creature family"
+                    items={familyChoices}
+                    value={family}
+                    draft={familyDraft}
+                    onChange={setFamily}
+                  />
+                  <small>{descriptions[family]}</small>
+                </>
               )}
               {card === "creature" && (
                 <ChoiceField
@@ -282,15 +351,17 @@ export function Launchpad() {
         </ActionButton>
       </div>
       <aside className="core-launch-shelf" aria-label="Starters and studies">
-        <h2>Starters and studies</h2>
-        {editor && <StarterShelf service={editor.start} />}
+        <Collapsible className="core-section">
+          <CollapsibleTrigger id="start-studies">Starters and studies</CollapsibleTrigger>
+          <CollapsiblePanel>{editor && <StarterShelf service={editor.start} />}</CollapsiblePanel>
+        </Collapsible>
         <TraceTools launch />
       </aside>
     </div>
   );
 }
 
-function StarterShelf({ service }: { service: StartService }) {
+function StarterShelf({ service }: { service: StarterShelfService }) {
   const { starters, studies, rig } = useSyncExternalStore(service.subscribe, service.getShelf);
   const { session } = useWorkshopWindow();
   const choices = starters.flatMap((starter) =>

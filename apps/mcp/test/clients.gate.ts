@@ -239,6 +239,24 @@ test(
       assert.equal(field(first.value, "document", "parts", 1, "sculpt"), undefined);
       const full = await tool(client, "read_document", { documentId: doc, detail: "full" });
       assert.ok(Array.isArray(field(full.value, "document", "parts", 1, "sculpt")));
+      for (const detail of [undefined, "full"]) {
+        const scoped = await tool(client, "read_document", {
+          documentId: doc,
+          partId: part,
+          ...(detail === undefined ? {} : { detail }),
+        });
+        assert.ok(!scoped.isError, scoped.summary);
+        assert.equal(field(scoped.value, "revision"), 1);
+        assert.deepEqual(field(scoped.value, "policy"), field(first.value, "policy"));
+        assert.deepEqual(field(scoped.value, "part"), field(full.value, "document", "parts", 1));
+        assert.equal(field(scoped.value, "document"), undefined);
+      }
+      const missing = await tool(client, "read_document", {
+        documentId: doc,
+        partId: "p-unavailable",
+      });
+      assert.ok(missing.isError);
+      assert.match(missing.summary, /p-unavailable is unavailable/);
       const malformed = await tool(client, "edit_document", {
         documentId: doc,
         baseRevision: 1,

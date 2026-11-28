@@ -5,7 +5,7 @@ import type { EditorViewport } from "../viewport.js";
 
 export function createMotionControls(viewport: EditorViewport) {
   let docId: string | undefined;
-  let clip = "Rest";
+  let clip = "";
   let bones = true;
   let joint = "";
   let tool: PoseTool = "rotate";
@@ -40,7 +40,7 @@ export function createMotionControls(viewport: EditorViewport) {
       document = doc;
       if (doc?.id !== docId) {
         docId = doc?.id;
-        clip = "Rest";
+        clip = "";
         joint = "";
         tool = "rotate";
         scope = "one";
@@ -55,7 +55,10 @@ export function createMotionControls(viewport: EditorViewport) {
       const preview = viewport.preview();
       if (!preview) return;
       if (!["Rest", "Fitting pose", ...preview.clips.map(({ name }) => name)].includes(clip))
-        clip = "Rest";
+        clip =
+          preview.clips.find(
+            ({ name }) => !saved().some((pose) => poseClipName(pose.name) === name),
+          )?.name ?? "Rest";
       if (!preview.rig.bindings.has(joint)) joint = preview.rig.bindings.keys().next().value ?? "";
       preview.select(clip);
       viewport.showJoints(bones);
@@ -103,6 +106,7 @@ export function createMotionControls(viewport: EditorViewport) {
       if (!preview || !moving()) return;
       if (!preview.playing && preview.time >= 1) preview.seek(0);
       preview.playing = !preview.playing;
+      if (preview.playing) viewport.frameMotion();
       viewport.request();
       update();
     },

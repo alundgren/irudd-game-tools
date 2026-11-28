@@ -2,39 +2,37 @@ import type { Page } from "@playwright/test";
 
 export function countControls(page: Page) {
   return page.evaluate(() => {
-    const selector =
-      "button,input,select,textarea,[role=tab],[role=button],[role=switch],[role=slider],[role=combobox],[role=menuitem],[role=checkbox],[role=radio],[data-slot=tree-label],a[href],summary";
-    const visible = [...document.querySelectorAll<HTMLElement>(selector)].filter((element) => {
+    const interactive =
+      'button,input,select,a[href],summary,[role="slider"],[role="tab"],[role="treeitem"],[role="menuitem"],[role="switch"],[role="checkbox"],[role="radio"],[role="button"],[role="combobox"]';
+    const composites = '[role="tablist"],[role="tree"],[role="toolbar"],#history';
+    const controls = new Map<Element, string>();
+    for (const element of document.querySelectorAll<HTMLElement>(`${interactive},[tabindex]`)) {
+      if (!element.matches(interactive) && element.tabIndex < 0) continue;
+      if (element.closest(':disabled,[disabled],[aria-disabled="true"],[inert]')) continue;
+      if (!element.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
       const bounds = element.getBoundingClientRect();
-      if (bounds.width < 2 || bounds.height < 2) return false;
-      if (
-        !element.checkVisibility({
-          checkOpacity: true,
-          checkVisibilityCSS: true,
-          contentVisibilityAuto: true,
-        })
-      )
-        return false;
-      const x = bounds.x + bounds.width / 2;
-      const y = bounds.y + bounds.height / 2;
-      const hit = document.elementFromPoint(x, y);
-      return (
-        !!hit &&
-        (element.contains(hit) ||
-          hit.contains(element) ||
-          !!element.closest("label")?.contains(hit))
-      );
-    });
-    const frame = visible.filter(
-      (element) =>
-        !element.closest("[data-panel-interior], [data-workshop-toasts], .creature-handle"),
-    );
-    return {
-      total: visible.length,
-      frame: frame.length,
-      controls: frame.map((element) =>
-        (element.getAttribute("aria-label") ?? element.textContent ?? "").trim(),
-      ),
-    };
+      const left = Math.max(0, bounds.left);
+      const right = Math.min(innerWidth, bounds.right);
+      const top = Math.max(0, bounds.top);
+      const bottom = Math.min(innerHeight, bounds.bottom);
+      if (right <= left || bottom <= top) continue;
+      const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+      if (!hit || !(element.contains(hit) || element.closest("label")?.contains(hit))) continue;
+      const group =
+        element.closest(composites) ??
+        (element.matches(".creature-handle") ? element.closest("#viewport") : null) ??
+        element;
+      if (!controls.has(group))
+        controls.set(
+          group,
+          (
+            group.getAttribute("aria-label") ??
+            group.getAttribute("title") ??
+            (group === element ? element.textContent : group.getAttribute("role")) ??
+            group.nodeName
+          ).trim(),
+        );
+    }
+    return { total: controls.size, controls: [...controls.values()] };
   });
 }

@@ -138,10 +138,13 @@ export function planHandles(
     nodes.forEach((node, index) => {
       const initial = get()[index];
       if (!initial) return;
+      node.tabIndex = index === Math.max(0, focused) ? 0 : -1;
       node.setAttribute("aria-label", initial.label);
       host.append(node);
       node.onpointerenter = node.onfocus = () => {
         hot = index;
+        if (document.activeElement === node)
+          for (const other of nodes) other.tabIndex = other === node ? 0 : -1;
         place();
       };
       node.onpointerleave = node.onblur = () => {
@@ -153,6 +156,14 @@ export function planHandles(
         host.querySelector("canvas")?.dispatchEvent(new WheelEvent("wheel", e));
       };
       node.onkeydown = (e) => {
+        if (e.altKey && ["ArrowLeft", "ArrowRight"].includes(e.key) && !held && trusted(e)) {
+          e.preventDefault();
+          const step = e.key === "ArrowRight" ? 1 : -1;
+          const available = nodes.filter((other) => other === node || !other.hidden);
+          const next = (available.indexOf(node) + step + available.length) % available.length;
+          available[next]?.focus();
+          return;
+        }
         const sign = ["ArrowUp", "ArrowRight"].includes(e.key)
           ? 1
           : ["ArrowDown", "ArrowLeft"].includes(e.key)

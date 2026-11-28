@@ -154,11 +154,17 @@ test("Test transport operates through the session without committing a person ed
   const relax = vi.fn();
   const poseUndo = vi.fn();
   const reguide = vi.fn();
+  const frameMotion = vi.fn();
   Object.defineProperty(pose, "undoable", { value: true });
   Object.assign(pose, {
     elbow: "original",
     roll: 0,
-    scopeLabel: (scope: PoseChoice["scope"]) => (scope === "pair" ? "Left and right" : "One joint"),
+    scopeLabel: (scope: PoseChoice["scope"]) =>
+      scope === "pair"
+        ? "Left and right"
+        : scope === "kind"
+          ? "All limbs of this kind"
+          : "One joint",
     choose: (
       key: string,
       tool: PoseChoice["tool"],
@@ -168,7 +174,7 @@ test("Test transport operates through the session without committing a person ed
       key,
       tool,
       scope,
-      scopes: ["one", "pair"],
+      scopes: ["one", "pair", "kind"],
       canReach: true,
       canTip: true,
       canPlant: true,
@@ -219,6 +225,7 @@ test("Test transport operates through the session without committing a person ed
   Object.assign(viewport, {
     motion: preview,
     preview: () => preview,
+    frameMotion,
     shows: () => true,
     showJoints: vi.fn(),
     request: vi.fn(),
@@ -249,6 +256,7 @@ test("Test transport operates through the session without committing a person ed
     await core.drive("Show joints", "setChecked", [false]);
     await core.drive("Play motion", "press");
     expect(preview.playing).toBe(true);
+    expect(frameMotion).toHaveBeenCalledOnce();
     await core.drive("Pause motion", "press");
     expect(preview.playing).toBe(false);
     await core.drive("Clip time", "setValue", [0.25]);
@@ -285,9 +293,18 @@ test("Test transport operates through the session without committing a person ed
     await core.drive("Joint adjustment", "setValue", ["Guide wrist"]);
     await core.drive("Front view", "press");
     await core.drive("Pose together", "setValue", ["Left and right"]);
+    await core.drive("Pose together", "setValue", ["All limbs of this kind"]);
     await core.drive("Keep the other feet planted", "setChecked", [true]);
     await core.drive("Choose a point on the model", "press");
-    await core.drive("Point elbow", "setValue", ["Give other arms room"]);
+    for (const direction of [
+      "Toward floor",
+      "Character left",
+      "Character right",
+      "Toward back",
+      "Along existing bend",
+      "Give other arms room",
+    ])
+      await core.drive("Point elbow", "setValue", [direction]);
     await core.drive("Elbow turn in degrees", "setValue", [25]);
     await core.drive("Joint axis", "setValue", ["Y"]);
     await core.drive("Joint step (degrees or metres)", "setValue", [0.05]);
@@ -300,7 +317,7 @@ test("Test transport operates through the session without committing a person ed
     await core.drive("Relax joint", "press");
     await core.drive("Undo pose edit", "press");
     expect(pose.roll).toBe(25);
-    expect(reguide).toHaveBeenCalledTimes(2);
+    expect(reguide).toHaveBeenCalledTimes(7);
     expect(relax).toHaveBeenCalledOnce();
     expect(poseUndo).toHaveBeenCalledOnce();
   } finally {

@@ -77,6 +77,16 @@ export function documentTools(host: HostConnection) {
     actionTool(actions.document, async (args) => {
       const view = await host.call("current", { documentId: args.documentId });
       const { document, ...head } = view;
+      const guidance = `${view.documentId} is at revision ${view.revision}. ${liveEditInstructions("mcp", view.policy.agentDirectEdit)}`;
+      if (args.partId !== undefined) {
+        const part = document?.parts.find(({ id }) => id === args.partId);
+        if (!part)
+          return text(
+            `Part ${args.partId} is unavailable in ${view.documentId} at revision ${view.revision}.`,
+            true,
+          );
+        return json(guidance, { ...head, part });
+      }
       const details =
         args.detail === "full" || !document
           ? document
@@ -96,10 +106,7 @@ export function documentTools(host: HostConnection) {
                 ...(slot ? { slot } : {}),
               })),
             };
-      return json(
-        `${view.documentId} is at revision ${view.revision}. ${liveEditInstructions("mcp", view.policy.agentDirectEdit)}`,
-        { ...head, document: details },
-      );
+      return json(guidance, { ...head, document: details });
     }),
     actionTool(actions.opsReference, async ({ schema, op }) => {
       if (schema === "document" && op)

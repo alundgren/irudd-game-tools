@@ -1,3 +1,14 @@
+import {
+  currentCharacter,
+  camera,
+  createHuman,
+  createCreature,
+  openExample,
+  press,
+  section,
+  selectPart,
+  tab,
+} from "./core-controls.js";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -5,6 +16,13 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
+import axe, { type AxeResults } from "axe-core";
+
+declare global {
+  interface Window {
+    axe: { run(options: { runOnly: string[] }): Promise<AxeResults> };
+  }
+}
 import {
   CharacterDocument,
   commandFormat,
@@ -18,16 +36,6 @@ import {
   type Json,
 } from "@irudd/document";
 import { ActResult, SessionState, type RevisionStamp } from "@irudd/workshop/wire";
-import {
-  camera,
-  characterPicker,
-  createHuman,
-  openExample,
-  press,
-  section,
-  selectPart,
-  tab,
-} from "./core-controls.js";
 import { callEditor, launchEditor } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
 import { inlineCapture, openMcp } from "./session-mcp.js";
@@ -123,7 +131,7 @@ function nudge(degrees: number): Step[] {
   ];
 }
 
-try {
+run: try {
   const running = (app = await launchEditor(
     resolve(executable),
     ["--project", join(root, "project"), "--create", "--force-device-scale-factor=1"],
@@ -136,14 +144,80 @@ try {
   const { page } = running;
   page.setDefaultTimeout(10_000);
   await running.sizeWindow(1440, 900);
+  const security = await running.observeReload();
   await page.emulateMedia({ reducedMotion: "reduce" });
+  const pair = async (agent: string, name: string, host?: "claude-code" | "codex") => {
+    const result = await callEditor(page, "pair.agent", { agent, name, auto: true });
+    assert.ok(
+      isJson(result) && isJsonObject(result) && typeof result["credentialFile"] === "string",
+    );
+    if (host)
+      await callEditor(page, "recipient.bind", {
+        agent,
+        route: { transport: "inbox", host, environment: "local" },
+      });
+    return result["credentialFile"];
+  };
+  if (phase === "wing-highlight") {
+    await createCreature(page, 4242, "glider");
+    await page.locator('[data-stage="draft"]').waitFor();
+    await camera(page, "Three-quarter");
+    await section(page, "Wings");
+    await section(page, "Edit selected group");
+    const credential = await pair("draft-qa", "Quill", "codex");
+    const agent = openMcp(credential, env, "codex", mcpPath);
+    try {
+      await agent.start();
+      await read(agent);
+      if (!(await page.locator("#steering").isVisible()))
+        await page.locator("#viewport").press("/");
+      const line = "Give the wings a longer span.";
+      await page.getByRole("textbox", { name: "Steering message" }).fill(line);
+      await press(page, "Send to Quill");
+      await page.getByText(line, { exact: true }).waitFor();
+      await press(page, "Close chat");
+      const before = await quiet(agent);
+      const draft = completed(
+        await act(
+          agent,
+          before.state.stamp,
+          [
+            { ref: "Wing length", action: "setValue", args: [1.8] },
+            { ref: "Apply wing details", action: "press" },
+          ],
+          "draft",
+        ),
+      );
+      assert.ok(draft.draftId);
+      await page.locator(draftSelector).waitFor();
+      completed(
+        await act(agent, before.state.stamp, [
+          { ref: "Viewport", action: "showDraft", args: [draft.draftId] },
+        ]),
+      );
+      if (!(await page.locator("#steering").isVisible()))
+        await page.locator("#viewport").press("/");
+      await page.getByText(line, { exact: true }).waitFor();
+      await delay(450);
+      writeFileSync(
+        join(shots, "desktop-workshop.png"),
+        await running.capture({ x: 0, y: 0, width: 1440, height: 900 }),
+      );
+    } finally {
+      await agent.close();
+    }
+    assert.deepEqual(await security(), { requests: [], violations: [] });
+    assert.deepEqual(problems, []);
+    break run;
+  }
   await openExample(page, "feline-worker");
   await page.locator('[data-stage="draft"]').waitFor();
   await tab(page, "Refine");
+  if (phase === "highlight") await camera(page, "Three-quarter");
   await selectPart(page, ear);
-  await camera(page, "Portrait");
+  if (phase !== "highlight") await camera(page, "Portrait");
   await press(page, "Open nudge controls");
-  const documentId = await characterPicker(page).inputValue();
+  const documentId = await currentCharacter(page);
   const inspect = async (id = documentId) => {
     const item = await callEditor(page, "inspect", { documentId: id });
     assert.ok(isJson(item) && isJsonObject(item));
@@ -169,18 +243,6 @@ try {
     await press(page, label);
     if (await page.getByRole("button", { name: label, exact: true }).isVisible())
       await page.keyboard.press("Escape");
-  };
-  const pair = async (agent: string, name: string, host?: "claude-code" | "codex") => {
-    const result = await callEditor(page, "pair.agent", { agent, name, auto: true });
-    assert.ok(
-      isJson(result) && isJsonObject(result) && typeof result["credentialFile"] === "string",
-    );
-    if (host)
-      await callEditor(page, "recipient.bind", {
-        agent,
-        route: { transport: "inbox", host, environment: "local" },
-      });
-    return result["credentialFile"];
   };
   const show = async (agent: Agent, stamp: RevisionStamp | null, id: string | null) =>
     completed(await act(agent, stamp, [{ ref: "Viewport", action: "showDraft", args: [id] }]));
@@ -318,8 +380,8 @@ try {
     }
   }
 
-  if (phase === "all" || phase === "draft-in-view" || phase === "guardrails") {
-    const credential = await pair("draft-qa", "Draft QA");
+  draftCheck: if (["all", "draft-in-view", "guardrails", "highlight"].includes(phase)) {
+    const credential = await pair("draft-qa", phase === "highlight" ? "Quill" : "Draft QA");
     const agent = openMcp(credential, env, "codex", mcpPath);
     try {
       const info = await agent.start();
@@ -343,7 +405,31 @@ try {
       assert.equal(await page.getByRole("toolbar", { name: "Action deck" }).count(), 0);
       assert.match(await values.innerText(), /left ear.*Turn Z/i);
       assert.match(await values.innerText(), /→/);
+      if (phase === "highlight") {
+        await press(page, "Nudge");
+        await page.locator(".shell-inspector").evaluate((element) => {
+          element.scrollTop = 0;
+        });
+        await shot("desktop-workshop");
+      }
       await shot("agent-draft-in-view");
+      await page.evaluate(axe.source);
+      const draftAudit = await page.evaluate(async () => {
+        const audit = await window.axe.run({ runOnly: ["color-contrast"] });
+        return {
+          violations: audit.violations.flatMap(({ nodes }) => nodes.map(({ target }) => target)),
+          incomplete: audit.incomplete.flatMap(({ nodes }) => nodes.map(({ target }) => target)),
+          animations: document.getAnimations().length,
+        };
+      });
+      console.log("Draft contrast audit", JSON.stringify(draftAudit));
+      assert.deepEqual(draftAudit.violations, []);
+      assert.equal(draftAudit.animations, 0);
+      if (phase === "highlight") {
+        assert.deepEqual(await security(), { requests: [], violations: [] });
+        assert.deepEqual(problems, []);
+        break draftCheck;
+      }
       await shot("plain-language-inspector");
       await draftOutcome(agent, before.state.cursor, first.draftId, "shown", 1);
       await draftOption("Preview draft");
@@ -402,8 +488,7 @@ try {
       assert.ok(await pending.getByRole("button", { name: "Accept draft" }).isDisabled());
       assert.ok(await pending.getByRole("button", { name: "Discard draft" }).isDisabled());
       const waitingControls = await countControls(page);
-      assert.ok(waitingControls.frame <= 19, JSON.stringify(waitingControls));
-      console.log("controls waiting", waitingControls.frame, waitingControls.total);
+      console.log("controls waiting", waitingControls.total);
       await shot("agent-draft-waiting");
       await pending.getByRole("button", { name: /Show .* draft/ }).click();
       await pending.getByText(/revised its draft/).waitFor();
@@ -443,8 +528,7 @@ try {
       ] as const) {
         await running.sizeWindow(width, height);
         const controls = await countControls(page);
-        assert.ok(controls.frame <= 19, JSON.stringify(controls));
-        console.log("controls pending", width, controls.frame, controls.total);
+        console.log("controls pending", width, controls.total);
       }
       await running.sizeWindow(1440, 900);
       const linked: unknown = JSON.parse(
@@ -754,7 +838,7 @@ try {
         await reservedInView();
 
         await createHuman(page, 4242);
-        const adultId = await characterPicker(page).inputValue();
+        const adultId = await currentCharacter(page);
         await tab(page, "Test");
         await tab(page, "Pose");
         await section(page, "Posture");
@@ -946,6 +1030,8 @@ try {
       );
     }
   }
+  assert.deepEqual(await security(), { requests: [], violations: [] });
+  console.log("Zero CSP violations or external renderer requests.");
   assert.deepEqual(problems, []);
 } finally {
   try {

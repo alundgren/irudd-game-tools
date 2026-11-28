@@ -25,6 +25,20 @@ export async function waitForEditor(page: Page): Promise<void> {
   await page.locator("body[data-ready=true]").waitFor({ timeout: 60_000 });
 }
 
+export async function observeEditorErrors(page: Page, problems: string[]): Promise<void> {
+  page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
+  page.on("console", (message) => {
+    if (message.type() === "error") problems.push(`console: ${message.text()}`);
+  });
+  const observe = () => {
+    document.addEventListener("securitypolicyviolation", (event) => {
+      console.error(`CSP violation: ${event.effectiveDirective} blocked ${event.blockedURI}`);
+    });
+  };
+  await page.addInitScript(observe);
+  await page.evaluate(observe);
+}
+
 async function editorPage(context: BrowserContext): Promise<Page> {
   for (let i = 0; i < 600; i++) {
     const editor = context
@@ -123,10 +137,7 @@ export async function launchEditor(
     const context = browser.contexts()[0];
     if (!context) throw new Error("The app has no browser context.");
     const page = await editorPage(context);
-    page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
-    page.on("console", (message) => {
-      if (message.type() === "error") problems.push(`console: ${message.text()}`);
-    });
+    await observeEditorErrors(page, problems);
     await waitForEditor(page);
     return {
       page,
@@ -151,7 +162,7 @@ export async function launchEditor(
         const result = await evaluateInMain(
           inspector,
           `(() => {
-          const target = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith("/renderer/index.html"));
+          const target = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().split("#")[0].endsWith("/renderer/index.html"));
           if (!target) return false;
           target.webContents.send(${JSON.stringify(channels.updateStatus)}, ${JSON.stringify(status)});
           return true;
@@ -163,7 +174,7 @@ export async function launchEditor(
         const size = await evaluateInMain(
           inspector,
           `(() => {
-          const win = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith("/renderer/index.html"));
+          const win = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().split("#")[0].endsWith("/renderer/index.html"));
           win.setContentSize(${width}, ${height});
           win.center();
           return win.getContentSize();

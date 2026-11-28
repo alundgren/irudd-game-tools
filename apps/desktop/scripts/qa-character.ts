@@ -1,5 +1,6 @@
-import { characterPicker, partItems } from "./core-controls.js";
 import {
+  currentCharacter,
+  partItems,
   choose,
   createHuman,
   filesMenu,
@@ -228,7 +229,7 @@ try {
     () => document.querySelector("#character-open")?.hasAttribute("disabled") === false,
   );
   await step("create a random human in memory and save it only on request", async () => {
-    assert.equal(await page.textContent("#project-label"), "Untitled project");
+    assert.equal(await page.locator(".shell-project > span").textContent(), "Untitled project");
     const info = await call(page, "project.info", {});
     const directory: unknown = Reflect.get(Object(info), "directory");
     assert.equal(Reflect.get(Object(info), "file"), ":memory:");
@@ -252,7 +253,7 @@ try {
   if (!only) await step("inspect the random human in display modes and camera angles", display);
   const studies: { id: string; file: string; revision: number; document: unknown }[] = [];
   async function saveStudy(name: string, revision: number) {
-    const id = await characterPicker(page).inputValue(),
+    const id = await currentCharacter(page),
       file = join(files, name + ".irudd-character");
     const document: unknown = Reflect.get(
       Object(await call(page, "current", { documentId: id })),
@@ -309,7 +310,7 @@ try {
         await openExample(page, /Frame creature.*Marsh walker/);
         await tab(page, "Refine");
         await waitRevision(page, 1);
-        documentId = await characterPicker(page).inputValue();
+        documentId = await currentCharacter(page);
         assert.match(documentId, /^doc-frame-creature-/);
         await apply(page, 1, {
           type: "edit",
@@ -468,13 +469,15 @@ try {
           await app?.answerDialogs({ open: file });
           await filesMenu(page);
           await press(page, "Open character");
-          await page.waitForSelector("#banner:not([hidden]) .problems li", { timeout: 20_000 });
-          const banner = (await page.textContent("#banner")) ?? "";
+          await page.waitForSelector("[data-workshop-banner]:not([hidden]) .problems li", {
+            timeout: 20_000,
+          });
+          const banner = (await page.textContent("[data-workshop-banner]")) ?? "";
           assert.match(banner, /nothing was written/);
           assert.match(banner, expected);
           const docs: unknown = await call(page, "documents", {});
           assert.ok(Array.isArray(docs) && docs.length === 0, "no document written");
-          await page.click("#banner button");
+          await page.click("[data-workshop-banner] button");
           return banner.replace(/\s+/g, " ").slice(0, 200);
         },
       );
@@ -483,7 +486,7 @@ try {
       await filesMenu(page);
       await press(page, "Open character");
       const text = await waitStatus(page, /^Opened /);
-      assert.equal(await characterPicker(page).inputValue(), documentId);
+      assert.equal(await currentCharacter(page), documentId);
       await waitRevision(page, 9);
       await page
         .locator("#outliner .core-tree-name")
@@ -542,8 +545,9 @@ try {
           await press(page, "Open character");
           await page.waitForFunction(
             (id) =>
-              document.querySelector<HTMLSelectElement>('select[aria-label="Character"]')?.value ===
-              id,
+              document
+                .querySelector("[data-current-character]")
+                ?.getAttribute("data-current-character") === id,
             study.id,
           );
           await waitRevision(page, study.revision);
@@ -553,6 +557,7 @@ try {
             const name = poseClipName(humanPose ? "Raised shoulder" : "Folded wing");
             await choose(page, "Pose or clip", name);
             await tab(page, "Export");
+            await section(page, "Game export");
             await choose(page, "Export preset", "Clay");
             const exports = join(projectB, "exports");
             const previous = new Set(existsSync(exports) ? readdirSync(exports) : []);

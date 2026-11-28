@@ -84,7 +84,15 @@ export function makeFields(
     );
     return read;
   }
-  function numeric(name: string, initial: number, min: number, max: number, step = 0.01) {
+  function numeric(
+    name: string,
+    initial: number,
+    min: number,
+    max: number,
+    step = 0.01,
+    description?: string,
+    gesture?: { preview: (value: number) => void; commit: (value: number, event: Event) => void },
+  ) {
     const read = () => {
       const value = readValue(name);
       return typeof value === "number" ? value : initial;
@@ -92,6 +100,8 @@ export function makeFields(
     const change = (value: number | null, source: ActionSource) => {
       if (value === null) return;
       save(name, value, source);
+      if (source.source !== "agent" && source.event && session.isTrusted(source.event))
+        gesture?.preview(value);
       refresh();
     };
     const unit =
@@ -99,7 +109,7 @@ export function makeFields(
         name,
       ) && name !== "Ride height"
         ? "°"
-        : /^(body length|thickness|ride height|neck length|tail length|limb length|wing chord|fin chord|growth height)$/i.test(
+        : /^(body length|thickness|ride height|neck length|tail length|limb length|wing length|wing chord|fin chord|growth height)$/i.test(
               name,
             )
           ? " m"
@@ -110,12 +120,22 @@ export function makeFields(
           key={name}
           label={name}
           data-state={draft(name)}
+          title={description}
           value={read()}
           min={min}
           max={max}
           step={step}
           format={(value) => value.toFixed(step >= 1 && !unit ? 0 : 2) + unit}
           onValueChange={change}
+          onValueCommit={(value, source) => {
+            if (
+              gesture &&
+              source.source !== "agent" &&
+              source.event &&
+              session.isTrusted(source.event)
+            )
+              gesture.commit(value, source.event);
+          }}
         />
       ) : (
         <NumberField

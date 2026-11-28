@@ -1,5 +1,6 @@
-import { partItem, selectedPartItem } from "./core-controls.js";
 import {
+  partItem,
+  selectedPartItem,
   camera,
   choose,
   namedPart,
@@ -61,9 +62,9 @@ export async function verifySurface(
     );
     await page.locator("#viewport:not([inert])").waitFor();
     assert.equal(
-      await page.locator("#banner.error:not([hidden])").count(),
+      await page.locator("[data-workshop-banner=error]:not([hidden])").count(),
       0,
-      await page.locator("#banner").innerText(),
+      await page.locator("[data-workshop-banner]").innerText(),
     );
   }
   async function compare(id: string, action: () => Promise<void>, visual = true) {
@@ -78,8 +79,11 @@ export async function verifySurface(
       );
   }
   const focus = () => press(page, "Focus view");
+  async function openNudge() {
+    if (!(await get("Nudge amount").isVisible())) await click("Open nudge controls");
+  }
   async function moveAside(centimetres: number) {
-    await expand("Nudge");
+    await openNudge();
     await choose(page, "Nudge operation", "Move (cm)");
     await choose(page, "Nudge axis", "X");
     await get("Nudge amount").fill(String(centimetres));
@@ -112,8 +116,9 @@ export async function verifySurface(
   await page.waitForFunction(
     () =>
       document
-        .querySelector<HTMLSelectElement>('select[aria-label="Character"]')
-        ?.value.startsWith("doc-frame-creature-") &&
+        .querySelector("[data-current-character]")
+        ?.getAttribute("data-current-character")
+        ?.startsWith("doc-frame-creature-") &&
       /revision 1\b/.test(
         document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
       ),
@@ -121,7 +126,7 @@ export async function verifySurface(
   revision = 1;
   await tab(page, "Refine");
   const head = await add("head");
-  await expand("Nudge");
+  await openNudge();
   await choose(page, "Nudge operation", "Move (cm)");
   await get("Nudge amount").fill("70");
   await edit(() => click("Apply nudge"));
@@ -132,6 +137,7 @@ export async function verifySurface(
       ["Move (cm)", "X", "2"],
       ["Turn (degrees)", "Y", "20"],
     ] as const) {
+      await openNudge();
       await choose(page, "Nudge operation", operation);
       await choose(page, "Nudge axis", axis);
       await get("Nudge amount").fill(amount);
@@ -180,7 +186,7 @@ export async function verifySurface(
   });
   await select(accessory);
   const lobe = await add("ellipsoid");
-  await expand("Nudge");
+  await openNudge();
   await choose(page, "Nudge operation", "Move (cm)");
   await choose(page, "Nudge axis", "Y");
   await get("Nudge amount").fill("-9");

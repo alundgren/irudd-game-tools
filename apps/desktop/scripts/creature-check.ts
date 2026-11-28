@@ -1,6 +1,7 @@
 import {
+  currentCharacter,
+  pickCharacter,
   camera,
-  characterPicker,
   choose,
   createHuman,
   press,
@@ -24,22 +25,24 @@ export async function verifyCreatures(
   console.log("Creature GPU", await hardwareRenderer(page));
   const rows: { name: string; image: string }[] = [];
   const click = (name: string) => press(page, name);
-  const original = await characterPicker(page).inputValue();
+  const original = await currentCharacter(page);
   let revision = 1;
   async function ready() {
     await page.waitForFunction(() => !document.querySelector("#viewport")?.hasAttribute("inert"));
     assert.equal(
-      await page.locator("#banner.error:not([hidden])").count(),
+      await page.locator("[data-workshop-banner=error]:not([hidden])").count(),
       0,
-      await page.locator("#banner").innerText(),
+      await page.locator("[data-workshop-banner]").innerText(),
     );
   }
   async function fresh(action: () => Promise<unknown>) {
-    const id = await characterPicker(page).inputValue();
+    const id = await currentCharacter(page);
     await action();
     await page.waitForFunction(
       (old) =>
-        document.querySelector<HTMLSelectElement>("#document")?.value !== old &&
+        document
+          .querySelector("[data-current-character]")
+          ?.getAttribute("data-current-character") !== old &&
         /revision 1\b/.test(
           document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
         ),
@@ -112,6 +115,7 @@ export async function verifyCreatures(
   }
   await compare("60-family-colouring", () => startCreature(8, "glider", "Fantasy"));
   await tab(page, "Body plan");
+  await section(page, "Body plan");
   await compare("21-spine-handle", async () => {
     if (await page.getByRole("button", { name: "Show drag handles", exact: true }).count())
       await click("Show drag handles");
@@ -145,7 +149,7 @@ export async function verifyCreatures(
     .getByRole("button", { name: "Draw variation", exact: true })
     .click();
   await tab(page, "Body plan");
-  await section(page, "Shuffle");
+  await click("Shuffle options");
   await choose(page, "Shuffle scope", "Head");
   await compare("22-shuffle-head", () => edit(() => click("Shuffle region")));
   for (const scope of ["Equipment", "Worn layers"]) {
@@ -166,7 +170,7 @@ export async function verifyCreatures(
   await page.screenshot({ path: join(directory, "creature-refine.png") });
   await save("Creature study", revision);
   await contactSheet(page, directory, rows);
-  await characterPicker(page).selectOption(original);
+  await pickCharacter(page, original);
   await page.waitForFunction(() =>
     /revision 1\b/.test(
       document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",

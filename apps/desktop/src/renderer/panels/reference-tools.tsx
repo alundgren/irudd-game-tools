@@ -1,4 +1,4 @@
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { adultWardrobeParams, referenceGlb } from "@irudd/character";
 import { fitReference, referenceVertices } from "@irudd/character/human";
 import { ActionButton } from "../ui/controls.js";
@@ -115,26 +115,48 @@ function referencesFor(session: WindowSession, documentId: string) {
 }
 
 export function FitReferenceTools({ family = false }: { family?: boolean }) {
-  const { state, editor, session } = useWorkshopWindow();
+  const { state, store, editor, session } = useWorkshopWindow();
   const [opening, setOpening] = useState<FittingOpening & { references: FittingReferences }>();
+  const [openedStudy, setOpenedStudy] = useState<string>();
   const file = useRef<HTMLInputElement>(null);
   const { ops } = useCoreEdit();
   const doc = state.document;
   const params = doc && adultWardrobeParams(doc);
   const body = editor?.humanBody();
   const revision = state.inspect?.revision;
+  const directory = state.project?.directory ?? "";
+  if (
+    !family &&
+    doc &&
+    params &&
+    body &&
+    revision !== undefined &&
+    state.studyComparison === doc.id &&
+    openedStudy !== doc.id
+  ) {
+    setOpenedStudy(doc.id);
+    setOpening({
+      doc,
+      params,
+      body,
+      base: { documentId: doc.id, revision },
+      references: referencesFor(session, directory + "|" + doc.id),
+    });
+  }
+  useEffect(() => {
+    if (openedStudy && state.studyComparison === openedStudy) store.set({ studyComparison: null });
+  }, [openedStudy, state.studyComparison, store]);
   if (!doc || !params || !body || revision === undefined) return null;
   return (
     <div className="core-fields">
       <ActionButton
-        id={family ? undefined : "fit-study-reference"}
         onClick={() =>
           setOpening({
             doc,
             params,
             body,
             base: { documentId: doc.id, revision },
-            references: referencesFor(session, (state.project?.directory ?? "") + "|" + doc.id),
+            references: referencesFor(session, directory + "|" + doc.id),
           })
         }
       >

@@ -49,7 +49,7 @@ test("Start form choices and Create return draft requests", async () => {
 
 test("the Start shelf opens examples and studies only from person input", async () => {
   const core = await coreFixture(character("figure-42"));
-  const start = vi.spyOn(core.editor.start, "start").mockResolvedValue(true);
+  const start = vi.spyOn(core.editor.start, "start").mockResolvedValue("doc-started");
   vi.spyOn(core.editor.start, "getShelf").mockReturnValue({
     starters: [
       {
@@ -69,6 +69,7 @@ test("the Start shelf opens examples and studies only from person input", async 
   });
   try {
     core.render(<Launchpad />);
+    act(() => screen.getByRole("button", { name: "Starters and studies" }).click());
     expect(
       createAgent()
         .snapshot()

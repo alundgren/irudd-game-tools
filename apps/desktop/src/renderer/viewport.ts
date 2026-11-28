@@ -39,6 +39,7 @@ import {
   derivePartId,
   type CreaturePlan,
   figureLocations,
+  outfitFit,
   humanCorrections,
   worldDeltaInParent,
   type CharacterDocument,
@@ -880,6 +881,24 @@ export class EditorViewport {
     this.setPreset(along === directions.threequarter ? "threequarter" : null);
   }
 
+  frameMotion() {
+    const preview = this.motion;
+    if (!preview) return;
+    const { time, rig } = preview;
+    const bounds = new T.Box3().setFromObject(rig.actor);
+    const margin = bounds.getSize(new T.Vector3()).length() * 0.16;
+    const point = new T.Vector3();
+    for (let sample = 0; sample <= 8; sample++) {
+      preview.seek(sample / 8);
+      rig.actor.updateMatrixWorld(true);
+      for (const bone of rig.skeleton.bones) bounds.expandByPoint(bone.getWorldPosition(point));
+    }
+    preview.seek(time);
+    bounds.expandByScalar(margin);
+    const direction = this.camera.position.clone().sub(this.orbit.target).normalize();
+    this.applyCameraPose(this.framePose(bounds, direction));
+  }
+
   reframeUnmoved() {
     const pose = this.automaticPose;
     if (
@@ -894,8 +913,20 @@ export class EditorViewport {
   setVisibleArea(area: ViewportArea) {
     const prior = this.visibleArea;
     this.visibleArea = area;
-    if (prior?.right !== area.right || prior.left !== area.left || prior.bottom !== area.bottom)
+    if (prior?.right !== area.right || prior.left !== area.left || prior.bottom !== area.bottom) {
       this.frameDraftInVisibleArea();
+      if (!this.draftGhost && this.selection) {
+        const part = this.built?.parts.get(this.selection);
+        const bounds = part && partBounds(part.object);
+        if (bounds) {
+          const [x, y] = this.project(bounds.getCenter(new T.Vector3()).toArray());
+          if (x < area.left || x > area.right || y < area.top || y > area.bottom) {
+            const direction = this.camera.position.clone().sub(this.orbit.target).normalize();
+            this.applyCameraPose(this.framePose(bounds, direction));
+          }
+        }
+      }
+    }
     this.projectionRevision++;
     this.request();
   }
@@ -965,13 +996,28 @@ export class EditorViewport {
     return ray;
   }
 
-  surfaceHit(x: number, y: number, blendedOwner = true) {
+  surfaceHit(x: number, y: number, blendedOwner = true, preferClothing = false) {
     if (!this.built || this.motion) return;
     const meshes: T.Mesh[] = [];
     this.built.group.traverseVisible((n) => {
       if (isMesh(n)) meshes.push(n);
     });
-    for (const hit of this.pointerRay(x, y).intersectObjects(meshes, false)) {
+    const hits = this.pointerRay(x, y).intersectObjects(meshes, false);
+    const front = hits[0];
+    if (preferClothing && front) {
+      const index = hits.findIndex((hit) => {
+        if (hit.distance - front.distance > 0.035) return false;
+        for (let node: T.Object3D | null = hit.object; node; node = node.parent) {
+          const id: unknown = node.userData["partId"];
+          if (typeof id !== "string") continue;
+          const part = this.doc?.parts.find((part) => part.id === id);
+          return !!part && !!outfitFit.read(part.features);
+        }
+        return false;
+      });
+      if (index > 0) hits.unshift(...hits.splice(index, 1));
+    }
+    for (const hit of hits) {
       if (!hit.face) continue;
       const contact = {
         world: hit.point.toArray(),
@@ -1008,7 +1054,7 @@ export class EditorViewport {
   }
 
   private pick(x: number, y: number) {
-    return this.surfaceHit(x, y)?.id ?? null;
+    return this.surfaceHit(x, y, true, true)?.id ?? null;
   }
 
   planePoint(x: number, y: number, anchor: Vec3): Vec3 {
