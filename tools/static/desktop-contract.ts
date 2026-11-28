@@ -5,6 +5,7 @@ import { parseSync } from "@swc/core";
 const bridgeMethods = [
   "app",
   "call",
+  "captureViewport",
   "createProject",
   "bundledImage",
   "referenceModel",

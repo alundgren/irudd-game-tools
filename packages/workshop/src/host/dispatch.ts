@@ -175,7 +175,9 @@ export class Dispatcher {
           value: await live.read(
             connectionId,
             caller.actor,
-            typeof params["capture"] === "boolean" ? { capture: params["capture"] } : {},
+            typeof params["capture"] === "boolean" || params["capture"] === "scene"
+              ? { capture: params["capture"] }
+              : {},
             imageOwner,
           ),
         };

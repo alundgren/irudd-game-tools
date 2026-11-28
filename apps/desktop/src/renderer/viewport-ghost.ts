@@ -76,6 +76,7 @@ export function buildDraftGhost(
   });
   return {
     group: built.group,
+    parts: Array.from(changed),
     dispose() {
       built.group.removeFromParent();
       for (const [mesh, original] of originals) mesh.material = original;

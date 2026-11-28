@@ -30,6 +30,7 @@ async function withImage(
   try {
     const { bytes } = await readSessionImage(client, id);
     const result = sessionResult(value);
+    if (value.image.caption) result.content.push({ type: "text", text: value.image.caption });
     result.content.push({
       type: "image",
       data: bytes.toString("base64"),

@@ -4,6 +4,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  nativeImage,
   session,
   shell,
   type IpcMainInvokeEvent,
@@ -18,7 +19,7 @@ import { Schema } from "effect";
 import { bundledAssets } from "@irudd/character/assets";
 import { WorkshopError } from "@irudd/workshop/client";
 import { packageExtension } from "@irudd/workshop/contract";
-import { SessionResponse, SessionUpdate } from "@irudd/workshop/wire";
+import { sessionCaptureLongEdge, SessionResponse, SessionUpdate } from "@irudd/workshop/wire";
 import {
   channels,
   type AppInfo,
@@ -30,9 +31,11 @@ import {
   type ProjectState,
   type UpdateAction,
   type UpdateStatus,
+  type ViewportCaptureResult,
   updateActions,
 } from "../shared/api.js";
 import { humanHosting, humanPackPaths, type HumanHosting } from "./human.js";
+import { bitmapSize, captureRect, fitLongEdge } from "./capture-geometry.js";
 import { isGlb, Library, maxGlbBytes, safeName } from "./library.js";
 import {
   isWindowMethod,
@@ -82,6 +85,7 @@ function readBuild(): string {
 let window: BrowserWindow | undefined;
 let link: WorkshopLink | undefined;
 let windowSession: Promise<DesktopSession> | undefined;
+const captureJobs = new Map<string, { deadline: number; longEdge: number }>();
 const qaSession: { progress?: (step: number) => void | Promise<void> } | undefined =
   process.env["IRUDD_QA_SESSION"] === "1" && process.argv.includes("--inspect=0") ? {} : undefined;
 if (qaSession) Object.defineProperty(globalThis, "iruddQaSession", { value: qaSession });
@@ -146,6 +150,7 @@ function state(): ProjectState {
 }
 
 async function closeWindowSession(): Promise<void> {
+  captureJobs.clear();
   const registration = windowSession;
   windowSession = undefined;
   if (!registration) return;
@@ -328,6 +333,96 @@ function handle(channel: string, run: (...args: unknown[]) => unknown): void {
   });
 }
 
+async function captureViewport(
+  requestId: unknown,
+  cap: unknown,
+  bounds: unknown,
+): Promise<ViewportCaptureResult> {
+  const active = window;
+  if (!active || active.isDestroyed()) throw new Error("The workshop window closed.");
+  if (typeof requestId !== "string") throw new Error("No session capture job is active.");
+  const job = captureJobs.get(requestId);
+  if (!job || job.deadline <= Date.now()) throw new Error("No session capture job is active.");
+  if (
+    typeof cap !== "number" ||
+    !Number.isSafeInteger(cap) ||
+    cap < 1 ||
+    cap > job.longEdge ||
+    cap > sessionCaptureLongEdge
+  )
+    throw new Error("Invalid viewport capture limit.");
+  const unavailable = () => {
+    if (active.isDestroyed()) return "window hidden";
+    if (active.isMinimized()) return "window minimized";
+    if (!active.isVisible()) return "window hidden";
+    return undefined;
+  };
+  const unavailableBefore = unavailable();
+  if (unavailableBefore) return unavailableBefore;
+  if (!isRecord(bounds)) throw new Error("Invalid viewport bounds.");
+  const { left, top, right, bottom, innerWidth, innerHeight } = bounds;
+  if (
+    typeof left !== "number" ||
+    typeof top !== "number" ||
+    typeof right !== "number" ||
+    typeof bottom !== "number" ||
+    typeof innerWidth !== "number" ||
+    typeof innerHeight !== "number" ||
+    ![innerWidth, innerHeight].every(Number.isFinite) ||
+    Math.min(innerWidth, innerHeight) <= 0
+  )
+    throw new Error("Invalid viewport bounds.");
+  const [contentWidth = 0, contentHeight = 0] = active.getContentSize();
+  const zoom = active.webContents.getZoomFactor();
+  if (
+    Math.abs(contentWidth / zoom - innerWidth) > 1 ||
+    Math.abs(contentHeight / zoom - innerHeight) > 1
+  )
+    return "resize";
+  const rect = captureRect({ left, top, right, bottom }, zoom, {
+    width: contentWidth,
+    height: contentHeight,
+  });
+  if (!rect) return null;
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const image = await Promise.race([
+      active.webContents.capturePage(rect, { stayHidden: true }).catch(() => null),
+      new Promise<null>((resolve) => {
+        timer = setTimeout(resolve, 1_000, null);
+      }),
+    ]);
+    const unavailableAfter = unavailable();
+    if (unavailableAfter) return unavailableAfter;
+    if (
+      !image ||
+      image.isEmpty() ||
+      captureJobs.get(requestId) !== job ||
+      job.deadline <= Date.now()
+    )
+      return null;
+    const [width, height] = active.getContentSize();
+    if (
+      width !== contentWidth ||
+      height !== contentHeight ||
+      zoom !== active.webContents.getZoomFactor()
+    )
+      return "resize";
+    const scaleFactor = Math.max(...image.getScaleFactors());
+    const size = bitmapSize(rect.width, rect.height, scaleFactor);
+    const fit = fitLongEdge(size.width, size.height, cap);
+    if (!fit) return null;
+    const png =
+      Math.max(size.width, size.height) <= cap
+        ? image.toPNG({ scaleFactor })
+        : nativeImage.createFromBitmap(image.toBitmap({ scaleFactor }), size).resize(fit).toPNG();
+    return png.length ? new Uint8Array(png) : null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function pickDirectory(title: string): Promise<string | undefined> {
   const options = { title, properties: ["openDirectory" as const, "createDirectory" as const] };
   const result = window
@@ -505,6 +600,15 @@ function registerBridge(build: string): void {
     const registration = (windowSession ??= link.registerWindow({
       request: (job) => {
         if (contents.isDestroyed()) return false;
+        for (const [id, pending] of captureJobs)
+          if (pending.deadline <= Date.now()) captureJobs.delete(id);
+        if (job.kind === "cancel") captureJobs.delete(job.requestId);
+        else if (
+          (job.kind === "read" && job.capture === true) ||
+          (job.kind === "act" &&
+            job.act.steps.some((step) => isRecord(step) && step["action"] === "capture"))
+        )
+          captureJobs.set(job.requestId, { deadline: job.deadline, longEdge: job.captureLongEdge });
         contents.send(channels.sessionRequest, job);
         return true;
       },
@@ -526,11 +630,13 @@ function registerBridge(build: string): void {
   });
   handle(channels.sessionRespond, async (response) => {
     if (!windowSession || !Schema.is(SessionResponse)(response)) return false;
+    if ("requestId" in response) captureJobs.delete(response.requestId);
     const accepted = await (await windowSession).respond(response);
     if (accepted && "kind" in response && response.kind === "act-progress")
       await qaSession?.progress?.(response.completedSteps);
     return accepted;
   });
+  handle(channels.captureViewport, captureViewport);
   handle(channels.library, (): LibraryEntry[] => library.list());
   handle(channels.bundledImage, async (digest) => {
     const asset = bundledAssets.find((item) => item.digest === digest);

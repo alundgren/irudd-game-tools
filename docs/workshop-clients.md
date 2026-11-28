@@ -101,7 +101,7 @@ controls. Agents in Claude Code and Codex use the following MCP tools.
 
 | MCP tool | What it does |
 | --- | --- |
-| `session_read` | Read the live state and control snapshot. Pass `capture: true` to see the viewport PNG. |
+| `session_read` | Read the live state and controls. Pass `capture: true` for the viewport PNG with visible overlays and any draft. Minimized windows return the rendered scene. Use `capture: "scene"` to request that view explicitly. |
 | `session_query` | Find controls by label or context. |
 | `session_act` | Run steps from the snapshot with the document stamp. Use `look` for the view and camera, `point` for pointing and pins, and `draft` for character edits. |
 | `session_wait` | Wait for a steering message or another session event after the cursor from your latest result. |
@@ -123,6 +123,7 @@ A shell-based agent uses these commands with its `--credential <file>`.
 
 ```text
 irudd session read --capture
+irudd session read --capture-scene
 irudd session query '{"text":"Wing span"}'
 irudd session act '[{"ref":"wing-scale","action":"set","args":[1.3]}]' --document doc-marsh01 --revision 1 --intent draft
 irudd session wait <cursor>
@@ -131,8 +132,16 @@ irudd session image <capture-id> --capture-file viewport.png
 
 Use the actual document stamp and control references from your read. Read and
 act captures are saved to a temporary PNG unless you give `--capture-file`
-with a new path. The JSON result gives the path, dimensions and byte length.
+with a new path. The JSON result gives the path, dimensions, byte length and
+caption. MCP puts the caption before the image.
 Open that path with Claude Code's Read tool to see the image.
+Captures are available to connected agents whenever the character viewport is
+open. The image reference reports `overlays: "included"` or `"scene-only"`.
+A minimized or hidden window, an unavailable compositor, or a dialog, menu
+or backdrop over the viewport yields the rendered scene with its outlines and
+draft ghost. The image reference gives the reason. Pins and their notes
+remain in session state. When no viewport can be captured, the read includes
+an `imageError`.
 When MCP omits a PNG above 3.75 MB, fetch the capture ID with `irudd session
 image` using the same pairing.
 

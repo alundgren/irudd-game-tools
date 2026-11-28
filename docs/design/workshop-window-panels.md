@@ -54,7 +54,7 @@ The live `Viewport` component exposes these `session_act` steps. Use the documen
 
 Draft review can call `editor.showDraftGhost(proposalId?, version?, signal?)` to load the full proposal preview with the editor's paint and assets, or clear it by omitting the ID. `viewport.peekBeforeDraft(boolean)` supports hold-to-compare. Call `await viewport.afterFrame(signal)` when a consumer needs to wait for the rendered change.
 
-The live capture path calls `viewport.captureLive(longEdge)` for PNG bytes from the existing WebGL context. The Viewport `capture` step returns the same PNG through the act result image path. The WebGL frame includes the ghost and selection and highlight outlines. For live-view-capture, compose the DOM projection layer separately to include the part chip, agent pointer and pins. Pin anchors have `data-viewport-pin` and optional `data-message-id`.
+Session reads and the Viewport `capture` step use `captureWindow`. Desktop main checks that the session job is active, then uses Electron's `webContents.capturePage` with the viewport bounds in device-independent coordinates. It uses the image's device scale to fit the compositor bitmap to the long-edge cap before encoding PNG. The renderer retries the crop once when native and page dimensions disagree. The image includes the displayed ghost and DOM overlays such as the part chip, agent pointer and pins. A dialog, menu or backdrop over the viewport, or an unavailable compositor, yields a labelled scene-only capture. Person capture callers use `captureLive(longEdge)` for the WebGL scene. Pin anchors have `data-viewport-pin` and optional `data-message-id`.
 
 The Viewport owns the canvas, view HUD, selection chip, anchor layer, camera banner, body handles and their H shortcut. Panel items should leave those regions in place. Use the `viewToolbar` and `viewportOverlay` slots for added controls or overlays, and keep body-plan settings in the inspector.
 
@@ -68,11 +68,17 @@ pnpm --filter @irudd/desktop qa:window-shell -- $packagedExecutable $screenshotD
 pnpm --filter @irudd/desktop qa:viewport -- $packagedExecutable $screenshotDirectory
 ```
 
-The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, counts hit-tested controls in every stage, and samples the same viewport canvas at Start → Draft and draft arrival. Counts distinguish the fixed shell from the inspector and launchpad interiors. It also verifies CSP, bundled fonts, guarded stages, the draft path and a 2× viewport capture capped at a 1568-pixel long edge.
+The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, counts hit-tested controls in every stage, and samples the same viewport canvas at Start → Draft and draft arrival. Counts distinguish the fixed shell from the inspector and launchpad interiors. It also verifies CSP, bundled fonts, guarded stages and the draft path. A separate window launched at device scale 2 checks that the composed viewport PNG preserves its aspect ratio and caps the long edge at 1568 pixels.
 
-On Windows with an RTX 5070 Ti, the cold run took 56.13 seconds including build and packaging. The gate itself took 43.92 seconds. A warm run reused the package with a fresh profile and project and took 32.31 seconds.
+On Windows with an RTX 5070 Ti, the cold shell run took 98.5 seconds including build and packaging. The gate command took 65.4 seconds. A warm run reused the package with a fresh profile and project and took 58.2 seconds.
 
-Run `qa:viewport` after viewport or session-action changes. The visible packaged gate compares real MCP acts with mouse input to catch handler drift. It also interrupts an in-flight camera move with trusted input to catch takeover regressions and checks selection and capture while minimized. The original viewport gate took 71.5 seconds with a prepared package and fresh profile, and 83 seconds including build and packaging, on the RTX 5070 Ti.
+Run `qa:viewport` after viewport, session-action or capture changes. The visible packaged gate compares real MCP acts with mouse input to catch handler drift. It also interrupts an in-flight camera move with trusted input to catch takeover regressions and checks selection and capture while minimized.
+
+The Feline Worker capture check compares the inline MCP PNG against a Playwright screenshot of the same viewport, with a pin, selected part and pending draft ghost on screen. It checks the caption, saves the image through the packaged CLI, and exercises explicit scene capture, dialog fallback, and capture activity. The desktop node and UI suites cover crop geometry, a compositor that returns no image, one resize retry, and a canceled capture.
+
+On the same machine, the cold viewport run took 94.4 seconds including build and packaging. The warm run reused the package and took 58.6 seconds. The Feline Worker phase took 5.9 and 7.8 seconds respectively.
+
+On the RTX 5070 Ti, resizing a 2432×1070 compositor frame to 1568×690 and encoding it took 217 ms on the first bitmap run and 216 ms at the median of 14 repeats. Encoding an intermediate PNG took 473 ms on the first run and 457 ms at the median from the same frame. These timings exclude copying the frame from the compositor.
 
 The minimized check verifies Electron's native window state. On an isolated Windows desktop, Chromium can omit the page visibility change. In that case the QA harness supplies the hidden flag to exercise the synchronous frame path and reports that it did so.
 

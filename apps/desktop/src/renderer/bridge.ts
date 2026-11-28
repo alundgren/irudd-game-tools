@@ -11,6 +11,7 @@ import type {
   ProjectState,
   SteerNotice,
   UpdateStatus,
+  ViewportCaptureResult,
   WindowMethod,
 } from "../shared/api.js";
 
@@ -30,6 +31,7 @@ function isPreload(value: unknown): value is PreloadApi {
     "sessionReady",
     "sessionPublish",
     "sessionRespond",
+    "captureViewport",
     "onSessionEvent",
     "onSessionRequest",
   ].every((key) => typeof value[key] === "function");
@@ -120,6 +122,17 @@ export function bridge(): DesktopApi {
       check(await api.sessionPublish(update), isSessionState, "session state"),
     sessionRespond: async (response) =>
       check(await api.sessionRespond(response), isBoolean, "session response acknowledgment"),
+    captureViewport: async (requestId, longEdge, bounds) =>
+      check(
+        await api.captureViewport(requestId, longEdge, bounds),
+        (v): v is ViewportCaptureResult =>
+          v === null ||
+          v === "resize" ||
+          v === "window minimized" ||
+          v === "window hidden" ||
+          v instanceof Uint8Array,
+        "viewport capture",
+      ),
     onSessionEvent: (listener) => api.onSessionEvent(listener),
     onSessionRequest: (listener) => api.onSessionRequest(listener),
     onTorsoStudy: (listener) => api.onTorsoStudy(listener),

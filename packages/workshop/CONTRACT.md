@@ -373,6 +373,13 @@ work. A host restart invalidates all session cursors.
   use their authenticated identity. References expire after 60 seconds, or
   when a newer capture for that identity displaces them or the window closes.
   MCP inlines PNGs up to 3,750,000 bytes. The CLI saves PNGs to a file.
+  The image reference reports `overlays: "included" | "scene-only"`, an
+  optional `reason`, and a short `caption` when the window supplies one.
+  A minimized, hidden or unavailable compositor, or a dialog, menu or
+  backdrop over the viewport, yields the scene with its outlines and draft
+  ghost. Use `capture: "scene"` for this view on demand. A requested capture
+  without a viewport returns `imageError`. Recent successful agent capture
+  reads appear in activity as “Looked at your view.”
 
 Window jobs have a 45-second deadline. Canceled act results report the
 reason (`PersonTookControl`, `WindowLost`, or `SessionTimeout`), completed steps
@@ -396,7 +403,7 @@ produced through the project's host (`review.capabilities`, `review.export`,
   the inputs of the job in hand. It draws with its own WebGL context, stage and
   camera from `@irudd/player`. It never draws in the person's window and never
   captures a screen.
-  Live viewport capture belongs to the separate workshop session capability.
+  Capturing the live workshop window is a separate session capability.
 - **Startup.** The worker opens after the person's window has loaded. The
   project never waits for it.
 - **Availability.** Without a renderer, capabilities say why and list what a
