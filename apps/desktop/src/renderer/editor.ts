@@ -33,6 +33,7 @@ import { readImageChunks, type BriefDraft } from "./art-files.js";
 import { ViewportPaint } from "./viewport-paint.js";
 import { createMotionControls } from "./panels/motion-controls.js";
 import { createCoreChoices } from "./panels/core-choices.js";
+import { creatureSelection } from "./panels/creature-selection.js";
 import { EditorViewport, type Tool, type Transform } from "./viewport.js";
 
 import { createProposalReview } from "./panels/proposals.js";
@@ -126,12 +127,20 @@ export function mountEditor(
 
   function selectPart(part: string | null, author: Actor | null = null): void {
     viewport.select(part);
+    const state = store.read();
+    const selection = viewport.selection;
+    const planRegion =
+      state.stage === "draft" && creatureSelection({ document: state.document, selection });
+    const editPart = selection && (state.stage === "refine" || planRegion);
     store.set({
-      selection: viewport.selection,
+      selection,
       selectionAuthor: part ? author : null,
       ...(author ? {} : { viewportHighlight: null }),
-      ...(part && store.read().stage === "refine" && store.read().tab !== "all"
-        ? { tab: "part" }
+      ...(!author && editPart && (selection !== state.selection || state.tab !== "part")
+        ? {
+            tab: "part" as const,
+            inspectorSection: null,
+          }
         : {}),
     });
     shape.render();

@@ -3,11 +3,13 @@ import type { Editor } from "./editor.js";
 import type { ActionSource, DocumentCommit, WindowSession } from "./window-session.js";
 import type { InspectorTab, Stage, WindowState, WindowStore } from "./window-state.js";
 import type { DisplayMode } from "./viewport.js";
+import type { PanelRegistry } from "./panel-registry.js";
 
 export interface CommandContext {
   state: WindowState;
   store: WindowStore;
   editor: Editor | null;
+  panels?: PanelRegistry;
   event?: Event;
   viewAction?: { signal?: AbortSignal; display?: DisplayMode };
   offerStage?: (label: string, stage: Stage) => void;
@@ -130,9 +132,5 @@ export function runCommand(
 }
 
 export function revealInspector(store: WindowStore, tab: InspectorTab) {
-  store.set({
-    inspectorOpen: true,
-    tab,
-    ...(globalThis.matchMedia?.("(width < 1280px)").matches ? { outlinerOpen: false } : {}),
-  });
+  store.set({ inspectorOpen: true, tab });
 }

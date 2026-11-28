@@ -1,4 +1,3 @@
-import { creatureGenerator } from "@irudd/character/creature";
 import { humanAdultId } from "@irudd/character/human";
 import { gpuInfo } from "@irudd/player";
 import {
@@ -28,6 +27,7 @@ import {
   type WorkshopSlot,
   type PanelRegistry,
   workshopPanels,
+  visibleInspectorPanels,
 } from "./panel-registry.js";
 import { WorkshopUpdates, useWorkshopUpdates } from "./workshop-updates.js";
 import { RevisionHistory, activitySentence } from "./panels/timeline.js";
@@ -51,6 +51,8 @@ import {
   isStage,
   stages,
   stageTabs,
+  inspectorScope,
+  type Stage,
   type InspectorTab,
   type WindowState,
   type WindowStore,
@@ -66,7 +68,7 @@ const stageNames = {
   test: "Test",
   export: "Export",
 };
-const tabNames: Record<InspectorTab, string> = {
+const tabNames = {
   all: "All",
   body: "Body plan",
   variation: "Variation",
@@ -115,7 +117,12 @@ export function WorkshopWindow({
   const draftBar = useRef<HTMLDivElement>(null);
   const [draftHeight, setDraftHeight] = useState(0);
   const [brandOpen, setBrandOpen] = useState(false);
-  const [inspectorWidth, setInspectorWidth] = useState(364);
+  const [inspectorWidths, setInspectorWidths] = useState<
+    Partial<Record<Stage, number | undefined>>
+  >({});
+  const [measuredInspectorWidth, setMeasuredInspectorWidth] = useState(320);
+  const setInspectorWidth = (width: number | undefined) =>
+    setInspectorWidths((current) => ({ ...current, [state.stage]: width }));
   const [toaster] = useState(() => createToaster());
   const update = useWorkshopUpdates(api);
   const announcement = update.error
@@ -323,9 +330,14 @@ export function WorkshopWindow({
       if (!command || (!active && !mod)) return;
       if (key === "enter" && target instanceof Element && target.closest("button, a[href]")) return;
       event.preventDefault();
-      void runCommand(command, { state, store, editor: currentEditor, offerStage }, session, {
-        event,
-      });
+      void runCommand(
+        command,
+        { state, store, editor: currentEditor, offerStage, panels: panelRegistry },
+        session,
+        {
+          event,
+        },
+      );
     }
     function stopComparison() {
       editorRef.current?.peekDraft("keyboard", false);
@@ -343,7 +355,7 @@ export function WorkshopWindow({
       document.removeEventListener("keyup", keyup);
       window.removeEventListener("blur", stopComparison);
     };
-  }, [offerStage, registry, session, store]);
+  }, [offerStage, panelRegistry, registry, session, store]);
 
   const participants =
     state.session?.participants.filter(({ actor }) => actor.kind === "agent") ?? [];
@@ -708,7 +720,10 @@ export function WorkshopWindow({
               data-show-outliner={state.outlinerOpen || undefined}
               role="tabpanel"
               aria-label={`${stageNames[activeStage]} workspace`}
-              data-inspector-width={inspectorWidth}
+              data-inspector-width={inspectorWidths[activeStage]}
+              data-inspector-editing={
+                activeStage === "draft" || activeStage === "refine" || undefined
+              }
               data-inspector={showingCharacter && state.inspectorOpen ? "open" : "closed"}
             >
               <section
@@ -726,7 +741,7 @@ export function WorkshopWindow({
                   toolbar={slot("viewToolbar")}
                   overlay={slot("viewportOverlay")}
                   commandButton={commandButton}
-                  selectionActions={<SelectionActions />}
+                  selectionActions={state.selection ? <SelectionActions /> : null}
                 />
                 <div
                   className="shell-launchpad"
@@ -851,11 +866,13 @@ export function WorkshopWindow({
                   role="separator"
                   tabIndex={0}
                   aria-label="Inspector width"
+                  title="Double-click to reset the inspector width"
                   aria-orientation="vertical"
                   aria-valuemin={320}
                   aria-valuemax={480}
-                  aria-valuenow={inspectorWidth}
+                  aria-valuenow={measuredInspectorWidth}
                   data-agent-hidden
+                  onDoubleClick={() => setInspectorWidth(undefined)}
                   onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
                   onPointerMove={(event) => {
                     if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
@@ -868,8 +885,14 @@ export function WorkshopWindow({
                   onKeyDown={(event) => {
                     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
                     event.preventDefault();
-                    setInspectorWidth((width) =>
-                      Math.min(480, Math.max(320, width + (event.key === "ArrowLeft" ? 8 : -8))),
+                    setInspectorWidth(
+                      Math.min(
+                        480,
+                        Math.max(
+                          320,
+                          measuredInspectorWidth + (event.key === "ArrowLeft" ? 8 : -8),
+                        ),
+                      ),
                     );
                   }}
                 />
@@ -880,6 +903,7 @@ export function WorkshopWindow({
                 session={session}
                 panels={panels}
                 hidden={!showingCharacter || !state.inspectorOpen}
+                onResize={setMeasuredInspectorWidth}
               />
             </div>
           </main>
@@ -1057,28 +1081,57 @@ function InspectorSection({
   useEffect(() => {
     if (request?.id !== item.id || (item.tier === 3 && !open)) return;
     const target = section.current;
+    const subsection =
+      request.item && target
+        ? [...target.querySelectorAll<HTMLElement>("[data-inspector-subsection]")].find(
+            (entry) => entry.dataset["inspectorSubsection"] === request.item,
+          )
+        : undefined;
+    if (subsection instanceof HTMLDetailsElement) subsection.open = true;
+    const trigger = subsection?.querySelector<HTMLButtonElement>(
+      ':scope > [data-slot="collapsible-trigger"][aria-expanded="false"]',
+    );
+    trigger?.click();
     const scroller = target?.closest<HTMLElement>(".shell-inspector");
     if (target && scroller) {
       const header = scroller.querySelector(".shell-inspector-top");
       const offset = header?.getBoundingClientRect().height ?? 0;
       scroller.scrollTop +=
-        target.getBoundingClientRect().top - scroller.getBoundingClientRect().top - offset;
+        (subsection ?? target).getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top -
+        offset;
     }
-    if (request.focus) {
-      const content =
-        item.tier === 3 ? target?.querySelector('[data-slot="collapsible-panel"]') : target;
+    if (!request.focus) return;
+    const frame = requestAnimationFrame(() => {
+      const content = subsection
+        ? (subsection.querySelector('[data-slot="collapsible-panel"]') ?? subsection)
+        : item.tier === 3
+          ? target?.querySelector('[data-slot="collapsible-panel"]')
+          : target;
       const first = content?.querySelector<HTMLElement>(
         '[role="combobox"]:not([disabled]), [role="slider"], input:not([type="hidden"]):not([hidden]):not([disabled]), [data-slot="button"]:not([disabled]), [data-slot="collapsible-trigger"]',
       );
       first?.focus({ preventScroll: true });
-    }
+    });
+    return () => cancelAnimationFrame(frame);
   }, [item.id, item.tier, request, open]);
   const content = <Panel key={request?.id === item.id ? request.item : undefined} />;
+  const summary = item.summary?.(state);
   return (
-    <div ref={section} data-inspector-section={item.id} data-section-tier={item.tier}>
+    <div
+      ref={section}
+      data-inspector-section={item.id}
+      data-section-tier={item.tier}
+      data-body-card={item.tab === "body" || undefined}
+    >
       {item.tier === 3 ? (
         <Collapsible id={item.id} className="core-section" open={open} onOpenChange={onOpenChange}>
-          <CollapsibleTrigger>{item.title}</CollapsibleTrigger>
+          <h3>
+            <CollapsibleTrigger aria-label={item.title} aria-description={summary}>
+              {item.title}
+              {summary && <span className="inspector-card-summary">{summary}</span>}
+            </CollapsibleTrigger>
+          </h3>
           <CollapsiblePanel>{content}</CollapsiblePanel>
         </Collapsible>
       ) : (
@@ -1097,45 +1150,50 @@ export function Inspector({
   session,
   panels,
   hidden,
+  onResize,
 }: {
   state: WindowState;
   store: WindowStore;
   session: WindowSession;
   panels: readonly PanelRegistration[];
   hidden: boolean;
+  onResize?: (width: number) => void;
 }) {
-  const part = state.document?.parts.find((entry) => entry.id === state.selection);
-  const label = part?.label ?? state.document?.label ?? "Character";
-  const tabs: readonly InspectorTab[] = [...stageTabs[state.stage], "all"];
-  const creature = state.document?.generation?.generator === creatureGenerator.id;
-  const visibleTabs = tabs.filter(
-    (entry) => !(creature && state.stage === "refine" && ["face", "hair", "wear"].includes(entry)),
+  const selection = state.document?.parts.find((entry) => entry.id === state.selection);
+  const sections = visibleInspectorPanels(state, panels).sort(
+    (a, b) => (a.order ?? 0) - (b.order ?? 0),
   );
-  const tab = tabs.includes(state.tab) ? state.tab : "all";
+  const tabs = stageTabs[state.stage].filter((entry) =>
+    sections.some((item) => item.tab === entry),
+  );
+  const tab = tabs.find((entry) => entry === state.tab) ?? tabs[0];
+  const scope = inspectorScope(tab);
+  const part = scope === "part" ? selection : undefined;
+  const label =
+    scope === "part" ? (part?.label ?? "Parts") : (state.document?.label ?? "Character");
   const draft = state.inspect?.proposals.find((proposal) => proposal.status === "draft");
-  const area = state.stage + ":" + tab;
+  const area = `${state.stage}:${tab}`;
   const request = state.inspectorSection;
   const [fold, setFold] = useState<{ area: string; request: typeof request; id: string | null }>({
     area,
-    request: null,
-    id: null,
+    request,
+    id: request?.id ?? null,
   });
   if (fold.area !== area || fold.request !== request)
     setFold({ area, request, id: request?.id ?? null });
   const scroller = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;
-  }, [state.shapeMode, state.stage]);
-  const available: readonly InspectorTab[] = stageTabs[state.stage];
-  const sections = panels
-    .filter(
-      (item) =>
-        "tab" in item &&
-        available.includes(item.tab) &&
-        (item.visible?.(state) ?? true) &&
-        (!item.partKinds || (part && item.partKinds.includes(part.shape))),
-    )
-    .sort((a, b) => ("order" in a ? (a.order ?? 0) : 0) - ("order" in b ? (b.order ?? 0) : 0));
+  }, [area, part?.id, state.shapeMode]);
+  useEffect(() => {
+    const panel = scroller.current;
+    if (!panel || !onResize) return;
+    const observer = new ResizeObserver(() => {
+      if (panel.offsetWidth) onResize(panel.offsetWidth);
+    });
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [onResize]);
   return (
     <aside
       ref={scroller}
@@ -1147,22 +1205,24 @@ export function Inspector({
       tabIndex={-1}
     >
       <Tabs<InspectorTab>
-        value={tab}
+        value={tab ?? null}
         onValueChange={(next) => {
           if (next) store.set({ tab: next, inspectorSection: null });
         }}
       >
         <div className="shell-inspector-top">
-          <header>
+          <header data-inspector-scope={scope}>
             <small>
               {part
                 ? state.selectionAuthor?.kind === "agent"
                   ? `${state.selectionAuthor.name ?? state.selectionAuthor.id} selected`
                   : "Your selection"
-                : "Character"}
+                : scope === "character"
+                  ? "Whole character"
+                  : "No part selected"}
             </small>
             <h2>
-              {state.document ? (
+              {state.document && (scope === "character" || part) ? (
                 <Popover>
                   <PopoverTrigger
                     aria-label={part ? "Rename selected part" : "Rename character"}
@@ -1189,11 +1249,9 @@ export function Inspector({
             </h2>
           </header>
           <TabsList aria-label="Inspector tabs">
-            {visibleTabs.map((entry) => (
+            {tabs.map((entry) => (
               <TabsTab key={entry} value={entry}>
-                {entry === "body" && state.document?.generation?.generator === humanAdultId
-                  ? "Body"
-                  : tabNames[entry]}
+                {tabNames[entry]}
               </TabsTab>
             ))}
           </TabsList>
@@ -1202,18 +1260,7 @@ export function Inspector({
         {draft && <VisibleDraftChanges />}
         {tabs.map((entry) => (
           <TabsPanel key={entry} value={entry}>
-            {tab === entry && (entry === "part" || entry === "body") ? (
-              <details
-                key={area}
-                className="shell-inspector-fold"
-                open={request ? true : undefined}
-              >
-                <summary>{entry === "part" ? "Part tools" : "Body controls"}</summary>
-                {renderSections(entry)}
-              </details>
-            ) : (
-              tab === entry && renderSections(entry)
-            )}
+            {tab === entry && renderSections(entry)}
           </TabsPanel>
         ))}
       </Tabs>
@@ -1222,10 +1269,9 @@ export function Inspector({
 
   function renderSections(entry: InspectorTab) {
     return sections.map((item) => {
-      if (!("tab" in item) || (entry !== "all" && item.tab !== entry)) return null;
+      if (item.tab !== entry) return null;
       const initial = sections.find(
-        (entry) =>
-          "tab" in entry && entry.tab === item.tab && entry.defaultOpen?.includes(state.stage),
+        (entry) => entry.tab === item.tab && entry.defaultOpen?.includes(state.stage),
       );
       const open = (fold.id ?? initial?.id) === item.id;
       return (

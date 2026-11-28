@@ -190,7 +190,7 @@ export function fittedDetails(
     );
   }
   if (p.parent && (b.cage || b.sweep || b.scute)) {
-    const f = section("Seat on parent"),
+    const f = section("Parent attachment"),
       join = b.join,
       depth = f.numeric("Seat depth (mm)", (join?.depth ?? 0.008) * 1000, 1, 80, 1);
     const end = b.cage

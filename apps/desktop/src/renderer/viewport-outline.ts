@@ -78,11 +78,11 @@ export class ViewportOutline {
     renderer: T.WebGLRenderer,
     camera: T.Camera,
     group: T.Object3D,
-    person: string | null,
-    agent: string | null,
+    selection: ReadonlySet<string>,
+    agent: boolean,
     highlight: string | null,
   ) {
-    if ((!person && !agent && !highlight) || !group.visible) return;
+    if ((!selection.size && !highlight) || !group.visible) return;
     if (this.group !== group) {
       this.group = group;
       this.meshes = [];
@@ -102,7 +102,8 @@ export class ViewportOutline {
     const shadowUpdate = renderer.shadowMap.autoUpdate;
     const originals = this.meshes.map(({ mesh, id }) => {
       const original = mesh.material;
-      mesh.material = this.tag[id === agent || id === highlight ? 2 : id === person ? 1 : 0];
+      mesh.material =
+        this.tag[id && id === highlight ? 2 : id && selection.has(id) ? (agent ? 2 : 1) : 0];
       return original;
     });
     try {

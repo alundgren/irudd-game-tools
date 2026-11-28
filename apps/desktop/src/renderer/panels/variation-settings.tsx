@@ -38,21 +38,6 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
         draft={draft?.strength === undefined ? undefined : "draft"}
         onChange={(next, source) => variation.input("strength", next, source, session)}
       />
-      <ActionButton
-        onClick={(event) =>
-          void session
-            .runEdit(
-              () => {
-                variation.drawDirection();
-              },
-              { event: event.nativeEvent },
-              false,
-            )
-            .catch(report)
-        }
-      >
-        Draw variation
-      </ActionButton>
       {direction && (
         <section className="core-fields" aria-label="Drawn direction">
           <strong>
@@ -123,7 +108,7 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
           </ActionButton>
         </div>
       </CoreSection>
-      <CoreSection title="Keep variation">
+      <CoreSection title="Variation archive">
         <TextField
           label="Variation name"
           maxLength={120}

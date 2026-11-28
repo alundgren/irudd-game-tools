@@ -200,7 +200,7 @@ export function GarmentLayers() {
       />
       {f.rows}
       {mantle && (
-        <CoreSection title="Adjust garment cut">
+        <CoreSection title="Garment shape">
           <GarmentCutFields
             key={garment.id}
             cut={mantle.cut}

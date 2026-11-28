@@ -6,13 +6,21 @@ import {
   outfitLooks,
 } from "@irudd/document";
 import assert from "node:assert/strict";
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { expect, test, vi } from "vite-plus/test";
 import { useSyncExternalStore } from "react";
 import { Inspector } from "../../src/renderer/workshop-window.js";
 import { useWorkshopWindow } from "../../src/renderer/workshop-context.js";
-import { stageTabs, type InspectorTab, type Stage } from "../../src/renderer/window-state.js";
+import {
+  createWindowStore,
+  stages,
+  stageTabs,
+  type InspectorTab,
+  type Stage,
+} from "../../src/renderer/window-state.js";
+import { createPanelRegistry, visibleInspectorPanels } from "../../src/renderer/panel-registry.js";
+import { inspectorHomes, reveal } from "../../src/renderer/workshop-commands.js";
 import { saveLook } from "@irudd/character";
 import { creatureGenerator, limbGroup, randomCreature } from "@irudd/character/creature";
 import {
@@ -47,8 +55,11 @@ import {
   SavedOutfits,
   Tailoring,
 } from "../../src/renderer/panels/wardrobe-view.js";
-import { FamilyPanels } from "../../src/renderer/panels/family-registration.js";
-import { SelectionActions } from "../../src/renderer/panels/core-parts.js";
+import { FamilyPanels, familyPanels } from "../../src/renderer/panels/family-registration.js";
+import { selectionOutline, wingRoot } from "../../src/renderer/panels/creature-selection.js";
+import { collaborationPanels } from "../../src/renderer/panels/collaboration.js";
+import { corePanels } from "../../src/renderer/panels/core-registration.js";
+import { PartCommandButton, SelectionActions } from "../../src/renderer/panels/core-parts.js";
 import { SurfacePanel } from "../../src/renderer/panels/core-surface.js";
 import { PortraitTools } from "../../src/renderer/panels/portrait-workbench.js";
 import { ReferencePictures } from "../../src/renderer/panels/reference-tools.js";
@@ -77,13 +88,23 @@ vi.mock("../../src/renderer/art-files.js", async (load) => ({
   }),
 }));
 
-function RegisteredInspector() {
+function RegisteredInspector({ includeScale = false }: { includeScale?: boolean } = {}) {
   const { state, store, session, panels } = useWorkshopWindow();
   const entries = useSyncExternalStore(panels.subscribe, panels.read);
   return (
     <>
       <FamilyPanels />
-      <Inspector state={state} store={store} session={session} panels={entries} hidden={false} />
+      <Inspector
+        state={state}
+        store={store}
+        session={session}
+        panels={
+          includeScale
+            ? [...entries, ...corePanels.filter(({ id }) => id === "core-scale")]
+            : entries
+        }
+        hidden={false}
+      />
     </>
   );
 }
@@ -209,7 +230,6 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
 
     view = core.render(<CreatureFields region="limbs" />);
     await edit(core, [["New limb kind", "tentacle"]], "Add limb group");
-    await core.drive("Edit selected group", "setOpen", [true]);
     const placement = [
       ["Pairs", 2],
       ["Sides", "both"],
@@ -263,7 +283,6 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
 
     view = core.render(<CreatureFields region="wings" />);
     await core.drive("Add wing group", "press", undefined, 1);
-    await core.drive("Edit selected group", "setOpen", [true]);
     await edit(
       core,
       [
@@ -426,7 +445,7 @@ test("adult anatomy, appearance, styling and wardrobe draft through their named 
     await core.drive("Facial detail", "setValue", ["Portrait Sunworn"], 1);
     view.unmount();
 
-    view = core.render(<SurfacePanel group="face" />);
+    view = core.render(<SurfacePanel group="faceMarks" />);
     await core.drive("Face marks", "setOpen", [true]);
     await edit(core, [["New face mark", "Freckles"]], "Add face mark");
     await edit(core, [["Mark kind", "Freckles"]], "Change mark kind");
@@ -589,7 +608,7 @@ test("tailored-piece fields, ordering and removal are available to the agent", a
   try {
     for (const [kind, piece] of pieces) {
       const mounted = view([kind]);
-      await core.drive("Edit selected layer", "setOpen", [true]);
+      await core.drive("Layer details", "setOpen", [true]);
       const changes = Object.entries(piece.fields).map(([key, spec]) => {
         const value =
           spec.type === "range"
@@ -648,6 +667,11 @@ test("hybrid references and variation settings are reachable while file choices 
     const view = core.render(
       <>
         <VariationSettings />
+        {collaborationCommands
+          .filter(({ id }) => id === "draw-variation")
+          .map((command) => (
+            <PartCommandButton key={command.id} command={command} />
+          ))}
         <SteeringChat />
         <ReferencePictures />
         <EditablePlanCopy />
@@ -740,7 +764,7 @@ test("cut width, fabric and order on an existing garment are staged in the same 
     );
     await core.driveAct(
       [
-        open("Adjust garment cut"),
+        open("Garment shape"),
         field(["Fabric colour", "#75534c"]),
         field(["Drop (m)", 0.45]),
         field(["Flare", 1.28]),
@@ -878,7 +902,7 @@ test("an agent can trace a skirt outline without changing the person's marks", a
     await core.driveAct(
       [
         field(["Garment layer", skirt.id]),
-        open("Adjust garment cut"),
+        open("Garment shape"),
         ...cut.map(field),
         press("Adjust cut"),
       ],
@@ -886,7 +910,7 @@ test("an agent can trace a skirt outline without changing the person's marks", a
     );
     await core.driveAct(
       [
-        open("Trace waist to hem"),
+        open("Waist-to-hem tracing"),
         { ref: "Pattern reference marks", action: "mark", args: [0.08, 0.04] },
         { ref: "Pattern reference marks", action: "mark", args: [0.16, 0.04] },
         { ref: "Pattern reference marks", action: "mark", args: [0.17, 0.12] },
@@ -1035,6 +1059,32 @@ test("registered family sections open in their inspector homes", async () => {
         opened.add(item.id);
       }
     }
+    const panelRegistry = createPanelRegistry();
+    panelRegistry.register([...corePanels, ...familyPanels, ...collaborationPanels]);
+    for (const [requestedTab, id, item] of Object.values(inspectorHomes)) {
+      const panel = panelRegistry.read().find((entry) => entry.id === id);
+      assert.ok(panel && "tab" in panel, id);
+      const state = [adult, creature, editable]
+        .flatMap((document) =>
+          [null, ...document.parts.map(({ id }) => id)].flatMap((selection) =>
+            stages.map((stage) => ({
+              ...core.store.read(),
+              stage,
+              document,
+              selection,
+              inspectorSection: { id, ...(item ? { item } : {}) },
+            })),
+          ),
+        )
+        .find((state) => visibleInspectorPanels(state, [panel]).length > 0);
+      assert.ok(state, `Missing fixture for ${id}`);
+      const store = createWindowStore();
+      store.set({ document: state.document, selection: state.selection });
+      reveal({ state: store.read(), store, editor: null, panels: panelRegistry }, "all", id, item);
+      expect(store.read().tab, id).toBe(requestedTab);
+      expect(store.read().inspectorSection?.id, id).toBe(id);
+      expect(visibleInspectorPanels(store.read(), [panel]), id).toEqual([panel]);
+    }
     expect(sections.filter((item) => !opened.has(item.id)).map((item) => item.id)).toEqual([]);
   } finally {
     core.session.dispose();
@@ -1043,9 +1093,9 @@ test("registered family sections open in their inspector homes", async () => {
 });
 
 test.each([
-  ["Edit limb group", /right leg 2 thigh/i, "family-limbs", "Limb group", "1"],
-  ["Edit wing group", /right wing 1/i, "family-wings", "Wing group", "2"],
-  ["Edit head and tail", /^head$/i, "family-head-tail", "Skull", ""],
+  ["Edit limb group", /right leg 2 thigh/i, "part-creature-limbs", "Pairs", "Leg group 2"],
+  ["Edit wing group", /right wing 1/i, "part-creature-wings", "Wing length", "wing group 1"],
+  ["Edit head and tail", /^head$/i, "part-creature-head", "Skull", ""],
   ["Edit creature coat", /^body$/i, "family-coat", "Colours", ""],
   ["Cut garment here", /^body$/i, "family-garments", "Garment cut", ""],
   ["Painted edit", /^body$/i, "", "", ""],
@@ -1080,7 +1130,7 @@ test.each([
       );
       if (id) {
         expect(core.store.read().inspectorSection?.id).toBe(id);
-        if (group) expect(core.store.read().inspectorSection?.item).toBe(group);
+        if (group) expect(screen.getByText(new RegExp(group))).toBeDefined();
         expect(
           document.activeElement
             ?.closest("[data-inspector-section]")
@@ -1101,3 +1151,64 @@ test.each([
     }
   },
 );
+
+test("the inspector names the active scope and edits the selected wing group", async () => {
+  const limbs = [
+    limbGroup("leg", 42),
+    { ...limbGroup("wing", 43), pairs: 1, side: "both", structure: "bat", ribs: 4, length: 1.2 },
+    { ...limbGroup("wing", 44), pairs: 1, side: "left", length: 2.0 },
+  ] as const;
+  const doc = generatedCharacter(character("creature-42").id, creatureGenerator, {
+    ...randomCreature(42, "glider", "Natural", "reef"),
+    limbs,
+  });
+  const wing = doc.parts.find(({ slot }) => slot === "left-wing-2");
+  assert.ok(wing);
+  const first = doc.parts.find(({ slot }) => slot === "left-wing-1");
+  const right = doc.parts.find(({ slot }) => slot === "right-wing-1");
+  const membrane = doc.parts.find(({ slot }) => slot === "left-wing-1-membrane");
+  assert.ok(first && right && membrane);
+  expect(selectionOutline(doc, first.id)).toEqual(
+    expect.arrayContaining([first.id, right.id, membrane.id]),
+  );
+  expect(selectionOutline(doc, wing.id)).not.toContain(right.id);
+  expect(wingRoot(doc, membrane.id)).toBe(first.id);
+  const renamed = {
+    ...doc,
+    parts: doc.parts.map((part) => (part.id === wing.id ? { ...part, label: "Outer wing" } : part)),
+  };
+  const core = await coreFixture(renamed);
+  vi.spyOn(core.editor.shape, "getSections").mockReturnValue([]);
+  try {
+    core.store.set({ stage: "draft", tab: "part", selection: wing.id });
+    core.render(<RegisteredInspector includeScale />);
+    expect(screen.getByText("Your selection")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Rename selected part" }).textContent).toBe(
+      "Outer wing",
+    );
+    expect(screen.getAllByRole("slider")[0]).toBe(
+      screen.getByRole("slider", { name: "Wing length" }),
+    );
+    expect(
+      screen.getByRole<HTMLInputElement>("slider", { name: "Wing length" }).valueAsNumber,
+    ).toBe(2);
+    const requests = await edit(core, [["Wing length", 2.5]], "Apply wing details");
+    expect(JSON.stringify(requests)).toContain('"length":2.5');
+    expect(JSON.stringify(requests)).toContain('"length":1.2');
+
+    fireEvent.click(screen.getByRole("tab", { name: "Scale" }));
+    expect(screen.getByText("Whole character")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Rename character" }).textContent).toBe(doc.label);
+    expect(screen.queryByText("Your selection")).toBeNull();
+    fireEvent.click(screen.getByRole("tab", { name: "Body plan" }));
+    expect(screen.queryByText("Body controls")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Wings" }));
+    expect(screen.getByRole("combobox", { name: "Wing group" }).textContent).toContain(
+      "Wing group 1",
+    );
+    expect(screen.getByRole("slider", { name: "Wing length" })).toBeDefined();
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+});

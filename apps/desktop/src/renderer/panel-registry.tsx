@@ -1,6 +1,6 @@
 import { useEffect, type ComponentType } from "react";
 import type { CharacterDocument } from "@irudd/document";
-import type { InspectorTab, Stage, WindowState } from "./window-state.js";
+import { stageTabs, type InspectorTab, type Stage, type WindowState } from "./window-state.js";
 
 export type WorkshopSlot =
   | "launchpad"
@@ -30,8 +30,23 @@ export type PanelRegistration = { id: string; component: ComponentType } & (
       partKinds?: readonly PartKind[];
       visible?: (state: WindowState) => boolean;
       defaultOpen?: readonly Stage[];
+      summary?: (state: WindowState) => string | undefined;
     }
 );
+
+export type InspectorPanel = Extract<PanelRegistration, { tab: InspectorTab }>;
+
+export function visibleInspectorPanels(state: WindowState, panels: readonly PanelRegistration[]) {
+  const part = state.document?.parts.find(({ id }) => id === state.selection);
+  const tabs: readonly InspectorTab[] = stageTabs[state.stage];
+  return panels.filter(
+    (panel): panel is InspectorPanel =>
+      "tab" in panel &&
+      tabs.includes(panel.tab) &&
+      (panel.visible?.(state) ?? true) &&
+      (!panel.partKinds || (part !== undefined && panel.partKinds.includes(part.shape))),
+  );
+}
 
 export function createPanelRegistry() {
   const panels = new Map<string, PanelRegistration>();
