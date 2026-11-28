@@ -96,7 +96,7 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
         rear = form.numeric("Hip tilt", p.spine.rear, -30, 90),
         arch = form.numeric("Back arch", p.spine.arch, -40, 40),
         tilt = form.numeric("Chest tilt", p.spine.front, -45, 100);
-      form.action("Apply spine", () =>
+      form.commit("Apply spine", () =>
         apply(
           {
             ...p,
@@ -152,7 +152,7 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
         sway = face.numeric("Tail sway", p.tail.sway ?? 0, -90, 90),
         tail = face.choose("Tail", tailKinds, p.tail.kind),
         length = face.numeric("Tail length", p.tail.length, 0.05, 3);
-      face.action("Apply head and tail", () => {
+      face.commit("Apply head and tail", () => {
         const angle = turn(),
           swing = sway(),
           mouthKind = snout();
@@ -209,7 +209,7 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
         name,
         read: dorsal.check(name, p.details.includes(name)),
       }));
-      dorsal.action("Apply back", () =>
+      dorsal.commit("Apply back", () =>
         apply(
           {
             ...p,
@@ -238,7 +238,7 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
         side = equipment.choose("Bag side", ["left", "right"] as const, kit?.side ?? "left"),
         mount = equipment.choose("Pack mount", ["flank", "back"] as const, kit?.mount ?? "flank"),
         leather = equipment.color("Bag colour", kit?.color ?? p.skin.accent);
-      equipment.action("Apply equipment", () => {
+      equipment.commit("Apply equipment", () => {
         const { equipment: old, ...plan } = p;
         const kind = bag();
         apply(
@@ -279,7 +279,7 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
         trim = clothes.color("Trim", dress?.trim ?? p.skin.pale),
         layers = clothes.numeric("Layer count", dress?.layers ?? 1, 1, 3, 1),
         cut = clothes.numeric("Cut size", dress?.size ?? 1, 0.7, 1.4);
-      clothes.action("Apply worn layers", () => {
+      clothes.commit("Apply worn layers", () => {
         const { dress: old, ...plan } = p;
         const kind = outfit(),
           badge = device();
@@ -345,57 +345,62 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
           skin.flankMarking ?? "none",
         ),
         angle = markings.numeric("Marking angle", mark?.angle ?? 0, -180, 180);
-      coat.action("Apply coat and colours", () => {
-        const { coat: previous, faceMarking, flankMarking, limbFade, ...rest } = skin;
-        const face = faceMark(),
-          flank = flankMark();
-        const f = family(),
-          kind = pattern();
-        apply(
-          {
-            ...p,
-            skin: {
-              ...rest,
-              ...(face === "none"
-                ? {}
-                : { faceMarking: face === faceMarking ? faceMarking : face }),
-              ...(flank === "none"
-                ? {}
-                : { flankMarking: flank === flankMarking ? flankMarking : flank }),
-              belly: belly(),
-              socks: socks(),
-              ...(fade() ? { limbFade: limbFade ?? true } : {}),
-              surface: surface(),
-              base: baseColour(),
-              accent: accent(),
-              pale: pale(),
-              eye: eye(),
-              ...(f === "none"
-                ? {}
-                : {
-                    coat: {
-                      ...(previous ?? old),
-                      family: f,
-                      density: density(),
-                      contrast: contrast(),
-                    },
-                  }),
-              markings:
-                kind === "none"
-                  ? null
+      coat.commit(
+        "Apply coat and colours",
+        () => {
+          const { coat: previous, faceMarking, flankMarking, limbFade, ...rest } = skin;
+          const face = faceMark(),
+            flank = flankMark();
+          const f = family(),
+            kind = pattern();
+          apply(
+            {
+              ...p,
+              skin: {
+                ...rest,
+                ...(face === "none"
+                  ? {}
+                  : { faceMarking: face === faceMarking ? faceMarking : face }),
+                ...(flank === "none"
+                  ? {}
+                  : { flankMarking: flank === flankMarking ? flankMarking : flank }),
+                belly: belly(),
+                socks: socks(),
+                ...(fade() ? { limbFade: limbFade ?? true } : {}),
+                surface: surface(),
+                base: baseColour(),
+                accent: accent(),
+                pale: pale(),
+                eye: eye(),
+                ...(f === "none"
+                  ? {}
                   : {
-                      kind,
-                      color: ink(),
-                      coverage: coverage(),
-                      spacing: spacing(),
-                      angle: angle(),
-                      seed: mark?.seed ?? seed(),
-                    },
+                      coat: {
+                        ...(previous ?? old),
+                        family: f,
+                        density: density(),
+                        contrast: contrast(),
+                      },
+                    }),
+                markings:
+                  kind === "none"
+                    ? null
+                    : {
+                        kind,
+                        color: ink(),
+                        coverage: coverage(),
+                        spacing: spacing(),
+                        angle: angle(),
+                        seed: mark?.seed ?? seed(),
+                      },
+              },
             },
-          },
-          "Edit creature coat and colours",
-        );
-      });
+            "Edit creature coat and colours",
+          );
+        },
+        true,
+        [colours, patterns, markings],
+      );
       coat.action("Redraw creature coat", () =>
         apply(shuffleCreature(p, "Coat", seed(), direction()), "Generate creature coat"),
       );
@@ -489,7 +494,7 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
         limb.kind === "wing" && groupFields.color("Wing accent colour (shared)", p.skin.accent);
       const pale =
         limb.kind === "wing" && groupFields.color("Wing pale colour (shared)", p.skin.pale);
-      groupFields.action(region === "wings" ? "Apply wing details" : "Apply limbs", () =>
+      groupFields.commit(region === "wings" ? "Apply wing details" : "Apply limbs", () =>
         apply(
           {
             ...p,

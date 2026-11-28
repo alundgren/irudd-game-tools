@@ -16,12 +16,15 @@ export class ViewportOutline {
     new T.MeshBasicMaterial({ color: 0x000000, toneMapped: false, side: T.DoubleSide }),
     new T.MeshBasicMaterial({ color: 0xff0000, toneMapped: false, side: T.DoubleSide }),
     new T.MeshBasicMaterial({ color: 0x00ff00, toneMapped: false, side: T.DoubleSide }),
+    new T.MeshBasicMaterial({ color: 0x0000ff, toneMapped: false, side: T.DoubleSide }),
   ] as const;
   private readonly pixelSize = new T.Vector2();
+  private readonly flashing = { value: false };
   private readonly material = new T.ShaderMaterial({
     uniforms: {
       mask: { value: this.mask.texture },
       pixel: { value: this.pixelSize },
+      flash: this.flashing,
     },
     depthTest: false,
     depthWrite: false,
@@ -35,19 +38,20 @@ export class ViewportOutline {
     fragmentShader: `
       uniform sampler2D mask;
       uniform vec2 pixel;
+      uniform bool flash;
       varying vec2 uvMask;
-      vec2 tagAt(vec2 shift) { return texture2D(mask, uvMask + shift * pixel).rg; }
-      vec2 spread(float radius) {
-        vec2 h = max(tagAt(vec2(-radius, 0)), tagAt(vec2(radius, 0)));
-        vec2 v = max(tagAt(vec2(0, -radius)), tagAt(vec2(0, radius)));
-        vec2 d = max(max(tagAt(vec2(-radius, -radius)), tagAt(vec2(radius, radius))),
+      vec3 tagAt(vec2 shift) { return texture2D(mask, uvMask + shift * pixel).rgb; }
+      vec3 spread(float radius) {
+        vec3 h = max(tagAt(vec2(-radius, 0)), tagAt(vec2(radius, 0)));
+        vec3 v = max(tagAt(vec2(0, -radius)), tagAt(vec2(0, radius)));
+        vec3 d = max(max(tagAt(vec2(-radius, -radius)), tagAt(vec2(radius, radius))),
                      max(tagAt(vec2(-radius, radius)), tagAt(vec2(radius, -radius))));
         return max(max(h, v), d);
       }
       void main() {
-        vec2 here = tagAt(vec2(0));
-        vec2 edge = max(spread(1.0) - here, 0.0);
-        vec2 halo = max(spread(2.0) - here, 0.0);
+        vec3 here = tagAt(vec2(0));
+        vec3 edge = max(spread(1.0) - here, 0.0);
+        vec3 halo = max(spread(2.0) - here, 0.0);
         float glow = max(spread(3.0).g - here.g, 0.0);
         float horizontal = abs(tagAt(vec2(1, 0)).r - tagAt(vec2(-1, 0)).r);
         float axis = horizontal > 0.1 ? gl_FragCoord.y : gl_FragCoord.x;
@@ -56,8 +60,12 @@ export class ViewportOutline {
         if (cyan > 0.5) color = vec3(0.0395, 0.761, 1.0);
         if (edge.g > 0.5) color = vec3(1.0, 0.107, 0.708);
         float alpha = max(max(halo.r, halo.g), glow * 0.42);
+        if (alpha > 0.0 && alpha < 0.5) color = vec3(1.0, 0.107, 0.708);
+        if (halo.b > 0.0 || (flash && here.b > 0.0)) {
+          color = vec3(0.6, 1.0, 0.3);
+          alpha = max(alpha, max(halo.b, here.b * 0.19));
+        }
         if (alpha <= 0.0) discard;
-        if (alpha < 0.5) color = vec3(1.0, 0.107, 0.708);
         gl_FragColor = vec4(color, alpha);
         #include <colorspace_fragment>
       }`,
@@ -81,8 +89,11 @@ export class ViewportOutline {
     person: string | null,
     agent: string | null,
     highlight: string | null,
+    affected: ReadonlySet<string>,
+    flash: boolean,
   ) {
-    if ((!person && !agent && !highlight) || !group.visible) return;
+    if ((!person && !agent && !highlight && !affected.size) || !group.visible) return;
+    this.flashing.value = flash;
     if (this.group !== group) {
       this.group = group;
       this.meshes = [];
@@ -102,7 +113,10 @@ export class ViewportOutline {
     const shadowUpdate = renderer.shadowMap.autoUpdate;
     const originals = this.meshes.map(({ mesh, id }) => {
       const original = mesh.material;
-      mesh.material = this.tag[id === agent || id === highlight ? 2 : id === person ? 1 : 0];
+      mesh.material =
+        this.tag[
+          id && affected.has(id) ? 3 : id === agent || id === highlight ? 2 : id === person ? 1 : 0
+        ];
       return original;
     });
     try {

@@ -96,6 +96,7 @@ export interface InspectionSave {
 }
 
 export interface CommitNotice {
+  readonly affectedParts?: readonly string[];
   readonly documentId: string;
   readonly revision: number;
   readonly sequence: number;

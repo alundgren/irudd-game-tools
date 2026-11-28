@@ -32,6 +32,7 @@ export type Receipt = {
   readonly revision: number;
   readonly documentDigest: Digest;
   readonly appended: boolean;
+  readonly affectedParts?: readonly string[];
   readonly proposal?: {
     readonly id: string;
     readonly version: number;

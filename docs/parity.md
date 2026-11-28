@@ -141,6 +141,16 @@ The maintained [Fitting room comparison](reference-parity-checklist.md)
 runs against the packaged app and uses bundled fixtures when optional meshes
 are absent.
 
+
+### Edit feedback
+
+Hover or focus **Generate coat** in Refine to outline the coat-bearing parts.
+Activate it to see the button work, then show a check mark, flash those parts
+and pulse the new edit in History. Hold **B** to see the previous coat.
+On an untouched form, hovering **Apply** says **No changes to apply**.
+A longer export shows **Building GLB**, **Packing GLB** and **Saving GLB** as the
+work reaches those steps. **Cancel** is available before saving begins.
+
 ## Run the gates locally
 
 Package the desktop into an OS temporary directory with

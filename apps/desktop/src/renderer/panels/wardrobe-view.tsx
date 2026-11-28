@@ -174,7 +174,7 @@ export function GarmentLayers() {
   );
   const dye = f.color("Overdye", style?.dye ?? "#ffffff");
   const order = f.numeric("Layer order", style?.order ?? 0, 0, 15, 1);
-  f.action("Apply layer", () =>
+  f.commit("Apply layer", () =>
     edit("Restyle " + garment.label, () => [
       feature(
         outfitLayers.id,

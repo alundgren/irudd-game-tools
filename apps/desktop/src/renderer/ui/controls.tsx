@@ -1,4 +1,5 @@
-import { useId, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { withControlAction } from "../action-feedback.js";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
@@ -13,7 +14,10 @@ import {
 } from "@ui-sdk/react/slider";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 
-export type ActionButtonProps = ComponentProps<typeof Button> & { yoursOnly?: boolean } & (
+export type ActionButtonProps = ComponentProps<typeof Button> & {
+  yoursOnly?: boolean;
+  busyLabel?: string;
+} & (
     | { tier: 1; tone?: "primary" | "danger"; size?: "compact" }
     | { tier?: 2; tone?: "danger"; size?: "hud" }
     | { tier: 3; tone?: "danger"; size?: never }
@@ -24,29 +28,100 @@ export function ActionButton({
   tone,
   size,
   yoursOnly,
+  busyLabel = "Applying\u2026",
   children,
+  onClick,
   "aria-description": description,
   ...props
 }: ActionButtonProps) {
-  const label = (content: ReactNode) => (
+  const [result, setResult] = useState<{ done: true } | { error: string }>();
+  const reset = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const errorId = useId();
+  useEffect(() => () => clearTimeout(reset.current), []);
+  const error = result && "error" in result ? result.error : undefined;
+  const label = (content: ReactNode, pending: boolean) => (
     <span data-workshop-label>
       {yoursOnly && <span data-workshop-lock aria-hidden="true" />}
-      {content}
+      {pending ? (
+        <>
+          <span data-workshop-sr-only>{content}</span>
+          <span data-workshop-spinner aria-hidden="true" />
+          <span aria-hidden="true">{busyLabel}</span>
+        </>
+      ) : (
+        <>
+          {result && "done" in result && (
+            <span data-workshop-done aria-hidden="true">
+              {"\u2713"}
+            </span>
+          )}
+          {content}
+        </>
+      )}
     </span>
   );
   return (
-    <Button
-      {...props}
-      {...(yoursOnly ? { "data-agent-hidden": "" } : {})}
-      aria-description={
-        yoursOnly ? [description, "Only you"].filter(Boolean).join(". ") : description
-      }
-      data-tier={tier}
-      data-tone={tone}
-      data-size={size}
-    >
-      {typeof children === "function" ? (state) => label(children(state)) : label(children)}
-    </Button>
+    <>
+      <Button
+        {...props}
+        pendingAnnouncement={props.pendingAnnouncement ?? busyLabel}
+        aria-describedby={
+          [props["aria-describedby"], error && errorId].filter(Boolean).join(" ") || undefined
+        }
+        onClick={(event, details) => {
+          if (!onClick) return;
+          if (details.source === "agent") return onClick(event, details);
+          clearTimeout(reset.current);
+          setResult(undefined);
+          let work: Promise<unknown> | undefined;
+          try {
+            const value = withControlAction(
+              event.nativeEvent,
+              (pending) => {
+                work = pending;
+              },
+              () => onClick(event, details),
+            );
+            if (
+              !work &&
+              value &&
+              typeof value === "object" &&
+              "then" in value &&
+              typeof value.then === "function"
+            )
+              work = Promise.resolve(value);
+          } catch (failure) {
+            work = Promise.reject(failure);
+          }
+          return work?.then(
+            (value) => {
+              if (value === false) return;
+              setResult({ done: true });
+              reset.current = setTimeout(() => setResult(undefined), 900);
+            },
+            (failure: unknown) => {
+              setResult({ error: failure instanceof Error ? failure.message : String(failure) });
+            },
+          );
+        }}
+        {...(yoursOnly ? { "data-agent-hidden": "" } : {})}
+        aria-description={
+          yoursOnly ? [description, "Only you"].filter(Boolean).join(". ") : description
+        }
+        data-tier={tier}
+        data-tone={tone}
+        data-size={size}
+      >
+        {(state) =>
+          label(typeof children === "function" ? children(state) : children, state.pending)
+        }
+      </Button>
+      {error && (
+        <span id={errorId} data-workshop-action-error role="alert">
+          {error}
+        </span>
+      )}
+    </>
   );
 }
 

@@ -1,5 +1,8 @@
 import type { ReactNode } from "react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { EditButton, type EditPreview } from "../edit-button.js";
+import type { CharacterDocument } from "@irudd/document";
+import type { PreparedEdit } from "../action-feedback.js";
 import { ActionButton, SwitchField, TextField, ValueSlider } from "../ui/controls.js";
 import { ChoiceField, NumberField, randomSeed, type Choice } from "./core-fields.js";
 import { ColorField } from "./core-fields.js";
@@ -24,8 +27,18 @@ export function makeFields(
   path: string,
   session: WindowSession,
   creature = false,
+  editPreview?: {
+    prepare: (run: () => void) => PreparedEdit | undefined;
+    editor: EditPreview | null;
+    character: CharacterDocument | undefined;
+  },
 ) {
   const rows: ReactNode[] = [];
+  const dirty = new Set<string>();
+  const track = (name: string, initial: Value) => {
+    const value = readValue(name);
+    if (value !== undefined && value !== initial) dirty.add(name);
+  };
   const readValue = (name: string) =>
     draftValues.get(values)?.get(path + name) ?? values.get(path + name);
   const draft = (name: string) =>
@@ -53,6 +66,7 @@ export function makeFields(
     initial: T,
     changed?: (next: T, source: ActionSource) => void,
   ) {
+    track(name, initial);
     const display = creature
       ? options.map((option) =>
           typeof option === "string"
@@ -93,6 +107,7 @@ export function makeFields(
     description?: string,
     gesture?: { preview: (value: number) => void; commit: (value: number, event: Event) => void },
   ) {
+    if (!gesture) track(name, initial);
     const read = () => {
       const value = readValue(name);
       return typeof value === "number" ? value : initial;
@@ -153,6 +168,7 @@ export function makeFields(
     return read;
   }
   function text(name: string, initial: string, maxLength = 120) {
+    track(name, initial);
     const read = () => {
       const value = readValue(name);
       return typeof value === "string" ? value : initial;
@@ -173,6 +189,7 @@ export function makeFields(
     return read;
   }
   function color(name: string, initial: string) {
+    track(name, initial);
     const read = () => {
       const value = readValue(name);
       return typeof value === "string" ? value : initial;
@@ -196,6 +213,7 @@ export function makeFields(
     };
   }
   function check(name: string, initial: boolean) {
+    track(name, initial);
     const read = () => {
       const value = readValue(name);
       return typeof value === "boolean" ? value : initial;
@@ -228,7 +246,33 @@ export function makeFields(
       </ActionButton>,
     );
   }
-  return { rows, choose, numeric, text, color, check, action };
+  function commit(name: string, run: () => void, enabled = true, related: Fields[] = []) {
+    const modified = dirty.size > 0 || related.some((fields) => fields.modified());
+    rows.push(
+      <EditButton
+        key={name}
+        disabled={!enabled || !modified}
+        title={!modified ? "No changes to apply" : undefined}
+        editor={editPreview?.editor}
+        character={editPreview?.character}
+        prepare={editPreview && (() => editPreview.prepare(run))}
+        run={(event) => invoke(event, run)}
+      >
+        {name}
+      </EditButton>,
+    );
+  }
+  return {
+    rows,
+    choose,
+    numeric,
+    text,
+    color,
+    check,
+    action,
+    commit,
+    modified: () => dirty.size > 0,
+  };
 }
 
 export type Fields = ReturnType<typeof makeFields>;

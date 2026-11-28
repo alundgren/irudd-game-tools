@@ -58,7 +58,7 @@ function SurfaceFields({ group }: { group: keyof typeof groups }) {
       finish = f.choose("Surface finish", finishes, b.finish),
       region = f.choose("Clothing region", ["", ...outfitRoles], b.wear.role ?? ""),
       movement = f.choose("Movement role", ["", ...motionRoles], b.motion ?? "");
-    f.action("Apply material", () =>
+    f.commit("Apply material", () =>
       edit("Set material and roles", () => finishPart(p, colour(), finish(), region(), movement())),
     );
     if (editor && b.sweep && b.wear.role === "hand" && !b.hand)
@@ -95,7 +95,7 @@ function SurfaceFields({ group }: { group: keyof typeof groups }) {
         seed: roll ? seed() : (m?.seed ?? seed()),
       });
     }
-    f.action("Apply markings", () => edit("Paint surface markings", () => paint(false)));
+    f.commit("Apply markings", () => edit("Paint surface markings", () => paint(false)));
     f.action("Redraw markings", () => edit("Redraw markings", () => paint(true)));
     f.action("Clear markings", () =>
       edit("Clear surface markings", () => paintParts(targets(), null)),
@@ -130,7 +130,7 @@ function SurfaceFields({ group }: { group: keyof typeof groups }) {
           appearance(),
         ]),
       );
-    f.action(
+    f.commit(
       "Apply skin appearance",
       () => edit("Adjust shared skin", () => [appearance()]),
       joined.length > 0,

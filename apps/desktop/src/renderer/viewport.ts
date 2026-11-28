@@ -180,6 +180,13 @@ export class EditorViewport {
   private readonly outline = new ViewportOutline();
   private agentSelected = false;
   private agentPart: string | null = null;
+  private actionPreviews = new Map<symbol, ReadonlySet<string>>();
+  private actionParts: ReadonlySet<string> = new Set();
+  private flashedParts = new Set<string>();
+  private flashTimer: ReturnType<typeof setTimeout> | undefined;
+  private comparisonDocument: CharacterDocument | undefined;
+  private comparisonOptions: (() => BuildOptions) | undefined;
+  private comparison: ReturnType<typeof buildCharacter> | undefined;
   private draftGhost: ReturnType<typeof buildDraftGhost> | undefined;
   private draftGhostVisible = true;
   private comparingDraft = false;
@@ -618,6 +625,43 @@ export class EditorViewport {
 
   highlightPart(id: string | null) {
     this.agentPart = id;
+    this.request();
+  }
+
+  previewAffectedParts(ids: readonly string[], source: symbol) {
+    this.actionPreviews.delete(source);
+    if (ids.length) this.actionPreviews.set(source, new Set(ids));
+    this.actionParts = [...this.actionPreviews.values()].at(-1) ?? new Set();
+    this.request();
+  }
+
+  flashParts(ids: readonly string[]) {
+    clearTimeout(this.flashTimer);
+    this.flashedParts = new Set(ids);
+    this.request();
+    this.flashTimer = setTimeout(() => {
+      this.flashedParts.clear();
+      this.request();
+    }, 950);
+  }
+
+  rememberComparison(before?: CharacterDocument) {
+    this.peekBeforeEdit(false);
+    this.comparisonDocument = before;
+    this.comparisonOptions = before ? this.buildOptions : undefined;
+  }
+
+  peekBeforeEdit(held: boolean) {
+    if (held && this.comparisonDocument && this.comparisonOptions && !this.comparison) {
+      this.comparison = buildCharacter(this.comparisonDocument, this.comparisonOptions());
+      this.scene.add(this.comparison.group);
+      if (this.built) this.built.group.visible = false;
+    } else if (!held && this.comparison) {
+      this.comparison.group.removeFromParent();
+      this.comparison.dispose();
+      this.comparison = undefined;
+      if (this.built && !this.planPreview) this.built.group.visible = true;
+    }
     this.request();
   }
 
@@ -1755,6 +1799,8 @@ export class EditorViewport {
   }
 
   dispose(): void {
+    this.rememberComparison();
+    clearTimeout(this.flashTimer);
     this.disposed = true;
     this.lifetime.abort(new Error("The viewport was disposed before drawing."));
     this.observer.disconnect();
@@ -1824,6 +1870,8 @@ export class EditorViewport {
         this.agentSelected ? null : this.selected,
         this.agentSelected ? this.selected : null,
         this.agentPart,
+        this.flashedParts.size ? this.flashedParts : this.actionParts,
+        this.flashedParts.size > 0,
       );
   }
 

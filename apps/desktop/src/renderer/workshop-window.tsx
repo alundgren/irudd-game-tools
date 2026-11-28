@@ -43,6 +43,8 @@ import { SelectionActions } from "./panels/core-parts.js";
 import { ExportPreset } from "./panels/export-settings.js";
 import { Choice } from "./panels/choice.js";
 import { FamilyPanels } from "./panels/family-registration.js";
+import { OperationStrip } from "./ui/action-progress.js";
+import { EditButton } from "./edit-button.js";
 import { ActionButton } from "./ui/controls.js";
 import { PresenceChip, WorkshopBanner, WorkshopStatus, WorkshopToasts } from "./ui/feedback.js";
 import type { WindowSession } from "./window-session.js";
@@ -170,18 +172,9 @@ export function WorkshopWindow({
   }, [api, session, state.savedExport, toaster]);
   const offerStage = useCallback(
     (label: string, stage: ShellStage) => {
-      toaster(label, {
-        action: {
-          label: `Go to ${stageNames[stage]}`,
-          onAction: (_event, details) => {
-            if (details.source === "agent" || !session.isTrusted(_event)) return;
-            store.set({ libraryOpen: false });
-            store.switchStage(stage);
-          },
-        },
-      });
+      store.set({ status: `${label} is available in ${stageNames[stage]}.` });
     },
-    [session, store, toaster],
+    [store],
   );
   const runtime = {
     api,
@@ -246,7 +239,7 @@ export function WorkshopWindow({
         !paletteRef.current &&
         !state.session?.pendingConfirm &&
         !state.libraryOpen &&
-        activeDraft(state)
+        (activeDraft(state) || (state.stage === "refine" && state.editComparison))
       ) {
         event.preventDefault();
         if (!event.repeat) {
@@ -323,6 +316,10 @@ export function WorkshopWindow({
       if (!command || (!active && !mod)) return;
       if (key === "enter" && target instanceof Element && target.closest("button, a[href]")) return;
       event.preventDefault();
+      if (command.id === "play" && state.stage !== "test") {
+        store.set({ status: "Space plays motion in Test." });
+        return;
+      }
       void runCommand(command, { state, store, editor: currentEditor, offerStage }, session, {
         event,
       });
@@ -728,6 +725,12 @@ export function WorkshopWindow({
                   commandButton={commandButton}
                   selectionActions={<SelectionActions />}
                 />
+                <OperationStrip operations={state.operations} />
+                {state.editComparison && !state.draftGhost && activeStage === "refine" && (
+                  <div className="shell-edit-comparison" role="status">
+                    {state.comparingCurrent ? "Before" : "Hold B to see before"}
+                  </div>
+                )}
                 <div
                   className="shell-launchpad"
                   data-panel-interior
@@ -763,7 +766,7 @@ export function WorkshopWindow({
                               ? "Try new look"
                               : command.label;
                           const button = (
-                            <ActionButton
+                            <EditButton
                               key={command.id}
                               id={command.id === "export" ? "export" : undefined}
                               tier={1}
@@ -777,14 +780,16 @@ export function WorkshopWindow({
                                 : {})}
                               disabled={!!reason}
                               title={reason ?? command.shortcut}
-                              onClick={(event) =>
-                                void runCommand(command, runtime, session, {
-                                  event: event.nativeEvent,
-                                })
+                              {...(command.busyLabel ? { busyLabel: command.busyLabel } : {})}
+                              editor={editor}
+                              character={state.document}
+                              prepare={command.prepare && (() => command.prepare?.(runtime))}
+                              run={(event, prepared) =>
+                                runCommand(command, runtime, session, { event }, prepared)
                               }
                             >
                               {label}
-                            </ActionButton>
+                            </EditButton>
                           );
                           if (command.id === "export")
                             return (

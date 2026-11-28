@@ -3,6 +3,7 @@ import { headAccess, markWritable, type Access } from "./access.js";
 import { diagnostic, type Diagnostic } from "./diagnostics.js";
 import { canonicalJson, isJson, isJsonObject, type Json } from "./json.js";
 import { digestJson } from "./sha256.js";
+import { affectedPartIds } from "./affected-parts.js";
 import { applyChanges, diff, invert, pathsOverlap, type Change } from "./changes.js";
 import {
   documentDigest,
@@ -249,6 +250,15 @@ function commit(
     proposals = new FrozenMap(map);
   }
   const policy = accepted.policy ? own(accepted.policy) : state.policy;
+  const draftBase =
+    proposal?.status === "draft" && state.history[proposal.baseRevision - 1]?.document;
+  const draft = draftBase && proposal && applyChanges(draftBase, proposal.changes);
+  const affectedParts =
+    state.document && document && document !== state.document
+      ? affectedPartIds(state.document, document)
+      : draftBase && draft && draft.ok
+        ? affectedPartIds(draftBase, draft.value)
+        : undefined;
   const receipt: Receipt = own({
     requestId: envelope.requestId,
     payload,
@@ -259,6 +269,7 @@ function commit(
       ? (history[history.length - 1]?.digest ?? documentDigest(document))
       : digestBrand(digestJson(null)),
     appended: head !== state.head,
+    ...(affectedParts ? { affectedParts } : {}),
     ...(proposal
       ? { proposal: { id: proposal.id, version: proposal.version, status: proposal.status } }
       : {}),

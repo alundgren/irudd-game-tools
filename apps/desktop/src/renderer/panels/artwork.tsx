@@ -319,7 +319,7 @@ function ArtComposer({
     setWorking(true);
     setNote("");
     try {
-      await action();
+      await session.perform("Preparing artwork\u2026", action);
     } catch (error) {
       setNote(failure(error));
     } finally {
@@ -494,7 +494,7 @@ function ArtComposer({
           onClick={(event) => {
             if (!sheet || !session.isTrusted(event.nativeEvent)) return;
             const ticket = epoch.current.value;
-            void perform(async () => {
+            return perform(async () => {
               const { front, side } = await sheetViews(
                 await controller.options.picture(sheet),
                 fit,
@@ -533,7 +533,7 @@ function ArtComposer({
             if (!session.isTrusted(event.nativeEvent)) return;
             const ticket = epoch.current.value;
             const targetId = target?.id ?? null;
-            void perform(async () => {
+            return perform(async () => {
               const adjustment = Object.keys(amounts).length
                 ? { target: targetId, amounts }
                 : undefined;
@@ -571,7 +571,7 @@ function ArtComposer({
           onClick={(event) => {
             if (!session.isTrusted(event.nativeEvent)) return;
             const ticket = epoch.current.value;
-            void perform(async () => {
+            return perform(async () => {
               const view = captureViews[role] ?? "current";
               const bytes = await controller.options.capture(
                 view,
@@ -646,18 +646,20 @@ function ArtComposer({
       <div className="row-actions">
         <ActionButton
           yoursOnly
+          busyLabel={"Sending brief\u2026"}
           disabled={!connected || !direction.trim() || !!needs.length}
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) void perform(() => send(false));
+            return session.isTrusted(event.nativeEvent) ? perform(() => send(false)) : undefined;
           }}
         >
           Send brief
         </ActionButton>
         <ActionButton
           yoursOnly
+          busyLabel={"Preparing brief\u2026"}
           disabled={!direction.trim() || !!needs.length}
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) void perform(() => send(true));
+            return session.isTrusted(event.nativeEvent) ? perform(() => send(true)) : undefined;
           }}
         >
           Prepare offline brief

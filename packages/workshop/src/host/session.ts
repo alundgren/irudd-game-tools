@@ -776,8 +776,17 @@ export class LiveSession {
     const presenceChanged = this.touch(active.owner, "ready", active.targetPartId);
     const stamp = applied?.stamp;
     if (this.currentWindow === active.window) {
-      if (stamp && this.sameDocument(stamp) && stamp.revision >= (this.view.stamp?.revision ?? 0))
-        this.view = { ...this.view, stamp };
+      if (stamp && this.sameDocument(stamp) && stamp.revision > (this.view.stamp?.revision ?? 0)) {
+        const result = applied?.applied.findLast(
+          (item) =>
+            item.kind !== "rejected" &&
+            item.receipt.appended &&
+            item.receipt.revision === stamp.revision,
+        );
+        const parts = result?.kind !== "rejected" ? result?.receipt.affectedParts : undefined;
+        const { affectedParts: _previousParts, ...view } = this.view;
+        this.view = { ...view, stamp, ...(parts ? { affectedParts: parts } : {}) };
+      }
       const kind =
         reason?._tag === "PersonTookControl" || reason?._tag === "PersonDriving"
           ? "takeover"

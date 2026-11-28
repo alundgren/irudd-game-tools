@@ -192,7 +192,9 @@ export function shuffleCreature(
     neck: mix(p.head.neck, fresh.head.neck),
   };
   const tail = { ...fresh.tail, length: mix(p.tail.length, fresh.tail.length) };
-  const coat = scope === "Coat" ? drawCoat(p, seed) : fresh.skin.coat;
+  const reroll = scope === "Coat";
+  const coat = reroll ? drawCoat(p, seed) : fresh.skin.coat;
+  const previousCoat = p.skin.coat;
   const coatFamily = coatFamilies.find((f) => f === choice("coat"));
   const skinChoice = choice("skin");
   const skin = {
@@ -202,8 +204,18 @@ export function shuffleCreature(
           coat: {
             ...coat,
             family: coatFamily ?? coat.family,
-            contrast: mix(p.skin.coat?.contrast ?? coat.contrast, coat.contrast),
-            density: mix(p.skin.coat?.density ?? coat.density, coat.density),
+            contrast:
+              reroll && previousCoat
+                ? previousCoat.contrast < 0.75
+                  ? 0.97
+                  : 0.52
+                : mix(previousCoat?.contrast ?? coat.contrast, coat.contrast),
+            density:
+              reroll && previousCoat
+                ? previousCoat.density < 1.1
+                  ? 1.58
+                  : 0.68
+                : mix(previousCoat?.density ?? coat.density, coat.density),
           },
         }
       : {}),

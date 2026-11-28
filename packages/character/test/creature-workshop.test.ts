@@ -1,3 +1,4 @@
+import { applyCreatureCoat, creatureCoatField } from "../src/creature/coat.js";
 import { fanDisplay } from "../src/rig/fan-display.js";
 import { cutGarment } from "../src/garments.js";
 import { isMesh } from "../src/mesh.js";
@@ -11,6 +12,7 @@ import { readFileSync } from "node:fs";
 import { humanAdultGenerator, loadHumanPacks, seededHumanAdult } from "../src/human/index.js";
 import { test } from "node:test";
 import {
+  affectedPartIds,
   CharacterDocument,
   regenerate,
   applyOperations,
@@ -27,6 +29,7 @@ import {
   generateParts,
 } from "@irudd/document";
 import {
+  creatureEdits,
   mountWings,
   creatureGenerator,
   formGenerator,
@@ -489,5 +492,54 @@ test("replacing a part with a clothed adult limb keeps its identity, child place
   } finally {
     donor.dispose();
     before.dispose();
+  }
+});
+
+test("Generate coat changes exactly the coat-zone parts and reaches the mesh colours", () => {
+  const plan = randomCreature(0, "grazer");
+  assert.ok(plan.skin.coat);
+  const { doc, registry, idFor } = generatedDocument(creatureGenerator, plan);
+  const next = shuffleCreature(plan, "Coat", 123, { strength: "subtle", decks: [] });
+  assert.ok(next.skin.coat);
+  assert.notEqual(next.skin.coat.contrast, plan.skin.coat.contrast);
+  assert.notEqual(next.skin.coat.density, plan.skin.coat.density);
+  const operations = decodeOperations(creatureEdits(doc, plan, next));
+  assert.ok(operations.ok);
+  const after = applyOperations(doc, operations.value, { registry, retired: new Set(), idFor });
+  assert.ok(after.ok);
+  const coatIds = doc.parts
+    .filter((part) => part.features["creature.coat-zone"])
+    .map(({ id }) => id);
+  assert.ok(coatIds.length);
+  assert.deepEqual(affectedPartIds(doc, after.value).sort(), coatIds.toSorted());
+  const oldMesh = buildCharacter(doc, { materials: clayMaterials() });
+  const newMesh = buildCharacter(after.value, { materials: clayMaterials() });
+  try {
+    const colors = (built: typeof oldMesh, recipe: typeof plan) => {
+      const field = creatureCoatField(
+        recipe,
+        built.view.parts,
+        (id) => built.parts.get(id)?.object,
+      );
+      assert.ok(field);
+      return coatIds.flatMap((id) => {
+        const entry = built.parts.get(id);
+        if (
+          !entry ||
+          !isMesh(entry.object) ||
+          entry.part.organ.coatSwatch ||
+          !applyCreatureCoat(entry.object, entry.part, field, undefined, undefined, undefined)
+        )
+          return [];
+        return Array.from(entry.object.geometry.getAttribute("color").array);
+      });
+    };
+    const before = colors(oldMesh, plan);
+    const changed = colors(newMesh, next);
+    assert.ok(before.length && changed.length);
+    assert.notDeepEqual(changed, before);
+  } finally {
+    oldMesh.dispose();
+    newMesh.dispose();
   }
 });

@@ -7,6 +7,13 @@ import {
 } from "@irudd/character/creature";
 import "@irudd/player/player.css";
 import {
+  affectedPartIds,
+  applyOperations,
+  decodeOperations,
+  derivePartId,
+  isJson,
+  isJsonObject,
+  jsonEqual,
   commandFormat,
   commandVersion,
   createRegistry,
@@ -41,6 +48,7 @@ import { createVariation } from "./panels/variation.js";
 import { mountShape } from "./panels/shape.js";
 import { planHandles } from "./panels/creature-handles.js";
 import { createStarterShelf } from "./panels/starters.js";
+import { actionObserver, type Operation } from "./action-feedback.js";
 import { exportGlb } from "./panels/export-files.js";
 import { describe, failure, type PanelContext } from "./panels/context.js";
 import type { WindowSession } from "./window-session.js";
@@ -148,7 +156,57 @@ export function mountEditor(
     event?: Event,
   ): Promise<boolean> {
     if (!event || !session.isTrusted(event)) return false;
-    return (await session.runEdit((apply) => apply(command, what, base), { event })) === true;
+    const controlled = actionObserver(event);
+    try {
+      return (await session.runEdit((apply) => apply(command, what, base), { event })) === true;
+    } catch (error) {
+      if (!controlled) showBanner("error", failure(error));
+      return false;
+    }
+  }
+
+  function unchanged(command: Record<string, unknown>, id: string) {
+    if (!doc || command["type"] !== "edit") return false;
+    const ops = command["ops"];
+    if (doc.generation && Array.isArray(ops) && ops.length === 1) {
+      const operation: unknown = ops[0];
+      if (
+        isJson(operation) &&
+        isJsonObject(operation) &&
+        operation["op"] === "generation.steer" &&
+        operation["discardEdits"] !== true
+      )
+        return jsonEqual(doc.generation.params, operation["params"]);
+    }
+    const prediction = candidate(command, id);
+    return !!prediction?.ok && jsonEqual(doc, prediction.value);
+  }
+
+  function candidate(command: Record<string, unknown>, id: string) {
+    const original = doc;
+    if (command["type"] !== "edit" || !original) return;
+    const operations = decodeOperations(command["ops"]);
+    if (!operations.ok) return operations;
+    return applyOperations(original, operations.value, {
+      registry,
+      retired: new Set(),
+      idFor: (slot) => derivePartId(original.id, id, slot),
+    });
+  }
+
+  function predictEdit(command: Record<string, unknown>) {
+    const next = candidate(command, "action-preview");
+    if (!doc || !next?.ok) return;
+    return {
+      unchanged: jsonEqual(doc, next.value),
+      parts: affectedPartIds(doc, next.value),
+    };
+  }
+
+  function editFeedback(revision: number, affectedParts: readonly string[]) {
+    if (!documentId) return;
+    store.set({ lastEdit: { documentId, revision, affectedParts } });
+    viewport.flashParts(affectedParts);
   }
 
   async function commitPerson(
@@ -158,9 +216,8 @@ export function mountEditor(
   ): Promise<boolean> {
     if (disposed || !view || !documentId || busy) return false;
     if (base && (base.documentId !== documentId || base.revision !== view.revision)) {
-      showBanner("error", `${what} was not applied: the character changed while you worked.`);
       await loadDocument();
-      return false;
+      throw new Error(`${what} was not applied: the character changed while you worked.`);
     }
     if (
       proposals.active &&
@@ -168,15 +225,16 @@ export function mountEditor(
       command["type"] !== "proposal.refine" &&
       command["type"] !== "proposal.discard"
     ) {
-      showBanner("error", "Leave the proposal preview before editing.");
-      void showHead();
-      return false;
+      throw new Error("Leave the proposal preview before editing.");
     }
+    const previous = doc;
+    const id = requestId();
+    if (unchanged(command, id)) return false;
     busy = true;
     const request = {
       format: commandFormat,
       version: commandVersion,
-      requestId: requestId(),
+      requestId: id,
       documentId: base?.documentId ?? documentId,
       expectedRevision:
         command["type"] === "proposal.refine"
@@ -189,22 +247,20 @@ export function mountEditor(
     try {
       result = await host.call("apply", { request });
     } catch (error) {
+      throw new Error(`${what} failed: ${failure(error)}`);
+    } finally {
       busy = false;
-      showBanner("error", `${what} failed: ${failure(error)}`);
-      void showHead();
-      return false;
     }
-    busy = false;
     if (result.kind === "rejected") {
+      if (result.diagnostics.length && result.diagnostics.every((d) => d.code === "no-change"))
+        return false;
       const stale = result.diagnostics.some((d) => d.code === "stale-revision");
-      showBanner(
-        "error",
+      if (stale) await loadDocument();
+      throw new Error(
         stale
           ? `${what} was not applied: the document changed while you worked. It now shows the latest revision.`
           : `${what} was refused: ${describe(result.diagnostics)}`,
       );
-      await loadDocument();
-      return false;
     }
     const proposal =
       result.receipt.proposal &&
@@ -220,12 +276,22 @@ export function mountEditor(
         ? `You ${decision} ${proposal.author.kind === "human" ? "your" : `${proposal.author.name ?? proposal.author.id}’s`} draft · r${result.receipt.revision}`
         : `${what} · revision ${result.receipt.revision}`,
     );
+    const compare = previous && /^(Generate creature coat|Try new look)$/.test(what);
+    viewport.rememberComparison(compare ? previous : undefined);
+    store.set({ editComparison: !!compare });
     await loadDocument(command["type"] === "edit");
+    if (
+      result.receipt.appended &&
+      result.receipt.affectedParts &&
+      documentId === result.receipt.documentId &&
+      view?.revision === result.receipt.revision
+    )
+      editFeedback(result.receipt.revision, result.receipt.affectedParts);
     if (what === "Shuffle whole creature") viewport.reframeUnmoved();
     return true;
   }
 
-  session.setPersonCommit(commitPerson);
+  session.setPersonCommit(commitPerson, (command) => unchanged(command, "agent-preview"));
   session.setCapture((longEdge, signal, requestId, sceneOnly) =>
     viewport.captureWindow(longEdge, signal, {
       captureViewport: (cap, bounds) => api.captureViewport(requestId, cap, bounds),
@@ -950,7 +1016,16 @@ export function mountEditor(
                 : "edited the character";
         say(`${notice.actor.name ?? notice.actor.id} ${action} · r${notice.revision}`);
       }
-      if (!busy) void loadDocument(notice.command === "edit");
+      if (!busy) {
+        const parts = notice.affectedParts;
+        void loadDocument(notice.command === "edit").then(() => {
+          if (parts && documentId === notice.documentId && view?.revision === notice.revision) {
+            viewport.rememberComparison();
+            store.set({ editComparison: false });
+            editFeedback(notice.revision, parts);
+          }
+        });
+      }
     }
     if (notice.command === "document.create" || notice.command === "document.open")
       void loadDocuments();
@@ -1008,7 +1083,9 @@ export function mountEditor(
   function peekDraft(holder: "keyboard" | "comparison", held: boolean) {
     if (held) draftHolders.add(holder);
     else draftHolders.delete(holder);
-    viewport.peekBeforeDraft(draftHolders.size > 0);
+    const peeking = draftHolders.size > 0;
+    viewport.peekBeforeDraft(peeking);
+    viewport.peekBeforeEdit(peeking && !store.read().draftGhost && store.read().editComparison);
   }
 
   const editor = {
@@ -1040,7 +1117,8 @@ export function mountEditor(
     compareDraft,
     peekDraft,
     variation,
-    exportGlb: (): Promise<void> => exportGlb({ api, store, host }),
+    predictEdit,
+    exportGlb: (operation?: Operation): Promise<void> => exportGlb({ api, store, host, operation }),
     saveCharacter,
     openCharacter,
     upgrade: (event: Event) => commit({ type: "document.upgrade" }, "Upgrade", undefined, event),

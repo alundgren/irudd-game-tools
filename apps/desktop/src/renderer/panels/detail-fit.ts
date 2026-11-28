@@ -124,7 +124,7 @@ export function fittedDetails(
         seed: roll ? seed() : (g?.seed ?? seed()),
       }),
     ];
-    f.action("Apply groom", () => edit("Style hair", () => apply(false)));
+    f.commit("Apply groom", () => edit("Style hair", () => apply(false)));
     f.action("Reroll groom", () => edit("Reroll groom", () => apply(true)));
     f.action(
       "Remove groom",
