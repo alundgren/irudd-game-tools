@@ -16,6 +16,7 @@ const bridgeMethods = [
   "onSessionEvent",
   "onSessionRequest",
   "onSteer",
+  "onArt",
   "onTorsoStudy",
   "onUpdate",
   "openCharacter",

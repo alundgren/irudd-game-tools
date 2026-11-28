@@ -65,6 +65,25 @@ export const ArtAttachment = Schema.Struct({
 });
 export type ArtAttachment = typeof ArtAttachment.Type;
 
+export const ArtEvent = Schema.Struct({
+  t: Schema.Literal("event"),
+  event: Schema.Literal("art.changed"),
+  artId: ArtId,
+  documentId: DocumentId,
+});
+export type ArtEvent = typeof ArtEvent.Type;
+
+export const ArtRefinement = Schema.Struct({
+  proposal: Text(128),
+  version: Revision,
+  summary: Schema.String.check(Schema.isMaxLength(500)),
+  earlierDirection: Schema.String.check(Schema.isMaxLength(8000)),
+  exportReview: Schema.optionalKey(JsonValue),
+  spatialGuide: Schema.optionalKey(JsonValue),
+  surfaceMarks: Schema.optionalKey(JsonValue),
+});
+export type ArtRefinement = typeof ArtRefinement.Type;
+
 export const ArtBrief = Schema.Struct({
   format: Schema.Literal(artBriefFormat),
   version: Schema.Literal(1),
@@ -88,17 +107,7 @@ export const ArtBrief = Schema.Struct({
   parts: Schema.optionalKey(Schema.Array(PartId).check(Schema.isMaxLength(128))),
   height: Schema.optionalKey(Height),
   protected: Schema.optionalKey(Schema.Array(Text(64)).check(Schema.isMaxLength(32))),
-  refinement: Schema.optionalKey(
-    Schema.Struct({
-      proposal: Text(128),
-      version: Revision,
-      summary: Schema.String.check(Schema.isMaxLength(500)),
-      earlierDirection: Schema.String.check(Schema.isMaxLength(8000)),
-      exportReview: Schema.optionalKey(JsonValue),
-      spatialGuide: Schema.optionalKey(JsonValue),
-      surfaceMarks: Schema.optionalKey(JsonValue),
-    }),
-  ),
+  refinement: Schema.optionalKey(ArtRefinement),
   nudge: Schema.optionalKey(
     Schema.Struct({
       target: Schema.NullOr(PartId),

@@ -1,0 +1,98 @@
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { connect, type WorkshopClient } from "@irudd/workshop/client";
+import { isJsonObject } from "@irudd/document";
+import { callEditor, launchEditor, type Running } from "./editor-session.js";
+import { appEnvironment } from "./electron.js";
+
+export async function checkLibrary(executable: string, output?: string): Promise<void> {
+  const root = mkdtempSync(join(tmpdir(), "irudd-player-library-"));
+  const problems: string[] = [];
+  let app: Running | undefined;
+  let agent: WorkshopClient | undefined;
+  const stateDir = join(root, "state");
+  try {
+    app = await launchEditor(
+      executable,
+      ["--project", join(root, "project"), "--create"],
+      join(root, "profile"),
+      appEnvironment({ IRUDD_STATE_DIR: stateDir }),
+      problems,
+      undefined,
+      true,
+    );
+    await app.sizeWindow(1440, 900);
+    const { page } = app;
+    await page.locator("#start").selectOption("marsh-draw-3");
+    await page.locator('[data-stage="draft"]').waitFor();
+    await page.keyboard.press("Alt+5");
+    await page.getByRole("button", { name: "Export GLB", exact: true }).click();
+    await page.getByText("Workshop export:", { exact: false }).waitFor({ timeout: 30_000 });
+    const player = page.locator("#player-controls");
+    const paired = await callEditor(page, "pair.agent", {
+      agent: "library-qa",
+      name: "Library QA",
+    });
+    assert.ok(
+      !!paired &&
+        typeof paired === "object" &&
+        "credentialFile" in paired &&
+        typeof paired.credentialFile === "string",
+    );
+    agent = await connect({
+      credential: { role: "agent", file: paired["credentialFile"] },
+      stateDir,
+    });
+    let read = await agent.call("session.read", {});
+    const deadline = Date.now() + 6_000;
+    while (read.state.control !== "idle" && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      read = await agent.call("session.read", {});
+    }
+    const names = Array.isArray(read.snapshot)
+      ? read.snapshot.filter(isJsonObject).map((entry) => entry["label"])
+      : [];
+    for (const name of ["Open GLB…", "Save inspection sheet"])
+      assert.ok(!names.includes(name), name);
+    for (const name of ["Camera", "Surface", "Inspection sheet"])
+      assert.ok(names.includes(name), name);
+    const result = await agent.call("session.act", {
+      stamp: read.state.stamp,
+      intent: "look",
+      steps: [
+        { ref: "Camera", action: "setValue", args: ["front"] },
+        { ref: "Surface", action: "setValue", args: ["clay"] },
+        { ref: "Inspection sheet", action: "press" },
+      ],
+    });
+    assert.equal(result.status, "completed", JSON.stringify(result));
+    assert.equal(result.completedSteps, 3);
+    const camera = player.getByRole("combobox", { name: "Camera", exact: true });
+    assert.equal((await camera.textContent())?.trim(), "Front");
+    await player.locator(".pl-shots img").first().waitFor({ timeout: 30_000 });
+    const shots = player.locator(".pl-shots");
+    assert.ok((await shots.locator("img").count()) > 1);
+    const renderer = await shots.locator("p").innerText();
+    assert.doesNotMatch(renderer, /software fallback|swiftshader|llvmpipe/i);
+    assert.equal(await page.locator("#save-sheet").getAttribute("data-agent-hidden"), "");
+    if (output) {
+      const directory = resolve(output);
+      mkdirSync(directory, { recursive: true });
+      await page.screenshot({ path: join(directory, "collaboration-library.png") });
+    }
+    await page.getByRole("button", { name: "Return to Export", exact: true }).click();
+    await page.locator("#viewport canvas").waitFor();
+    await page.keyboard.press("Control+l");
+    await page.getByText("Workshop export:", { exact: false }).waitFor({ timeout: 30_000 });
+    assert.deepEqual(problems, []);
+    console.log(
+      `Packaged Library, GLB provenance, Camera, Surface, inspection sheet and return passed. ${renderer}`,
+    );
+  } finally {
+    agent?.close();
+    await app?.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+}

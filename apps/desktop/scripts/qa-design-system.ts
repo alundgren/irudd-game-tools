@@ -67,6 +67,7 @@ app.whenReady().then(async () => {
     appEnvironment(),
     problems,
     scratch,
+    true,
   );
   const { page, browser } = running;
   page.setDefaultTimeout(5_000);

@@ -1,0 +1,114 @@
+.collab-fields {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.collab-fields fieldset {
+  min-width: 0;
+}
+
+.collab-fields :is([data-slot="select-trigger"], [data-slot="textarea"]) {
+  width: 100%;
+  min-width: 0;
+}
+
+:is(.shell-chat, .shell-history, .shell-access) {
+  overscroll-behavior: contain;
+}
+
+.shell-brand[data-slot="popover-trigger"] {
+  min-height: 34px;
+  padding: 3px 6px;
+  text-align: left;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--s0);
+}
+
+.collab-history .history > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: 4px;
+}
+
+.collab-history [data-author="person"] {
+  color: var(--you);
+}
+
+.collab-history [data-author="agent"] {
+  color: var(--agent);
+}
+
+.collab-draft {
+  position: relative;
+  max-width: 100%;
+}
+
+.collab-draft [data-workshop-draft-copy] {
+  min-width: 0;
+}
+
+.collab-proposal-review {
+  position: absolute;
+  inset: auto 0 calc(100% + 12px);
+  width: min(650px, 100%);
+  max-height: min(58vh, 460px);
+  overflow: auto;
+  padding: 14px;
+  background: var(--s1);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-drawer);
+  box-shadow: 6px 6px var(--ink);
+}
+
+.collab-review-images {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
+  gap: 8px;
+}
+
+.collab-review-images img {
+  width: 100%;
+  border-radius: var(--r-control);
+}
+
+.collab-refinement {
+  margin-block-end: 10px;
+  padding: 10px;
+  border: 1px solid var(--draft);
+  border-radius: var(--r-panel);
+}
+
+.collab-refinement [data-slot="textarea"] {
+  width: 100%;
+}
+
+.shell-library .panel {
+  min-height: 0;
+  overflow: auto;
+}
+
+.shell-library .entries li {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.shell-library .pl-shots img {
+  max-width: 100%;
+}
+
+.shell-chat .art-parts {
+  display: grid;
+  row-gap: 4px;
+  max-height: 190px;
+  overflow: auto;
+}
+
+.shell-chat [data-slot="collapsible-trigger"],
+.shell-access [data-slot="collapsible-trigger"] {
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  padding: 5px 8px;
+}

@@ -83,3 +83,38 @@ On the RTX 5070 Ti, resizing a 2432×1070 compositor frame to 1568×690 and enco
 The minimized check verifies Electron's native window state. On an isolated Windows desktop, Chromium can omit the page visibility change. In that case the QA harness supplies the hidden flag to exercise the synchronous frame path and reports that it did so.
 
 Reproduce the Windows hidden-shell issue with `pnpm --filter @irudd/desktop qa:window-shell -- $packagedExecutable $screenshotDirectory --hidden`. The hidden renderer reaches the camera and capture checks, then the ui-sdk `Character name` `setValue` step waits for the host deadline with zero completed steps and no draft request. That edit runs through the field redirect and is outside the viewport frame wait. Use the default visible mode for this gate. The minimized viewport selection and capture checks are in `qa:viewport`.
+
+## Artwork requests and refinements
+
+Use `api.onArt(listener)` from the renderer bridge. The listener receives an `art.changed` frame with `artId` and `documentId`. Subscribe before loading the first result with `art.get` or `art.list`, then refresh the matching request when the frame arrives. The host emits after a request, reply or cancellation returns. A replay can emit the same notice, so key updates by art ID and submission ID. Unsubscribe when the tool closes or changes project. The window receives these notices in both host and attached mode. A human pipe client can subscribe with `client.onEvent` and `client.call("subscribe", {})`. A co-located window can subscribe with `host.onArt`.
+
+The renderer sends a refinement with `art.request` and an `ArtBrief` whose `kind` is `variation`. The `ArtRefinement` schema in the workshop wire contract identifies the proposal and version and carries the earlier direction, spatial guide, surface marks and optional export metrics. When selected, export differences travel with paired renders in the brief attachments. The action catalog's `art_brief` and `art_submit` descriptions explain that refinement operations target that draft version.
+
+## Draft review
+
+The `draft` slot renders `DraftControls` for the pending proposal. Read `activeDraft(state)` for the proposal and `state.draftGhost` for the version shown. Call `editor.showDraftGhost(id, version)` to preview a version. Hold B in the viewport to compare with the head. `state.refinement` opens the composer for a stamped proposal. `state.proposalReviewOpen` keeps the export review in view above the draft bar. These are window state fields. The shared session publishes the preview through the existing session view. To add agent-shown or waiting states, pass the session preview through this slot without changing the trusted Accept handler or the editor's ghost renderer.
+
+Use the draft options menu to discard, compare side by side, inspect the game export, view an earlier version, keep an alternate, or move a refinement file. The menu keeps the default frame within the control-count budget.
+
+## Collaboration coverage
+
+Run `pnpm --filter @irudd/desktop test:ui` after changing a collaboration control or its keyboard path. The fixture runs named actions against the window session bridge with a revision history, paired agents, a draft and an artwork request. It checks that state changes reach the same handlers as a person and that Accept, restore, pairing, refinement files and other reserved controls stay out of the snapshot. The packaged shell gate also drives Open agent chat and Draw variation through `session.act` and checks the file and access menus while open.
+
+Use a visible packaged app with a fresh project and profile for the art, review and player gates.
+
+```powershell
+pnpm --filter @irudd/desktop qa:art --packaged $packageDirectory --keep
+pnpm --filter @irudd/desktop qa:review --packaged $packageDirectory --keep
+pnpm --filter @irudd/desktop qa:player --packaged $packagedExecutable --screenshots $screenshotDirectory
+```
+
+Here `$packageDirectory` is the directory containing the Windows executable. Run the art gate for changes to artwork requests, previews, acceptance, refinement, files or undo. Run the review gate for exporter changes. It checks revision pinning, image repeatability, the isolated review worker, wardrobe scenes and recovery after a worker exits. Run the player gate for Library changes. It checks camera, surface, sheet rendering and return to the Export stage after playing a GLB produced by the real host. The standalone portion also tests portrait views, gaze and motion.
+
+The integrated Windows x64 runs used an RTX 5070 Ti with hardware rendering. Packaging took 26.16 seconds in the same validation batch. All packaged gates launched fresh profiles.
+
+| Gate | Prepared package | Including packaging |
+| --- | ---: | ---: |
+| Artwork | 111.38 s | 137.54 s |
+| Review | 207.09 s | 233.25 s |
+| Library and standalone Player | 25.35 s | 51.51 s |
+| Window shell | 47.41 s | 73.57 s |

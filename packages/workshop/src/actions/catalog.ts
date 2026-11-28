@@ -501,7 +501,7 @@ export const actions = {
     cliArgs: "<art-id>",
     title: "Art brief",
     description:
-      "Read one art brief, its attached editor views, what the host can apply, and any earlier replies. Make the artwork in this conversation, or tell the person if they need to import a file.",
+      "Read one art brief, its attached editor views, what the host can apply, and any earlier replies. Refinement briefs identify the exact proposal version and may include measured export differences and paired views. Make the artwork in this conversation, or tell the person if they need to import a file.",
     input: Schema.Struct({ artId }),
     permission: "read",
   },
@@ -545,7 +545,8 @@ export const actions = {
       operations: Schema.optionalKey(
         Operations.check(Schema.isMaxLength(artLimits.operations)),
       ).annotate({
-        description: "Document operations for a variation reply, based on the brief's revision.",
+        description:
+          "Document operations for a variation reply. For a refinement, base them on the draft identified by brief.refinement.proposal and brief.refinement.version.",
       }),
     }),
     permission: "proposal",
