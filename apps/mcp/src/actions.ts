@@ -64,7 +64,7 @@ export function actionTool<S extends Schema.Decoder<unknown>>(
   run: (input: S["Type"], signal: AbortSignal) => Promise<CallToolResult>,
 ): BoundAction {
   assertMcpAction(action);
-  const { schema, definitions } = Schema.toJsonSchemaDocument(action.input, {
+  const { schema, definitions } = Schema.toJsonSchemaDocument(action.mcpInput ?? action.input, {
     onExcessProperty: "error",
   });
   const properties = schema["properties"];

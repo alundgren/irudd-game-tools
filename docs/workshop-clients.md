@@ -101,9 +101,9 @@ controls. Agents in Claude Code and Codex use the following MCP tools.
 
 | MCP tool | What it does |
 | --- | --- |
-| `session_read` | Read the live state and controls. Pass `capture: true` for the viewport PNG with visible overlays and any draft. Minimized windows return the rendered scene. Use `capture: "scene"` to request that view explicitly. |
+| `session_read` | Read the live state and controls. Use `state.parts` for part IDs. Pass `capture: true` for the viewport PNG with visible overlays and any draft. Minimized windows return the rendered scene. Use `capture: "scene"` to request that view explicitly. |
 | `session_query` | Find controls by label or context. |
-| `session_act` | Run steps from the snapshot with the document stamp. Use `look` for the view and camera, `point` for pointing and pins, and `draft` for character edits. |
+| `session_act` | Run viewport and live form steps with the document stamp. The Viewport entry lists positional arguments. A pin takes a part ID, a part-local point `[x,y,z]`, and a note. |
 | `session_wait` | Wait for a steering message or another session event after the cursor from your latest result. |
 
 Read the session first. After a step, wait with the latest cursor. A delivered
@@ -113,6 +113,13 @@ person takes control, wait for them to release it. When an act returns
 `waiting-for-person`, wait for the confirmation event. Use `newDraft: true`
 to replace your pending draft. The host checks the revision when submitting
 edits.
+
+Use `read_document` to check the policy and revision. Use `edit_document` for
+direct edits when allowed, or `propose_change` for review. Show a proposal with
+`Viewport.showDraft` using its proposal ID or the `draftId` returned by a live
+form edit. Capture the viewport to show that draft. `inspect_character` renders
+committed revisions. Use `ops_reference` for the full operation or replacement
+document schema.
 
 Each MCP wait lasts up to 50 seconds. Codex wakes only while waiting inside a
 tool call. After a host restart, read the session again to get a fresh cursor.

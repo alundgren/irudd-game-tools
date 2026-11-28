@@ -16,6 +16,8 @@ import { personHistory } from "../../src/renderer/panels/person-history.js";
 import { createPanelRegistry } from "../../src/renderer/panel-registry.js";
 import { captureViewportFrame } from "../../src/renderer/viewport-capture.js";
 import { captureCaption } from "../../src/renderer/capture-caption.js";
+import { viewportPrimitive } from "../../src/renderer/viewport-primitive.js";
+import { createParts } from "@ui-sdk/react/primitive";
 import {
   createWindowStore,
   draftPreviewVersion,
@@ -555,6 +557,35 @@ test("the act waits for the viewport work before reporting step progress", async
       assert.ok(progress && "kind" in progress && progress.kind === "act-progress");
       expect(progress.actId).toBe(job.actId);
       expect(progress.activity?.label).toBe("Turned camera to Side");
+    });
+  } finally {
+    session.dispose();
+    cleanup();
+  }
+});
+
+test("a pin step returns its viewport result text", async () => {
+  const { Root: Viewport } = createParts(viewportPrimitive, { root: "div" });
+  const { session, start, responses } = await sessionFixture();
+  try {
+    render(
+      <Viewport
+        aria-label="Viewport"
+        available
+        perform={() => session.runViewportAction(() => "Pinned a note on Left upper arm")}
+      />,
+    );
+    const job = start([{ ref: "Viewport", action: "pin", args: ["p-arm", [0, 0, 0], "Gap"] }]);
+    await waitFor(() => {
+      const reply = responses.find(
+        (entry) => "requestId" in entry && entry.requestId === job.requestId,
+      );
+      assert.ok(
+        reply && "outcome" in reply && reply.outcome.ok && reply.outcome.value.kind === "act",
+      );
+      expect(reply.outcome.value.result).toMatchObject({
+        steps: [{ result: "Pinned a note on Left upper arm" }],
+      });
     });
   } finally {
     session.dispose();

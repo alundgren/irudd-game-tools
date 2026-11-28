@@ -403,8 +403,15 @@ export class LiveSession {
           ? this.keepImage(imageOwner, this.imageBytes(response.imagePng), response.imageDetails)
           : undefined;
       if (image && actor.kind === "agent") this.recordCapture(actor, response.view);
+      const state = this.forActor(this.changed(), actor);
+      const sameStamp =
+        state.stamp?.documentId === response.view.stamp?.documentId &&
+        state.stamp?.revision === response.view.stamp?.revision;
       return {
-        state: this.forActor(this.changed(), actor),
+        state: {
+          ...state,
+          ...(sameStamp && response.parts ? { parts: response.parts } : {}),
+        },
         snapshot: response.snapshot,
         ...(image ? { image } : {}),
         ...(!image && input.capture
@@ -1076,7 +1083,12 @@ export class LiveSession {
   private forActor(state: SessionState, actor: Actor): SessionState {
     return actor.kind === "human"
       ? state
-      : { ...state, activity: state.activity.slice(-agentActivityLimit) };
+      : {
+          ...state,
+          activity: state.activity
+            .filter(({ actor: author }) => author.kind !== actor.kind || author.id !== actor.id)
+            .slice(-agentActivityLimit),
+        };
   }
 
   private eventFor(event: SessionEvent, actor: Actor): SessionEvent {

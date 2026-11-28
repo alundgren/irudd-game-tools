@@ -173,10 +173,10 @@ test(
       const instructions = client.getInstructions() ?? "";
       const listBytes = Buffer.byteLength(JSON.stringify(discovery));
       const instructionBytes = Buffer.byteLength(instructions);
-      const discoveryBudget = 64 * 1024;
+      const discoveryBudget = 34_000;
       assert.ok(
         listBytes <= discoveryBudget,
-        `tools/list is ${listBytes} bytes. The 64 KiB discovery ceiling bounds schema overhead at client startup.`,
+        `tools/list is ${listBytes} bytes. The 34 kB discovery ceiling leaves about 10% above the compact catalog to bound client startup cost.`,
       );
       process.stdout.write(
         `# tools/list ${listBytes} bytes, instructions ${instructionBytes} bytes\n`,
@@ -235,6 +235,18 @@ test(
       const first = await tool(client, "read_document", { documentId: doc });
       assert.equal(field(first.value, "revision"), 1);
       const part = String(field(first.value, "document", "parts", 1, "id"));
+      assert.equal(typeof field(first.value, "document", "parts", 1, "kind"), "string");
+      assert.equal(field(first.value, "document", "parts", 1, "sculpt"), undefined);
+      const full = await tool(client, "read_document", { documentId: doc, detail: "full" });
+      assert.ok(Array.isArray(field(full.value, "document", "parts", 1, "sculpt")));
+      const malformed = await tool(client, "edit_document", {
+        documentId: doc,
+        baseRevision: 1,
+        ops: [{ op: "part.rename", part }],
+        requestId: "gate-invalid-0001",
+      });
+      assert.ok(malformed.isError);
+      assert.match(JSON.stringify(malformed.value), /"label"/);
 
       const manual = await cliJson("rename", doc, part, "Left foreleg", "--base", "1");
       assert.equal(manual.code, 0, JSON.stringify(manual.value));

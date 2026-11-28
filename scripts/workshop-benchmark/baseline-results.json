@@ -123,7 +123,8 @@
               "outputTokens": 16
             }
           },
-          "totalCostUsd": 0.1469881
+          "totalCostUsd": 0.1469881,
+          "drafted": false
         },
         {
           "repetition": 2,
@@ -190,7 +191,8 @@
               "outputTokens": 16
             }
           },
-          "totalCostUsd": 0.09961149999999999
+          "totalCostUsd": 0.09961149999999999,
+          "drafted": false
         },
         {
           "repetition": 3,
@@ -258,7 +260,8 @@
               "outputTokens": 16
             }
           },
-          "totalCostUsd": 0.1063483
+          "totalCostUsd": 0.1063483,
+          "drafted": false
         }
       ],
       "medians": {
@@ -268,10 +271,12 @@
         "cacheReadInputTokens": 61728,
         "inputTokens": 72471,
         "outputTokens": 1305,
+        "totalCostUsd": 0.1063483,
         "setupMs": 7572,
         "claudeMs": 30680,
         "wallMs": 40340,
         "completed": 1,
+        "drafted": 0,
         "criteria": {
           "extended": {
             "passed": 3,
@@ -283,7 +288,8 @@
           }
         }
       },
-      "completions": 3
+      "completions": 3,
+      "draftedForReview": 0
     },
     {
       "id": "shoulder",
@@ -329,7 +335,7 @@
           "outputTokens": 1945,
           "verified": {
             "diagnosis": true,
-            "pinned": false
+            "pointed": false
           },
           "completed": false,
           "wallMs": 54085,
@@ -351,7 +357,8 @@
               "outputTokens": 21
             }
           },
-          "totalCostUsd": 0.1981281
+          "totalCostUsd": 0.1981281,
+          "drafted": false
         },
         {
           "repetition": 2,
@@ -381,7 +388,7 @@
           "outputTokens": 1105,
           "verified": {
             "diagnosis": true,
-            "pinned": false
+            "pointed": false
           },
           "completed": false,
           "wallMs": 58903,
@@ -403,7 +410,8 @@
               "outputTokens": 17
             }
           },
-          "totalCostUsd": 0.1595308
+          "totalCostUsd": 0.1595308,
+          "drafted": false
         },
         {
           "repetition": 3,
@@ -433,7 +441,7 @@
           "outputTokens": 1038,
           "verified": {
             "diagnosis": true,
-            "pinned": false
+            "pointed": false
           },
           "completed": false,
           "wallMs": 64827,
@@ -455,7 +463,8 @@
               "outputTokens": 21
             }
           },
-          "totalCostUsd": 0.1632747
+          "totalCostUsd": 0.1632747,
+          "drafted": false
         }
       ],
       "medians": {
@@ -465,22 +474,25 @@
         "cacheReadInputTokens": 102878,
         "inputTokens": 122334,
         "outputTokens": 1105,
+        "totalCostUsd": 0.1632747,
         "setupMs": 10104,
         "claudeMs": 43909,
         "wallMs": 58903,
         "completed": 0,
+        "drafted": 0,
         "criteria": {
           "diagnosis": {
             "passed": 3,
             "trials": 3
           },
-          "pinned": {
+          "pointed": {
             "passed": 0,
             "trials": 3
           }
         }
       },
-      "completions": 0
+      "completions": 0,
+      "draftedForReview": 0
     },
     {
       "id": "selected-part",
@@ -549,7 +561,8 @@
               "outputTokens": 19
             }
           },
-          "totalCostUsd": 0.0745974
+          "totalCostUsd": 0.0745974,
+          "drafted": false
         },
         {
           "repetition": 2,
@@ -610,7 +623,8 @@
               "outputTokens": 19
             }
           },
-          "totalCostUsd": 0.062059500000000004
+          "totalCostUsd": 0.062059500000000004,
+          "drafted": false
         },
         {
           "repetition": 3,
@@ -670,7 +684,8 @@
               "outputTokens": 19
             }
           },
-          "totalCostUsd": 0.0658725
+          "totalCostUsd": 0.0658725,
+          "drafted": false
         }
       ],
       "medians": {
@@ -680,10 +695,12 @@
         "cacheReadInputTokens": 36569,
         "inputTokens": 41783,
         "outputTokens": 1665,
+        "totalCostUsd": 0.0658725,
         "setupMs": 10856,
         "claudeMs": 43696,
         "wallMs": 54711,
         "completed": 0,
+        "drafted": 0,
         "criteria": {
           "acked": {
             "passed": 1,
@@ -699,7 +716,8 @@
           }
         }
       },
-      "completions": 0
+      "completions": 0,
+      "draftedForReview": 0
     }
   ],
   "wallMs": 451371,
@@ -711,10 +729,10 @@
     "captureBlocker": "At least one transcript lacked token usage or used an unexpected model."
   },
   "harnessSha256": {
-    "run.mjs": "f3ebfb8c69d15b978488e2188762cbf93d1af00d256f91885d2e2248db3b4f92",
+    "run.mjs": "c105a33003a9662fb718e4ca2b5e29360550e840c6497991d6d444f5095fd43e",
     "fixture.mjs": "5788f56d8454c9e709f8c531d727979804d9be5ac641a355ea979901ea0b9e9e",
-    "evidence.mjs": "e4fdc9069a20303cd210939336292041798fa85f3febf71de01edb0c885c16f9",
-    "adapter": "ac749b310ce255d7c323ff9dc18e53e727b9a6b565f40aa1767fd8039f8f68d8"
+    "evidence.mjs": "e7e2849ff74d580e4d088e50c8567cbcc1970084e351ecd1a04592ab388601a4",
+    "adapter": "c415d30518b5922805088d1b176fe1f46d809976bdce9e44c7590d78a462bab6"
   },
   "schemaVersion": 2,
   "windowVisibility": "hidden",
