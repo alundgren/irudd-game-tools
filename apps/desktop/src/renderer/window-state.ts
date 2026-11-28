@@ -1,4 +1,4 @@
-import type { CharacterDocument, Json } from "@irudd/document";
+import type { CharacterDocument } from "@irudd/document";
 import type { InspectView } from "@irudd/workshop/contract";
 import type { SessionState, SessionView } from "@irudd/workshop/wire";
 import type { ProjectState, SteerNotice } from "../shared/api.js";
@@ -33,7 +33,6 @@ export interface WindowState {
   selection: string | null;
   tool: Tool;
   shapeMode: ShapeMode;
-  camera: Json;
   libraryOpen: boolean;
   outlinerOpen: boolean;
   inspectorOpen: boolean;
@@ -57,7 +56,6 @@ export function createWindowStore() {
     selection: null,
     tool: "select",
     shapeMode: "Select",
-    camera: null,
     libraryOpen: false,
     outlinerOpen: false,
     inspectorOpen: true,

@@ -1,6 +1,6 @@
 import { creatureHandles, handleValue, moveHandle, type Handle } from "@irudd/character/creature";
 import type { CreaturePlan, Vec3 } from "@irudd/document";
-import { byId, el } from "../elements.js";
+import { byId, el } from "../dom.js";
 
 export function planHandles(
   project: (p: Vec3) => readonly [number, number],

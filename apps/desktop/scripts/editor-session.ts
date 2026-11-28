@@ -10,6 +10,7 @@ export interface Running {
     page?: string,
   ): Promise<Buffer>;
   answerDialogs(answers: { save?: string; open?: string }): Promise<void>;
+  sizeWindow(width: number, height: number): Promise<void>;
   observeReload(): Promise<() => Promise<{ requests: string[]; violations: string[] }>>;
   close(): Promise<void>;
 }
@@ -74,12 +75,13 @@ export async function launchEditor(
   env: Record<string, string>,
   problems: string[],
   app?: string,
+  visible = false,
 ): Promise<Running> {
   const child = spawn(
     executable,
     [
       ...(app ? [app] : []),
-      "--hidden",
+      ...(visible ? [] : ["--hidden"]),
       "--inspect=0",
       "--remote-debugging-port=0",
       "--user-data",
@@ -139,6 +141,22 @@ export async function launchEditor(
         return Buffer.from(png, "base64");
       },
       answerDialogs: (answers) => answerFileDialogs(inspector, answers),
+      async sizeWindow(width, height) {
+        const size = await evaluateInMain(
+          inspector,
+          `(() => {
+          const win = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith("/renderer/index.html"));
+          win.setContentSize(${width}, ${height});
+          win.center();
+          return win.getContentSize();
+        })()`,
+        );
+        assert.deepEqual(size, [width, height]);
+        await page.waitForFunction(
+          ([w, h]) => innerWidth === w && innerHeight === h,
+          [width, height],
+        );
+      },
       async observeReload() {
         const requests: string[] = [];
         page.on("request", (request) => {

@@ -3,7 +3,7 @@ import { Player, mountControls, type InspectionSheet } from "@irudd/player";
 import type { ReviewPreset } from "@irudd/workshop/wire";
 import type { LibraryEntry } from "../../shared/api.js";
 import { failure } from "./context.js";
-import { byId, el } from "../elements.js";
+import { byId, el } from "../dom.js";
 import type { PanelContext } from "./context.js";
 
 export function mountLibrary(
@@ -251,5 +251,5 @@ export function mountLibrary(
       inspect.disabled = false;
     }
   };
-  return { refresh: refreshLibrary, render: syncOutfits };
+  return { refresh: refreshLibrary, render: syncOutfits, dispose: () => player?.dispose() };
 }

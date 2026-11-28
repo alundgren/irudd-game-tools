@@ -10,22 +10,27 @@ export interface CommandContext {
   offerStage?: (label: string, stage: Stage) => void;
 }
 
-export interface WindowCommand {
+type DeckMove = { order: number; primary?: boolean };
+
+export type CommandTier =
+  | { tier: 1; stage: Stage; deck: DeckMove }
+  | { tier: 1 | 2 | 3; stage?: Stage; deck?: never };
+
+export type WindowCommand = {
   id: string;
   label: string;
   synonyms?: readonly string[];
   home: string;
-  stage?: Stage;
   tab?: InspectorTab;
-  tier: 1 | 2 | 3;
   exposure: "look" | "draft" | "person";
+  legacy?: boolean;
+  featureHome?: boolean;
   group?: "selection" | "files";
   shortcut?: string;
   viewportShortcut?: boolean;
-  deck?: { order: number; primary?: boolean };
   unavailable?: (context: CommandContext) => string | undefined;
   run: (context: CommandContext & { commit: DocumentCommit }) => void | Promise<unknown>;
-}
+} & CommandTier;
 
 export function createCommandRegistry() {
   const commands = new Map<string, WindowCommand>();
@@ -38,16 +43,31 @@ export function createCommandRegistry() {
 
   return {
     register(items: readonly WindowCommand[]) {
-      const ids = new Set<string>();
+      const accepted: WindowCommand[] = [];
       for (const item of items) {
-        if (ids.has(item.id) || commands.has(item.id))
-          throw new Error(`The workshop command ${item.id} is already registered.`);
-        ids.add(item.id);
+        if (commands.has(item.id)) {
+          console.warn(`Workshop command ID already registered: ${item.id}`);
+          continue;
+        }
+        if (item.deck) {
+          const deck = [...commands.values()].filter(
+            (entry) => entry.deck && entry.stage === item.stage,
+          );
+          if (
+            deck.length >= 3 ||
+            (item.deck.primary && deck.some((entry) => entry.deck?.primary))
+          ) {
+            console.warn(`Workshop action deck rejected ${item.id} in ${item.stage}.`);
+            continue;
+          }
+        }
+        commands.set(item.id, item);
+        accepted.push(item);
       }
-      items.forEach((item) => commands.set(item.id, item));
-      changed();
+      if (accepted.length) changed();
       return () => {
-        items.forEach((item) => commands.delete(item.id));
+        if (!accepted.length) return;
+        accepted.forEach((item) => commands.delete(item.id));
         changed();
       };
     },
@@ -78,7 +98,8 @@ export function runCommand(
   }
   const action = session.runEdit(
     (commit, agent) => {
-      if (agent && command.exposure === "person") throw new Error("Only you can run this command.");
+      if (agent && (command.exposure === "person" || command.legacy))
+        throw new Error("This command needs a person.");
       const result = command.run({ ...context, commit });
       const stage = command.stage;
       if (agent || !stage || stage === context.state.stage || command.tier !== 1) return result;

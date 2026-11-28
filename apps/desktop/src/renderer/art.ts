@@ -20,8 +20,8 @@ import type {
   MethodResults,
 } from "@irudd/workshop/wire";
 import type { DesktopApi, SteerNotice } from "../shared/api.js";
-import type { Workshop } from "./desktop-client.js";
-import { button, el } from "./elements.js";
+import type { Workshop } from "./bridge.js";
+import { button, el } from "./dom.js";
 import {
   artKindsShown,
   briefNeeds,

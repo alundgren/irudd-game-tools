@@ -9,7 +9,7 @@ import {
 import { currentCreature } from "@irudd/character/creature";
 import { HumanAdultParams, humanAdultId, type postureRanges } from "@irudd/character/human";
 import { decodeWith, motionHold, motionPoses } from "@irudd/document";
-import { byId, button, el } from "../elements.js";
+import { byId, button, el } from "../dom.js";
 import type { EditorViewport } from "../viewport.js";
 import type { PanelContext } from "./context.js";
 import { choices, colour, field } from "./garment-fields.js";

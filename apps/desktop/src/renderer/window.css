@@ -22,7 +22,7 @@ html[data-workshop-theme] body {
   --panel: var(--s1);
   --panel-2: var(--s2);
   --muted: var(--text-3);
-  --accent: var(--phosphor);
+  --accent: var(--you);
   --accent-2: var(--you);
   display: grid;
   grid-template-rows: 56px minmax(0, 1fr) 60px;
@@ -32,6 +32,10 @@ html[data-workshop-theme] body {
 
 .workshop-shell [hidden] {
   display: none !important;
+}
+
+.workshop-shell :is(.tree li > .row.selected, .entries li.selected) {
+  background: color-mix(in srgb, var(--you) 16%, var(--s2));
 }
 
 .workshop-shell :is(button, input, select, textarea) {
@@ -54,6 +58,7 @@ html[data-workshop-theme] body {
 
 .shell-header {
   border-bottom: 1px solid var(--line);
+  min-width: 0;
 }
 
 .shell-header-actions,
@@ -66,11 +71,16 @@ html[data-workshop-theme] body {
 
 .shell-header-actions {
   margin-left: auto;
-  min-width: 0;
+  flex: 0 1 auto;
 }
 
+.shell-characters {
+  min-width: 0;
+}
 .shell-header select {
-  max-width: clamp(116px, 14vw, 220px);
+  min-width: 64px;
+  max-width: clamp(92px, 12vw, 220px);
+  text-overflow: ellipsis;
 }
 
 .shell-brand,
@@ -78,20 +88,19 @@ html[data-workshop-theme] body {
   position: relative;
 }
 
-.shell-brand summary {
+.shell-brand {
   color: var(--phosphor);
   font: 400 18px/0.95 var(--f-display);
   text-transform: uppercase;
 }
 
-.shell-brand summary,
 .shell-character-menu summary {
   cursor: pointer;
   list-style: none;
   min-height: 28px;
 }
 
-.shell-brand summary span {
+.shell-brand span {
   display: block;
   color: var(--text);
   font: 700 11px/1.1 var(--f-cond);
@@ -122,6 +131,27 @@ details > .shell-menu {
   gap: 8px;
 }
 
+.shell-character-menu:not([open]) > .shell-menu {
+  display: none;
+}
+
+.shell-control-menu[data-open] {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  max-width: min(380px, calc(100vw - 32px));
+  z-index: 9;
+}
+
+.shell-menu-trigger {
+  min-width: 36px;
+  padding-inline: 8px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  color: var(--text);
+  background: var(--s2);
+}
+
 .shell-menu :is(.project, .doc-picker) {
   display: grid;
   justify-items: start;
@@ -138,14 +168,14 @@ details > .shell-menu {
 }
 
 .shell-stage-rail {
-  align-self: stretch;
+  align-self: center;
   display: flex;
   min-width: 0;
 }
 
 .shell-stage-rail [data-slot="tabs-list"] {
   display: flex;
-  gap: 3px;
+  gap: 0;
   padding: 0;
   background: transparent;
 }
@@ -154,22 +184,41 @@ details > .shell-menu {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 0 10px;
+  position: relative;
+  isolation: isolate;
+  justify-content: center;
+  min-width: 0;
+  height: 38px;
+  padding: 0 clamp(10px, 1vw, 17px);
   border-radius: 0;
   border: 0;
-  border-bottom: 3px solid transparent;
   background: transparent;
   color: var(--text);
   font: 400 clamp(11px, 1vw, 15px)/1 var(--f-display);
   text-transform: uppercase;
+  transition: none;
+}
+
+.shell-stage-rail [data-slot="tabs-tab"]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--s3);
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%, 8px 50%);
 }
 
 .shell-stage-rail [data-slot="tabs-tab"][aria-selected="true"] {
-  border-bottom-color: var(--phosphor);
-  background: var(--s3);
-  color: var(--phosphor);
+  background: transparent;
+  color: var(--on-bright);
 }
 
+.shell-stage-rail [data-slot="tabs-tab"][aria-selected="true"]::before {
+  background: var(--phosphor);
+}
+.shell-stage-rail [data-slot="tabs-tab"][aria-selected="true"] small {
+  color: var(--on-bright);
+}
 .shell-stage-rail [data-agent-stage]::after {
   content: "";
   width: 6px;
@@ -220,14 +269,9 @@ details > .shell-menu {
   background: var(--s1);
 }
 
-.shell-tool-rail [data-slot="toolbar-button"] {
-  padding: 4px 0;
-  display: grid;
-  justify-items: center;
-  color: var(--text-2);
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
-  background: var(--s2);
+.shell-tool-rail .shell-menu-trigger {
+  height: 44px;
+  font: 600 15px/1 var(--f-mono);
 }
 
 .shell-tool-rail [aria-pressed="true"] {
@@ -293,6 +337,42 @@ details > .shell-menu {
   overflow: hidden;
 }
 
+.shell-view-finish {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(90deg, transparent 0 19px, rgb(138 156 149 / 6%) 19px 20px),
+    repeating-linear-gradient(0deg, transparent 0 19px, rgb(138 156 149 / 6%) 19px 20px),
+    repeating-linear-gradient(0deg, transparent 0 3px, rgb(4 18 10 / 9%) 3px 4px),
+    radial-gradient(ellipse at 50% 50%, transparent 48%, rgb(4 18 10 / 30%));
+  box-shadow: inset 0 0 30px rgb(77 255 154 / 13%);
+}
+
+.shell-view-finish::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent, rgb(77 255 154 / 14%), transparent);
+  animation: shell-stage-scan 260ms ease-out both;
+}
+
+@keyframes shell-stage-scan {
+  from {
+    transform: translateY(-100%);
+    opacity: 1;
+  }
+  to {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+.workshop-shell [data-shell-region]:focus-visible {
+  outline: 2px solid var(--you);
+  outline-offset: -2px;
+}
 .shell-viewport #viewport:focus-visible {
   outline: 2px solid var(--you);
   outline-offset: -2px;
@@ -303,6 +383,7 @@ details > .shell-menu {
 }
 
 .shell-hud {
+  z-index: 1;
   position: absolute;
   inset: 12px 12px auto;
   display: flex;
@@ -378,11 +459,17 @@ details > .shell-menu {
   position: static;
   transform: none;
   min-height: 44px;
-  border: 3px solid var(--ink);
-  background: var(--phosphor);
-  color: var(--on-bright);
+  border: 2px solid var(--edge);
+  background: var(--s2);
+  color: var(--text);
   box-shadow: 4px 4px var(--ink);
   font: 400 13px/1 var(--f-display);
+}
+
+.shell-launch-actions #random-creature {
+  border-color: var(--ink);
+  background: var(--phosphor);
+  color: var(--on-bright);
 }
 
 .shell-launch-actions #start {
@@ -453,6 +540,14 @@ details > .shell-menu {
   gap: 8px;
 }
 
+.shell-moves [data-tier="1"] {
+  transform: skewX(-7deg);
+}
+.shell-moves [data-tier="1"] > [data-workshop-label] {
+  display: inline-block;
+  transform: skewX(7deg);
+}
+
 .shell-inspector {
   overflow: auto;
   background: var(--s1);
@@ -462,6 +557,56 @@ details > .shell-menu {
   z-index: 2;
 }
 
+.shell-inspector .shell-policy {
+  min-height: 28px;
+  color: var(--text-2);
+}
+.shell-draft-changes {
+  margin-block: 10px;
+  padding: 8px;
+  border: 1px solid var(--draft);
+  border-radius: var(--r-control);
+  background: var(--s2);
+}
+.shell-draft-changes h3 {
+  margin: 0;
+  color: var(--draft);
+  font: 700 14px var(--f-cond);
+}
+.shell-draft-changes dl {
+  margin: 4px 0 0;
+  max-height: 170px;
+  overflow: auto;
+}
+.shell-draft-changes dl > div {
+  padding: 4px;
+  border-top: 1px solid var(--line);
+}
+.shell-draft-changes dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: 500 11px var(--f-mono);
+  color: var(--text-2);
+}
+.shell-draft-changes output {
+  color: var(--draft);
+  font-weight: 700;
+}
+.shell-comparison[data-slot="dialog-content"] {
+  width: min(840px, 95vw);
+  max-width: none;
+}
+.shell-comparison > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.shell-comparison figure {
+  margin: 0;
+}
+.shell-comparison img {
+  width: 100%;
+}
 .shell-inspector-resize {
   position: absolute;
   z-index: 4;
@@ -649,6 +794,17 @@ details > .shell-menu {
   box-shadow: 6px 6px var(--ink);
 }
 
+.shell-palette
+  :is(
+    [data-slot="command"],
+    [data-slot="command-list"],
+    [data-slot="command-group"],
+    [data-slot="command-item"]
+  ) {
+  width: 100%;
+  max-width: none;
+}
+
 .shell-palette [data-slot="command-list"] {
   max-height: min(50vh, 460px);
   overflow: auto;
@@ -684,6 +840,7 @@ details > .shell-menu {
     position: absolute;
     inset: 64px 0 76px auto;
     width: var(--inspector-width);
+    max-width: calc(100% - 16px);
     border: 1px solid var(--line);
   }
 
@@ -695,9 +852,29 @@ details > .shell-menu {
     padding-inline: 7px;
   }
 
-  .shell-palette-label,
   .shell-stage-rail small,
-  .shell-presence [data-workshop-presence-state] {
+  .shell-presence [data-author="person"],
+  .shell-presence [data-author="agent"] strong,
+  .shell-presence [data-author="agent"] [data-workshop-avatar] > span {
     display: none;
+  }
+
+  .shell-presence [data-author="agent"] [data-workshop-avatar] {
+    width: 9px;
+    height: 9px;
+  }
+
+  .shell-hud {
+    flex-wrap: wrap;
+  }
+  .shell-view-controls {
+    max-width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-view-finish::after {
+    animation: none;
+    opacity: 0;
   }
 }

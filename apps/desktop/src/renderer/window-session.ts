@@ -26,7 +26,9 @@ type EditAction = (commit: DocumentCommit, agent: boolean) => void | Promise<unk
 
 interface Confirm {
   label: string;
+  key: string;
   decide: (approved: boolean) => void;
+  decision: Promise<boolean>;
 }
 
 interface RunningAct {
@@ -37,6 +39,7 @@ interface RunningAct {
   errors: string[];
   steps: StepResult[];
   completedSteps: number;
+  redirectedValues: number;
   activity?: string;
   confirm?: Confirm;
   answered?: boolean;
@@ -90,8 +93,9 @@ export function createWindowSession(
     "sessionReady" | "sessionPublish" | "sessionRespond" | "onSessionEvent" | "onSessionRequest"
   >,
   store: WindowStore,
+  trusted = (event: Event) => event.isTrusted,
 ) {
-  const jobs = new Map<string, AbortController>();
+  const jobs = new Map<string, { controller: AbortController; stopDeadline: () => void }>();
   let active: RunningAct | undefined;
   let acting: RunningAct | undefined;
   let windowId: string | null = null;
@@ -104,6 +108,10 @@ export function createWindowSession(
   let quietTimer: ReturnType<typeof setTimeout> | undefined;
   let capture: (() => Promise<Uint8Array>) | undefined;
   let personCommit: DocumentCommit | undefined;
+  let readCamera: (() => Json) | undefined;
+  let publishedCamera: Json = null;
+  let cameraTimer: ReturnType<typeof setTimeout> | undefined;
+  let sessionUi = "";
 
   const agent = createAgent({
     allow(step) {
@@ -111,19 +119,25 @@ export function createWindowSession(
       if (!act || act.signal.aborted || step.label === "Workshop stages") return false;
       if (step.label) act.activity = step.label.slice(0, 500);
       if (!step.confirm) return true;
-      if (act.confirm) return false;
-      return new Promise<boolean>((decide) => {
-        act.confirm = { label: step.confirm ?? "", decide };
-        void reply(act.job, outcome(act, "waiting-for-person"))
-          .then((accepted) => {
-            if (!accepted) jobs.get(act.job.requestId)?.abort();
-          })
-          .catch((error: unknown) => jobs.get(act.job.requestId)?.abort(error));
+      const key = JSON.stringify([step.ref, step.action, step.args, step.confirm]);
+      if (act.confirm) return act.answered === true && act.confirm.key === key;
+      let decide: Confirm["decide"] = () => {};
+      const decision = new Promise<boolean>((resolve) => {
+        decide = resolve;
       });
+      act.confirm = { label: step.confirm, key, decide, decision };
+      void reply(act.job, outcome(act, "waiting-for-person"))
+        .then((accepted) => {
+          const job = jobs.get(act.job.requestId);
+          if (accepted) job?.stopDeadline();
+          else job?.controller.abort();
+        })
+        .catch((error: unknown) => jobs.get(act.job.requestId)?.controller.abort(error));
+      return false;
     },
   });
 
-  function view(): SessionView {
+  function view(camera = readCamera?.() ?? null): SessionView {
     const state = store.read();
     const selected = state.inspect;
     const draft = selected?.proposals.find((proposal) => proposal.status === "draft");
@@ -136,7 +150,7 @@ export function createWindowSession(
       stage: state.stage,
       selection: editing && state.selection ? { partId: state.selection } : null,
       tool: editing ? (state.shapeMode === "Select" ? state.tool : state.shapeMode) : null,
-      camera: editing ? state.camera : null,
+      camera: editing ? camera : null,
       tab: state.libraryOpen ? "library" : editing && state.inspectorOpen ? state.tab : null,
       control: state.control,
       pendingConfirm: state.session?.pendingConfirm ?? null,
@@ -151,7 +165,7 @@ export function createWindowSession(
     queueMicrotask(() => {
       publishScheduled = false;
       if (!windowId) return;
-      const next = view();
+      const next = view(publishedCamera);
       const encoded = JSON.stringify(next);
       if (encoded === latest && !takeover && !lateActivity) return;
       latest = encoded;
@@ -170,7 +184,12 @@ export function createWindowSession(
     });
   }
 
-  function decide(approved: boolean) {
+  function isTrusted(event: Event | null | undefined): boolean {
+    return !!event && trusted(event);
+  }
+
+  function decide(approved: boolean, event: Event | null | undefined) {
+    if (!isTrusted(event)) return;
     const act = active;
     if (!act?.confirm || act.closed || act.answered !== undefined || !act.readyToSettle) return;
     act.answered = approved;
@@ -179,13 +198,14 @@ export function createWindowSession(
 
   function onPersonInput(event: Event) {
     if (
-      !event.isTrusted ||
+      !isTrusted(event) ||
       (event.target instanceof Element && event.target.closest("[data-session-confirm]"))
     )
       return;
-    takeover ||= active !== undefined && !active.signal.aborted;
-    if (active && !active.confirm)
-      jobs.get(active.job.requestId)?.abort(new Error("The person took control."));
+    if (active && (!active.confirm || active.answered === true)) {
+      takeover ||= !active.signal.aborted;
+      jobs.get(active.job.requestId)?.controller.abort(new Error("The person took control."));
+    }
     store.set({ control: "person" });
     schedulePublish();
     clearTimeout(quietTimer);
@@ -197,14 +217,21 @@ export function createWindowSession(
     if (change.kind === "state" && change.state.windowId === windowId) {
       if (active?.job.actId === change.state.pendingConfirm?.id && active)
         active.readyToSettle = true;
-      store.set({ session: change.state });
+      const { participants, pendingConfirm, driver, activity, pins, preview } = change.state;
+      const ui = JSON.stringify({ participants, pendingConfirm, driver, activity, pins, preview });
+      if (sessionUi !== ui) {
+        sessionUi = ui;
+        store.set({ session: change.state });
+      }
     }
     if (
       change.kind === "confirm" &&
       change.status === "canceled" &&
       active?.job.actId === change.confirm.id
     )
-      jobs.get(active.job.requestId)?.abort(new Error("The workshop confirmation was canceled."));
+      jobs
+        .get(active.job.requestId)
+        ?.controller.abort(new Error("The workshop confirmation was canceled."));
   });
   const unsubscribeRequests = api.onSessionRequest(handle);
   const personEvents = ["pointerdown", "wheel", "keydown", "input"];
@@ -213,13 +240,21 @@ export function createWindowSession(
 
   function disconnect() {
     registration++;
+    const buffered = registering;
     registering = undefined;
     windowId = null;
     latest = "";
     takeover = false;
     lateActivity = undefined;
-    for (const controller of jobs.values())
+    publishedCamera = null;
+    sessionUi = "";
+    clearTimeout(cameraTimer);
+    cameraTimer = undefined;
+    for (const { controller } of jobs.values())
       controller.abort(new Error("The workshop project changed."));
+    for (const job of buffered?.splice(0) ?? [])
+      if (job.kind !== "cancel")
+        void fail(job, "The workshop project changed before this request could run.");
     store.set({ session: null, agentStage: null });
   }
 
@@ -232,11 +267,16 @@ export function createWindowSession(
       if (generation !== registration) return;
       windowId = state?.windowId ?? null;
       store.set({ session: state });
+      publishedCamera = readCamera?.() ?? null;
       schedulePublish();
     } finally {
       if (registering === requests) {
         registering = undefined;
         requests.forEach(handle);
+      } else {
+        for (const job of requests)
+          if (job.kind !== "cancel")
+            void fail(job, "The workshop window changed before this request could run.");
       }
     }
   }
@@ -245,16 +285,24 @@ export function createWindowSession(
     action: EditAction,
     source?: ActionSource,
     editsDocument = true,
+    redirectValue = false,
   ): Promise<unknown> {
-    const isPerson = source?.source !== "agent" && source?.event?.isTrusted;
-    const act = isPerson ? undefined : acting;
+    const agentOrigin = source?.source === "agent" || (!!source?.event && !isTrusted(source.event));
+    const act = agentOrigin ? acting : undefined;
+    const base = view().stamp;
     if (!act) {
       const commit = personCommit;
-      if (source?.source === "agent" || source?.event?.isTrusted === false || !commit)
-        return Promise.reject(new Error("There is no active workshop act for this edit."));
-      return (async () => action(commit, false))();
+      if (agentOrigin || !isTrusted(source?.event) || !commit)
+        return Promise.reject(
+          new Error("This workshop edit needs a trusted person event or an active agent step."),
+        );
+      return (async () =>
+        action((command, label, expected) => {
+          if (!editsDocument)
+            return Promise.reject(new Error("This workshop action cannot change the character."));
+          return commit(command, label, expected ?? base ?? undefined);
+        }, false))();
     }
-    const base = view().stamp;
     const commit: DocumentCommit = async (command, label, expected = base ?? undefined) => {
       if (act.closed || act.signal.aborted) {
         const warning = `Dropped a late workshop edit: ${label}`;
@@ -283,6 +331,7 @@ export function createWindowSession(
       if (!["edit", "proposal.create", "proposal.refine"].includes(String(command["type"])))
         throw new Error(`Only you can run ${label}.`);
       act.requests.push({ requestId: `desk-${crypto.randomUUID()}`, command: json(command) });
+      if (redirectValue) act.redirectedValues++;
       return true;
     };
     const work = (async () => action(commit, true))();
@@ -344,6 +393,7 @@ export function createWindowSession(
       errors: [],
       steps: [],
       completedSteps: 0,
+      redirectedValues: 0,
       readyToSettle: false,
       closed: false,
     };
@@ -355,10 +405,26 @@ export function createWindowSession(
         if (agent.snapshot().some((entry) => entry.offPage && entry.ref === step.ref))
           throw new Error("That control is outside the visible workshop view.");
         acting = act;
-        const result = await untilAborted(agent.act({ steps: [step] }, { signal }), signal);
-        acting = undefined;
-        act.steps.push(result);
+        const previousConfirm = act.confirm;
+        const redirectedBefore = act.redirectedValues;
+        let result = await untilAborted(agent.act({ steps: [step] }, { signal }), signal);
+        if (act.confirm && act.confirm !== previousConfirm) {
+          acting = undefined;
+          if (!(await untilAborted(act.confirm.decision, signal))) break;
+          acting = act;
+          result = await untilAborted(agent.act({ steps: [step] }, { signal }), signal);
+        }
         while (act.work.size) await untilAborted(Promise.allSettled(act.work), signal);
+        acting = undefined;
+        if (!result.ok && act.redirectedValues > redirectedBefore && !act.errors.length) {
+          result = {
+            ...result,
+            ok: true,
+            error: undefined,
+            steps: [{ step: 0, ref: step.ref, result: { status: "draft-requested" } }],
+          };
+        }
+        act.steps.push(result);
         if (!result.ok || act.errors.length) break;
         act.completedSteps++;
         if (!act.confirm)
@@ -376,7 +442,7 @@ export function createWindowSession(
       if (act.work.size) act.errors.push("Unfinished character edits were dropped.");
       if (!act.confirm)
         throw act.errors.length ? new Error(`${message(error)} ${act.errors.join(" ")}`) : error;
-      if (act.readyToSettle) await settle(act, false);
+      if (act.readyToSettle && !signal.aborted) await settle(act, false);
     } finally {
       acting = undefined;
       act.closed = true;
@@ -409,16 +475,22 @@ export function createWindowSession(
       return;
     }
     if (job.kind === "cancel") {
-      jobs.get(job.requestId)?.abort(new Error("The host canceled the workshop action."));
+      if (job.windowId === windowId)
+        jobs
+          .get(job.requestId)
+          ?.controller.abort(new Error("The host canceled the workshop action."));
       return;
     }
-    if (job.windowId !== windowId) return;
+    if (job.windowId !== windowId) {
+      void fail(job, "The workshop window changed before this request could run.");
+      return;
+    }
     const controller = new AbortController();
-    jobs.set(job.requestId, controller);
     const timer = setTimeout(
       () => controller.abort(new Error("The workshop action reached its deadline.")),
       Math.max(0, job.deadline - Date.now()),
     );
+    jobs.set(job.requestId, { controller, stopDeadline: () => clearTimeout(timer) });
     const run = async () => {
       switch (job.kind) {
         case "act":
@@ -460,19 +532,21 @@ export function createWindowSession(
       }
     };
     void run()
-      .catch((error: unknown) =>
-        api
-          .sessionRespond({
-            windowId: job.windowId,
-            requestId: job.requestId,
-            outcome: { ok: false, message: message(error) },
-          })
-          .catch(() => false),
-      )
+      .catch((error: unknown) => fail(job, message(error)))
       .finally(() => {
         clearTimeout(timer);
         jobs.delete(job.requestId);
       });
+  }
+
+  function fail(job: SessionJob, message: string) {
+    return api
+      .sessionRespond({
+        windowId: job.windowId,
+        requestId: job.requestId,
+        outcome: { ok: false, message },
+      })
+      .catch(() => false);
   }
 
   return {
@@ -480,10 +554,29 @@ export function createWindowSession(
     disconnect,
     decide,
     runEdit,
+    runDraftValue(action: EditAction, source: ActionSource & { cancel: () => void }) {
+      source.cancel();
+      if (source.source !== "agent")
+        return Promise.reject(new Error("A draft field change needs an agent step."));
+      return runEdit(action, source, true, true);
+    },
+    isTrusted,
+    isAgentExecuting: () => !!acting,
+    setCamera: (read: typeof readCamera) => {
+      readCamera = read;
+    },
+    notifyCamera() {
+      if (cameraTimer !== undefined) return;
+      cameraTimer = setTimeout(() => {
+        cameraTimer = undefined;
+        publishedCamera = readCamera?.() ?? null;
+        schedulePublish();
+      }, 200);
+    },
     setCapture: (value: typeof capture) => {
       capture = value;
     },
-    setPersonCommit: (value: DocumentCommit) => {
+    setPersonCommit: (value: DocumentCommit | undefined) => {
       personCommit = value;
     },
     dispose() {

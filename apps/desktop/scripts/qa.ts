@@ -372,15 +372,10 @@ try {
 
   await step("an agent may edit directly once the person allows it", async () => {
     assert.ok(agent);
-    await page.click("#properties input[type=checkbox]");
-    await page.waitForFunction(() => {
-      const box = document.querySelector("#properties input[type=checkbox]");
-      return (
-        box instanceof HTMLInputElement &&
-        box.checked &&
-        !document.querySelector("#banner.error:not([hidden])")
-      );
-    });
+    await page.getByRole("button", { name: "Workshop presence and access" }).click();
+    await page.getByRole("button", { name: "Allow direct agent edits" }).click();
+    await page.getByRole("button", { name: "Allow direct agent edits", pressed: true }).waitFor();
+    await page.keyboard.press("Escape");
     const now = await revision(page);
     const direct = await agent.call(
       "apply",
@@ -406,8 +401,12 @@ try {
     assert.ok(Array.isArray(value), `${part} has a position`);
     return value.map(Number);
   };
+  const pickTransform = async (name: "Select" | "Move") => {
+    await page.getByRole("button", { name: "Transform tools" }).click();
+    await page.getByRole("button", { name, exact: true }).click();
+  };
   const xArrow = async () => {
-    await page.click("#tool-select");
+    await pickTransform("Select");
     await page.evaluate(async () => {
       const canvas = document.querySelector("#viewport canvas");
       if (!(canvas instanceof HTMLCanvasElement)) throw new Error("No viewport canvas.");
@@ -416,7 +415,7 @@ try {
       });
       Reflect.set(window, "qaSelectFrame", bitmap);
     });
-    await page.click("#tool-move");
+    await pickTransform("Move");
     return page.evaluate(async () => {
       const canvas = document.querySelector("#viewport canvas");
       const selectFrame: unknown = Reflect.get(window, "qaSelectFrame");
@@ -509,13 +508,14 @@ try {
       ms: 0,
       detail: `${arrow.red} red px at DPR ${arrow.dpr.toFixed(2)}; delta ${delta.map((d) => d.toFixed(4)).join(", ")}; ${latest.slice(0, 120)}`,
     });
-    await page.click("#undo");
+    await page.getByRole("button", { name: "Edit history" }).click();
+    await page.getByRole("button", { name: "Undo", exact: true }).click();
     await waitRevision(page, at + 2);
     assert.deepEqual(await position("p-body"), before, "undo puts the part back");
   });
 
   await step("orbiting the view commits nothing", async () => {
-    await page.click("#tool-select");
+    await pickTransform("Select");
     const at = await revision(page);
     const box = await page.locator("#viewport canvas").boundingBox();
     assert.ok(box);

@@ -2,6 +2,7 @@ import { creatureGenerator } from "@irudd/character/creature";
 import { humanAdultId } from "@irudd/character/human";
 import {
   type CommandContext,
+  type CommandTier,
   type WindowCommand,
   pressLegacy,
   revealInspector,
@@ -86,9 +87,9 @@ function forwards(
   id: string,
   label: string,
   home: string,
-  options: Partial<WindowCommand> = {},
+  options: CommandTier & Partial<Omit<WindowCommand, keyof CommandTier>>,
 ): WindowCommand {
-  return { id, label, home, exposure: "person", tier: 3, run: () => pressLegacy(id), ...options };
+  return { id, label, home, exposure: "person", run: () => pressLegacy(id), ...options };
 }
 
 const builtIn: WindowCommand[] = [
@@ -185,7 +186,8 @@ const builtIn: WindowCommand[] = [
     label: "New character",
     shortcut: "Mod+N",
     tier: 1,
-    exposure: "person",
+    exposure: "look",
+    legacy: true,
     home: "Start › Launchpad",
     stage: "start",
     group: "files",
@@ -221,6 +223,8 @@ const builtIn: WindowCommand[] = [
     tier: 2,
     shortcut: "Mod+L",
     group: "files",
+    exposure: "look",
+    legacy: true,
   }),
   forwards("undo", "Undo", "Top bar › Edit history", {
     shortcut: "Mod+Z",
@@ -238,6 +242,7 @@ const builtIn: WindowCommand[] = [
     stage: "draft",
     tier: 1,
     exposure: "look",
+    legacy: true,
     shortcut: "Mod+D",
     deck: { order: 2 },
     unavailable: noCharacter,
@@ -248,7 +253,8 @@ const builtIn: WindowCommand[] = [
     home: "Draft › Body plan › Shuffle scope",
     stage: "draft",
     tier: 1,
-    exposure: "person",
+    exposure: "draft",
+    legacy: true,
     shortcut: "Mod+R",
     deck: { order: 1, primary: true },
     unavailable: ({ state }) =>
@@ -274,7 +280,8 @@ const builtIn: WindowCommand[] = [
     home: "Refine › Surface › Coat",
     stage: "refine",
     tier: 1,
-    exposure: "person",
+    exposure: "draft",
+    legacy: true,
     shortcut: "Mod+G",
     deck: { order: 1, primary: true },
     unavailable: noCharacter,
@@ -309,6 +316,7 @@ const builtIn: WindowCommand[] = [
     stage: "test",
     tier: 1,
     exposure: "look",
+    legacy: true,
     shortcut: "Space",
     viewportShortcut: true,
     deck: { order: 1, primary: true },
@@ -325,7 +333,8 @@ const builtIn: WindowCommand[] = [
     shortcut: "/",
     viewportShortcut: true,
     tier: 2,
-    exposure: "person",
+    exposure: "look",
+    legacy: true,
     run: ({ store }) => {
       store.set({ chatOpen: true });
       fillSteering("");
@@ -395,7 +404,9 @@ const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCom
     ...(stage ? { stage } : {}),
     tab,
     tier,
-    exposure: "person",
+    exposure: "look",
+    legacy: true,
+    featureHome: true,
     ...(home.startsWith("Selection chip") ? { group: "selection" as const } : {}),
     ...(!["60", "61", "66"].includes(key) && !["10", "49", "51", "57"].includes(key)
       ? { unavailable: noCharacter }

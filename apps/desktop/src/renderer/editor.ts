@@ -21,8 +21,8 @@ import {
 } from "@irudd/character/human/paint";
 import type { ApplyResult, InspectView } from "@irudd/workshop/contract";
 import type { AppInfo, DesktopApi, ProjectState } from "../shared/api.js";
-import { workshop } from "./desktop-client.js";
-import { byId, button } from "./elements.js";
+import { workshop } from "./bridge.js";
+import { byId, button } from "./dom.js";
 import { mountArt } from "./art.js";
 import { readImageChunks } from "./art-files.js";
 import { ViewportPaint } from "./viewport-paint.js";
@@ -51,11 +51,34 @@ import type { WindowSession } from "./window-session.js";
 import type { WindowStore } from "./window-state.js";
 
 export function mountEditor(
-  api: DesktopApi,
+  sourceApi: DesktopApi,
   viewportElement: HTMLDivElement,
   store: WindowStore,
   session: WindowSession,
 ) {
+  const listeners = new Set<() => void>();
+  let disposed = false;
+  function listen<T>(
+    start: (listener: (value: T) => void) => () => void,
+    callback: (value: T) => void,
+  ) {
+    const stop = start((value) => {
+      if (!disposed) callback(value);
+    });
+    listeners.add(stop);
+    return () => {
+      listeners.delete(stop);
+      stop();
+    };
+  }
+  const api: DesktopApi = {
+    ...sourceApi,
+    onCommit: (listener) => listen((notify) => sourceApi.onCommit(notify), listener),
+    onSteer: (listener) => listen((notify) => sourceApi.onSteer(notify), listener),
+    onUpdate: (listener) => listen((notify) => sourceApi.onUpdate(notify), listener),
+    onTorsoStudy: (listener) =>
+      listen<void>((notify) => sourceApi.onTorsoStudy(() => notify(undefined)), listener),
+  };
   const host = workshop(api);
   const viewportPaint = new ViewportPaint((digest) => api.bundledImage(digest));
   let displaySequence = 0;
@@ -134,7 +157,19 @@ export function mountEditor(
     what: string,
     base?: { readonly documentId: string; readonly revision: number },
   ): Promise<boolean> {
-    if (!view || !documentId || busy) return false;
+    if (session.isAgentExecuting()) {
+      say("Character edits from an agent step must go through the shared session.");
+      return false;
+    }
+    return commitPerson(command, what, base);
+  }
+
+  async function commitPerson(
+    command: Record<string, unknown>,
+    what: string,
+    base?: { readonly documentId: string; readonly revision: number },
+  ): Promise<boolean> {
+    if (disposed || !view || !documentId || busy) return false;
     if (base && (base.documentId !== documentId || base.revision !== view.revision)) {
       showBanner("error", `${what} was not applied: the character changed while you worked.`);
       await loadDocument();
@@ -189,8 +224,9 @@ export function mountEditor(
     return true;
   }
 
-  session.setPersonCommit(commit);
+  session.setPersonCommit(commitPerson);
   session.setCapture(() => viewport.capture("current", false, true));
+  session.setCamera(() => viewport.sessionCamera());
 
   function part(id: string): Part | undefined {
     return doc?.parts.find((p) => p.id === id);
@@ -358,20 +394,23 @@ export function mountEditor(
   viewport.onFrame = () => {
     creature.place();
     shape.place();
-    const camera = viewport.sessionCamera();
-    if (JSON.stringify(camera) !== JSON.stringify(store.read().camera)) store.set({ camera });
+    session.notifyCamera();
   };
   const human = mountHuman(panels, () => variation.current()?.direction);
   const library = mountLibrary(panels, () => viewport.request(), proposals.inspectVisible, {
     viewChanged: (libraryOpen) => store.set({ libraryOpen }),
     exported: (id) => store.markExported(id),
   });
-  const start = mountStart(panels, async (id) => {
-    viewport.select(null);
-    await loadDocuments(id);
-    if (store.read().stage === "start") store.switchStage("draft");
-    viewport.frame();
-  });
+  const start = mountStart(
+    panels,
+    async (id) => {
+      viewport.select(null);
+      await loadDocuments(id);
+      if (store.read().stage === "start") store.switchStage("draft");
+      viewport.frame();
+    },
+    (angle) => viewport.setAngle(angle),
+  );
 
   const steering = mountSteering(byId("steering", HTMLDivElement), {
     host,
@@ -442,12 +481,13 @@ export function mountEditor(
   });
   const agents = mountAgents(panels, () => Promise.all([steering.refresh(), art.refresh()]));
 
-  window.addEventListener("focus", () => {
+  const onFocus = () => {
     if (!project) return;
     void agents.render();
     void steering.refresh();
     void art.refresh();
-  });
+  };
+  window.addEventListener("focus", onFocus);
   api.onCommit((notice) => {
     if (notice.documentId === documentId) void art.refresh();
   });
@@ -588,6 +628,7 @@ export function mountEditor(
       store.set({ documentId, inspect: undefined, document: undefined, selection: null });
       restoreStageOnLoad = false;
     }
+    if (disposed) return;
     if (!documentId) {
       view = undefined;
       doc = undefined;
@@ -656,6 +697,7 @@ export function mountEditor(
   };
 
   async function adopt(state: ProjectState): Promise<void> {
+    if (disposed) return;
     headRequest++;
     listRequest++;
     displaySequence++;
@@ -665,9 +707,22 @@ export function mountEditor(
     if (project?.directory !== state.project?.directory) {
       session.disconnect();
       restoreStageOnLoad = true;
+      store.set({
+        documentId: undefined,
+        document: undefined,
+        inspect: undefined,
+        selection: null,
+      });
     }
     project = state.project;
-    store.set({ project, steer: null });
+    try {
+      store.set({ project, steer: null });
+    } finally {
+      await session
+        .connect()
+        .catch((error: unknown) => say(`Shared session unavailable: ${failure(error)}`));
+    }
+    if (disposed) return;
     projectLabel.textContent = project?.label ?? "No project";
     projectLabel.title = project?.untitled
       ? "Characters stay in memory until you save them."
@@ -681,7 +736,6 @@ export function mountEditor(
     art.reset();
     if (project) await art.refresh();
     await library.refresh();
-    await session.connect();
   }
 
   const characterSave = byId("character-save", HTMLButtonElement);
@@ -788,14 +842,84 @@ export function mountEditor(
     }
     const opened = await api.projectState();
     await adopt(opened);
+    if (disposed) return;
     say(opened.project ? `Opened ${opened.project.label}` : "Open or create a project to begin.");
     document.body.dataset["ready"] = "true";
   }
 
+  async function draftAction(
+    id: string,
+    version: number,
+    action: "alternate" | "inspect" | "earlier" | "export" | "import",
+  ) {
+    if (action === "export" || action === "import") {
+      const card = document.querySelector(`[data-proposal-id="${CSS.escape(id)}"]`);
+      const label = action === "export" ? "Export refinement" : "Load refinement";
+      [...(card?.querySelectorAll<HTMLButtonElement>("button") ?? [])]
+        .find((item) => item.textContent === label)
+        ?.click();
+      return;
+    }
+    await proposals.showPreview(id, action === "earlier" ? version - 1 : version);
+    if (!proposals.active) return;
+    if (action === "inspect") await proposals.inspectVisible();
+    if (action === "alternate")
+      [...banner.querySelectorAll("button")]
+        .find((item) => item.textContent === "Keep alternate")
+        ?.click();
+  }
+
+  async function compareDraft(id: string): Promise<readonly [Uint8Array, Uint8Array] | undefined> {
+    const original = doc;
+    if (!original || !documentId || busy) return;
+    try {
+      if (!viewport.shows(original)) await showHead();
+      const before = await viewport.capture("current", false);
+      const result = await host.call("draft", { documentId, proposalId: id });
+      if (doc !== original || !result.ok || !(await displayDocument(result.preview))) return;
+      try {
+        return [before, await viewport.capture("current", false)];
+      } finally {
+        if (doc === original) await showHead();
+      }
+    } catch (error) {
+      showBanner("error", failure(error));
+      return undefined;
+    }
+  }
+
   return {
+    dispose() {
+      disposed = true;
+      headRequest++;
+      listRequest++;
+      displaySequence++;
+      window.removeEventListener("focus", onFocus);
+      listeners.forEach((stop) => stop());
+      listeners.clear();
+      session.disconnect();
+      session.setPersonCommit(undefined);
+      session.setCapture(undefined);
+      session.setCamera(undefined);
+      library.dispose();
+      viewport.dispose();
+      viewportElement.replaceChildren();
+    },
     ready: initialize(),
     acceptDraft: proposals.accept,
     discardDraft: proposals.discard,
+    draftAction,
+    compareDraft,
+    setAgentPolicy: (agentDirectEdit: boolean) =>
+      commit({ type: "policy.set", agentDirectEdit }, "Agent policy"),
+    async disconnectAgent(id: string) {
+      try {
+        await host.call("pair.revoke", { agent: id });
+        await Promise.all([agents.render(), steering.refresh(), art.refresh()]);
+      } catch (error) {
+        say(failure(error));
+      }
+    },
     undo: history.undoLast,
     redo: history.redoLast,
     viewport,

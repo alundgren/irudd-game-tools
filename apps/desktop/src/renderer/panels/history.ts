@@ -1,6 +1,6 @@
 import type { HistoryItem } from "@irudd/workshop/contract";
 import { failure } from "./context.js";
-import { byId, button, el } from "../elements.js";
+import { byId, button, el } from "../dom.js";
 import type { PanelContext } from "./context.js";
 
 export function mountHistory(ctx: PanelContext) {

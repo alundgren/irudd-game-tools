@@ -2,7 +2,7 @@ import type { HumanBody } from "@irudd/character/human";
 import type { CharacterDocument, Diagnostic, Part } from "@irudd/document";
 import type { InspectView } from "@irudd/workshop/contract";
 import type { DesktopApi, ProjectState } from "../../shared/api.js";
-import { CallFailed, type Workshop } from "../desktop-client.js";
+import { CallFailed, type Workshop } from "../bridge.js";
 
 export interface PanelContext {
   readonly api: DesktopApi;

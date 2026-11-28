@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { bridge } from "./desktop-client.js";
+import { bridge } from "./bridge.js";
 import { createCommandRegistry } from "./commands.js";
 import { createWindowSession } from "./window-session.js";
 import { createWindowStore } from "./window-state.js";
@@ -16,8 +16,17 @@ registry.register(workshopCommands);
 
 const root = document.getElementById("root");
 if (!root) throw new Error("The workshop window needs a root element.");
-createRoot(root).render(
+const application = createRoot(root);
+application.render(
   <StrictMode>
     <WorkshopWindow api={api} store={store} session={session} registry={registry} />
   </StrictMode>,
+);
+window.addEventListener(
+  "pagehide",
+  () => {
+    application.unmount();
+    session.dispose();
+  },
+  { once: true },
 );

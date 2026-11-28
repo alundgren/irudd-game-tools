@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { connect, type WorkshopClient } from "@irudd/workshop/client";
@@ -7,8 +7,9 @@ import { isJsonObject } from "@irudd/document";
 import { openWorkshop } from "../src/main/workshop.js";
 import { callEditor, launchEditor, type Running } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
+import type { Page } from "@playwright/test";
 
-const executable = process.argv[2];
+const [executable, captureDirectory] = process.argv.slice(2).filter((arg) => arg !== "--");
 if (!executable) throw new Error("Pass the packaged workshop executable.");
 const root = mkdtempSync(join(tmpdir(), "irudd-window-shell-"));
 const stateDir = join(root, "state");
@@ -16,6 +17,87 @@ const directory = join(root, "project");
 const userData = join(root, "profile");
 process.env["IRUDD_STATE_DIR"] = stateDir;
 const env = appEnvironment();
+const shots = captureDirectory ? resolve(captureDirectory) : join(root, "screenshots");
+mkdirSync(shots, { recursive: true });
+const stages = ["Start", "Draft", "Refine", "Test", "Export"];
+
+function countControls(page: Page) {
+  return page.evaluate(() => {
+    const selector =
+      "button,input,select,textarea,[role=tab],[role=button],[role=switch],[role=slider],[role=combobox],[role=menuitem],[role=checkbox],[role=radio],a[href],summary";
+    const visible = [...document.querySelectorAll<HTMLElement>(selector)].filter((element) => {
+      const bounds = element.getBoundingClientRect();
+      if (bounds.width < 2 || bounds.height < 2) return false;
+      if (
+        !element.checkVisibility({
+          checkOpacity: true,
+          checkVisibilityCSS: true,
+          contentVisibilityAuto: true,
+        })
+      )
+        return false;
+      const x = bounds.x + bounds.width / 2;
+      const y = bounds.y + bounds.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return (
+        !!hit &&
+        (element.contains(hit) ||
+          hit.contains(element) ||
+          !!element.closest("label")?.contains(hit))
+      );
+    });
+    const frame = visible.filter((element) => !element.closest("[data-panel-interior]"));
+    return {
+      total: visible.length,
+      frame: frame.length,
+      controls: frame.map((element) =>
+        (element.getAttribute("aria-label") ?? element.textContent ?? "").trim(),
+      ),
+    };
+  });
+}
+
+async function picture(running: Running, name: string, width: number, height: number) {
+  const bytes = await running.capture({ x: 0, y: 0, width, height });
+  assert.equal(bytes.subarray(1, 4).toString(), "PNG");
+  writeFileSync(join(shots, `${name}.png`), bytes);
+}
+
+async function sampleViewport(running: Running, label: string) {
+  const canvas = running.page.locator("#viewport canvas");
+  const result = await canvas.evaluate((node) => {
+    const first: unknown = Reflect.get(window, "qaWorkshopCanvas");
+    const bounds = node.getBoundingClientRect();
+    return { same: node === first, width: bounds.width, height: bounds.height };
+  });
+  assert.ok(result.same && result.width > 0 && result.height > 0, JSON.stringify(result));
+  const bounds = await canvas.boundingBox();
+  assert.ok(bounds);
+  const bytes = await running.capture({
+    x: Math.floor(bounds.x + bounds.width * 0.4),
+    y: Math.floor(bounds.y + bounds.height * 0.35),
+    width: Math.floor(bounds.width * 0.2),
+    height: Math.floor(bounds.height * 0.3),
+  });
+  const lit = await running.page.evaluate(async (png) => {
+    const img = new Image();
+    img.src = "data:image/png;base64," + png;
+    await img.decode();
+    const context = new OffscreenCanvas(img.width, img.height).getContext("2d");
+    if (!context) throw new Error("The viewport capture needs a 2D sampler.");
+    context.drawImage(img, 0, 0);
+    const { data } = context.getImageData(0, 0, img.width, img.height);
+    let nonBlack = 0;
+    for (let at = 0; at < data.length; at += 4) {
+      if ((data[at] ?? 0) + (data[at + 1] ?? 0) + (data[at + 2] ?? 0) > 53) nonBlack++;
+    }
+    return nonBlack / (data.length / 4);
+  }, bytes.toString("base64"));
+  assert.ok(lit > 0.1, `${label} had a blank viewport (${lit.toFixed(3)} lit pixels)`);
+  console.log(
+    `${label}: same canvas, ${Math.round(result.width)}×${Math.round(result.height)}, ${Math.round(lit * 100)}% lit pixels`,
+  );
+}
 
 async function quiet(agent: WorkshopClient) {
   for (let attempt = 0; attempt < 50; attempt++) {
@@ -28,6 +110,7 @@ async function quiet(agent: WorkshopClient) {
 
 async function verify(running: Running, mode: "host" | "attached", problems: string[]) {
   const { page } = running;
+  await running.sizeWindow(1440, 900);
   page.setDefaultTimeout(8_000);
   const observed = await running.observeReload();
   assert.match(
@@ -53,29 +136,133 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     const initial = await agent.call("session.read", {});
     assert.ok(initial.state.windowId);
     assert.equal(initial.state.stage, mode === "host" ? "start" : "test");
+    await page
+      .locator("#viewport canvas")
+      .evaluate((canvas) => Reflect.set(window, "qaWorkshopCanvas", canvas));
     if (mode === "host") {
+      await picture(running, "start-empty-1440", 1440, 900);
+      console.log(`Start empty 1440×900 ${JSON.stringify(await countControls(page))}`);
       await page.selectOption("#start", "marsh-draw-3");
       await page.locator('[data-stage="draft"]').waitFor();
+      await sampleViewport(running, "Start to Draft");
     }
-    for (const stage of ["Start", "Draft", "Refine", "Test", "Export"]) {
-      const tab = page.getByRole("tab", { name: stage, exact: true }).first();
-      await tab.click();
-      assert.equal(await tab.getAttribute("aria-selected"), "true");
-      assert.equal(
-        await page.locator(".workshop-shell").getAttribute("data-stage"),
-        stage.toLowerCase(),
-      );
-      assert.equal((await agent.call("session.read", {})).state.stage, stage.toLowerCase());
+    for (const [width, height] of [
+      [1440, 900],
+      [1024, 700],
+    ] as const) {
+      await running.sizeWindow(width, height);
+      const counts: Record<string, { frame: number; total: number }> = {};
+      for (const stage of stages) {
+        const tab = page.getByRole("tab", { name: stage, exact: true }).first();
+        await tab.click();
+        assert.equal(await tab.getAttribute("aria-selected"), "true");
+        assert.equal(
+          await page.locator(".workshop-shell").getAttribute("data-stage"),
+          stage.toLowerCase(),
+        );
+        assert.equal((await agent.call("session.read", {})).state.stage, stage.toLowerCase());
+        const { frame, total, controls } = await countControls(page);
+        counts[stage] = { frame, total };
+        assert.ok(
+          frame <= 19,
+          `${stage} ${width}px has ${frame} frame controls: ${controls.join(", ")}`,
+        );
+        if (mode === "host")
+          await picture(running, `${stage.toLowerCase()}-${width}`, width, height);
+        if (mode === "host" && stage === "Refine") {
+          await page.locator("#outliner [data-part]").first().click();
+          const highlight = await page.locator("#outliner .selected").evaluate((row) => {
+            const { outlineColor, backgroundColor } = getComputedStyle(row);
+            return { outlineColor, backgroundColor };
+          });
+          assert.equal(highlight.outlineColor, "rgb(56, 226, 255)");
+          assert.notEqual(highlight.backgroundColor, "rgb(75, 58, 29)");
+          await page.getByRole("button", { name: "Sculpt tools" }).click();
+          await page.getByRole("button", { name: "Pull", exact: true }).click();
+          await page
+            .getByRole("button", { name: "Pull", exact: true })
+            .waitFor({ state: "hidden" });
+          assert.equal((await agent.call("session.read", {})).state.tool, "Pull");
+          const selected = await countControls(page);
+          assert.ok(selected.frame <= 19, JSON.stringify(selected));
+          counts["Refine with Pull"] = { frame: selected.frame, total: selected.total };
+          await picture(running, `refine-pull-${width}`, width, height);
+          await page.getByRole("button", { name: "Transform tools" }).click();
+          await page.getByRole("button", { name: "Select", exact: true }).click();
+          await page
+            .getByRole("button", { name: "Select", exact: true })
+            .waitFor({ state: "hidden" });
+          await page.locator("#viewport").click({ position: { x: 5, y: 100 } });
+          assert.equal((await agent.call("session.read", {})).state.selection, null);
+        }
+      }
+      console.log(`${mode} ${width}×${height} counts ${JSON.stringify(counts)}`);
     }
     await page.keyboard.press("Alt+3");
     await page.locator('[data-stage="refine"]').waitFor();
-    await page.getByRole("button", { name: /commands/i }).click();
+    const clipping = await page.evaluate(() => {
+      const expected = [
+        ".shell-header",
+        ".shell-inspector",
+        ".shell-view-controls",
+        ".shell-presence [data-workshop-presence-state]",
+      ];
+      return expected.filter((selector) => {
+        const element = document.querySelector(selector);
+        const box = element?.getBoundingClientRect();
+        return (
+          !box ||
+          box.width < 2 ||
+          box.right > innerWidth + 1 ||
+          (element?.scrollWidth ?? 0) > (element?.clientWidth ?? 0) + 1
+        );
+      });
+    });
+    assert.deepEqual(clipping, []);
+    const historyMenu = page.getByRole("button", { name: "Edit history", exact: true });
+    const characterMenu = page.getByLabel("Character and file actions", { exact: true });
+    await (mode === "host" ? historyMenu : characterMenu).click();
+    await page.getByRole("button", { name: "Redo", exact: true }).waitFor();
+    if (mode === "host") await page.keyboard.press("Escape");
+    else await characterMenu.click();
+    await page.getByRole("button", { name: "Draft review", exact: true }).click();
+    await page.getByRole("button", { name: "Disconnect Shell QA", exact: true }).waitFor();
+    await page.getByText("The lock marks actions reserved for you", { exact: false }).waitFor();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Command palette", exact: true }).click();
+    await page.getByRole("combobox", { name: "Search workshop commands" }).fill("export");
+    assert.match(
+      await page.locator('[data-slot="command-item"]').first().innerText(),
+      /^Export GLB\b/,
+    );
+    assert.match(await page.locator('[data-slot="command-item"]').first().innerText(), /Ctrl E/);
+    assert.equal(
+      await page
+        .locator('[data-slot="command-item"]')
+        .first()
+        .locator("[data-workshop-lock]")
+        .count(),
+      1,
+    );
     await page
       .getByRole("combobox", { name: "Search workshop commands" })
       .fill(">garment coverage");
     await page.getByText("Compare a proposal's game export", { exact: false }).waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("dialog", { name: "Command palette" }).waitFor({ state: "hidden" });
+    const beforeShading = (await agent.call("session.read", {})).state.camera;
+    await page.getByRole("button", { name: "Command palette", exact: true }).click();
+    await page.getByRole("combobox", { name: "Search workshop commands" }).fill("Cycle shading");
+    await page.keyboard.press("Enter");
+    await page.getByRole("dialog", { name: "Command palette" }).waitFor({ state: "hidden" });
+    let afterShading = beforeShading;
+    for (let attempt = 0; attempt < 10; attempt++) {
+      afterShading = (await agent.call("session.read", {})).state.camera;
+      if (JSON.stringify(afterShading) !== JSON.stringify(beforeShading)) break;
+      await new Promise((resolveDelay) => setTimeout(resolveDelay, 50));
+    }
+    assert.ok(isJsonObject(beforeShading) && isJsonObject(afterShading));
+    assert.notEqual(afterShading["shading"], beforeShading["shading"]);
     await quiet(agent);
 
     const session = await agent.call("session.read", { capture: true });
@@ -108,9 +295,12 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.equal((await agent.call("session.read", {})).state.stage, "refine");
     const camera = await agent.call("session.act", {
       stamp: session.state.stamp,
-      steps: [{ ref: "Side camera", action: "press" }],
+      steps: [
+        { ref: "Camera angles", action: "press" },
+        { ref: "Side camera", action: "press" },
+      ],
     });
-    assert.equal(camera.completedSteps, 1, JSON.stringify(camera));
+    assert.equal(camera.completedSteps, 2, JSON.stringify(camera));
     assert.deepEqual(camera.requests, []);
 
     if (mode === "host") {
@@ -124,9 +314,42 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       assert.equal(act.completedSteps, 1, JSON.stringify(act));
       assert.equal(act.requests.length, 1, JSON.stringify(act));
       assert.ok(act.draftId, JSON.stringify(act));
+      await page.locator("[data-workshop-draft-bar]").waitFor();
+      await sampleViewport(running, "Draft arrival");
       const current = await agent.call("current", { documentId: session.state.stamp.documentId });
       assert.notEqual(current.document?.label, title, "the name is only in the draft");
       await page.locator("[data-workshop-draft-bar]").waitFor();
+      assert.equal(
+        await page.getByRole("textbox", { name: "Character name", exact: true }).inputValue(),
+        current.document?.label,
+      );
+      assert.equal(await page.getByRole("button", { name: "Apply name" }).isDisabled(), true);
+      await page.locator(".shell-draft-changes output").getByText(title).waitFor();
+      assert.ok((await countControls(page)).frame <= 19);
+      await page.getByRole("button", { name: "Draft options" }).click();
+      await page.getByRole("button", { name: "Keep as alternate", exact: true }).waitFor();
+      await page.getByRole("button", { name: "Export refinement", exact: true }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.getByRole("button", { name: "Accept draft" }).evaluate((button) => {
+        if (button instanceof HTMLButtonElement) button.click();
+      });
+      await page.locator("[data-workshop-draft-bar]").waitFor();
+      await picture(running, "draft-pending-1024", 1024, 700);
+      await running.sizeWindow(1440, 900);
+      await picture(running, "draft-pending-1440", 1440, 900);
+      await page.getByRole("button", { name: "Draft options" }).click();
+      await page.getByRole("button", { name: "Compare side by side", exact: true }).click();
+      const compare = page.getByRole("dialog", { name: "Compare draft" });
+      await compare.waitFor();
+      await compare
+        .locator("img")
+        .evaluateAll((images) =>
+          Promise.all(
+            images.filter((img) => img instanceof HTMLImageElement).map((img) => img.decode()),
+          ),
+        );
+      await page.keyboard.press("Escape");
+      await compare.waitFor({ state: "hidden" });
     }
 
     const fonts = await page.evaluate(async () => {
@@ -144,7 +367,10 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         rail: pick(".shell-stage-rail [aria-selected=true]").fontFamily,
         inspector: pick(".shell-inspector [aria-selected=true]").fontFamily,
         console: pick("#status").fontFamily,
-        selected: pick(".shell-stage-rail [aria-selected=true]").borderBottomColor,
+        selected: getComputedStyle(
+          document.querySelector(".shell-stage-rail [aria-selected=true]") ?? document.body,
+          "::before",
+        ).backgroundColor,
         loaded: [...document.fonts]
           .filter((face) => face.status === "loaded")
           .map((face) => face.family),
@@ -189,6 +415,8 @@ try {
       userData,
       env,
       problems,
+      undefined,
+      true,
     );
     await verify(running, "host", problems);
   } finally {
@@ -204,6 +432,8 @@ try {
       userData,
       env,
       problems,
+      undefined,
+      true,
     );
     await verify(running, "attached", problems);
   } finally {

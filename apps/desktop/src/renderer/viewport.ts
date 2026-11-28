@@ -154,8 +154,11 @@ export class EditorViewport {
   }
   private readonly orbit: OrbitControls;
   private readonly gizmo: TransformControls;
-  private readonly highlight = new T.BoxHelper(new T.Object3D(), 0xe2a447);
+  private readonly highlight = new T.BoxHelper(new T.Object3D(), 0x38e2ff);
   private readonly observer: ResizeObserver;
+  private readonly environment: T.WebGLRenderTarget;
+  private needsResize = true;
+  private disposed = false;
   private mode: DisplayMode = "studio";
   private readonly clay = new T.MeshStandardMaterial({
     color: "#adb4ad",
@@ -193,10 +196,11 @@ export class EditorViewport {
     canvas.style.height = "100%";
     host.append(canvas);
 
-    this.scene.background = new T.Color(0x30383a);
+    this.scene.background = new T.Color(0x151d1a);
     const room = new RoomEnvironment();
     const pmrem = new T.PMREMGenerator(this.renderer);
-    this.scene.environment = pmrem.fromScene(room, 0.04).texture;
+    this.environment = pmrem.fromScene(room, 0.04);
+    this.scene.environment = this.environment.texture;
     this.scene.environmentIntensity = 0.45;
     room.dispose();
     pmrem.dispose();
@@ -226,7 +230,7 @@ export class EditorViewport {
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
-    this.scene.add(floor, new T.GridHelper(20, 40, 0x6b7b75, 0x434d4a));
+    this.scene.add(floor, new T.GridHelper(20, 40, 0x657a71, 0x26332e));
     this.highlight.visible = false;
     this.scene.add(this.highlight);
 
@@ -292,9 +296,12 @@ export class EditorViewport {
       this.events.onPick(this.pick(e.clientX, e.clientY));
     });
 
-    this.observer = new ResizeObserver(() => this.resize());
+    this.observer = new ResizeObserver(() => {
+      this.needsResize = true;
+      this.request();
+    });
     this.observer.observe(host);
-    this.resize();
+    this.request();
   }
 
   cut(host: string, kind: Parameters<typeof cutGarment>[2], color: string) {
@@ -935,13 +942,15 @@ export class EditorViewport {
 
   private resize(): void {
     const rect = this.host.getBoundingClientRect();
-    const width = Math.max(1, Math.round(rect.width));
-    const height = Math.max(1, Math.round(rect.height));
-    this.renderer.setPixelRatio(globalThis.devicePixelRatio || 1);
-    this.renderer.setSize(width, height, false);
+    const width = Math.round(rect.width);
+    const height = Math.round(rect.height);
+    if (!width || !height) return;
+    const ratio = globalThis.devicePixelRatio || 1;
+    const size = this.renderer.getSize(new T.Vector2());
+    if (this.renderer.getPixelRatio() !== ratio) this.renderer.setPixelRatio(ratio);
+    if (size.x !== width || size.y !== height) this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.request();
   }
 
   get resolution(): { width: number; height: number; cssWidth: number; cssHeight: number } {
@@ -1115,9 +1124,10 @@ export class EditorViewport {
   }
 
   sessionCamera() {
+    const round = (value: number) => Math.round(value * 1000) / 1000;
     return {
-      position: this.camera.position.toArray(),
-      target: this.orbit.target.toArray(),
+      position: this.camera.position.toArray().map(round),
+      target: this.orbit.target.toArray().map(round),
       shading: this.mode,
     };
   }
@@ -1196,11 +1206,41 @@ export class EditorViewport {
   }
 
   request(): void {
-    if (this.pending === null) this.pending = requestAnimationFrame(() => this.draw());
+    if (!this.disposed && this.pending === null)
+      this.pending = requestAnimationFrame(() => this.draw());
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    this.observer.disconnect();
+    if (this.pending !== null) cancelAnimationFrame(this.pending);
+    if (this.registry) this.show(undefined, this.registry);
+    this.orbit.dispose();
+    this.gizmo.getHelper().removeFromParent();
+    this.gizmo.dispose();
+    this.environment.dispose();
+    this.key.shadow.dispose();
+    this.scene.traverse((node) => {
+      if (!(node instanceof T.Mesh || node instanceof T.LineSegments)) return;
+      const geometry: unknown = node.geometry;
+      if (geometry instanceof T.BufferGeometry) geometry.dispose();
+      const material: unknown = node.material;
+      const materials: readonly unknown[] = Array.isArray(material) ? material : [material];
+      for (const item of materials) if (item instanceof T.Material) item.dispose();
+    });
+    this.clay.dispose();
+    this.silhouette.dispose();
+    this.renderer.dispose();
+    this.renderer.forceContextLoss();
+    this.renderer.domElement.remove();
   }
 
   private draw(): void {
     this.pending = null;
+    if (this.needsResize) {
+      this.needsResize = false;
+      this.resize();
+    }
     const now = performance.now();
     if (this.motion?.playing) {
       this.motion.advance(Math.min(0.08, (now - this.lastFrame) / 1000));

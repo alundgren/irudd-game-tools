@@ -1,4 +1,4 @@
-import { required } from "../elements.js";
+import { required } from "../dom.js";
 import { Vector3 } from "three";
 import {
   clearMask,
@@ -44,7 +44,7 @@ import {
   type CharacterDocument,
 } from "@irudd/document";
 import { referenceModels } from "../../shared/reference-models.js";
-import { byId } from "../elements.js";
+import { byId } from "../dom.js";
 import { failure, type PanelContext } from "./context.js";
 import { referenceViewport, type ReferenceMarker } from "./reference-viewport.js";
 import { template } from "./reference-template.js";

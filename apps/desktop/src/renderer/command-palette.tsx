@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   Command,
   CommandEmpty,
@@ -20,6 +20,7 @@ interface Entry {
   shortcut?: string;
   keywords?: readonly string[];
   unavailable?: string;
+  yoursOnly?: boolean;
   run: (event?: Event) => void;
 }
 
@@ -28,8 +29,27 @@ const groups = [
   "This stage",
   "Everywhere",
   "Characters and files",
+  "Feature homes",
   "Ask the agent",
 ] as const;
+
+function shortcutText(shortcut: string): string {
+  const keys = shortcut.split("+");
+  if (navigator.platform.startsWith("Mac")) {
+    const symbols = { Mod: "⌘", Shift: "⇧", Alt: "⌥", Ctrl: "⌃" };
+    return keys
+      .map((key) =>
+        key === "Mod" || key === "Shift" || key === "Alt" || key === "Ctrl"
+          ? symbols[key]
+          : key.toUpperCase(),
+      )
+      .join("");
+  }
+  return keys.map((key) => (key === "Mod" ? "Ctrl" : key)).join(" ");
+}
+
+const cleanHome = (value: string) =>
+  value.replace(/\s*\((?:see )?\d+[a-z]?(?:[–-]\d+[a-z]?)?\)/gi, "");
 const help = [
   ["Move between stages", "Alt+1 through Alt+5"],
   ["Cycle window regions", "F6"],
@@ -52,12 +72,14 @@ export function CommandPalette({
   session: WindowSession;
 }) {
   const [query, setQuery] = useState("");
+  const activation = useRef<Event | null>(null);
   const { state, editor, store } = context;
   const byGroup: Record<(typeof groups)[number], Entry[]> = {
     "On the selection": [],
     "This stage": [],
     Everywhere: [],
     "Characters and files": [],
+    "Feature homes": [],
     "Ask the agent": [],
   };
   const prefix = query.trim()[0];
@@ -71,8 +93,9 @@ export function CommandPalette({
 
   if (!mode || mode === ">")
     for (const command of commands) {
-      const group =
-        command.group === "selection" && state.selection
+      const group = command.featureHome
+        ? "Feature homes"
+        : command.group === "selection" && state.selection
           ? "On the selection"
           : command.group === "files"
             ? "Characters and files"
@@ -82,11 +105,12 @@ export function CommandPalette({
       const unavailable = command.unavailable?.(context);
       byGroup[group].push({
         id: command.id,
-        label: command.label,
-        home: command.home,
-        ...(command.shortcut ? { shortcut: command.shortcut.toLowerCase() } : {}),
+        label: cleanHome(command.label),
+        home: cleanHome(command.home),
+        ...(command.shortcut ? { shortcut: shortcutText(command.shortcut) } : {}),
         ...(command.synonyms ? { keywords: command.synonyms } : {}),
         ...(unavailable ? { unavailable } : {}),
+        ...(command.exposure === "person" ? { yoursOnly: true } : {}),
         run: (event) => {
           void runCommand(command, context, session, event ? { event } : undefined);
         },
@@ -155,11 +179,13 @@ export function CommandPalette({
         initialFocus="#command-search"
         data-agent-hidden
         onKeyDownCapture={(event) => {
+          if (event.key === "Enter") rememberActivation(event.nativeEvent);
           if (event.key !== "Escape") return;
           event.preventDefault();
           event.stopPropagation();
           close();
         }}
+        onClickCapture={(event) => rememberActivation(event.nativeEvent)}
       >
         <DialogTitle>Command palette</DialogTitle>
         <Command
@@ -169,8 +195,9 @@ export function CommandPalette({
           filter={false}
           onAction={(id, { event }) => {
             const entry = entries.find((item) => item.id === id);
-            if (!entry) return;
-            entry.run(event);
+            const current = session.isTrusted(event) ? event : activation.current;
+            if (!entry || !current || !session.isTrusted(current)) return;
+            entry.run(current);
             if (!entry.unavailable) close();
           }}
         >
@@ -192,9 +219,13 @@ export function CommandPalette({
                         key={entry.id}
                         value={entry.id}
                         data-unavailable={entry.unavailable ? "" : undefined}
+                        aria-description={entry.yoursOnly ? "Only you" : undefined}
                       >
                         <span>
-                          {entry.label}
+                          <span data-workshop-label>
+                            {entry.yoursOnly && <span data-workshop-lock aria-hidden="true" />}
+                            {entry.label}
+                          </span>
                           <small>{entry.home}</small>
                           {entry.unavailable && <small>{entry.unavailable}</small>}
                         </span>
@@ -210,4 +241,12 @@ export function CommandPalette({
       </DialogContent>
     </Dialog>
   );
+
+  function rememberActivation(event: Event) {
+    if (!session.isTrusted(event)) return;
+    activation.current = event;
+    queueMicrotask(() => {
+      if (activation.current === event) activation.current = null;
+    });
+  }
 }

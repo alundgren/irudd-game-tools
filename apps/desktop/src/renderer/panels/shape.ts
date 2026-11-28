@@ -37,7 +37,7 @@ import {
   type CharacterDocument,
   type Vec3,
 } from "@irudd/document";
-import { byId, el } from "../elements.js";
+import { byId, el } from "../dom.js";
 import type { EditorViewport } from "../viewport.js";
 import { stagePicture } from "../art-files.js";
 import { failure, type PanelContext } from "./context.js";

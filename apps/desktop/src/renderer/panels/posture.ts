@@ -8,7 +8,7 @@ import {
   type Posture,
   type HumanAdultParams,
 } from "@irudd/character/human";
-import { button, el } from "../elements.js";
+import { button, el } from "../dom.js";
 import { field, choices } from "./garment-fields.js";
 
 const labels = {

@@ -1,4 +1,4 @@
-import { byId } from "../elements.js";
+import { byId } from "../dom.js";
 import { displayModes, type EditorViewport } from "../viewport.js";
 
 export function mountDisplay(viewport: EditorViewport): void {

@@ -6,8 +6,8 @@ import type {
   SteeringStatus,
 } from "@irudd/workshop/wire";
 import type { SteerNotice } from "../shared/api.js";
-import type { Workshop } from "./desktop-client.js";
-import { button, el } from "./elements.js";
+import type { Workshop } from "./bridge.js";
+import { button, el } from "./dom.js";
 
 export interface SteeringOptions {
   readonly host: Workshop;

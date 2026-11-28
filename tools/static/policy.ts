@@ -352,14 +352,14 @@ export const packagedBundleProbes = [
     output: "apps/desktop/dist/clients/irudd.mjs",
     entry: "apps/cli/src/main.ts",
     allowedSource:
-      /^(apps\/cli\/src|packages\/document\/src|packages\/workshop\/src\/(client|contract|wire))\//,
+      /^(apps\/cli\/src|packages\/document\/src|packages\/workshop\/src\/(actions|client|contract|wire))\//,
   },
   {
     name: "irudd-mcp",
     output: "apps/desktop/dist/clients/irudd-mcp.mjs",
     entry: "apps/mcp/src/main.ts",
     allowedSource:
-      /^(apps\/mcp\/src|packages\/document\/src|packages\/workshop\/src\/(client|contract|wire))\//,
+      /^(apps\/mcp\/src|packages\/document\/src|packages\/workshop\/src\/(actions|client|contract|wire))\//,
   },
   {
     name: "irudd-host",

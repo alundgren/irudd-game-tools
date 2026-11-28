@@ -10,7 +10,7 @@ import {
   type HumanAdultParams,
   type TailorLayer,
 } from "@irudd/character/human";
-import { button, el } from "../elements.js";
+import { button, el } from "../dom.js";
 import { choices, colour, field } from "./garment-fields.js";
 
 export function tailorControls(

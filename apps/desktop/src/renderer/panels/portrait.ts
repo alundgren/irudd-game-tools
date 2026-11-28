@@ -26,7 +26,7 @@ import {
   type Json,
 } from "@irudd/document";
 import { readImageChunks, stagePicture } from "../art-files.js";
-import { byId, button, el } from "../elements.js";
+import { byId, button, el } from "../dom.js";
 import type { EditorViewport } from "../viewport.js";
 import { failure, type PanelContext } from "./context.js";
 import { field, choices } from "./garment-fields.js";

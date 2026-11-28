@@ -20,6 +20,7 @@ export type DraftBarProps = {
   onAdjust: NonNullable<ActionButtonProps["onClick"]>;
   onDiscard: NonNullable<ActionButtonProps["onClick"]>;
   discardYoursOnly?: boolean;
+  discardAgentHidden?: boolean;
   menu?: ReactNode;
   conflict?: ReactNode;
   reveal?: boolean;
@@ -33,6 +34,7 @@ export function DraftBar({
   onAdjust,
   onDiscard,
   discardYoursOnly,
+  discardAgentHidden,
   menu,
   conflict,
   reveal,
@@ -64,6 +66,7 @@ export function DraftBar({
           tier={3}
           tone="danger"
           yoursOnly={discardYoursOnly ?? false}
+          {...(discardAgentHidden ? { "data-agent-hidden": "" } : {})}
           onClick={onDiscard}
         >
           Discard draft

@@ -1,4 +1,4 @@
-import { button, byId, el, numberInput } from "../elements.js";
+import { button, byId, el, numberInput } from "../dom.js";
 import type { PanelContext } from "./context.js";
 
 export function mountProperties(ctx: PanelContext) {
@@ -53,19 +53,7 @@ export function mountProperties(ctx: PanelContext) {
           `Name the character ${label}`,
         );
     };
-    const policy = el("input");
-    policy.type = "checkbox";
-    policy.checked = view.policy.agentDirectEdit;
-    policy.onchange = () =>
-      void commit({ type: "policy.set", agentDirectEdit: policy.checked }, "Agent policy");
-    const grid = el(
-      "div",
-      { className: "props" },
-      el("span", { text: "Character" }),
-      docLabel,
-      el("span", { text: "Agents" }),
-      el("label", {}, policy, " may edit directly"),
-    );
+    const grid = el("div", { className: "props" }, el("span", { text: "Character" }), docLabel);
     properties.append(grid);
     const id = ctx.selection;
     const p = id === null ? undefined : part(id);

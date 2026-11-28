@@ -23,7 +23,7 @@ import {
   type MantleCut,
   type Part,
 } from "@irudd/document";
-import { button, byId, el } from "../elements.js";
+import { button, byId, el } from "../dom.js";
 import { choices, colour, cutFields, field } from "./garment-fields.js";
 import { tailorControls } from "./tailor.js";
 import { failure, type PanelContext } from "./context.js";

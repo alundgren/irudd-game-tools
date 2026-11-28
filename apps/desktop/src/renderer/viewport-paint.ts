@@ -15,7 +15,7 @@ import {
 } from "@irudd/character";
 import type { CharacterDocument, Digest } from "@irudd/document";
 import { readImageChunks } from "./art-files.js";
-import type { Workshop } from "./desktop-client.js";
+import type { Workshop } from "./bridge.js";
 
 interface StudioPaint {
   readonly kit: SurfaceKit;

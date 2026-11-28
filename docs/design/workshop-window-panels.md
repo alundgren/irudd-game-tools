@@ -1,44 +1,50 @@
 # Workshop window panel integration
 
-The window owns the stage rail, command registry, inspector, viewport frame, console and session. Pass panel content to `WorkshopWindow` through `WindowPanels`. Read the live document, selection, stage and current inspector tab with `useWorkshopWindow()`.
+Register panel content with `workshopPanels.register(entries)` from the module that owns it. Use `useWorkshopPanels(registry, entries)` for content whose lifetime follows a mounted component. Pass a stable array. The registration returns cleanup for the entries it accepted.
 
-- Put stage-specific content in `inspector[tab]`. The shell orders the tabs and assembles **All** from the registered content. Keep state that needs to survive a tab change above the tab content.
-- Put persistent sculpt settings in `tool` and the associated controls in `toolRail`. Use `viewToolbar` for camera controls and `viewportOverlay` for selection, pointers and pins.
-- Use `launchpad`, `outliner`, `transport`, `draft`, `timeline`, `chat`, `presenceMenu` and `characterMenu` for their respective regions. Draft and transport content override the ordinary deck where supplied.
+- A slot entry supplies `id`, `slot` and `component`. The slots are `launchpad`, `viewToolbar`, `viewportOverlay`, `toolRail`, `tool`, `outliner`, `transport`, `draft`, `timeline`, `chat`, `presenceMenu` and `characterMenu`.
+- An inspector section supplies `id`, `tab`, `title`, `tier` and `component`. Optional `partKinds` matches selected shapes. Tier-three sections open by default in the stages listed in `defaultOpen`. **All** shows the sections from the active stage's tabs. Keep state that must survive a tab change above the section.
+- Use `useWorkshopWindow()` to read the document, selection, stage, session and registries. A duplicate ID is diagnosed and the original entry stays registered.
 
 ## Commands and deck moves
 
-Register a stable array of `WindowCommand` entries with `useWorkshopCommands(registry, entries)`. Supply a unique ID, accessible label, breadcrumb, tier, exposure and handler. Add synonyms for search, a stage and tab for the command's home, and an availability function that returns a reason while the command is unavailable. Use `viewportShortcut` for keys that should work only with viewport focus.
+Use `useWorkshopCommands(registry, entries)` with a stable array. Give each command a unique ID, accessible label, breadcrumb, tier, exposure and handler. Add synonyms, a shortcut and an availability reason where appropriate. Use `viewportShortcut` when the shortcut needs viewport focus.
 
-Add `deck: { order, primary }` to a tier 1 command to show it in its stage's deck. The deck uses the first three ordered entries. Invoke the same command from menus and panel buttons through `runCommand` and pass the initiating event. `featureHomes` indexes the parity checklist and shows where to find current panels while they are being ported. Remove each temporary route as its owning panel registers a command for that feature.
+A deck command requires `tier: 1`, a stage and `deck: { order, primary }`. The registry rejects a fourth move or a second primary for the same stage. The palette ranks real commands ahead of temporary feature-home entries. Invoke a command through `runCommand` with its triggering event.
 
-## Editing with a shared session
+## Edits and permissions
 
-Set exposure to `look` for UI state changes, `draft` for character edits and `person` for personal operations such as opening a file. Put `data-agent-hidden` on personally scoped controls or use `yoursOnly` on `ActionButton`. Use `data-agent-confirm` with the sentence you want shown when an agent action needs a decision.
+Use `look` for UI changes, `draft` for character edits and `person` for reserved actions such as files, pairing or accepting a draft. Use `yoursOnly` for the reserved controls. A compatibility command whose edits still use a legacy handler uses `legacy: true` and stays out of the agent's view until ported.
 
-Use the `commit` supplied to a registered command for character edits. An independently rendered control starts its handler with `session.runEdit((commit) => …, source)`. Pass ui-sdk change details for a value change or `{ event: event.nativeEvent }` for a React click. Keep asynchronous preparation and the call to `commit` inside the callback and return its promise. The session captures the edit's origin before it awaits, and the host applies the agent's tagged requests with the current draft policy.
+Use the `commit` supplied to a registered command. A standalone click handler uses `session.runEdit((commit) => …, { event: event.nativeEvent })`. A field uses `session.runDraftValue((commit) => …, details)` for an agent-sourced change. The latter keeps the field's local value and returns the edit as a document request. Keep asynchronous preparation and the commit inside the callback and return its promise.
 
 ```tsx
-onValueChange={(label, details) =>
-  void session.runEdit(async (commit) => {
-    const cleaned = await prepareLabel(label);
-    await commit({
-      type: "edit",
-      ops: [{ op: "part.rename", part: partId, label: cleaned }],
-    }, "Rename part");
-  }, details)
-}
+onValueChange={(label, details) => {
+  if (details.source === "agent") {
+    void session.runDraftValue(async (commit) => {
+      const cleaned = await prepareLabel(label);
+      return commit({
+        type: "edit",
+        ops: [{ op: "part.rename", part: partId, label: cleaned }],
+      }, "Rename part");
+    }, details);
+  } else if (session.isTrusted(details.event)) {
+    setName(label);
+  } else {
+    details.cancel();
+  }
+}}
 ```
-
-The compatibility panels use their existing human edit path. Keep their controls behind the legacy markup until the port uses the session edit wrapper. The shell's React ref owns the existing viewport mount and the packaged window gate asserts a single hardware-rendered canvas.
 
 ## Local verification
 
-Run `pnpm --filter @irudd/desktop test:ui` for the asynchronous edit, confirmation and cancellation tests. Package the desktop and run the real window gate from the repository root.
+Run `pnpm --filter @irudd/desktop test:ui` for edit attribution, takeover, concurrent acts, confirmation timing, and draft field isolation. Package and run the visible Electron gate after changing shell layout, startup or the session bridge.
 
 ```powershell
 pnpm --filter @irudd/desktop package --out $packageDirectory
-node --import ./packages/document/test/support/register.ts apps/desktop/scripts/qa-window-shell.ts $packagedExecutable
+pnpm --filter @irudd/desktop qa:window-shell -- $packagedExecutable $screenshotDirectory
 ```
 
-The gate launches with an isolated project, profile and host state. It exercises five stage changes, a real agent draft, stage persistence, sandboxed styles and session registration in host and attached modes. Run it when changing the window layout, renderer startup or session integration.
+The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, counts hit-tested controls in every stage, and samples the same viewport canvas at Start → Draft and draft arrival. Counts distinguish the fixed shell from the inspector and launchpad interiors. It also verifies CSP, bundled fonts, guarded stages and the draft path.
+
+On Windows with an RTX 5070 Ti, the cold run took 56.13 seconds including build and packaging. The gate itself took 43.92 seconds. A warm run reused the package with a fresh profile and project and took 32.31 seconds.

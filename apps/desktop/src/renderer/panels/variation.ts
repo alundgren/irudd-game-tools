@@ -1,5 +1,5 @@
 import { stagePicture, type BriefDraft } from "../art-files.js";
-import { button, byId, el } from "../elements.js";
+import { button, byId, el } from "../dom.js";
 import { deckText, parseDecks } from "../choice-decks.js";
 import {
   redrawDirection,

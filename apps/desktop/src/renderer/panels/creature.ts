@@ -37,7 +37,7 @@ import {
   type CreaturePlan,
 } from "@irudd/document";
 import type { Direction } from "../direction.js";
-import { byId } from "../elements.js";
+import { byId } from "../dom.js";
 import { failure, type PanelContext } from "./context.js";
 import { surfaceFields, seed } from "./surface-fields.js";
 import { limbFields } from "./creature-limbs.js";
