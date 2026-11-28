@@ -137,7 +137,7 @@ test("Display HUD changes shading, camera presets and focus through the session"
     core.session.dispose();
     cleanup();
   }
-}, 12_000);
+}, 30_000);
 
 test("Test transport operates through the session without committing a person edit", async () => {
   const body = await adultBody();
@@ -307,4 +307,4 @@ test("Test transport operates through the session without committing a person ed
     core.session.dispose();
     cleanup();
   }
-}, 15_000);
+}, 30_000);

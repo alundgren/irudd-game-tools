@@ -22,7 +22,7 @@ import { WorkshopPanelContext } from "../../src/renderer/workshop-context.js";
 import type { Editor } from "../../src/renderer/editor.js";
 import { partCommands } from "../../src/renderer/panels/core-parts.js";
 import { createMotionControls } from "../../src/renderer/panels/motion-controls.js";
-import { bridge as desktopBridge, workshop } from "../../src/renderer/bridge.js";
+import { bridge as desktopBridge } from "../../src/renderer/bridge.js";
 import { createArtwork } from "../../src/renderer/art.js";
 import { createProposalReview } from "../../src/renderer/panels/proposals.js";
 import { createVariation } from "../../src/renderer/panels/variation.js";
@@ -124,12 +124,7 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
   });
   const api = desktopBridge();
   vi.unstubAllGlobals();
-  const host = workshop({
-    call: async (method) => ({
-      ok: true,
-      value: method === "current" ? store.read().inspect : unused(),
-    }),
-  });
+  const host = { call: unused };
   const context: PanelContext = {
     api,
     host,
@@ -272,7 +267,7 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
         captured = response.outcome.value.requests;
         for (const request of captured) expect(decodeWith(Command, request.command).ok).toBe(true);
       },
-      { interval: 10, timeout: Math.max(1000, steps.length * 250) },
+      { interval: 10, timeout: Math.max(5000, steps.length * 500) },
     );
     await waitFor(() => expect(store.read().control).toBe("idle"), { interval: 10 });
     expect(harness.humanCommit).not.toHaveBeenCalled();

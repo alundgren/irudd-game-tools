@@ -1,4 +1,5 @@
 import { isJson, isJsonObject, type Json } from "@irudd/document";
+import { elementOf } from "@ui-sdk/core/observe";
 import { createAgent } from "@ui-sdk/react/agent";
 import { createAgentFrames } from "./agent-frames.js";
 import type {
@@ -8,11 +9,12 @@ import type {
   SessionRequest,
   SessionView,
   SessionWindowResult,
+  PreviewOutcome,
 } from "@irudd/workshop/wire";
 import type { DesktopApi } from "../shared/api.js";
 import { captureCaption } from "./capture-caption.js";
 import type { SessionViewportFrame, ViewportFrame } from "./viewport-capture.js";
-import { personPreviewOpen, type WindowState, type WindowStore } from "./window-state.js";
+import { personActor, sessionPreview, type WindowStore } from "./window-state.js";
 
 type Agent = ReturnType<typeof createAgent>;
 type Step = Parameters<Agent["act"]>[0]["steps"][number];
@@ -40,6 +42,8 @@ interface RunningAct {
   requests: SessionDocumentRequest[];
   work: Set<Promise<unknown>>;
   errors: string[];
+  preview?: PreviewOutcome;
+  viewportStepLabel?: string;
   steps: StepResult[];
   completedSteps: number;
   fieldResets: Set<() => void>;
@@ -186,29 +190,6 @@ export function createWindowSession(
     };
   }
 
-  function sessionPreview(state: WindowState): SessionView["preview"] {
-    const person = personPreviewOpen(state);
-    const shown = state.comparingCurrent ? null : state.draftGhost;
-    const author = (id: string) =>
-      state.inspect?.proposals.find((draft) => draft.id === id)?.author;
-    const owner = person
-      ? (state.session?.participants.find(({ actor }) => actor.kind === "human")?.actor ?? {
-          kind: "human" as const,
-          id: "person",
-        })
-      : shown && author(shown.proposalId);
-    if (!owner) return null;
-    const queued = state.waitingDraft;
-    const waitingOwner = queued && author(queued.proposalId);
-    return {
-      owner,
-      proposalId: shown?.proposalId ?? null,
-      ...(shown ? { version: shown.version } : {}),
-      awaiting: person ? null : "person",
-      ...(queued && waitingOwner ? { waiting: { ...queued, owner: waitingOwner } } : {}),
-    };
-  }
-
   function caption(frame: SessionViewportFrame): ViewportFrame {
     const { bytes, reason, overlays } = frame;
     return {
@@ -266,6 +247,8 @@ export function createWindowSession(
     if (active && (!active.confirm || active.answered === true)) {
       takeover ||= !active.signal.aborted;
       jobs.get(active.job.requestId)?.controller.abort(new Error("The person took control."));
+      active.fieldResets.forEach((reset) => reset());
+      active.fieldResets.clear();
     }
     clearTimeout(cueTimer);
     store.set({
@@ -505,6 +488,7 @@ export function createWindowSession(
         errors,
       }),
       requests: act.requests.slice(),
+      ...(act.preview ? { preview: act.preview } : {}),
       completedSteps: act.completedSteps,
       ...(act.activity ? { activity: act.activity } : {}),
       ...(act.image && status === "completed" ? captureReply(act.image) : {}),
@@ -544,10 +528,15 @@ export function createWindowSession(
     try {
       for (const step of steps) {
         signal.throwIfAborted();
+        if (elementOf(step.ref)?.closest("[data-agent-hidden], [aria-description='Only you']")) {
+          act.errors.push("That control is reserved for the person.");
+          break;
+        }
         if (agent.snapshot().some((entry) => entry.offPage && entry.ref === step.ref))
           throw new Error("That control is outside the visible workshop view.");
         acting = act;
         delete act.viewportActivity;
+        delete act.viewportStepLabel;
         const previousConfirm = act.confirm;
         const runStep = () =>
           untilAborted(
@@ -563,7 +552,14 @@ export function createWindowSession(
         }
         while (act.work.size) await untilAborted(Promise.allSettled(act.work), signal);
         acting = undefined;
-        act.steps.push(result);
+        act.steps.push(
+          act.viewportStepLabel
+            ? {
+                ...result,
+                steps: result.steps.map((item) => ({ ...item, result: act.viewportStepLabel })),
+              }
+            : result,
+        );
         if (!result.ok || act.errors.length) break;
         act.completedSteps++;
         if (!act.confirm) {
@@ -607,6 +603,7 @@ export function createWindowSession(
       result: result.result,
       requests: approved ? result.requests : [],
       completedSteps: result.completedSteps,
+      ...(result.preview ? { preview: result.preview } : {}),
     });
   }
 
@@ -727,10 +724,13 @@ export function createWindowSession(
       return runEdit(action, source);
     },
     resetFieldAfterAct(reset: () => void) {
-      acting?.fieldResets.add(reset);
+      if (!acting || acting.signal.aborted) reset();
+      else acting.fieldResets.add(reset);
     },
     isTrusted,
-    isAgentExecuting: () => !!acting,
+    isAgentExecuting: () => !!acting && !acting.signal.aborted,
+    actionActor: (event: Event) =>
+      isTrusted(event) ? personActor(store.read()) : acting?.job.actor,
     beginCameraCommand(text: string) {
       const act = acting;
       if (!act || act.signal.aborted) return;
@@ -756,7 +756,10 @@ export function createWindowSession(
         cue: (text: string, partId?: string) => void;
         setHighlight: (partId: string | null) => void;
         captureViewportImage: () => Promise<void>;
-      }) => string | Promise<string>,
+      }) =>
+        | string
+        | { label: string; preview?: PreviewOutcome }
+        | Promise<string | { label: string; preview?: PreviewOutcome }>,
     ) {
       const act = acting;
       if (!act || act.closed || act.signal.aborted || store.read().control === "person")
@@ -764,7 +767,7 @@ export function createWindowSession(
       const work = track(
         act,
         (async () => {
-          const label = await action({
+          const output = await action({
             actor: act.job.actor,
             signal: act.signal,
             captureLongEdge: act.job.captureLongEdge,
@@ -795,6 +798,11 @@ export function createWindowSession(
             },
           });
           act.signal.throwIfAborted();
+          const label = typeof output === "string" ? output : output.label;
+          if (typeof output !== "string") {
+            if (output.preview) act.preview = output.preview;
+            act.viewportStepLabel = output.label;
+          }
           const { camera } = view();
           const { agentCue, selection } = store.read();
           act.viewportActivity = {

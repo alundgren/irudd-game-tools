@@ -180,11 +180,9 @@ export class Dispatcher {
         );
         const message =
           caller.link && result.window !== "closed"
-            ? steering
-                .inbox(caller.link, {})
-                .messages.findLast(
-                  ({ documentId }) => !documentId || documentId === result.state.stamp?.documentId,
-                )
+            ? this.sessionSteering(caller.link).findLast(
+                ({ documentId }) => !documentId || documentId === result.state.stamp?.documentId,
+              )
             : undefined;
         return {
           ok: true,
@@ -382,6 +380,17 @@ export class Dispatcher {
     return error("InvalidArgument", `Invalid parameters for ${method}.`);
   }
 
+  private sessionSteering(link: AgentLink) {
+    try {
+      return this.context.steering
+        .inbox(link, {})
+        .messages.filter((message) => !message.report && !message.closed);
+    } catch (error) {
+      if (error instanceof SteeringError && error._tag === "CredentialRejected") return [];
+      throw error;
+    }
+  }
+
   private async steer(
     caller: Caller,
     method: MethodName,
@@ -523,7 +532,23 @@ export class Dispatcher {
         };
     }
     const outcome = await run(caller.session.apply(request, options));
-    if (outcome.ok) this.notify(caller.actor, outcome.value);
+    if (outcome.ok) {
+      this.notify(caller.actor, outcome.value);
+      if (resultGuards.apply(outcome.value) && outcome.value.kind === "committed") {
+        const receipt = outcome.value.receipt;
+        const status = receipt.proposal?.status;
+        if (receipt.proposal && (status === "accepted" || status === "discarded")) {
+          const { id, version } = receipt.proposal;
+          const inspected = await Effect.runPromiseExit(
+            this.context.project.inspect(receipt.documentId),
+          );
+          const author =
+            Exit.isSuccess(inspected) &&
+            inspected.value.proposals.find((proposal) => proposal.id === id)?.author;
+          if (author) this.context.live.draft(author, id, version, status);
+        }
+      }
+    }
     return outcome;
   }
 

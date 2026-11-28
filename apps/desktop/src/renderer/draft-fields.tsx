@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Euler, Quaternion } from "three";
 import { useActField } from "./act-field.js";
 import type { CharacterDocument, Json, Proposal } from "@irudd/document";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
@@ -28,6 +29,47 @@ export function VisibleDraftChanges() {
   }, [editor, ghost, needsEarlier, state.inspect?.revision]);
   const visible = needsEarlier ? (earlier?.choice === ghost ? earlier?.draft : undefined) : draft;
   return visible && <DraftChanges draft={visible} document={state.document} />;
+}
+
+function fieldsForValue(
+  property: string | undefined,
+  before: Json | undefined,
+  after: Json | undefined,
+) {
+  if (
+    !Array.isArray(before) ||
+    !Array.isArray(after) ||
+    !before.every((value) => typeof value === "number") ||
+    !after.every((value) => typeof value === "number")
+  )
+    return [];
+  const rotation = property === "rotation";
+  const convert = (value: number[]) => {
+    const [x, y, z, w] = value;
+    if (!rotation || x === undefined || y === undefined || z === undefined || w === undefined)
+      return value;
+    const euler = new Euler().setFromQuaternion(new Quaternion(x, y, z, w), "XYZ");
+    return [euler.x, euler.y, euler.z].map((angle) => (angle * 180) / Math.PI);
+  };
+  const old = convert(before);
+  const next = convert(after);
+  if (old.length !== 3 || next.length !== 3) return [];
+  const label = rotation
+    ? "Turn"
+    : property === "position"
+      ? "Position"
+      : property === "size"
+        ? "Size"
+        : (property ?? "Value");
+  const format = (value: number) =>
+    `${Number(value.toFixed(rotation ? 1 : 3))}${rotation ? "°" : ""}`;
+  return ["X", "Y", "Z"].flatMap((axis, index) => {
+    const a = old[index];
+    const b = next[index];
+    return a !== undefined && b !== undefined && a !== b
+      ? [{ label: `${label} ${axis}`, before: format(a), after: format(b) }]
+      : [];
+  });
 }
 
 function valueText(value: Json | undefined): string {
@@ -69,7 +111,22 @@ export function DraftChanges({
       {draft.changes.map(({ path, before, after }) => {
         const partId = path[0] === "parts" ? path[1] : undefined;
         const part = document?.parts.find(({ id }) => id === partId);
-        const subject = partId ? [part?.label ?? "Part", ...path.slice(2)] : path;
+        const partName = part?.label.replace(/_/g, " ") ?? "Part";
+        const subject = partId ? [partName, ...path.slice(2)] : path;
+        const vector = fieldsForValue(path[2], before, after);
+        if (vector.length)
+          return vector.map((field) => (
+            <div key={JSON.stringify([path, field.label])}>
+              <dt>
+                {partId ? `${partName} · ` : ""}
+                {field.label}
+              </dt>
+              <dd>
+                <span>{field.before}</span> <span aria-label="to">→</span>{" "}
+                <output>{field.after}</output>
+              </dd>
+            </div>
+          ));
         return (
           <div key={JSON.stringify(path)}>
             <dt>{subject.join(" · ")}</dt>

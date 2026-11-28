@@ -68,9 +68,9 @@ export function openMcp(
       return result;
     },
     tools: () => request("tools/list", {}),
-    async call(name: string, args: object = {}) {
+    async call(name: string, args: object = {}, allowError = false) {
       const result = await request("tools/call", { name, arguments: args });
-      assert.ok(!result["isError"], JSON.stringify(result));
+      if (!allowError) assert.ok(!result["isError"], JSON.stringify(result));
       return result;
     },
     async close() {

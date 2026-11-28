@@ -491,7 +491,11 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
     expect(f.store.read().status).toMatch(/save this draft/);
     await f.press("Draft options", "setOpen", [true]);
     await f.press("Compare side by side");
-    expect(f.compareDraft).toHaveBeenCalledWith(proposal.id, 2);
+    expect(f.compareDraft).toHaveBeenCalledWith(
+      proposal.id,
+      2,
+      expect.objectContaining({ kind: "agent" }),
+    );
     await f.press("Draft options", "setOpen", [true]);
     await f.press("Show previous proposal");
     expect(f.store.read().draftGhost?.version).toBe(1);
@@ -526,15 +530,30 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
     if (!inspect || !refinement) throw new Error("Missing draft review state");
     const pictures = [new Uint8Array([1]), new Uint8Array([2])] as const;
     act(() => {
-      f.store.set({ draftComparison: pictures, refinementJob: { pending: true } });
+      f.store.set({
+        draftComparison: pictures,
+        draftComparisonOwner: { kind: "human", id: "you" },
+        refinementJob: { pending: true },
+      });
       f.store.set({ inspect: { ...inspect, proposals: [{ ...proposal, version: 3 }] } });
     });
     expect(f.store.read().draftGhost?.version).toBe(2);
     expect(f.store.read().waitingDraft).toEqual({ proposalId: proposal.id, version: 3 });
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Accept draft" }).disabled).toBe(
+      true,
+    );
+    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Discard draft" }).disabled).toBe(
+      true,
+    );
+    act(() => f.store.set({ comparingCurrent: true }));
+    expect(screen.getByText(/Release B to see .* new version/)).toBeTruthy();
+    act(() => f.store.set({ comparingCurrent: false }));
     expect(f.store.read().draftComparison).toBe(pictures);
     expect(f.store.read().refinement).toBe(refinement);
     expect(f.store.read().refinementJob?.pending).toBe(true);
-    act(() => f.store.set({ draftComparison: null, proposalReviewOpen: false }));
+    act(() =>
+      f.store.set({ draftComparison: null, draftComparisonOwner: null, proposalReviewOwner: null }),
+    );
     expect(f.store.read().draftGhost?.version).toBe(3);
     expect(f.store.read().waitingDraft).toBeNull();
   } finally {

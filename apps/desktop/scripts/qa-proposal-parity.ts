@@ -1,3 +1,4 @@
+import { openExample, createHuman } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
@@ -235,7 +236,7 @@ try {
   await web.selectOption("#target", "body");
   await web.click('[data-mode="Color"]');
   await web.click("[data-tab=ai]");
-  await desk.selectOption("#start", "feline-worker");
+  await openExample(desk, "feline-worker");
   await desk.locator('#outliner [data-part="p-body"]').click();
   await desk.click("#camera-threequarter");
 
@@ -545,7 +546,7 @@ try {
     await web.waitForFunction(
       () => document.querySelector("#target option[value='head and neck']") !== null,
     );
-    await desk.selectOption("#start", "composed-portrait");
+    await openExample(desk, "composed-portrait");
     await desk.waitForFunction(
       (id) => document.querySelector<HTMLSelectElement>("#document")?.value !== id,
       documentId,
@@ -909,7 +910,7 @@ try {
   }
   if (group === "coverage") {
     await web.goto(url + "#adult=491", { waitUntil: "domcontentloaded" });
-    await desk.selectOption("#start", "human-adult/preset/seed-491");
+    await createHuman(desk, 491);
     await desk.waitForFunction(
       (id) => document.querySelector<HTMLSelectElement>("#document")?.value !== id,
       documentId,

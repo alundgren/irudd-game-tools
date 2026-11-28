@@ -177,6 +177,29 @@ try {
   };
   const show = async (agent: Agent, stamp: RevisionStamp | null, id: string | null) =>
     completed(await act(agent, stamp, [{ ref: "Viewport", action: "showDraft", args: [id] }]));
+  async function draftOutcome(
+    agent: Agent,
+    after: string,
+    proposalId: string,
+    outcome: string,
+    version: number,
+  ) {
+    const event = await until(
+      async () => {
+        const reply = payload(await agent.call("session_wait", { after, timeoutMs: 250 }));
+        if (typeof reply["cursor"] === "string") after = reply["cursor"];
+        return reply["event"];
+      },
+      (value) =>
+        isJsonObject(value) &&
+        value["kind"] === "draft" &&
+        value["proposalId"] === proposalId &&
+        value["outcome"] === outcome,
+      outcome,
+    );
+    assert.deepEqual(event, { kind: "draft", proposalId, version, outcome });
+    console.log("draft event", event);
+  }
   const pending = page.locator(draftSelector);
   const values = page.getByRole("region", { name: "Draft changes" });
   const channel = page.locator("#steering");
@@ -311,11 +334,15 @@ try {
       assert.equal(agentView.state.preview?.owner.id, "draft-qa");
       assert.equal(agentView.state.preview?.proposalId, first.draftId);
       assert.equal(await page.getByRole("toolbar", { name: "Action deck" }).count(), 0);
-      assert.match(await values.innerText(), /left_ear.*rotation|left ear.*rotation/i);
+      assert.match(await values.innerText(), /left ear.*Turn Z/i);
       assert.match(await values.innerText(), /→/);
       await shot("agent-draft-in-view");
+      await shot("plain-language-inspector");
+      await draftOutcome(agent, before.state.cursor, first.draftId, "shown", 1);
       await draftOption("Preview draft");
       const person = await read(agent, "scene");
+      await pending.getByText(/Your preview/).waitFor();
+      await shot("your-preview");
       assert.equal(person.state.preview?.owner.kind, "human");
       assert.equal(person.state.preview?.proposalId, first.draftId);
       assert.ok(agentView.png && person.png);
@@ -352,7 +379,11 @@ try {
       const replacement = completed(await act(agent, before.state.stamp, nudge(21), "draft", true));
       assert.equal(replacement.replaced, true);
       assert.equal(replacement.draftId, first.draftId);
-      await show(agent, before.state.stamp, first.draftId);
+      const queuedResult = await show(agent, before.state.stamp, first.draftId);
+      assert.equal(queuedResult.preview, "waiting");
+      assert.match(JSON.stringify(queuedResult.result), /Draft waiting for the person/);
+      await draftOutcome(agent, person.state.cursor, first.draftId, "replaced", 2);
+      await draftOutcome(agent, person.state.cursor, first.draftId, "waiting", 2);
       const waiting = await read(agent, "scene");
       assert.equal(waiting.state.preview?.version, 1);
       assert.equal(waiting.state.preview?.waiting?.version, 2);
@@ -361,8 +392,15 @@ try {
       const retained = await difference(waiting.png, person.png);
       assert.ok(retained <= 0.01, `Person preview changed ${retained * 100}% of channels.`);
       await pending.getByText(/draft is waiting/).waitFor();
+      assert.ok(await pending.getByRole("button", { name: "Accept draft" }).isDisabled());
+      assert.ok(await pending.getByRole("button", { name: "Discard draft" }).isDisabled());
+      const waitingControls = await countControls(page);
+      assert.ok(waitingControls.frame <= 19, JSON.stringify(waitingControls));
+      console.log("controls waiting", waitingControls.frame, waitingControls.total);
       await shot("agent-draft-waiting");
-      await draftOption("Close preview");
+      await pending.getByRole("button", { name: /Show .* draft/ }).click();
+      await pending.getByText(/revised its draft/).waitFor();
+      await shot("agent-draft-replacement");
       const replaced = await read(agent, "scene");
       assert.equal(replaced.state.preview?.version, 2);
       assert.equal(replaced.state.preview?.waiting, undefined);
@@ -371,7 +409,20 @@ try {
         "Replacement changes the rendered ghost",
       );
       assert.equal(await pending.count(), 1);
-      await shot("agent-draft-replacement");
+      const ahead = await quiet(agent);
+      completed(
+        await act(agent, ahead.state.stamp, [
+          { ref: "Draft options", action: "setOpen", args: [true] },
+          { ref: "Compare side by side", action: "press" },
+        ]),
+      );
+      const comparison = page.getByRole("dialog", { name: "Compare draft" });
+      await comparison.waitFor();
+      const investigating = await read(agent, "scene");
+      assert.equal(investigating.state.preview?.owner.id, "draft-qa");
+      assert.match(JSON.stringify(investigating.value["image"]), /side by side/i);
+      assert.equal((await show(agent, ahead.state.stamp, first.draftId)).preview, "shown");
+      await comparison.waitFor({ state: "hidden" });
       await page.getByRole("button", { name: "Adjust draft" }).focus();
       await page.keyboard.down("b");
       await pending.getByText("Showing current").waitFor();
@@ -398,7 +449,7 @@ try {
             "read",
             "--capture",
             "--capture-file",
-            join(shots, "agent-draft-cli.png"),
+            join(root, "agent-draft-cli.png"),
             "--credential",
             credential,
           ],
@@ -409,7 +460,9 @@ try {
       const linkedState = decodeWith(SessionState, linked["state"]);
       assert.ok(linkedState.ok);
       assert.equal(linkedState.value.preview?.version, 2);
+      const beforeAccept = (await read(agent)).state.cursor;
       await press(page, "Accept draft");
+      await draftOutcome(agent, beforeAccept, first.draftId, "accepted", 2);
       await pending.waitFor({ state: "hidden" });
       const afterAccept = await inspect();
       assert.ok(before.state.stamp);
@@ -426,9 +479,12 @@ try {
       assert.equal(accepted["author"]["id"], "draft-qa");
       assert.deepEqual(accepted["proposal"], { id: first.draftId, version: 2 });
       const after = await quiet(agent);
-      completed(await act(agent, after.state.stamp, nudge(8), "draft"));
+      const discarded = completed(await act(agent, after.state.stamp, nudge(8), "draft"));
+      assert.ok(discarded.draftId);
       await pending.waitFor();
+      const beforeDiscard = (await read(agent)).state.cursor;
       await press(page, "Discard draft");
+      await draftOutcome(agent, beforeDiscard, discarded.draftId, "discarded", 1);
       await pending.waitFor({ state: "hidden" });
       assert.equal((await inspect())["revision"], afterAccept["revision"]);
 
@@ -499,69 +555,152 @@ try {
         const open = completed(await act(agent, after.state.stamp, nudge(5), "draft"));
         assert.ok(open.draftId);
         await pending.waitFor();
+        const checked = new Set<string>();
         let refusals = 0;
-        async function reserved(label: string) {
-          const control = page.getByRole("button", { name: label, exact: true });
-          await control.waitFor();
-          const hidden = await control.evaluateHandle((button) => {
-            const marks: Element[] = [];
-            for (let element: Element | null = button; element; element = element.parentElement) {
-              if (!element.hasAttribute("data-agent-hidden")) continue;
-              marks.push(element);
-              element.removeAttribute("data-agent-hidden");
-            }
-            return marks;
+        async function reservedInView() {
+          const labels = await page.evaluate(() => {
+            const selector =
+              "button,input,select,textarea,[role=button],[role=combobox],[role=switch],[role=slider],[role=menuitem]";
+            return [
+              ...new Set(
+                [...document.querySelectorAll<HTMLElement>(selector)]
+                  .filter(
+                    (node) =>
+                      node.closest("[data-agent-hidden], [aria-description='Only you']") &&
+                      node.checkVisibility({ checkVisibilityCSS: true }) &&
+                      node.getBoundingClientRect().width > 0,
+                  )
+                  .map(
+                    (node) =>
+                      node.getAttribute("aria-label") ??
+                      node
+                        .getAttribute("aria-labelledby")
+                        ?.split(" ")
+                        .map((id) => document.getElementById(id)?.textContent)
+                        .join(" ") ??
+                      (node instanceof HTMLInputElement
+                        ? node.labels?.[0]?.textContent
+                        : node.textContent) ??
+                      "",
+                  )
+                  .map((label) => label.replace(/\s+/g, " ").trim())
+                  .filter(Boolean),
+              ),
+            ];
           });
-          let actual: Json | undefined;
-          try {
-            const calibration = await read(agent);
-            const entries = calibration.value["snapshot"];
-            assert.ok(isJsonArray(entries));
-            actual = entries.find((entry) => isJsonObject(entry) && entry["label"] === label);
-          } finally {
-            await hidden.evaluate((marks) =>
-              marks.forEach((element) => element.setAttribute("data-agent-hidden", "")),
-            );
-            await hidden.dispose();
-          }
-          assert.ok(
-            isJsonObject(actual) && typeof actual["ref"] === "string",
-            `Find the actual UI SDK reference for ${label}`,
-          );
-          console.log("reserved control", label, actual["ref"]);
           const snapshot = await quiet(agent);
-          const query = payload(await agent.call("session_query", { query: { text: label } }));
-          const pattern = new RegExp(`"label":"${label}"`, "i");
-          assert.doesNotMatch(JSON.stringify(snapshot.value["snapshot"]), pattern);
-          assert.doesNotMatch(JSON.stringify(query["result"]), pattern);
-          for (const ref of [label, actual["ref"]]) {
-            const refused = await act(
+          const entries = snapshot.value["snapshot"];
+          assert.ok(isJsonArray(entries));
+          const named = (entry: Json, label: string) =>
+            isJsonObject(entry) &&
+            (entry["label"] === label ||
+              (isJsonArray(entry["buttons"]) && entry["buttons"].includes(label)));
+          for (const label of labels) {
+            assert.ok(
+              !entries.some((entry) => named(entry, label)),
+              `Reserved snapshot control ${label}`,
+            );
+            if (checked.has(label)) continue;
+            const query = payload(await agent.call("session_query", { query: { text: label } }));
+            const matches = query["result"];
+            assert.ok(isJsonArray(matches));
+            assert.ok(
+              !matches.some((entry) => named(entry, label)),
+              `Reserved query control ${label}`,
+            );
+            checked.add(label);
+            const attempt = await act(
               agent,
               snapshot.state.stamp,
-              [{ ref, action: "press" }],
-              "draft",
+              [{ ref: label, action: "expect", args: [null] }],
+              "look",
             );
-            assert.ok(isJsonObject(refused.result) && refused.result["ok"] === false);
-            assert.match(
-              JSON.stringify(refused),
-              /no component|unavailable|hidden|person|matched|unknown|refused/i,
+            assert.deepEqual(attempt.requests, []);
+            const result = attempt.result;
+            assert.ok(
+              isJsonObject(result) && result["ok"] === false && isJsonObject(result["error"]),
+              label,
             );
-            assert.equal(refused.requests.length, 0);
-            refusals++;
+            const reason = result["error"]["message"];
+            assert.ok(typeof reason === "string", label);
+            if (reason === `"${label}" isn't available to agents here. Ask the person.`) {
+              console.log("Protected ref refusal", label, reason);
+              refusals++;
+            } else if (!reason.startsWith(`No component "${label}" on the page.`)) {
+              const [_, otherLabel, otherRef] =
+                /^(.*?) \((c\d+)\) is .*?, not null\.$/.exec(reason) ?? [];
+              assert.ok(
+                otherLabel &&
+                  otherLabel !== label &&
+                  entries.some(
+                    (entry) =>
+                      isJsonObject(entry) &&
+                      entry["ref"] === otherRef &&
+                      entry["label"] === otherLabel,
+                  ),
+                reason,
+              );
+            }
           }
         }
-        await reserved("Accept draft");
-        await press(page, "Workshop presence and access");
-        await reserved("Allow direct agent edits");
-        await reserved("Pair an agent");
-        await page.keyboard.press("Escape");
-        await press(page, "Character and file actions");
-        await reserved("Save character");
-        await reserved("Open character");
-        await page.keyboard.press("Escape");
-        await press(page, "Workshop menu");
-        await reserved("Undo");
-        await page.keyboard.press("Escape");
+        await reservedInView();
+        const snapshot = await quiet(agent);
+        const entries = snapshot.value["snapshot"];
+        assert.ok(isJsonArray(entries));
+        const refs = new Set(
+          entries.flatMap((entry) =>
+            isJsonObject(entry) && typeof entry["ref"] === "string" ? [entry["ref"]] : [],
+          ),
+        );
+        let protectedRef: string | undefined;
+        const highest = Math.max(
+          ...[...refs].filter((ref) => /^c\d+$/.test(ref)).map((ref) => Number(ref.slice(1))),
+        );
+        for (let candidate = 1; candidate < highest && !protectedRef; candidate++) {
+          const ref = `c${candidate}`;
+          if (refs.has(ref)) continue;
+          const response = await agent.call(
+            "session_act",
+            {
+              stamp: snapshot.state.stamp,
+              steps: [{ ref, action: "expect", args: [null] }],
+              intent: "look",
+            },
+            true,
+          );
+          if (response["isError"]) {
+            assert.match(
+              JSON.stringify(response),
+              /That control is outside the visible workshop view/,
+            );
+            continue;
+          }
+          const attempt = payload(response);
+          const result = attempt["result"];
+          assert.ok(
+            isJsonObject(result) && result["ok"] === false && isJsonObject(result["error"]),
+          );
+          assert.deepEqual(attempt["requests"], []);
+          const reason = result["error"]["message"];
+          assert.ok(typeof reason === "string");
+          if (reason === "That control is reserved for the person.") {
+            protectedRef = ref;
+            console.log("Protected numeric ref refusal", ref, reason);
+          } else {
+            assert.ok(reason.startsWith(`No component "${ref}" on the page.`), reason);
+          }
+        }
+        assert.ok(protectedRef, "A registered protected ref is refused for person-only access.");
+        for (const menu of [
+          "Workshop presence and access",
+          "Character and file actions",
+          "Workshop menu",
+        ]) {
+          await press(page, menu);
+          await reservedInView();
+          await page.keyboard.press("Escape");
+        }
+        assert.ok(refusals > 0, "A direct protected ref is refused with a person-only reason.");
         await quiet(agent);
         const duplicate = completed(
           await act(
@@ -578,6 +717,23 @@ try {
         assert.equal(duplicate.requests.length, 1);
         assert.equal(duplicate.draftId, open.draftId);
         await page.keyboard.press("Escape");
+        await press(page, "Selected part actions");
+        await page.getByRole("menuitem", { name: "Choose a graft source" }).click();
+        const graftView = await quiet(agent);
+        const graft = completed(
+          await act(
+            agent,
+            graftView.state.stamp,
+            [
+              { ref: "Source character", action: "setValue", args: ["shelf-reed-head"] },
+              { ref: "Graft branch", action: "press" },
+            ],
+            "draft",
+            true,
+          ),
+        );
+        assert.equal(graft.requests.length, 1);
+        assert.equal(graft.draftId, open.draftId);
         await page.locator("#viewport").focus();
         await page.keyboard.press("Control+z");
         const unchanged = await inspect();
@@ -586,7 +742,7 @@ try {
         await press(page, "Discard draft");
         await pending.waitFor({ state: "hidden" });
         await tab(page, "Export");
-        await reserved("Export GLB");
+        await reservedInView();
 
         await createHuman(page, 4242);
         const adultId = await characterPicker(page).inputValue();
@@ -610,8 +766,11 @@ try {
         for (const field of ["revision", "history", "policy", "documentDigest"])
           assert.deepEqual(adultAfter[field], adult[field], field);
         console.log("guardrails", {
+          hiddenLabels: checked.size,
           refusals,
+          protectedRef,
           duplicateRequests: duplicate.requests.length,
+          graftRequests: graft.requests.length,
           sliderRequests: slider.requests.length,
           head: unchanged["revision"],
         });
@@ -658,7 +817,7 @@ try {
         "--allowedTools",
         "mcp__irudd__*",
         "--",
-        'This is a Workshop QA run. Call session_read first. Copy state.cursor exactly into the after argument of session_wait, with for:["steer"] and timeoutMs:45000. When you receive the workshop chat request, immediately call session_read with capture:true. Read the human pin and draft the requested small edit through session_act with intent draft and the current stamp. The ear is selected and Nudge is open. For an outward turn use Nudge operation setValue with args:["Turn (degrees)"], Nudge axis setValue with args:["Z"], Nudge amount setValue with args:[13], then Apply nudge press in one call. If the person is still driving, retry after they release. Show your draft with the Viewport showDraft action and acknowledge the message with ack_steering, then link the draft request to it with report_applied. Immediately call session_wait again with the latest cursor and for:["steer"].',
+        "Work in the connected Irudd Workshop. Follow its MCP instructions.",
       ],
       { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
     );
@@ -669,6 +828,7 @@ try {
     void exit.catch(() => {});
     const calls: { name: string; input: unknown }[] = [];
     const output: string[] = [];
+    const toolResults: Json[] = [];
     const errors: string[] = [];
     client.stderr.setEncoding("utf8").on("data", (chunk: string) => errors.push(chunk));
     const lines = createInterface({ input: client.stdout });
@@ -690,6 +850,12 @@ try {
               output.push(block["text"]);
           }
         }
+        if (event["type"] === "user" && isJsonObject(message) && isJsonArray(message["content"]))
+          toolResults.push(
+            ...message["content"].filter(
+              (block) => isJsonObject(block) && block["type"] === "tool_result",
+            ),
+          );
         if (event["type"] === "result")
           output.push(
             typeof event["result"] === "string"
@@ -713,10 +879,7 @@ try {
         "Claude's first wait",
         60_000,
       );
-      await send(
-        "Please make the pinned left ear floppier with a small outward turn.",
-        "Claude Haiku",
-      );
+      await send("Please make the pinned left ear floppier.", "Claude Haiku");
       await until(
         async () => calls,
         (items) => {
@@ -761,7 +924,7 @@ try {
       await exit;
       writeFileSync(
         join(shots, "claude-transcript.json"),
-        JSON.stringify({ calls, output, errors }, null, 2),
+        JSON.stringify({ calls, toolResults, output, errors }, null, 2),
       );
     }
   }

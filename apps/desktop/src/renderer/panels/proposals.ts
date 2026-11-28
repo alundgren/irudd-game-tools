@@ -1,5 +1,5 @@
 import { buildView, visibleIn } from "@irudd/character";
-import { readDocument, type CharacterDocument, type Registry } from "@irudd/document";
+import { readDocument, type Actor, type CharacterDocument, type Registry } from "@irudd/document";
 import type { GameInspection } from "@irudd/character/proposal-export";
 import type { ArtRefinement } from "@irudd/workshop/wire";
 import { readImageChunks, stagePicture, toBase64, type BriefDraft } from "../art-files.js";
@@ -40,7 +40,7 @@ export function createProposalReview(
     readonly registry: () => Registry;
     readonly displayDocument: (doc: CharacterDocument) => Promise<boolean>;
     readonly showHead: () => Promise<void>;
-    readonly onPreview?: (open: boolean) => void;
+    readonly onPreview?: (owner: Actor | null) => void;
   },
 ) {
   const { host, commit, showBanner } = ctx;
@@ -73,10 +73,14 @@ export function createProposalReview(
     ).map((id) => `${ctx.part(id)?.label ?? id} (${id})`);
   }
 
-  async function withPreview<T>(document: CharacterDocument, work: () => Promise<T>): Promise<T> {
+  async function withPreview<T>(
+    document: CharacterDocument,
+    work: () => Promise<T>,
+    owner: Actor = { kind: "human", id: "person" },
+  ): Promise<T> {
     if (preview) throw new Error("Wait for the current preview to finish.");
     preview = true;
-    actions.onPreview?.(true);
+    actions.onPreview?.(owner);
     try {
       if (!(await actions.displayDocument(document)))
         throw new Error("The character changed during preview.");
@@ -87,7 +91,7 @@ export function createProposalReview(
         try {
           await actions.showHead();
         } finally {
-          if (!preview) actions.onPreview?.(false);
+          if (!preview) actions.onPreview?.(null);
         }
       }
     }
@@ -345,12 +349,12 @@ export function createProposalReview(
     reset() {
       reviews.reset();
       preview = false;
-      actions.onPreview?.(false);
+      actions.onPreview?.(null);
     },
     endPreview() {
       preview = false;
       void actions.showHead().finally(() => {
-        if (!preview) actions.onPreview?.(false);
+        if (!preview) actions.onPreview?.(null);
       });
     },
     showError(this: void, error: unknown) {

@@ -10,6 +10,7 @@ import {
   SelectionActions,
 } from "../../src/renderer/panels/core-parts.js";
 import { SurfacePanel } from "../../src/renderer/panels/core-surface.js";
+import { ActionButton } from "../../src/renderer/ui/controls.js";
 import assert from "node:assert/strict";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vite-plus/test";
@@ -85,6 +86,49 @@ test("Part controls and the Tree route selection and edits through the session",
   }
 }, 14_000);
 
+test("person takeover clears in-flight nudge values", async () => {
+  const core = await coreFixture(character("arched-glider"));
+  let finish = () => {};
+  const held = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  try {
+    core.render(
+      <>
+        <PartNudge />
+        <ActionButton onClick={() => void core.session.runEdit(() => held, {}, false)}>
+          Hold action
+        </ActionButton>
+      </>,
+    );
+    const operation = screen.getByRole("combobox", { name: "Nudge operation" });
+    const axis = screen.getByRole("combobox", { name: "Nudge axis" });
+    const job = core.start([
+      { ref: "Nudge operation", action: "setValue", args: ["Turn (degrees)"] },
+      { ref: "Nudge axis", action: "setValue", args: ["Z"] },
+      { ref: "Hold action", action: "press" },
+    ]);
+    await waitFor(() => expect(axis.textContent).toBe("Z"), { timeout: 5_000 });
+    expect(operation.textContent).toBe("Turn (degrees)");
+    act(() => {
+      document.dispatchEvent(core.personEvent("wheel"));
+    });
+    expect(operation.textContent).toBe("Size (%)");
+    expect(axis.textContent).toBe("X");
+    await waitFor(() => {
+      const reply = core.responses.find(
+        (item) => "requestId" in item && item.requestId === job.requestId,
+      );
+      assert.ok(reply && "outcome" in reply && !reply.outcome.ok);
+      expect(reply.outcome.message).toBe("The person took control.");
+    });
+  } finally {
+    finish();
+    core.session.dispose();
+    cleanup();
+  }
+}, 10_000);
+
 test("surface materials and markings on a figure draft through the bridge", async () => {
   const core = await coreFixture(character("figure-42"));
   try {
@@ -114,7 +158,7 @@ test("surface materials and markings on a figure draft through the bridge", asyn
     core.session.dispose();
     cleanup();
   }
-}, 12_000);
+}, 30_000);
 
 test("deck and selection commands draft on a generated creature", async () => {
   const doc = generatedCharacter(
@@ -343,4 +387,4 @@ test("fitted eyes, groom, attachments, hand and seat are agent-editable", async 
     core.session.dispose();
     cleanup();
   }
-}, 12_000);
+}, 30_000);

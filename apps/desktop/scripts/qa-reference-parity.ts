@@ -1,3 +1,4 @@
+import { createHuman } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { spawn, execFileSync } from "node:child_process";
 import {
@@ -257,7 +258,7 @@ async function launchAdult() {
     document.querySelector("#status")?.textContent?.includes("Form opened"),
   );
   const old = await desk.inputValue("#document");
-  await desk.selectOption("#start", "human-adult/preset/seed-491");
+  await createHuman(desk, 491);
   await desk.waitForFunction(
     (old) =>
       document.querySelector<HTMLSelectElement>("#document")?.value !== old &&

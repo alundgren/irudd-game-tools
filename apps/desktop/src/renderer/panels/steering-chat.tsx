@@ -174,36 +174,38 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
                 : `Waiting for ${recipient.name ?? recipient.agent} to connect.`}
             </p>
           )}
-          <div className="steer-compose collab-fields" data-agent-hidden>
-            <Textarea
-              ref={prompt}
-              rows={3}
-              maxLength={8000}
-              aria-label="Steering message"
-              value={draft}
-              onValueChange={setDraft}
-              placeholder={
-                canSend
-                  ? `Tell ${recipient?.name ?? recipient?.agent} what to do next`
-                  : "Bind a conversation in Workshop access"
-              }
-            />
-            <div className="row-actions">
-              <SwitchField
-                label="About this character"
-                checked={!!state.documentId && about}
-                disabled={!state.documentId}
-                onCheckedChange={setAbout}
+          {!state.refinement && (
+            <div className="steer-compose collab-fields" data-agent-hidden>
+              <Textarea
+                ref={prompt}
+                rows={3}
+                maxLength={8000}
+                aria-label="Steering message"
+                value={draft}
+                onValueChange={setDraft}
+                placeholder={
+                  canSend
+                    ? `Tell ${recipient?.name ?? recipient?.agent} what to do next`
+                    : "Bind a conversation in Workshop access"
+                }
               />
-              <ActionButton
-                yoursOnly
-                disabled={!canSend || !draft.trim() || sending}
-                onClick={(event) => void send(draft, event.nativeEvent)}
-              >
-                Send to {recipient?.name ?? recipient?.agent}
-              </ActionButton>
+              <div className="row-actions">
+                <SwitchField
+                  label="About this character"
+                  checked={!!state.documentId && about}
+                  disabled={!state.documentId}
+                  onCheckedChange={setAbout}
+                />
+                <ActionButton
+                  yoursOnly
+                  disabled={!canSend || !draft.trim() || sending}
+                  onClick={(event) => void send(draft, event.nativeEvent)}
+                >
+                  Send to {recipient?.name ?? recipient?.agent}
+                </ActionButton>
+              </div>
             </div>
-          </div>
+          )}
         </>
       ) : (
         <p>Ask Claude Code or Codex to look at the workshop to start a conversation.</p>
@@ -224,7 +226,6 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
               reply={state.inspect?.proposals.find(
                 (proposal) =>
                   proposal.id === message.review?.proposalId &&
-                  proposal.version === message.review.version &&
                   proposal.author.kind === "agent" &&
                   proposal.author.id === message.agent,
               )}
@@ -262,7 +263,13 @@ function Step({
   );
 }
 
-function Outcome({ message }: { message: SteeringMessage }) {
+function Outcome({
+  message,
+  currentVersion,
+}: {
+  message: SteeringMessage;
+  currentVersion?: number | undefined;
+}) {
   const { applied, review } = message;
   if (applied)
     return (
@@ -276,7 +283,9 @@ function Outcome({ message }: { message: SteeringMessage }) {
   const label = {
     pending: "Awaiting review",
     discarded: "Discarded",
-    superseded: `Superseded by v${review.latestVersion}`,
+    superseded: currentVersion
+      ? `Revised to v${currentVersion}`
+      : `Superseded by v${review.latestVersion}`,
     accepted: `Accepted in revision ${review.acceptedRevision ?? "?"}`,
   }[review.state];
   return (
@@ -297,9 +306,10 @@ function Message({
   action,
 }: {
   message: SteeringMessage;
-  reply?: { author: { id: string; name?: string }; summary: string } | undefined;
+  reply?: { author: { id: string; name?: string }; summary: string; version: number } | undefined;
   action: (kind: "cancel" | "retry", event: Event) => void;
 }) {
+  const revised = !!(reply && m.review && reply.version > m.review.version);
   const receipt = m.delivery.receipt;
   const inbox = m.route.transport === "inbox" || m.delivery.state === "inbox-only";
   const open = !m.acknowledged && !m.closed && !m.applied;
@@ -311,13 +321,15 @@ function Message({
   return (
     <li data-message={m.messageId} data-status={m.status} data-author="person">
       <p className="steer-head">
-        <span className={`badge status-${m.status}`}>{statusText[m.status]}</span>{" "}
+        <span className={`badge status-${m.status}`}>
+          {revised && m.status === "proposal-superseded" ? "Draft revised" : statusText[m.status]}
+        </span>{" "}
         {time(m.createdAt)}
       </p>
       <p className="steer-text">{m.text}</p>
       {reply && (
         <p data-author="agent">
-          {reply.author.name ?? reply.author.id} drafted: {reply.summary}
+          {reply.author.name ?? reply.author.id} {revised ? "revised" : "drafted"}: {reply.summary}
         </p>
       )}
       <p className="muted">{inbox ? `Waiting in ${m.agent}’s inbox.` : `Sent to ${m.agent}.`}</p>
@@ -348,7 +360,7 @@ function Message({
               }
             : {})}
         />
-        <Outcome message={m} />
+        <Outcome message={m} currentVersion={reply?.version} />
       </div>
       {m.status === "queued" && (
         <p className="muted">

@@ -104,13 +104,6 @@ export const partCommands: readonly SelectionCommand[] = [
       async run({ state, commit, editor }) {
         const selected = selection(state);
         if (!state.document || !selected) return;
-        if (!mirror && editor && state.documentId && state.inspect) {
-          const current = await editor.host.call("current", { documentId: state.documentId });
-          if (current.revision !== state.inspect.revision)
-            throw new Error(
-              "The character changed. Read the current branch before duplicating it.",
-            );
-        }
         const copies = copyDetailBranch(state.document, selected, mirror);
         const summary = mirror ? "Mirror branch" : "Duplicate branch";
         const person = !editor?.session.isAgentExecuting();
@@ -660,16 +653,20 @@ function NudgeFields({ part }: { part: Part }) {
         tone="primary"
         size="compact"
         onClick={(event) =>
-          void ops(event.nativeEvent, `Nudge ${part.label}`, () => {
-            const unit = units[axis];
-            const change =
-              mode === "Size (%)"
-                ? { scale: unit.map((v) => 1 + (v * amount) / 100) }
-                : mode === "Move (cm)"
-                  ? { translate: unit.map((v) => (v * amount) / 100) }
-                  : { rotate: quatFromAxisAngle(unit, (amount * Math.PI) / 180) };
-            return [{ op: "part.transform", part: part.id, ...change }];
-          })
+          void ops(
+            event.nativeEvent,
+            `${mode === "Turn (degrees)" ? "Turn" : mode === "Move (cm)" ? "Move" : "Resize"} ${part.label.replace(/_/g, " ")} ${axis} ${amount}${mode === "Turn (degrees)" ? "°" : mode === "Move (cm)" ? " cm" : "%"}`,
+            () => {
+              const unit = units[axis];
+              const change =
+                mode === "Size (%)"
+                  ? { scale: unit.map((v) => 1 + (v * amount) / 100) }
+                  : mode === "Move (cm)"
+                    ? { translate: unit.map((v) => (v * amount) / 100) }
+                    : { rotate: quatFromAxisAngle(unit, (amount * Math.PI) / 180) };
+              return [{ op: "part.transform", part: part.id, ...change }];
+            },
+          )
         }
       >
         Apply nudge

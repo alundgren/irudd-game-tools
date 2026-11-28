@@ -1,3 +1,4 @@
+import { createCreature } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
@@ -622,10 +623,7 @@ export async function fieldParity(s: Suite) {
   }
   async function handles() {
     const old = await desk.inputValue("#document");
-    await desk.selectOption("#start", "creature-plan/seed");
-    await desk.selectOption("#creature-family", "grazer");
-    await desk.fill("#creature-seed", "33");
-    await desk.getByRole("button", { name: "Create creature", exact: true }).click();
+    await createCreature(desk, 33, "grazer");
     await desk.waitForFunction(
       (k) =>
         document.querySelector<HTMLSelectElement>("#document")?.value !== k &&

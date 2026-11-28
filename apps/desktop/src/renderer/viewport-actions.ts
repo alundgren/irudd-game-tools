@@ -158,12 +158,19 @@ export function performViewportAction(
             (typeof second !== "number" || !Number.isSafeInteger(second) || second < 1)
           )
             throw new Error("Use a positive draft version number.");
-          const shown = await editor.showDraftGhost(first, second, signal);
+          const shown = await editor.showDraftGhost(first, second, signal, actor);
+          if (first === null)
+            return {
+              label: shown
+                ? await rendered("Cleared the draft ghost")
+                : "Cleared the waiting draft and kept the person’s preview",
+            };
           if (!shown)
-            return first !== null
-              ? "Draft waiting for the person to close their preview"
-              : "Person preview kept open";
-          return rendered(first === null ? "Cleared the draft ghost" : "Showed the draft ghost");
+            return {
+              label: "Draft waiting for the person to close their preview",
+              preview: "waiting",
+            };
+          return { label: await rendered("Showed the draft ghost"), preview: "shown" };
         }
         case "capture":
           await captureViewportImage();

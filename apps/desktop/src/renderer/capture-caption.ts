@@ -23,6 +23,9 @@ export function captureCaption(frame: SessionViewportFrame, state: WindowState):
         : "cyan outline, by the person";
     pieces.push(`Selected: ${label(state.selection)} (${by})`);
   }
+  if (state.comparingCurrent) pieces.push("Comparing the committed character with the draft");
+  else if (state.draftComparison)
+    pieces.push("Comparing the current character and draft side by side");
   const draftParts = frame.draftParts ?? [];
   if (draft && draftParts.length) {
     const changed = draftParts.slice(0, 3).map(label).join(", ");

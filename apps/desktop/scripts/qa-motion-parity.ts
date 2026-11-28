@@ -1,3 +1,4 @@
+import { createCreature, createHuman, openExample } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -211,17 +212,9 @@ async function openWeb(hash: string) {
 }
 async function openDesk(match: string) {
   const id = await desk.inputValue("#document");
-  const choice = await desk
-    .locator("#start option")
-    .evaluateAll(
-      (items, q) =>
-        items.flatMap((o) =>
-          o instanceof HTMLOptionElement && o.value.includes(q) ? [o.value] : [],
-        )[0],
-      match,
-    );
-  assert.ok(choice, "Starter " + match);
-  await desk.selectOption("#start", choice);
+  const seed = /^human-adult\/preset\/seed-(\d+)$/.exec(match)?.[1];
+  if (seed) await createHuman(desk, Number(seed));
+  else await openExample(desk, new RegExp(match, "i"));
   await desk.waitForFunction(
     (old) =>
       document.querySelector<HTMLSelectElement>("#document")?.value !== old &&
@@ -367,7 +360,7 @@ try {
   await web.addInitScript(probe);
   await desk.addInitScript(probe);
   await desk.reload();
-  await desk.locator("#start option").nth(1).waitFor({ state: "attached" });
+  await desk.locator('body[data-ready="true"]').waitFor();
   console.log("Desktop hardware", await hardwareRenderer(desk));
   if (run("wrist")) {
     await openWeb("#adult=491");
@@ -635,7 +628,7 @@ try {
       const page = next.page;
       await page.addInitScript(probe);
       await page.reload();
-      await page.locator("#start option").nth(1).waitFor({ state: "attached" });
+      await page.locator('body[data-ready="true"]').waitFor();
       await next.answerDialogs({ open: file });
       await page.click("#character-open");
       await page.waitForFunction(
@@ -846,10 +839,7 @@ try {
       const index = wanted.indexOf(family);
       await web.goto(url + "#x", { waitUntil: "domcontentloaded" });
       const old = await desk.inputValue("#document");
-      await desk.selectOption("#start", "creature-plan/seed");
-      await desk.selectOption("#creature-family", family);
-      await desk.fill("#creature-seed", "33");
-      await desk.getByRole("button", { name: "Create creature", exact: true }).click();
+      await createCreature(desk, 33, family);
       await desk.waitForFunction(
         (k) =>
           document.querySelector<HTMLSelectElement>("#document")?.value !== k &&

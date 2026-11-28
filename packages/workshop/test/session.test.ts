@@ -216,12 +216,29 @@ test(
     assert.deepEqual(await nextAgent.call("session.query", { query }), {
       result: { received: query },
     });
-    await person.call("steer.send", {
+    const sent = await person.call("steer.send", {
       agent: sculptor.id,
       requestId: requestId("chat"),
       text: chat,
       documentId: docId,
     });
+    assert.deepEqual((await nextAgent.call("session.read", {})).steering, {
+      messageId: sent.messageId,
+      text: chat,
+    });
+    const afterSteering = (await nextAgent.call("session.read", {})).state.cursor;
+    await nextAgent.call("inbox.ack", { messageId: sent.messageId });
+    assert.equal((await nextAgent.call("session.read", {})).steering, undefined);
+    assert.equal(
+      (
+        await nextAgent.call("session.wait", {
+          after: afterSteering,
+          for: ["steer"],
+          timeoutMs: 20,
+        })
+      ).event,
+      null,
+    );
     assert.equal(
       (await nextAgent.call("session.act", { stamp, steps, intent: "draft" })).draftId,
       proposal.draftId,
