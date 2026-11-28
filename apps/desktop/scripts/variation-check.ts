@@ -83,6 +83,7 @@ export async function verifyVariation(
   const draw = page
     .getByRole("complementary", { name: "Inspector" })
     .getByRole("button", { name: "Draw variation", exact: true });
+  const beforeDraw = await agent.call("current", { documentId });
   await draw.click();
   const rows = page
     .getByRole("region", { name: "Drawn direction" })
@@ -90,9 +91,11 @@ export async function verifyVariation(
   assert.match(await rows.nth(2).innerText(), /mood = wary/);
   const pinned = await rows.first().innerText();
   await rows.first().getByRole("switch").click();
-  await draw.click();
+  await page.locator("#viewport").press("ControlOrMeta+d");
+  await page.getByText("Pin mood = fierce", { exact: true }).waitFor();
   assert.match(await rows.nth(2).innerText(), /mood = fierce/);
   assert.equal(await rows.first().innerText(), pinned);
+  assert.equal((await agent.call("current", { documentId })).revision, beforeDraw.revision);
   const expected = await rows.allInnerTexts();
   await section(page, "Direction code tools");
   const input = page.getByRole("textbox", { name: "Direction code" });

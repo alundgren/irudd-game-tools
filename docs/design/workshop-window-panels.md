@@ -195,13 +195,18 @@ Run Character QA after changing character geometry, controls, rendering or expor
 
 Run the UI suite separately from the GPU gates to keep action deadlines steady. A fitting step uses the same hardware renderer as the live viewport and draws the original and fitted shapes side by side.
 
-The review gates ran on Windows x64 with an RTX 5070 Ti, ANGLE and fresh projects and profiles. The cold budget includes the measured desktop build of 15.93 seconds and package of 14.22 seconds. Reference Parity also includes 1.23 seconds to build the browser workshop. Several visible GPU gates overlapped during measurement.
+The desktop UI suite passed 55 tests with two workers in 72.72 seconds on the first merged run and 71.64 seconds on the repeat. The family fixture opens all 27 registered sections and drives six chip commands through the Inspector or chat.
+
+The review gates ran on Windows x64 with an RTX 5070 Ti, ANGLE and fresh projects and profiles. The cold budget includes the measured desktop build of 7.03 seconds and package of 10.02 seconds. Reference Parity also includes 1.23 seconds to build the browser workshop. Several visible GPU gates overlapped during measurement.
 
 | Packaged gate | Warm package | Cold budget |
 | --- | ---: | ---: |
-| Design system | 9.96 s | 40.11 s |
-| Window shell | 185.24 s | 215.39 s |
-| Viewport | 74.31 s | 104.46 s |
-| Base, including Variation | 46.39 s | 76.54 s |
-| Portraits | 232.29 s | 262.44 s |
-| Reference Parity, 67 cases | 919.39 s | 950.77 s |
+| Design system | 5.47 s | 22.53 s |
+| Window shell | 99.52 s | 116.57 s |
+| Viewport | 46.43 s | 63.48 s |
+| Base, including Variation | 32.90 s | 49.95 s |
+| Draft in view | 42.39 s | 59.44 s |
+| Character, including Creature | 356.62 s | 373.68 s |
+| Adult, including wardrobe and human editing | 212.89 s | 229.94 s |
+| Portraits | 114.75 s | 131.80 s |
+| Reference Parity, 67 cases | 588.71 s | 606.99 s |
