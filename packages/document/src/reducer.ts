@@ -180,6 +180,7 @@ interface Accepted {
   readonly undoes?: number;
   readonly restores?: number;
   readonly proposal?: Proposal;
+  readonly affectedParts?: readonly string[];
   readonly policy?: { readonly agentDirectEdit: boolean };
   readonly summary?: string;
 }
@@ -250,15 +251,10 @@ function commit(
     proposals = new FrozenMap(map);
   }
   const policy = accepted.policy ? own(accepted.policy) : state.policy;
-  const draftBase =
-    proposal?.status === "draft" && state.history[proposal.baseRevision - 1]?.document;
-  const draft = draftBase && proposal && applyChanges(draftBase, proposal.changes);
   const affectedParts =
     state.document && document && document !== state.document
       ? affectedPartIds(state.document, document)
-      : draftBase && draft && draft.ok
-        ? affectedPartIds(draftBase, draft.value)
-        : undefined;
+      : accepted.affectedParts;
   const receipt: Receipt = own({
     requestId: envelope.requestId,
     payload,
@@ -391,7 +387,11 @@ function proposalTarget(
   startingDocument = base,
   previous?: Proposal,
 ):
-  | { readonly ok: true; readonly changes: ReadonlyArray<Change> }
+  | {
+      readonly ok: true;
+      readonly changes: ReadonlyArray<Change>;
+      readonly document: CharacterDocument;
+    }
   | { readonly ok: false; readonly diagnostics: ReadonlyArray<Diagnostic> } {
   let candidate: CharacterDocument;
   if (content.kind === "ops") {
@@ -423,7 +423,7 @@ function proposalTarget(
   }
   const done = finish(state, base, candidate, env);
   if (!done.ok) return done;
-  return { ok: true, changes: diff(base, done.document) };
+  return { ok: true, changes: diff(base, done.document), document: done.document };
 }
 
 function documentAtRevision(state: DocumentState, revision: number): CharacterDocument | undefined {
@@ -732,7 +732,10 @@ export function reduce(state: DocumentState, input: unknown, env: Environment): 
         changes: target.changes,
         status: "draft",
       };
-      return commit(state, envelope, payload, raw, env, { proposal });
+      return commit(state, envelope, payload, raw, env, {
+        proposal,
+        affectedParts: affectedPartIds(base, target.document),
+      });
     }
     case "proposal.discard": {
       const existing = state.proposals.get(c.proposal);

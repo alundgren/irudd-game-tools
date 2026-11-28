@@ -60,6 +60,53 @@ test("a document refusal returns a failed act and publishes the reason to the wi
   assert.match(refusal ?? "", /^Rename part was refused: /);
 });
 
+test("edit receipts and live reads report affected parts and active operations", async (t) => {
+  const { host, agent, person, parts } = await sessionRig(t);
+  const part = parts.at(-1);
+  assert.ok(part);
+  const operations = [{ label: "Building GLB", cancellable: true }];
+  let view = { ...makeView("affected"), operations };
+  const local = host.registerWindow({
+    request(job) {
+      if (job.kind === "read") return local.respond(reply(job, { kind: "read", view }));
+      if (job.kind !== "act") return true;
+      return local.respond(
+        reply(
+          job,
+          completed([
+            {
+              requestId: requestId("affected"),
+              command: {
+                type: "edit",
+                ops: [{ op: "part.set", part: part, set: { color: "#7236bf" } }],
+              },
+            },
+          ]),
+        ),
+      );
+    },
+    event({ change }) {
+      if (change.kind === "state") view = { ...view, stamp: change.state.stamp };
+    },
+  });
+  local.publish({ windowId: local.windowId, view });
+  await person.call("apply", {
+    request: request(1, { type: "policy.set", agentDirectEdit: true }),
+  });
+  const result = await agent.call("session.act", { stamp, steps, intent: "draft" });
+  const receipt = result.applied[0];
+  assert.ok(receipt?.kind === "committed");
+  assert.deepEqual(receipt.receipt.affectedParts, [part]);
+  const read = await agent.call("session.read", {});
+  assert.deepEqual(read.state.stamp, result.stamp);
+  assert.deepEqual(read.state.affectedParts, [part]);
+  assert.deepEqual(read.state.operations, operations);
+  const repeated = await agent.call("session.act", { stamp: result.stamp, steps, intent: "draft" });
+  assert.equal(repeated.status, "completed");
+  assert.equal(repeated.submitted, false);
+  assert.equal(Reflect.get(Object(repeated.result), "unchanged"), true);
+});
+
 function sqliteDump(file: string): string {
   const db = new DatabaseSync(file, { readOnly: true });
   try {

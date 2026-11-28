@@ -24,7 +24,20 @@ export function useCoreForm(
     const fields = makeFields(
       memory.values,
       refresh,
-      (event, run) => {
+      (event, run, prepared) => {
+        if (prepared) {
+          void session
+            .runEdit(
+              async (commit, agent) => {
+                const changed = await commit(prepared.command, prepared.summary);
+                if (changed && !agent) prepared.after?.();
+                return changed;
+              },
+              { event },
+            )
+            .catch(report);
+          return;
+        }
         currentEvent.current = event;
         try {
           run();
@@ -58,7 +71,11 @@ export function useCoreForm(
     if (preview.current) {
       const operations = make();
       if (Array.isArray(operations))
-        preview.current.edit = { command: { type: "edit", ops: operations }, summary };
+        preview.current.edit = {
+          command: { type: "edit", ops: operations },
+          summary,
+          ...(next ? { after: () => select(next()) } : {}),
+        };
       return;
     }
     if (currentEvent.current)

@@ -783,6 +783,11 @@ export function WorkshopWindow({
                               {...(command.busyLabel ? { busyLabel: command.busyLabel } : {})}
                               editor={editor}
                               character={state.document}
+                              previewLabel={
+                                command.id === "generate-coat" && label === command.label
+                                  ? "Coat"
+                                  : undefined
+                              }
                               prepare={command.prepare && (() => command.prepare?.(runtime))}
                               run={(event, prepared) =>
                                 runCommand(command, runtime, session, { event }, prepared)

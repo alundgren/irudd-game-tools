@@ -646,7 +646,7 @@ export const actions = {
     cliArgs: "",
     title: "Read the live session",
     description:
-      "Read live controls, selection, part IDs and cursor. Use session_wait for the person's next instruction.",
+      "Read live controls, selection, part IDs and cursor. state.operations lists current work. state.affectedParts names the latest edit's parts. Use session_wait for the person's next instruction.",
     input: methodParams["session.read"].mapFields(({ capture }) => ({
       capture: capture.annotateKey({
         description: 'True for the viewport with overlays, "scene" for the scene alone.',
@@ -679,7 +679,7 @@ export const actions = {
     mcp: true,
     cliArgs: "<steps-json>",
     title: "Act in the live session",
-    description: `Run live UI steps using the current stamp. Use ref "Viewport" and positional args for ${viewportSignatures.join("; ")}. showDraft takes a proposalId from propose_change or a draftId from a live edit. Capture the shown draft with session_read. Edit receipts include affectedParts when the edit has a candidate.`,
+    description: `Run live UI steps using the current stamp. Use ref "Viewport" and positional args for ${viewportSignatures.join("; ")}. showDraft takes a proposalId from propose_change or a draftId from a live edit. Capture the shown draft with session_read. Edit receipts include affectedParts when the edit has a candidate. A no-op step reports unchanged: true.`,
     input: methodParams["session.act"].mapFields(({ stamp, steps, newDraft, intent }) => ({
       stamp: stamp.annotate({
         description: "Stamp from session_read, or null.",

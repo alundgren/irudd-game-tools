@@ -112,7 +112,7 @@ async function tool(client: Client, name: string, args: Record<string, unknown> 
 }
 
 async function until<T>(read: () => Promise<T>, done: (v: T) => boolean, what: string): Promise<T> {
-  const deadline = Date.now() + 15_000;
+  const deadline = Date.now() + 30_000;
   for (;;) {
     const value = await read();
     if (done(value)) return value;

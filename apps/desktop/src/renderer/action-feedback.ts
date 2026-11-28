@@ -1,17 +1,20 @@
 export interface PreparedEdit {
   command: Record<string, unknown>;
   summary: string;
+  after?: () => void;
 }
 
 export interface Operation {
   step(label: string): void;
-  offerCancel(): AbortSignal;
+  paint(label?: string): Promise<void>;
+  offerCancel(stoppingLabel?: string): AbortSignal;
   stopOfferingCancel(): void;
 }
 
 export interface OperationProgress {
   readonly id: string;
   readonly label: string;
+  readonly startedAt: number;
   readonly cancel?: () => void;
 }
 
@@ -33,6 +36,27 @@ export function actionObserver(event?: Event | null) {
 
 export const revealProgressAfter = 400;
 
+export function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === "AbortError";
+}
+
+export function yieldTask(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+function paintFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    const frame = requestAnimationFrame(() => {
+      clearTimeout(fallback);
+      resolve();
+    });
+    const fallback = setTimeout(() => {
+      cancelAnimationFrame(frame);
+      resolve();
+    }, 64);
+  });
+}
+
 export function runOperation<T>(
   label: string,
   publish: (progress: OperationProgress, visible: boolean) => void,
@@ -41,34 +65,43 @@ export function runOperation<T>(
   const id = crypto.randomUUID();
   const controller = new AbortController();
   let visible = false;
-  let progress: OperationProgress = { id, label };
+  let progress: OperationProgress = { id, label, startedAt: performance.now() };
   function update(next: OperationProgress) {
     progress = next;
     if (visible) publish(progress, true);
   }
-  const timer = setTimeout(() => {
+  function reveal() {
+    if (visible) return;
     visible = true;
     publish(progress, true);
-  }, revealProgressAfter);
+  }
+  const timer = setTimeout(reveal, revealProgressAfter);
   const operation: Operation = {
-    step: (label) => update({ ...progress, label }),
-    offerCancel() {
+    step: (label) => update({ ...progress, label, startedAt: performance.now() }),
+    async paint(label) {
+      if (label) progress = { ...progress, label, startedAt: performance.now() };
+      if (visible) publish(progress, true);
+      else reveal();
+      await paintFrame();
+      await paintFrame();
+    },
+    offerCancel(stoppingLabel = "Cancelling\u2026") {
       update({
         ...progress,
         cancel: () => {
           controller.abort();
-          update({ id, label: "Cancelling\u2026" });
+          update({ id, label: stoppingLabel, startedAt: performance.now() });
         },
       });
       return controller.signal;
     },
-    stopOfferingCancel: () => update({ id, label: progress.label }),
+    stopOfferingCancel: () => update({ id, label: progress.label, startedAt: progress.startedAt }),
   };
   return (async () => {
     try {
       return await act(operation);
     } catch (error) {
-      if (controller.signal.aborted) return false;
+      if (controller.signal.aborted && isAbortError(error)) return false;
       throw error;
     } finally {
       clearTimeout(timer);

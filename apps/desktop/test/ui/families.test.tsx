@@ -209,7 +209,9 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
 
     view = core.render(<CreatureFields region="limbs" />);
     await edit(core, [["New limb kind", "tentacle"]], "Add limb group");
-    await core.drive("Edit selected group", "setOpen", [true]);
+    for (const trigger of document.querySelectorAll<HTMLElement>(
+      '[data-creature-section="limbs"] [data-slot="collapsible-trigger"][aria-expanded="false"]',
+    )) fireEvent.click(trigger);
     const placement = [
       ["Pairs", 2],
       ["Sides", "both"],
@@ -263,7 +265,9 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
 
     view = core.render(<CreatureFields region="wings" />);
     await core.drive("Add wing group", "press", undefined, 1);
-    await core.drive("Edit selected group", "setOpen", [true]);
+    for (const trigger of document.querySelectorAll<HTMLElement>(
+      '[data-creature-section="wings"] [data-slot="collapsible-trigger"][aria-expanded="false"]',
+    )) fireEvent.click(trigger);
     await edit(
       core,
       [
@@ -1119,7 +1123,9 @@ test("unchanged creature Apply controls send no edit and display no error", asyn
         )}
       </>,
     );
-    for (const group of screen.getAllByRole("button", { name: "Edit selected group" }))
+    for (const group of container.querySelectorAll(
+      '[data-creature-section] [data-slot="collapsible-trigger"][aria-expanded="false"]',
+    ))
       fireEvent.click(group);
     const buttons = [...container.querySelectorAll("button")].filter((button) =>
       button.textContent.startsWith("Apply "),

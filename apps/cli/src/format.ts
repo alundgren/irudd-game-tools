@@ -16,6 +16,10 @@ export function diagnostics(list: ReadonlyArray<Diagnostic>): string {
     .join("\n");
 }
 
+function affected(parts: readonly string[] | undefined) {
+  return parts?.length ? ` Affected parts: ${parts.join(", ")}.` : "";
+}
+
 export function applied(result: ApplyResult, documentId: string, requestId: string): string {
   switch (result.kind) {
     case "committed": {
@@ -26,10 +30,10 @@ export function applied(result: ApplyResult, documentId: string, requestId: stri
       const proposal = r.proposal
         ? ` Proposal ${r.proposal.id} v${r.proposal.version} is ${r.proposal.status}.`
         : "";
-      return `Committed ${what} of ${documentId} (request ${requestId}, journal entry ${result.entry.sequence}).${proposal}`;
+      return `Committed ${what} of ${documentId} (request ${requestId}, journal entry ${result.entry.sequence}).${proposal}${affected(r.affectedParts)}`;
     }
     case "replayed":
-      return `Already applied: request ${requestId} committed ${result.receipt.command} at revision ${result.receipt.revision} earlier. Nothing new was written.`;
+      return `Already applied: request ${requestId} committed ${result.receipt.command} at revision ${result.receipt.revision} earlier. Nothing new was written.${affected(result.receipt.affectedParts)}`;
     case "rejected":
       return `Rejected; nothing was written (request ${requestId}):\n${diagnostics(result.diagnostics)}${hint(result.diagnostics, documentId)}`;
   }

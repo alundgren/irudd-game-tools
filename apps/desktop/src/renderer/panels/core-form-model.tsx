@@ -23,7 +23,7 @@ const draftValues = new WeakMap<FormValues, FormValues>();
 export function makeFields(
   values: FormValues,
   refresh: () => void,
-  invoke: (event: Event, run: () => void) => void,
+  invoke: (event: Event, run: () => void, prepared?: PreparedEdit) => void,
   path: string,
   session: WindowSession,
   creature = false,
@@ -35,9 +35,9 @@ export function makeFields(
 ) {
   const rows: ReactNode[] = [];
   const dirty = new Set<string>();
-  const track = (name: string, initial: Value) => {
+  const track = (name: string, initial: Value, normalize = (value: Value) => value) => {
     const value = readValue(name);
-    if (value !== undefined && value !== initial) dirty.add(name);
+    if (value !== undefined && normalize(value) !== normalize(initial)) dirty.add(name);
   };
   const readValue = (name: string) =>
     draftValues.get(values)?.get(path + name) ?? values.get(path + name);
@@ -189,7 +189,9 @@ export function makeFields(
     return read;
   }
   function color(name: string, initial: string) {
-    track(name, initial);
+    track(name, initial, (value) =>
+      typeof value === "string" ? value.trim().toLowerCase() : value,
+    );
     const read = () => {
       const value = readValue(name);
       return typeof value === "string" ? value : initial;
@@ -207,7 +209,7 @@ export function makeFields(
       />,
     );
     return () => {
-      const value = read();
+      const value = read().trim().toLowerCase();
       if (!/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`${name} needs a six-digit hex colour.`);
       return value;
     };
@@ -256,7 +258,7 @@ export function makeFields(
         editor={editPreview?.editor}
         character={editPreview?.character}
         prepare={editPreview && (() => editPreview.prepare(run))}
-        run={(event) => invoke(event, run)}
+        run={(event, prepared) => invoke(event, run, prepared)}
       >
         {name}
       </EditButton>,

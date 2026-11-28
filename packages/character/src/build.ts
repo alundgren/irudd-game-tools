@@ -549,12 +549,47 @@ export function buildCharacter(doc: CharacterDocument, options: BuildOptions): B
   return buildFigure(buildView(doc), options, undefined, generatedCreature(doc));
 }
 
+export async function buildCreatureInSlices(
+  doc: CharacterDocument,
+  options: BuildOptions,
+  yieldFrame: () => Promise<void>,
+): Promise<BuiltCharacter> {
+  if (isHumanDocument(doc) || doc.parts.some((part) => humanRegionCopy.read(part.features)))
+    return buildCharacter(doc, options);
+  let deadline = performance.now() + 10;
+  const stages = buildFigureSteps(
+    buildView(doc),
+    options,
+    undefined,
+    generatedCreature(doc),
+    () => performance.now() >= deadline,
+  );
+  for (let next = stages.next(); ; next = stages.next()) {
+    if (next.done) return next.value;
+    await yieldFrame();
+    deadline = performance.now() + 10;
+  }
+}
+
 function buildFigure(
   view: BuildView,
   options: BuildOptions,
   host?: BuiltCharacter,
   generatedDress = false,
 ): BuiltCharacter {
+  const stages = buildFigureSteps(view, options, host, generatedDress, () => false);
+  for (let next = stages.next(); ; next = stages.next()) {
+    if (next.done) return next.value;
+  }
+}
+
+function* buildFigureSteps(
+  view: BuildView,
+  options: BuildOptions,
+  host?: BuiltCharacter,
+  generatedDress = false,
+  shouldPause: () => boolean = () => false,
+): Generator<void, BuiltCharacter> {
   const portrait = view.parts.find((p) => p.nativePortrait);
   if (portrait)
     throw new Error(
@@ -1008,7 +1043,7 @@ function buildFigure(
       : new Map();
     const hidden =
       plan && creatureRaster
-        ? bakeCreatureHide(
+        ? yield* bakeCreatureHide(
             {
               plan,
               parts: view.parts,
@@ -1020,6 +1055,7 @@ function buildFigure(
             },
             limbTints,
             textures,
+            shouldPause,
           )
         : new Set<string>();
     const coat = plan && creatureCoatField(plan, view.parts, objectOf);

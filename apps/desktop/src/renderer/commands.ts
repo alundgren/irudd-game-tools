@@ -126,8 +126,9 @@ export function runCommand(
       });
       const stage = command.stage;
       if (agent || !stage || stage === context.state.stage || command.tier !== 1) return result;
-      return Promise.resolve(result).then(() => {
+      return Promise.resolve(result).then((value) => {
         if (context.store.read().stage !== stage) context.offerStage?.(command.label, stage);
+        return value;
       });
     },
     { ...source, ...(command.busyLabel ? { busyLabel: command.busyLabel } : {}) },

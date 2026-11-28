@@ -6,6 +6,7 @@ import type { DesktopApi } from "../shared/api.js";
 import { captureViewportFrame, watchViewportObstructions } from "./viewport-capture.js";
 import {
   buildCharacter,
+  buildCreatureInSlices,
   clayMaterials,
   graftComponent,
   previewPull,
@@ -558,11 +559,21 @@ export class EditorViewport {
 
   human: HumanBody | undefined;
 
+  prepareCreature(
+    doc: CharacterDocument,
+    studio: Parameters<EditorViewport["characterOptions"]>[0],
+    humanPaint: BuildOptions["humanPaint"],
+    yieldFrame: () => Promise<void>,
+  ) {
+    return buildCreatureInSlices(doc, this.characterOptions(studio, humanPaint), yieldFrame);
+  }
+
   show(
     doc: CharacterDocument | undefined,
     registry: Registry,
     studio?: { readonly kit: SurfaceKit; readonly finish: NonNullable<BuildOptions["finish"]> },
     humanPaint?: BuildOptions["humanPaint"],
+    prepared?: ReturnType<typeof buildCharacter>,
   ): void {
     this.previewPlan();
     this.closeMotion();
@@ -583,7 +594,7 @@ export class EditorViewport {
     this.registry = registry;
     if (doc && studio) {
       this.buildOptions = () => this.characterOptions(studio, humanPaint);
-      this.built = buildCharacter(doc, this.buildOptions());
+      this.built = prepared ?? buildCharacter(doc, this.buildOptions());
       this.fan = fanDisplay(this.built);
       this.built.group.traverse((node) => {
         if (isMesh(node)) {

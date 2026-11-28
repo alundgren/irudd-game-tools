@@ -17,6 +17,8 @@ export class ViewportOutline {
     new T.MeshBasicMaterial({ color: 0xff0000, toneMapped: false, side: T.DoubleSide }),
     new T.MeshBasicMaterial({ color: 0x00ff00, toneMapped: false, side: T.DoubleSide }),
     new T.MeshBasicMaterial({ color: 0x0000ff, toneMapped: false, side: T.DoubleSide }),
+    new T.MeshBasicMaterial({ color: 0xff00ff, toneMapped: false, side: T.DoubleSide }),
+    new T.MeshBasicMaterial({ color: 0x00ffff, toneMapped: false, side: T.DoubleSide }),
   ] as const;
   private readonly pixelSize = new T.Vector2();
   private readonly flashing = { value: false };
@@ -61,10 +63,14 @@ export class ViewportOutline {
         if (edge.g > 0.5) color = vec3(1.0, 0.107, 0.708);
         float alpha = max(max(halo.r, halo.g), glow * 0.42);
         if (alpha > 0.0 && alpha < 0.5) color = vec3(1.0, 0.107, 0.708);
-        if (halo.b > 0.0 || (flash && here.b > 0.0)) {
-          color = vec3(0.6, 1.0, 0.3);
-          alpha = max(alpha, max(halo.b, here.b * 0.19));
-        }
+        float previewEdge = max(spread(4.0).b - spread(2.0).b, 0.0);
+        float previewHorizontal = abs(tagAt(vec2(3, 0)).b - tagAt(vec2(-3, 0)).b);
+        float previewAxis = previewHorizontal > 0.1 ? gl_FragCoord.y : gl_FragCoord.x;
+        float dashed = previewEdge * step(3.0, mod(previewAxis, 8.0));
+        float overlay = flash ? max(halo.b, here.b * 0.19) : dashed;
+        if (alpha <= 0.0 && overlay > 0.0)
+          color = flash ? vec3(0.6, 1.0, 0.3) : vec3(1.0, 0.58, 0.08);
+        alpha = max(alpha, overlay);
         if (alpha <= 0.0) discard;
         gl_FragColor = vec4(color, alpha);
         #include <colorspace_fragment>
@@ -113,10 +119,9 @@ export class ViewportOutline {
     const shadowUpdate = renderer.shadowMap.autoUpdate;
     const originals = this.meshes.map(({ mesh, id }) => {
       const original = mesh.material;
-      mesh.material =
-        this.tag[
-          id && affected.has(id) ? 3 : id === agent || id === highlight ? 2 : id === person ? 1 : 0
-        ];
+      const selected = id === agent || id === highlight ? 2 : id === person ? 1 : 0;
+      const ink = id && affected.has(id) ? selected + 3 : selected;
+      mesh.material = this.tag[ink] ?? this.tag[0];
       return original;
     });
     try {

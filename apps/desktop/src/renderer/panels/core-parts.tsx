@@ -622,7 +622,7 @@ function NudgeFields({ part }: { part: Part }) {
     "Size (%)",
   );
   const [axis, setAxis, axisDraft] = useActInput<(typeof axes)[number]>(session, "X");
-  const [amount, setAmount, amountDraft] = useActInput(session, 0);
+  const [amount, setAmount, amountDraft] = useActInput(session, 10);
   const { ops } = useCoreEdit();
   return (
     <div className="core-fields">
@@ -671,7 +671,7 @@ function NudgeFields({ part }: { part: Part }) {
         onClick={() => {
           setMode("Size (%)");
           setAxis("X");
-          setAmount(0);
+          setAmount(10);
         }}
       >
         Reset nudge

@@ -314,14 +314,15 @@ function ArtComposer({
     ]);
   }
 
-  async function perform(action: () => Promise<void>) {
+  async function perform(action: () => Promise<void | boolean>, label = "Preparing artwork\u2026") {
     if (working) return;
     setWorking(true);
     setNote("");
     try {
-      await session.perform("Preparing artwork\u2026", action);
+      return await session.perform(label, action);
     } catch (error) {
       setNote(failure(error));
+      return false;
     } finally {
       setWorking(false);
     }
@@ -359,7 +360,7 @@ function ArtComposer({
       ...(kind === "trace" && intent === "build" ? { intent } : {}),
     });
     const sent = await controller.send(brief, offline);
-    if (ticket !== epoch.current.value) return;
+    if (ticket !== epoch.current.value) return false;
     clearPictures();
     setParts(undefined);
     setDirection("");
@@ -371,6 +372,7 @@ function ArtComposer({
         ? "Offline brief ready. Save it from the request below."
         : `Sent ${sent.artId} to ${sent.agent}.`,
     );
+    return true;
   }
   return (
     <fieldset className="art-compose collab-fields" disabled={working}>
@@ -649,7 +651,9 @@ function ArtComposer({
           busyLabel={"Sending brief\u2026"}
           disabled={!connected || !direction.trim() || !!needs.length}
           onClick={(event) => {
-            return session.isTrusted(event.nativeEvent) ? perform(() => send(false)) : undefined;
+            return session.isTrusted(event.nativeEvent)
+              ? perform(() => send(false), "Sending brief\u2026")
+              : undefined;
           }}
         >
           Send brief
@@ -659,7 +663,9 @@ function ArtComposer({
           busyLabel={"Preparing brief\u2026"}
           disabled={!direction.trim() || !!needs.length}
           onClick={(event) => {
-            return session.isTrusted(event.nativeEvent) ? perform(() => send(true)) : undefined;
+            return session.isTrusted(event.nativeEvent)
+              ? perform(() => send(true), "Preparing brief\u2026")
+              : undefined;
           }}
         >
           Prepare offline brief

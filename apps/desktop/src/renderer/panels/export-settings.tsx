@@ -63,7 +63,7 @@ function ExportOptions() {
   }
 
   async function inspectGame(operation: Operation) {
-    if (!editor || !documentId || !inspect || working) return;
+    if (!editor || !documentId || !inspect || working) return false;
     setWorking(true);
     operation.step(`Inspecting revision ${inspect.revision}…`);
     try {
@@ -85,7 +85,7 @@ function ExportOptions() {
           bytes: await artifactBytes(editor.host, image.sha256, signal),
         })),
       );
-      if (store.read().project !== project || store.read().documentId !== documentId) return;
+      if (store.read().project !== project || store.read().documentId !== documentId) return false;
       const { geometry, textures, rig } = result.metrics;
       setReport({
         summary: `Revision ${result.source.revision} · ${geometry.triangles.toLocaleString()} triangles · ${textures.images} textures · ${rig.joints} joints · ${rig.clips} clips`,
@@ -95,6 +95,7 @@ function ExportOptions() {
           url: URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: "image/png" })),
         })),
       });
+      return true;
     } finally {
       setWorking(false);
     }

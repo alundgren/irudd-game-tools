@@ -26,6 +26,7 @@ export type DocumentCommit = (
   command: Record<string, unknown>,
   label: string,
   base?: RevisionStamp,
+  operation?: Operation,
 ) => Promise<boolean>;
 
 export type ActionSource = {
@@ -56,6 +57,7 @@ interface RunningAct {
   viewportStepLabel?: string;
   steps: StepResult[];
   completedSteps: number;
+  unchangedSteps: Set<number>;
   fieldResets: Set<() => void>;
   activity?: string;
   image?: ViewportFrame;
@@ -197,6 +199,14 @@ export function createWindowSession(
       state.lastEdit?.documentId === selected.documentId &&
       state.lastEdit.revision === selected.revision
         ? { affectedParts: state.lastEdit.affectedParts }
+        : {}),
+      ...(state.operations.length
+        ? {
+            operations: state.operations.map(({ label, cancel }) => ({
+              label,
+              cancellable: !!cancel,
+            })),
+          }
         : {}),
       highlight: editing ? state.viewportHighlight : null,
       tool: editing ? (state.shapeMode === "Select" ? state.tool : state.shapeMode) : null,
@@ -434,7 +444,7 @@ export function createWindowSession(
               if (!editsDocument || !commit)
                 throw new Error("This workshop action cannot change the character.");
               operation.step(label + "\u2026");
-              result = await commit(command, label, expected ?? base ?? undefined);
+              result = await commit(command, label, expected ?? base ?? undefined, operation);
               return result;
             },
             false,
@@ -473,7 +483,10 @@ export function createWindowSession(
         throw new Error("The character changed while the workshop action was running.");
       if (!["edit", "proposal.create", "proposal.refine"].includes(String(command["type"])))
         throw new Error(`Only you can run ${label}.`);
-      if (isUnchanged?.(command)) return false;
+      if (isUnchanged?.(command)) {
+        act.unchangedSteps.add(act.completedSteps);
+        return false;
+      }
       act.requests.push({
         requestId: `desk-${crypto.randomUUID()}`,
         command: json(
@@ -531,7 +544,14 @@ export function createWindowSession(
       status,
       result: json({
         ok: !lastError && status === "completed",
-        steps: act.steps.flatMap((result, step) => result.steps.map((item) => ({ ...item, step }))),
+        ...(act.unchangedSteps.size && !act.requests.length ? { unchanged: true } : {}),
+        steps: act.steps.flatMap((result, step) =>
+          result.steps.map((item) => ({
+            ...item,
+            step,
+            ...(act.unchangedSteps.has(step) ? { result: { unchanged: true } } : {}),
+          })),
+        ),
         values: Object.fromEntries(act.steps.flatMap(({ values }) => Object.entries(values))),
         appeared: act.steps.flatMap((result) => result.appeared),
         ...(lastError
@@ -566,6 +586,7 @@ export function createWindowSession(
       errors: [],
       steps: [],
       completedSteps: 0,
+      unchangedSteps: new Set(),
       fieldResets: new Set(),
       readyToSettle: false,
       closed: false,

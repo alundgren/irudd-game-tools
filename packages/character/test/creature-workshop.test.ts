@@ -499,47 +499,65 @@ test("Generate coat changes exactly the coat-zone parts and reaches the mesh col
   const plan = randomCreature(0, "grazer");
   assert.ok(plan.skin.coat);
   const { doc, registry, idFor } = generatedDocument(creatureGenerator, plan);
-  const next = shuffleCreature(plan, "Coat", 123, { strength: "subtle", decks: [] });
-  assert.ok(next.skin.coat);
-  assert.notEqual(next.skin.coat.contrast, plan.skin.coat.contrast);
-  assert.notEqual(next.skin.coat.density, plan.skin.coat.density);
-  const operations = decodeOperations(creatureEdits(doc, plan, next));
-  assert.ok(operations.ok);
-  const after = applyOperations(doc, operations.value, { registry, retired: new Set(), idFor });
-  assert.ok(after.ok);
   const coatIds = doc.parts
     .filter((part) => part.features["creature.coat-zone"])
     .map(({ id }) => id);
   assert.ok(coatIds.length);
-  assert.deepEqual(affectedPartIds(doc, after.value).sort(), coatIds.toSorted());
-  const oldMesh = buildCharacter(doc, { materials: clayMaterials() });
-  const newMesh = buildCharacter(after.value, { materials: clayMaterials() });
+  const built = buildCharacter(doc, { materials: clayMaterials() });
+  const colors = (recipe: typeof plan) => {
+    const field = creatureCoatField(recipe, built.view.parts, (id) => built.parts.get(id)?.object);
+    assert.ok(field);
+    return coatIds.flatMap((id) => {
+      const entry = built.parts.get(id);
+      if (
+        !entry ||
+        !isMesh(entry.object) ||
+        entry.part.organ.coatSwatch ||
+        !applyCreatureCoat(entry.object, entry.part, field, undefined, undefined, undefined)
+      )
+        return [];
+      return Array.from(entry.object.geometry.getAttribute("color").array);
+    });
+  };
   try {
-    const colors = (built: typeof oldMesh, recipe: typeof plan) => {
-      const field = creatureCoatField(
-        recipe,
-        built.view.parts,
-        (id) => built.parts.get(id)?.object,
+    let previous = plan;
+    let baseline = colors(plan);
+    assert.ok(baseline.length);
+    const parameters = new Set();
+    for (const seed of [123, 984, 1401, 2288]) {
+      const next = shuffleCreature(previous, "Coat", seed, { strength: "subtle", decks: [] });
+      const coat = next.skin.coat;
+      const prior = previous.skin.coat;
+      assert.ok(coat && prior);
+      assert.notEqual(coat.family, prior.family);
+      assert.ok(Math.abs(coat.contrast - prior.contrast) >= 0.25);
+      assert.ok(Math.abs(coat.density - prior.density) >= 0.25);
+      parameters.add(JSON.stringify([coat.contrast, coat.density]));
+      const changed = colors(next);
+      assert.equal(changed.length, baseline.length);
+      let visible = 0;
+      for (let i = 0; i < changed.length; i += 3) {
+        const distance = Math.max(
+          ...[0, 1, 2].map((offset) =>
+            Math.abs(Math.sqrt(changed[i + offset] ?? 0) - Math.sqrt(baseline[i + offset] ?? 0)),
+          ),
+        );
+        if (distance >= 0.06) visible++;
+      }
+      assert.ok(
+        visible / (changed.length / 3) >= 0.12,
+        `Seed ${seed} changes too few vertex colours`,
       );
-      assert.ok(field);
-      return coatIds.flatMap((id) => {
-        const entry = built.parts.get(id);
-        if (
-          !entry ||
-          !isMesh(entry.object) ||
-          entry.part.organ.coatSwatch ||
-          !applyCreatureCoat(entry.object, entry.part, field, undefined, undefined, undefined)
-        )
-          return [];
-        return Array.from(entry.object.geometry.getAttribute("color").array);
-      });
-    };
-    const before = colors(oldMesh, plan);
-    const changed = colors(newMesh, next);
-    assert.ok(before.length && changed.length);
-    assert.notDeepEqual(changed, before);
+      const operations = decodeOperations(creatureEdits(doc, plan, next));
+      assert.ok(operations.ok);
+      const after = applyOperations(doc, operations.value, { registry, retired: new Set(), idFor });
+      assert.ok(after.ok);
+      assert.deepEqual(affectedPartIds(doc, after.value).sort(), coatIds.toSorted());
+      previous = next;
+      baseline = changed;
+    }
+    assert.equal(parameters.size, 4);
   } finally {
-    oldMesh.dispose();
-    newMesh.dispose();
+    built.dispose();
   }
 });

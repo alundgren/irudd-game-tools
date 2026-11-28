@@ -1,6 +1,5 @@
 import { isJsonObject, jsonEqual, type Json } from "./json.js";
-import type { CharacterDocument, Part } from "./schema.js";
-import { digestJson } from "./sha256.js";
+import type { CharacterDocument } from "./schema.js";
 
 function skin(document: CharacterDocument) {
   const params = document.generation?.params;
@@ -11,11 +10,6 @@ function skin(document: CharacterDocument) {
         ? params["plan"]
         : document.features["creature.plan"];
   return isJsonObject(plan) && isJsonObject(plan["skin"]) ? plan["skin"] : {};
-}
-
-function geometry(part: Part) {
-  const { parent, position, rotation, shape, size, sculpt } = part;
-  return digestJson({ parent, position, rotation, shape, size, sculpt });
 }
 
 function posed(document: CharacterDocument) {
@@ -53,18 +47,19 @@ export function affectedPartIds(before: CharacterDocument, after: CharacterDocum
 
   for (const part of after.parts) {
     const old = previous.get(part.id);
-    if (
+    const placed =
       !old ||
-      !jsonEqual(old.parent, part.parent) ||
+      old.parent !== part.parent ||
       !jsonEqual(old.position, part.position) ||
       !jsonEqual(old.rotation, part.rotation) ||
-      !jsonEqual(old.size, part.size)
-    )
-      moved.add(part.id);
+      !jsonEqual(old.size, part.size);
+    if (placed) moved.add(part.id);
     if (
+      placed ||
       !old ||
       (old !== part &&
-        (geometry(old) !== geometry(part) ||
+        (old.shape !== part.shape ||
+          !jsonEqual(old.sculpt, part.sculpt) ||
           old.color !== part.color ||
           !jsonEqual(old.paint, part.paint) ||
           !jsonEqual(old.features, part.features))) ||

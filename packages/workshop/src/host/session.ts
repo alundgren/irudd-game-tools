@@ -752,8 +752,20 @@ export class LiveSession {
     label?: string,
     image?: SessionImage,
   ): ActResult {
-    const rejected = applied?.applied.find((value) => value.kind === "rejected");
-    if (rejected && status === "completed") {
+    const rejected = applied?.applied.find(
+      (value) =>
+        value.kind === "rejected" &&
+        (!value.diagnostics.length || value.diagnostics.some(({ code }) => code !== "no-change")),
+    );
+    if (
+      applied?.applied.length &&
+      !rejected &&
+      applied.applied.every((item) => item.kind === "rejected")
+    ) {
+      const result = isJsonObject(active.result) ? active.result : {};
+      active.result = { ...result, unchanged: true };
+    }
+    if (rejected?.kind === "rejected" && status === "completed") {
       status = "failed";
       const message = (
         rejected.diagnostics.map((diagnostic) => diagnostic.message).join(" ") ||
@@ -792,7 +804,7 @@ export class LiveSession {
           ? "takeover"
           : active.confirmation
             ? "confirm"
-            : status !== "completed" || applied?.applied.some((value) => value.kind === "rejected")
+            : status !== "completed" || rejected
               ? "refused"
               : applied?.draftId
                 ? "draft"
@@ -1167,6 +1179,13 @@ export class LiveSession {
     takeover: boolean,
     activity?: string,
   ): SessionState {
+    if (
+      view.affectedParts === undefined &&
+      this.view.affectedParts &&
+      view.stamp?.documentId === this.view.stamp?.documentId &&
+      view.stamp?.revision === this.view.stamp?.revision
+    )
+      view = { ...view, affectedParts: this.view.affectedParts };
     this.checkViewSize(view);
     const same = JSON.stringify(this.view) === JSON.stringify(view);
     const wasPerson = this.view.control === "person";

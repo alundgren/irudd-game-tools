@@ -10,6 +10,7 @@ import { collaborationPanels } from "./panels/collaboration.js";
 import { collaborationCommands } from "./panels/collaboration-commands.js";
 import { WorkshopWindow } from "./workshop-window.js";
 import "./window.css";
+import "./action-feedback.css";
 import "./panels/collaboration.css";
 
 const api = bridge();

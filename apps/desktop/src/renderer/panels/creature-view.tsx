@@ -345,62 +345,58 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
           skin.flankMarking ?? "none",
         ),
         angle = markings.numeric("Marking angle", mark?.angle ?? 0, -180, 180);
-      coat.commit(
-        "Apply coat and colours",
-        () => {
-          const { coat: previous, faceMarking, flankMarking, limbFade, ...rest } = skin;
-          const face = faceMark(),
-            flank = flankMark();
-          const f = family(),
-            kind = pattern();
-          apply(
-            {
-              ...p,
-              skin: {
-                ...rest,
-                ...(face === "none"
-                  ? {}
-                  : { faceMarking: face === faceMarking ? faceMarking : face }),
-                ...(flank === "none"
-                  ? {}
-                  : { flankMarking: flank === flankMarking ? flankMarking : flank }),
-                belly: belly(),
-                socks: socks(),
-                ...(fade() ? { limbFade: limbFade ?? true } : {}),
-                surface: surface(),
-                base: baseColour(),
-                accent: accent(),
-                pale: pale(),
-                eye: eye(),
-                ...(f === "none"
-                  ? {}
+      const applyCoat = () => {
+        const { coat: previous, faceMarking, flankMarking, limbFade, ...rest } = skin;
+        const face = faceMark(),
+          flank = flankMark();
+        const f = family(),
+          kind = pattern();
+        apply(
+          {
+            ...p,
+            skin: {
+              ...rest,
+              ...(face === "none"
+                ? {}
+                : { faceMarking: face === faceMarking ? faceMarking : face }),
+              ...(flank === "none"
+                ? {}
+                : { flankMarking: flank === flankMarking ? flankMarking : flank }),
+              belly: belly(),
+              socks: socks(),
+              ...(fade() ? { limbFade: limbFade ?? true } : {}),
+              surface: surface(),
+              base: baseColour(),
+              accent: accent(),
+              pale: pale(),
+              eye: eye(),
+              ...(f === "none"
+                ? {}
+                : {
+                    coat: {
+                      ...(previous ?? old),
+                      family: f,
+                      density: density(),
+                      contrast: contrast(),
+                    },
+                  }),
+              markings:
+                kind === "none"
+                  ? null
                   : {
-                      coat: {
-                        ...(previous ?? old),
-                        family: f,
-                        density: density(),
-                        contrast: contrast(),
-                      },
-                    }),
-                markings:
-                  kind === "none"
-                    ? null
-                    : {
-                        kind,
-                        color: ink(),
-                        coverage: coverage(),
-                        spacing: spacing(),
-                        angle: angle(),
-                        seed: mark?.seed ?? seed(),
-                      },
-              },
+                      kind,
+                      color: ink(),
+                      coverage: coverage(),
+                      spacing: spacing(),
+                      angle: angle(),
+                      seed: mark?.seed ?? seed(),
+                    },
             },
-            "Edit creature coat and colours",
-          );
-        },
-        true,
-        [colours, patterns, markings],
-      );
+          },
+          "Edit creature coat and colours",
+        );
+      };
+      coat.commit("Apply coat and colours", applyCoat, true, [colours, patterns, markings]);
       coat.action("Redraw creature coat", () =>
         apply(shuffleCreature(p, "Coat", seed(), direction()), "Generate creature coat"),
       );

@@ -240,8 +240,8 @@ test.each([
     let finish: (() => void) | undefined;
     const work = vi.fn(
       () =>
-        new Promise<void>((resolve) => {
-          finish = resolve;
+        new Promise<boolean>((resolve) => {
+          finish = () => resolve(true);
         }),
     );
     const busyLabel = label + "\u2026";
@@ -274,5 +274,25 @@ test.each([
   } finally {
     session.dispose();
     vi.useRealTimers();
+  }
+});
+
+test("opening a panel or drawing direction does not show completion", async () => {
+  const { session, personEvent } = await sessionFixture(character("feline-worker"));
+  try {
+    render(
+      <ActionButton
+        onClick={(event) => session.runEdit(() => {}, { event: event.nativeEvent }, false)}
+      >
+        Limbs
+      </ActionButton>,
+    );
+    const button = screen.getByRole("button", { name: "Limbs" });
+    await act(async () => {
+      fireEvent(button, personEvent(createEvent.click(button)));
+    });
+    expect(button.querySelector("[data-workshop-done]")).toBeNull();
+  } finally {
+    session.dispose();
   }
 });

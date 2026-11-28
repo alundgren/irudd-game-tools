@@ -2,7 +2,7 @@ import { outfitLooks } from "@irudd/document";
 import type { DesktopApi } from "../../shared/api.js";
 import type { Workshop } from "../bridge.js";
 import type { WindowState, WindowStore } from "../window-state.js";
-import type { Operation } from "../action-feedback.js";
+import { isAbortError, type Operation } from "../action-feedback.js";
 
 export async function artifactBytes(
   host: Workshop,
@@ -57,7 +57,7 @@ export async function exportGlb({
   store.set({ exporting: true, status: `Exporting revision ${inspect.revision} at ${preset}…` });
   try {
     operation?.step("Building GLB\u2026");
-    const signal = operation?.offerCancel();
+    const signal = operation?.offerCancel("Stopping after build\u2026");
     const exported = await host.call("review.export", {
       documentId,
       revision: inspect.revision,
@@ -86,8 +86,13 @@ export async function exportGlb({
       libraryOpen: true,
       libraryFile: { entry, bytes },
       savedExport: { id: entry.id, path: entry.path ?? entry.name },
-      status: `Exported ${entry.name}${exported.wardrobe ? ` with outfits ${exported.wardrobe.looks.join(", ")}` : ""}.`,
+      status: `Exported ${entry.path ?? entry.name}${exported.wardrobe ? ` with outfits ${exported.wardrobe.looks.join(", ")}` : ""}.`,
     });
+    return true;
+  } catch (error) {
+    if (!isAbortError(error)) throw error;
+    store.set({ status: "Export cancelled" });
+    return false;
   } finally {
     store.set({ exporting: false });
   }

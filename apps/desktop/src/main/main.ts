@@ -110,7 +110,9 @@ function canLeaveProject(): boolean {
 }
 
 function exportDirectory(): string | undefined {
-  return untitled ? path.join(app.getPath("documents"), "Irudd Workshop") : link?.directory;
+  if (!untitled) return link?.directory;
+  const isolated = process.env["IRUDD_STATE_DIR"];
+  return isolated ? path.resolve(isolated) : path.join(app.getPath("documents"), "Irudd Workshop");
 }
 let library: Library;
 let reviewWorker: ReviewWorker | undefined;
