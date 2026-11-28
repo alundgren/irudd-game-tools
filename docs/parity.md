@@ -183,25 +183,29 @@ measurements. Each QA runner launches its own project and state.
 ## Control counts and contrast
 
 Counts at 1440 × 900 use the same query in both packages. The query counts
-enabled buttons, inputs, selects, sliders, tabs, tree labels, links and
-disclosure triggers whose centers are visible and hit-testable. Each fixture
+enabled buttons, inputs, selects, sliders and tabs with visible, hit-testable
+centers. Custom buttons, sliders and select triggers count by ARIA role. Each fixture
 has a part selected. Main at `14397b2` uses a single editor view, so its count
 applies across the five stage comparisons.
 
 | View | Feline Worker | Adult, seed 4242 | Creature, seed 4242 |
 | --- | ---: | ---: | ---: |
-| Start | 46 → 20 | 44 → 20 | 46 → 20 |
-| Draft | 46 → 22 | 44 → 24 | 46 → 37 |
-| Refine | 46 → 41 | 44 → 39 | 46 → 51 |
-| Test | 46 → 22 | 44 → 22 | 46 → 22 |
-| Export | 46 → 22 | 44 → 22 | 46 → 22 |
+| Start | 38 → 20 | 32 → 20 | 37 → 20 |
+| Draft | 38 → 21 | 32 → 24 | 37 → 36 |
+| Refine | 38 → 35 | 32 → 35 | 37 → 36 |
+| Test | 38 → 22 | 32 → 22 | 37 → 22 |
+| Export | 38 → 22 | 32 → 22 | 37 → 22 |
 
-The caps are 23, 22 and 23 respectively. Draft exceeds the cap for generated
-characters with their body sections and creature drag handles. Refine exceeds
-it with the pinned outliner, inspector lenses and contextual part controls.
+The caps are 19, 16 and 18. Every stage exceeds the cap on all three fixtures.
 Start groups examples and studies. Draft folds Anatomy and Body plan. Test
 puts clip and playback settings in Motion. Export groups the settings under
-Game export.
+Game export. The design keeps the Draft handles visible and the Refine
+outliner pinned alongside the inspector lenses and contextual part controls.
+
+A broader count that also includes tree labels, links and native disclosure
+triggers gives main totals of 46, 44 and 46. With that query, Start totals 20
+for all fixtures, Draft 22, 24 and 37, Refine 41, 39 and 51, and Test and
+Export 22 for all fixtures.
 
 On the RTX 5070 Ti at device scale 1, axe reported zero contrast violations
 across the stages, chat, command palette and the live draft. Axe flagged
@@ -221,44 +225,58 @@ MCP and CLI package tests, and the MCP gates `gate:clients`, `gate:steering`,
 `gate:session`, `gate:native`, `gate:auto` and `gate:art`. Native exercises
 use signed-in Claude Code and Codex clients.
 
+The merged MCP check verifies `read_document` with `partId`, including alongside
+`detail: "full"`. On the seed-4242 adult, a full document with 52 parts was
+62,597 characters. A scoped read returned the same part and document stamp
+in 971 characters.
+
 ## Local timing samples
 
-Times are wall seconds with the command exit code in parentheses. These
-first and repeat samples span the cleanup runs on Windows with an RTX 5070 Ti.
-The packaged gates use separate projects and real rendering. Concurrent runs
-share the GPU. The reference gate builds and fits generated fixtures, runs 67
-paired browser and desktop comparisons, and reopens saved results. Run that
-gate when changing fitting, reference inputs or studio-head export.
+Times are wall seconds with the command exit code in parentheses. First and
+repeat are the initial and warm cleanup samples on Windows with an RTX 5070 Ti.
+After merge records the final result for each command. The packaged gates use
+separate projects and real rendering. Concurrent runs share the GPU. The
+reference gate builds and fits generated fixtures, runs 67 paired browser
+and desktop comparisons, and reopens saved results. Run that gate when
+changing fitting, reference inputs or studio-head export.
 
-| Command | First | Repeat |
-| --- | ---: | ---: |
-| `check` | 29.06 (0) | 28.04 (0) |
-| `check:comments` | 6.04 (0) | 2.79 (0) |
-| `test:port` | 38.76 (0) | 48.46 (0) |
-| Desktop `typecheck` | 60.80 (0) | 12.85 (0) |
-| Desktop `test` | 23.54 (0) | 14.99 (0) |
-| Desktop `test:ui` | 84.51 (0) | 103.87 (0) |
-| `qa` | 45.55 (0) | 66.28 (0) |
-| `qa:character` | 353.32 (0) | 256.56 (1) |
-| `qa:adult` | 250.75 (0) | 222.63 (0) |
-| `qa:portraits` | 119.89 (0) | 138.69 (1) |
-| `qa:art` | 229.39 (0) | 228.01 (0) |
-| `qa:review` | 253.37 (0) | 222.48 (0) |
-| `qa:player` | 19.62 (0) | 36.44 (0) |
-| `qa:design-system` | 1.86 (0) | 2.83 (0) |
-| `qa:window-shell` | 135.90 (0) | 100.16 (0) |
-| `qa:viewport` | 71.16 (0) | 74.11 (0) |
-| `qa:agent-drafts` | 121.59 (0) | 105.34 (0) |
-| `qa:reference-parity` | 832.23 (0) | 644.76 (0) |
-| Workshop `test` | 7.30 (0) | 6.76 (0) |
-| MCP `test` | 2.01 (0) | 2.14 (0) |
-| CLI `test` | 1.95 (0) | 1.97 (0) |
-| `gate:clients` | 10.78 (0) | 7.50 (0) |
-| `gate:steering` | 19.84 (0) | 19.64 (0) |
-| `gate:session` | 10.30 (0) | 9.89 (0) |
-| `gate:native` | 39.73 (0) | 38.27 (0) |
-| `gate:auto` | 3.70 (0) | 2.36 (0) |
-| `gate:art` | 14.05 (0) | 16.43 (0) |
+| Command | First | Repeat | After merge |
+| --- | ---: | ---: | ---: |
+| `check` | 29.06 (0) | 28.04 (0) | 32.47 (0) |
+| `check:comments` | 6.04 (0) | 2.79 (0) | 9.02 (0) |
+| `test:port` | 38.76 (0) | 48.46 (0) | 68.96 (0) |
+| Desktop `typecheck` | 60.80 (0) | 12.85 (0) | 31.85 (0) |
+| Desktop `test` | 23.54 (0) | 14.99 (0) | 26.70 (0) |
+| Desktop `test:ui` | 84.51 (0) | 103.87 (0) | 111.04 (0) |
+| `qa` | 45.55 (0) | 66.28 (0) | 88.52 (0) |
+| `qa:character` | 353.32 (0) | 256.56 (1) | 507.19 (0) |
+| `qa:adult` | 250.75 (0) | 222.63 (0) | 184.77 (0) |
+| `qa:portraits` | 119.89 (0) | 138.69 (1) | 109.11 (0) |
+| `qa:art` | 229.39 (0) | 228.01 (0) | 223.64 (0) |
+| `qa:review` | 253.37 (0) | 222.48 (0) | 224.52 (0) |
+| `qa:player` | 19.62 (0) | 36.44 (0) | 53.25 (0) |
+| `qa:design-system` | 1.86 (0) | 2.83 (0) | 2.32 (0) |
+| `qa:window-shell` | 135.90 (0) | 100.16 (0) | 159.78 (0) |
+| `qa:viewport` | 71.16 (0) | 74.11 (0) | 62.58 (0) |
+| `qa:agent-drafts` | 121.59 (0) | 105.34 (0) | 112.39 (0) |
+| `qa:reference-parity` | 832.23 (0) | 644.76 (0) | 760.56 (0) |
+| Workshop `test` | 7.30 (0) | 6.76 (0) | 13.94 (0) |
+| MCP `test` | 2.01 (0) | 2.14 (0) | 3.05 (0) |
+| CLI `test` | 1.95 (0) | 1.97 (0) | 3.43 (0) |
+| `gate:clients` | 10.78 (0) | 7.50 (0) | 36.77 (0) |
+| `gate:steering` | 19.84 (0) | 19.64 (0) | 74.42 (0) |
+| `gate:session` | 10.30 (0) | 9.89 (0) | 20.29 (0) |
+| `gate:native` | 39.73 (0) | 38.27 (0) | 80.89 (0) |
+| `gate:auto` | 3.70 (0) | 2.36 (0) | 2.86 (0) |
+| `gate:art` | 14.05 (0) | 16.43 (0) | 21.01 (0) |
+
+The initial merged CLI test and `test:port` runs failed on stale `show` and
+guide text expectations. Their failed times were 3.15, 35.07 and 24.61 seconds.
+The initial Viewport run failed after 50.88 seconds because the restored GPU
+frame differed by 28 amber pixels. The rerun checks that the overlay restores
+the baseline within a small pixel tolerance and still produces a clearly
+visible change when shown. The highlight capture took 35.28 seconds and
+the merged package took 11.37 seconds. Both exited 0.
 
 ## Human checks
 
