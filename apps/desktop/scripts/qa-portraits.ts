@@ -408,6 +408,15 @@ try {
   await press(page, "Keep current variation");
   await filesMenu(page);
   await section(page, "Variations and alternates");
+  await page.getByRole("button", { name: "Compare Courier alternate" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator("#status").click();
+  await undo(page);
+  revision++;
+  await ready();
+  assert.notEqual(await current(traced), painted);
+  await filesMenu(page);
+  await section(page, "Variations and alternates");
   await press(page, "Compare Courier alternate");
   await page.getByRole("button", { name: "Discard draft", exact: true }).waitFor({
     state: "attached",
@@ -426,6 +435,11 @@ try {
     .waitFor({ state: "hidden" });
   await page.keyboard.press("Escape");
   assert.equal(await currentCharacter(page), traced);
+  await page.locator("#status").click();
+  await redo(page);
+  revision++;
+  await ready();
+  assert.equal(await current(traced), painted);
 
   await tab(page, "Export");
   await section(page, "Game export");

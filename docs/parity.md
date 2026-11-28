@@ -127,7 +127,7 @@ passing run against the package under review.
 - **7b**. Soften and remove connected skin corrections.
 - **8b**. Copy and move between picked anchors with seating and turn options.
 - **17b**. Asymmetric armour, embossed devices and specialised cuts have historical browser coverage. Verify the advertised desktop options individually.
-- **21a**. qa:character drags handles. Verify Escape, arrow nudges and limb sockets individually.
+- **21a**. `qa:character` exercises a spine-handle drag. Verify Escape, arrow nudges and a limb-socket drag in a dedicated case.
 - **23a**. qa:character generates coats. Verify all named plan patterns individually.
 - **38a**. qa:character grows a field. Verify all inputs and layout and tip rerolls.
 - **38b**. Single-tip reroll, pin and unpin.
