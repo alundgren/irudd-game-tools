@@ -296,7 +296,7 @@ try {
   assert.equal(await jointToggle.getAttribute("aria-pressed"), "true");
   await page.keyboard.press("j");
   assert.equal(await jointToggle.getAttribute("aria-pressed"), "false");
-  await page.getByRole("spinbutton", { name: "Joint step (degrees or metres)" }).focus();
+  await page.locator('input[aria-label="Joint step (degrees or metres)"]').focus();
   await page.keyboard.press("j");
   assert.equal(await jointToggle.getAttribute("aria-pressed"), "false");
   await testTab.focus();
