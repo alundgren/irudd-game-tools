@@ -819,8 +819,29 @@ export function mountEditor(
     return promise;
   }
 
-  async function displayDocument(character: CharacterDocument | undefined): Promise<boolean> {
-    const seq = ++displaySequence;
+  let displayInFlight:
+    | {
+        readonly character: CharacterDocument | undefined;
+        readonly sequence: number;
+        readonly promise: Promise<boolean>;
+      }
+    | undefined;
+
+  function displayDocument(character: CharacterDocument | undefined): Promise<boolean> {
+    if (displayInFlight?.character === character && displayInFlight?.sequence === displaySequence)
+      return displayInFlight.promise;
+    const sequence = ++displaySequence;
+    const promise = renderDocument(character, sequence).finally(() => {
+      if (displayInFlight?.sequence === sequence) displayInFlight = undefined;
+    });
+    displayInFlight = { character, sequence, promise };
+    return promise;
+  }
+
+  async function renderDocument(
+    character: CharacterDocument | undefined,
+    seq: number,
+  ): Promise<boolean> {
     const element = viewportElement;
     element.inert = true;
     try {
