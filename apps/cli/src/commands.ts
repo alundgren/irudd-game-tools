@@ -49,6 +49,7 @@ export interface Verb {
 
 type CliActionVerb = Pick<Verb, "name" | "args" | "summary" | "details"> & {
   readonly action: ActionDefinition;
+  readonly options?: Verb["options"];
 };
 
 export function actionVerb(

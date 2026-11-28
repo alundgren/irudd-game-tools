@@ -32,7 +32,7 @@ import {
 } from "../wire/local.js";
 import { resultGuards } from "./results.js";
 import { createHash } from "node:crypto";
-import type { SessionImage, SessionWaitRequest } from "../wire/session.js";
+import type { SessionWaitRequest } from "../wire/session.js";
 
 export * from "./results.js";
 export * from "./edits.js";
@@ -441,28 +441,57 @@ export async function readArtifact(
 }
 
 export async function waitForSession(client: WorkshopClient, input: SessionWaitRequest) {
-  const result = await client.call("session.wait", input);
-  const change = result.event?.change;
-  if (change?.kind !== "steer" || client.welcome.role !== "agent") return result;
+  const { cursor, event } = await client.call("session.wait", input);
+  const change = event?.change;
+  if (!change) return { cursor, event: null };
+  if (change.kind === "state") {
+    const { cursor: _cursor, ...state } = change.state;
+    return { cursor, event: { ...change, state } };
+  }
+  if (change.kind === "act") {
+    const { cursor: _cursor, ...act } = change.act;
+    return { cursor, event: { ...change, act } };
+  }
+  if (change.kind !== "steer") return { cursor, event: change };
   const { seq, messageId } = change.steer;
-  const inbox = await client.call("inbox.read", { after: seq - 1, all: true });
-  const message = inbox.messages.find((entry) => entry.messageId === messageId);
-  return { ...result, message: message ?? null };
+  const message =
+    client.welcome.role === "agent"
+      ? (await client.call("inbox.read", { after: seq - 1, all: true })).messages.find(
+          (entry) => entry.messageId === messageId,
+        )
+      : await client.call("steer.get", { messageId });
+  return {
+    cursor,
+    event: {
+      kind: change.kind,
+      messageId,
+      ...(message
+        ? {
+            delivered: true,
+            text: message.text,
+            documentId: message.documentId,
+            revision: message.cursor?.head ?? null,
+            createdBy: message.createdBy,
+          }
+        : { delivered: false, status: change.steer.status }),
+    },
+  };
 }
 
-export async function readSessionImage(
-  client: WorkshopClient,
-  image: SessionImage,
-): Promise<Buffer> {
+export async function readSessionImage(client: WorkshopClient, id: string) {
   const chunks: Buffer[] = [];
+  let chunk = await client.call("session.image", { id, offset: 0 });
+  const { mediaType, byteLength, width, height } = chunk;
+  const image = { id, mediaType, byteLength, width, height };
   let offset = 0;
   for (;;) {
-    const chunk = await client.call("session.image", { id: image.id, offset });
     const bytes = Buffer.from(chunk.base64, "base64");
     if (
       chunk.id !== image.id ||
       chunk.mediaType !== image.mediaType ||
       chunk.byteLength !== image.byteLength ||
+      chunk.width !== image.width ||
+      chunk.height !== image.height ||
       chunk.offset !== offset ||
       bytes.length === 0 ||
       offset + bytes.length > image.byteLength ||
@@ -471,6 +500,7 @@ export async function readSessionImage(
       throw failure("ProtocolError", "Invalid session image chunk.");
     chunks.push(bytes);
     offset += bytes.length;
-    if (chunk.done) return Buffer.concat(chunks, offset);
+    if (chunk.done) return { image, bytes: Buffer.concat(chunks, offset) };
+    chunk = await client.call("session.image", { id, offset });
   }
 }

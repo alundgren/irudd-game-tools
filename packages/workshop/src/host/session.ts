@@ -4,6 +4,7 @@ import {
   SessionResponse,
   SessionUpdate,
   sessionAgentIdleMs,
+  sessionCaptureLongEdge,
   sessionPersonQuietMs,
   sessionRequestMs,
   sessionStepsBytes,
@@ -38,11 +39,18 @@ import { SessionError } from "./session-error.js";
 const historyLimit = 64;
 const activityLimit = 24;
 const agentActivityLimit = 8;
-const defaultWaitEvents: ReadonlyArray<SessionWaitKind> = ["steer", "takeover", "confirm", "act"];
+const defaultWaitEvents: ReadonlyArray<SessionWaitKind> = [
+  "steer",
+  "takeover",
+  "confirm",
+  "act",
+  "state",
+];
 const maxImageBytes = 16 * 1024 * 1024;
 const imageChunkBytes = 1024 * 1024;
 const imageLifetimeMs = 60_000;
 const pngHeader = Buffer.from("89504e470d0a1a0a", "hex");
+const windowHint = "Ask the person to open the workshop on this project.";
 
 const emptyView: SessionView = {
   stamp: null,
@@ -95,11 +103,16 @@ interface Pending {
   finish(result: SessionWindowReply["outcome"] | SessionError): void;
 }
 
-interface Waiter {
+interface WaitCriteria {
   readonly owner: string;
   readonly actor: Actor;
   readonly after: number;
   readonly kinds: ReadonlyArray<SessionWaitKind>;
+  readonly defaults: boolean;
+}
+
+interface Waiter extends WaitCriteria {
+  readonly id: string | undefined;
   finish(result: SessionEvent | SessionError | null): void;
 }
 
@@ -111,9 +124,18 @@ interface Image {
 }
 
 type Job =
-  | { readonly kind: "read"; readonly capture: boolean }
+  | {
+      readonly kind: "read";
+      readonly capture: boolean;
+      readonly captureLongEdge: typeof sessionCaptureLongEdge;
+    }
   | { readonly kind: "query"; readonly query: QueryRequest }
-  | { readonly kind: "act"; readonly actId: string; readonly act: ActRequest };
+  | {
+      readonly kind: "act";
+      readonly actId: string;
+      readonly act: ActRequest;
+      readonly captureLongEdge: typeof sessionCaptureLongEdge;
+    };
 
 type ApplyDocuments = (
   stamp: ActRequest["stamp"],
@@ -153,11 +175,14 @@ export class LiveSession {
   private readonly agents = new Map<string, Participant>();
   private readonly history = new Map<SessionWaitKind, SessionEvent[]>();
   private readonly evicted = new Map<SessionWaitKind, Map<string, number>>();
-  private readonly waiters = new Set<Waiter>();
+  private readonly waiters = new Map<string, Waiter>();
+  private readonly actOwners = new WeakMap<SessionEvent, string>();
+  private latestWaitState: SessionEvent | undefined;
   private readonly pending = new Map<string, Pending>();
   private readonly images = new Map<string, Image>();
   private activeAct: ActiveAct | undefined;
   private lastPersonInput: number | null = null;
+  private controlReadyTimer: ReturnType<typeof setTimeout> | undefined;
   private controlSince: number | null = null;
   private lastDriver: Actor | null = null;
   private stopped = false;
@@ -193,7 +218,7 @@ export class LiveSession {
     };
     this.resetWindow();
     this.currentWindow = registration;
-    const state = this.changed();
+    const state = this.changed(true);
     return {
       windowId: registration.id,
       state,
@@ -206,7 +231,7 @@ export class LiveSession {
   unregister(owner: string, windowId: string): boolean {
     if (this.currentWindow?.owner !== owner || this.currentWindow.id !== windowId) return false;
     this.resetWindow();
-    this.changed();
+    this.changed(true);
     return true;
   }
 
@@ -235,8 +260,7 @@ export class LiveSession {
     if (this.activeAct?.owner === owner) this.cancelAct(lostConnection());
     for (const pending of this.pending.values())
       if (pending.owner === owner) pending.finish(lostConnection());
-    for (const waiter of this.waiters) if (waiter.owner === owner) waiter.finish(lostConnection());
-    for (const [id, image] of this.images) if (image.owner === owner) this.images.delete(id);
+    this.waiters.get(owner)?.finish(lostConnection());
 
     if (this.currentWindow?.owner === owner) this.unregister(owner, this.currentWindow.id);
     const agent = this.agents.get(owner);
@@ -247,7 +271,7 @@ export class LiveSession {
   stop(): void {
     this.stopped = true;
     this.resetWindow();
-    for (const waiter of this.waiters) waiter.finish(lostConnection());
+    for (const waiter of this.waiters.values()) waiter.finish(lostConnection());
     for (const agent of this.agents.values()) clearTimeout(agent.idleTimer);
     this.agents.clear();
     this.history.clear();
@@ -310,12 +334,17 @@ export class LiveSession {
     owner: string,
     actor: Actor,
     input: ReadSessionRequest,
+    imageOwner: string,
   ): Promise<SessionMethodResults["session.read"]> {
     const window = this.currentWindow;
     if (!window) {
-      if (input.capture) this.requireWindow();
       this.touch(owner, "ready");
-      return { state: this.forActor(this.state(), actor), snapshot: null };
+      return {
+        state: this.forActor(this.state(), actor),
+        snapshot: null,
+        window: "closed",
+        hint: windowHint,
+      };
     }
     const previous = this.view;
     this.mark(owner, "looking");
@@ -323,6 +352,7 @@ export class LiveSession {
       const response = await this.request(window, owner, actor, {
         kind: "read",
         capture: input.capture ?? false,
+        captureLongEdge: sessionCaptureLongEdge,
       });
       if (window !== this.currentWindow) throw changedWindow();
       this.checkViewSize(response.view);
@@ -330,7 +360,7 @@ export class LiveSession {
       if (this.activeAct?.owner !== owner) this.touch(owner, "ready", focusPart(response.view));
       const image =
         input.capture && response.imagePng
-          ? this.keepImage(owner, this.imageBytes(response.imagePng))
+          ? this.keepImage(imageOwner, this.imageBytes(response.imagePng))
           : undefined;
       return {
         state: this.forActor(this.changed(), actor),
@@ -364,6 +394,7 @@ export class LiveSession {
     owner: string,
     actor: Actor,
     act: ActRequest,
+    imageOwner: string,
     apply: ApplyDocuments,
   ): Promise<ActResult> {
     const window = this.requireWindow();
@@ -380,7 +411,9 @@ export class LiveSession {
     if (this.view !== emptyView && !this.sameDocument(act.stamp))
       throw new SessionError(
         "SessionStale",
-        "The active document changed. Read the workshop again.",
+        act.stamp === null && this.view.stamp !== null
+          ? "A document is open. Pass state.stamp from your latest session_read."
+          : "The active document changed. Read the workshop again.",
         this.view.stamp,
       );
     const active: ActiveAct = {
@@ -408,6 +441,7 @@ export class LiveSession {
         kind: "act",
         actId: active.id,
         act,
+        captureLongEdge: sessionCaptureLongEdge,
       });
       this.progress(
         active,
@@ -429,15 +463,15 @@ export class LiveSession {
         active.confirmation = confirm;
         this.touch(owner, "waiting", active.targetPartId);
         this.changed();
-        this.emit({ kind: "confirm", confirm, status: "pending" });
+        this.emit({ kind: "confirm", confirm, status: "pending" }, active.owner);
         return {
           ...this.outcome(active, "waiting-for-person"),
           confirmId: confirm.id,
-          ...(bytes ? { image: this.keepImage(owner, bytes) } : {}),
+          ...(bytes ? { image: this.keepImage(imageOwner, bytes) } : {}),
         };
       }
       const applied = await this.applyAct(active);
-      const image = bytes && !active.canceled ? this.keepImage(owner, bytes) : undefined;
+      const image = bytes && !active.canceled ? this.keepImage(imageOwner, bytes) : undefined;
       return this.endAct(
         active,
         active.canceled ? "canceled" : "completed",
@@ -477,14 +511,18 @@ export class LiveSession {
     )
       throw new SessionError(
         "SessionCursorExpired",
-        "Read the workshop again to get a current cursor.",
+        "The cursor may be stale after a host restart. Call session_read for a current cursor.",
       );
+    this.waiters.get(owner)?.finish(null);
+    const criteria = { owner, actor, kinds, after: sequence, defaults: input.for === undefined };
     const event = kinds
-      .map((kind) =>
-        this.history
-          .get(kind)
-          ?.find((entry) => eventSequence(entry.cursor) > sequence && this.visible(entry, actor)),
-      )
+      .map((kind) => {
+        const history =
+          kind === "state" && criteria.defaults && this.latestWaitState
+            ? [this.latestWaitState]
+            : this.history.get(kind);
+        return history?.find((entry) => this.matchesWait(entry, criteria));
+      })
       .filter((entry) => entry !== undefined)
       .sort((a, b) => eventSequence(a.cursor) - eventSequence(b.cursor))[0];
     if (event || timeoutMs === 0)
@@ -492,17 +530,13 @@ export class LiveSession {
         cursor: event?.cursor ?? this.cursor(),
         event: event ? this.eventFor(event, actor) : null,
       });
-    if ([...this.waiters].some((waiter) => waiter.owner === owner))
-      throw new SessionError("SessionBusy", "This connection already has a session wait.");
     return new Promise((resolve, reject) => {
       const waiter: Waiter = {
-        owner,
-        actor,
-        after: sequence,
-        kinds,
+        ...criteria,
+        id: input.waitId,
         finish: (next) => {
           clearTimeout(timer);
-          this.waiters.delete(waiter);
+          this.waiters.delete(owner);
           if (next instanceof SessionError) reject(next);
           else
             resolve({
@@ -512,8 +546,28 @@ export class LiveSession {
         },
       };
       const timer = setTimeout(() => waiter.finish(null), timeoutMs);
-      this.waiters.add(waiter);
+      this.waiters.set(owner, waiter);
     });
+  }
+
+  cancelWait(owner: string, waitId: string): boolean {
+    const waiter = this.waiters.get(owner);
+    if (waiter?.id !== waitId) return false;
+    waiter.finish(null);
+    return true;
+  }
+
+  private matchesWait(event: SessionEvent, wait: WaitCriteria): boolean {
+    const kind = event.change.kind;
+    if (
+      wait.after >= eventSequence(event.cursor) ||
+      !wait.kinds.includes(kind) ||
+      !this.visible(event, wait.actor)
+    )
+      return false;
+    if (!wait.defaults) return true;
+    if (kind === "state") return event === this.latestWaitState;
+    return this.actOwners.get(event) !== wait.owner;
   }
 
   image(owner: string, id: string, offset: number): SessionMethodResults["session.image"] {
@@ -589,6 +643,8 @@ export class LiveSession {
         this.view.stamp,
       );
     if (active.requests.length) {
+      if (active.request.intent !== "draft")
+        throw new SessionError("Forbidden", 'Use intent "draft" to submit character edits.');
       this.touch(active.owner, "drafting", active.targetPartId);
       this.changed();
     }
@@ -667,12 +723,14 @@ export class LiveSession {
       cursor: this.nextCursor(),
       ...(image ? { image } : {}),
     };
-    this.publishEvent({
+    const event: SessionEvent = {
       t: "event",
       event: "session",
       cursor: result.cursor,
       change: { kind: "act", actor: active.actor, act: result },
-    });
+    };
+    this.actOwners.set(event, active.owner);
+    this.publishEvent(event);
     return result;
   }
 
@@ -740,11 +798,7 @@ export class LiveSession {
   }
 
   private requireWindow(): Registration {
-    if (!this.currentWindow)
-      throw new SessionError(
-        "WindowUnavailable",
-        "Ask the person to open the workshop on this project.",
-      );
+    if (!this.currentWindow) throw new SessionError("WindowUnavailable", windowHint);
     return this.currentWindow;
   }
 
@@ -754,6 +808,7 @@ export class LiveSession {
     this.activity = [];
     this.images.clear();
     this.lastPersonInput = null;
+    clearTimeout(this.controlReadyTimer);
     this.cancelAct(changedWindow());
     for (const pending of this.pending.values()) pending.finish(changedWindow());
   }
@@ -789,10 +844,22 @@ export class LiveSession {
     if (base64.length > Math.ceil(maxImageBytes / 3) * 4)
       throw new SessionError("InvalidArgument", "The viewport image exceeds 16 MiB.");
     const bytes = Buffer.from(base64, "base64");
-    if (bytes.length > maxImageBytes || !bytes.subarray(0, pngHeader.length).equals(pngHeader))
+    if (
+      bytes.length < 33 ||
+      bytes.length > maxImageBytes ||
+      !bytes.subarray(0, pngHeader.length).equals(pngHeader) ||
+      bytes.toString("ascii", 12, 16) !== "IHDR"
+    )
       throw new SessionError(
         "InvalidArgument",
         "The viewport image must be a PNG of at most 16 MiB.",
+      );
+    const width = bytes.readUInt32BE(16);
+    const height = bytes.readUInt32BE(20);
+    if (!width || !height || Math.max(width, height) > sessionCaptureLongEdge)
+      throw new SessionError(
+        "InvalidArgument",
+        `Keep the viewport PNG's long edge at or below ${sessionCaptureLongEdge} pixels.`,
       );
     return bytes;
   }
@@ -803,7 +870,13 @@ export class LiveSession {
       if (image.owner === owner || image.expires <= now) this.images.delete(id);
     const oldest = this.images.keys().next();
     if (this.images.size >= 4 && !oldest.done) this.images.delete(oldest.value);
-    const ref = { id: randomUUID(), mediaType: "image/png", byteLength: bytes.length } as const;
+    const ref = {
+      id: randomUUID(),
+      mediaType: "image/png",
+      byteLength: bytes.length,
+      width: bytes.readUInt32BE(16),
+      height: bytes.readUInt32BE(20),
+    } as const;
     this.images.set(ref.id, { ref, owner, bytes, expires: now + imageLifetimeMs });
     return ref;
   }
@@ -883,7 +956,7 @@ export class LiveSession {
       : null;
   }
 
-  private changed(): SessionState {
+  private changed(wakeWaiters = false): SessionState {
     const driver = this.driver();
     if (driver?.kind !== this.lastDriver?.kind || driver?.id !== this.lastDriver?.id) {
       this.lastDriver = driver;
@@ -891,7 +964,14 @@ export class LiveSession {
     }
     const cursor = this.nextCursor();
     const state = this.state();
-    this.publishEvent({ t: "event", event: "session", cursor, change: { kind: "state", state } });
+    const event: SessionEvent = {
+      t: "event",
+      event: "session",
+      cursor,
+      change: { kind: "state", state },
+    };
+    if (wakeWaiters) this.latestWaitState = event;
+    this.publishEvent(event);
     return state;
   }
 
@@ -931,8 +1011,10 @@ export class LiveSession {
     );
   }
 
-  private emit(change: SessionEvent["change"]): void {
-    this.publishEvent({ t: "event", event: "session", cursor: this.nextCursor(), change });
+  private emit(change: SessionEvent["change"], actOwner?: string): void {
+    const event: SessionEvent = { t: "event", event: "session", cursor: this.nextCursor(), change };
+    if (actOwner !== undefined) this.actOwners.set(event, actOwner);
+    this.publishEvent(event);
   }
 
   private publishEvent(event: SessionEvent): void {
@@ -951,13 +1033,8 @@ export class LiveSession {
         this.evicted.set(kind, evicted);
       }
     }
-    for (const waiter of this.waiters)
-      if (
-        waiter.after < eventSequence(event.cursor) &&
-        waiter.kinds.includes(kind) &&
-        this.visible(event, waiter.actor)
-      )
-        waiter.finish(event);
+    for (const waiter of this.waiters.values())
+      if (this.matchesWait(event, waiter)) waiter.finish(event);
     try {
       if (kind !== "act") this.currentWindow?.window.event(event);
     } catch {}
@@ -980,6 +1057,13 @@ export class LiveSession {
     this.view = view;
     if (personInput) {
       this.lastPersonInput = this.now();
+      clearTimeout(this.controlReadyTimer);
+      if (!isPerson) {
+        this.controlReadyTimer = setTimeout(() => {
+          if (this.currentWindow === window && !this.personCoolingDown()) this.changed(true);
+        }, sessionPersonQuietMs);
+        this.controlReadyTimer.unref();
+      }
       if (!wasDriving || this.activeAct?.phase === "driving") {
         this.record(window.actor, "takeover", "The person took control");
         this.emit({

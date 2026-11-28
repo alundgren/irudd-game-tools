@@ -1,8 +1,12 @@
-import { decodeWith, isJsonObject } from "@irudd/document";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { decodeWith } from "@irudd/document";
 import { actions } from "@irudd/workshop/actions";
 import { readSessionImage, waitForSession, type WorkshopClient } from "@irudd/workshop/client";
-import { methodParams, type SessionImage } from "@irudd/workshop/wire";
-import { Schema } from "effect";
+import { methodParams, sessionWaitMs, type SessionWaitRequest } from "@irudd/workshop/wire";
+import type { Schema } from "effect";
 import {
   actionVerb,
   exit,
@@ -10,7 +14,6 @@ import {
   list,
   parseJson,
   positional,
-  readJson,
   text,
   UsageError,
   withClient,
@@ -18,13 +21,55 @@ import {
   type Verb,
 } from "./commands.js";
 
+const captureFile = {
+  "capture-file": { type: "string", value: "png", help: "Write the capture to a new PNG file." },
+} as const;
+
 const subcommands = [
-  actions.sessionRead,
-  actions.sessionQuery,
-  actions.sessionAct,
-  actions.sessionWait,
-  actions.sessionImage,
-].map(actionVerb);
+  {
+    ...actionVerb(actions.sessionRead),
+    options: {
+      ...captureFile,
+      capture: { type: "boolean", help: "Capture the live viewport to a PNG file." },
+    },
+  },
+  { ...actionVerb(actions.sessionQuery), options: {} },
+  {
+    ...actionVerb(actions.sessionAct),
+    options: {
+      ...captureFile,
+      document: { type: "string", value: "id", help: "Use the document ID from the latest read." },
+      revision: {
+        type: "string",
+        value: "rev",
+        help: "Use the revision from the latest read to submit edits.",
+      },
+      intent: {
+        type: "string",
+        value: "look|point|draft",
+        help: "Use look for the camera and view, point for pins and pointing, or draft to submit edits.",
+      },
+      "new-draft": { type: "boolean", help: "Replace your pending draft." },
+    },
+  },
+  {
+    ...actionVerb(actions.sessionWait),
+    options: {
+      for: {
+        type: "string",
+        value: "kind",
+        multiple: true,
+        help: "Filter by event kind. Repeat for more.",
+      },
+      timeout: {
+        type: "string",
+        value: "seconds",
+        help: "Stop waiting after this many whole seconds and exit 2. The default is to wait for an event.",
+      },
+    },
+  },
+  { ...actionVerb(actions.sessionImage), options: captureFile },
+] as const;
 
 function checked<S extends Schema.Decoder<unknown>>(schema: S, input: unknown): S["Type"] {
   const result = decodeWith(schema, input);
@@ -33,57 +78,58 @@ function checked<S extends Schema.Decoder<unknown>>(schema: S, input: unknown): 
   return result.value;
 }
 
-async function inlineImage<T extends { readonly image?: SessionImage }>(
+async function saveImage(context: Context, client: WorkshopClient, id: string) {
+  const { image, bytes } = await readSessionImage(client, id);
+  const file = path.resolve(
+    text(context, "capture-file") ?? path.join(os.tmpdir(), `irudd-session-${randomUUID()}.png`),
+  );
+  fs.writeFileSync(file, bytes, { flag: "wx", mode: 0o600 });
+  return { ...image, path: file };
+}
+
+async function waitUntilEvent(
   client: WorkshopClient,
-  result: T,
+  input: SessionWaitRequest,
+  timeout: string | undefined,
 ) {
-  if (!result.image) return result;
-  const bytes = await readSessionImage(client, result.image);
-  return { ...result, image: { ...result.image, base64: bytes.toString("base64") } };
+  const deadline =
+    timeout === undefined ? Infinity : performance.now() + 1000 * integer(timeout, "--timeout");
+  if (timeout !== undefined && !Number.isSafeInteger(Math.floor(deadline)))
+    throw new UsageError("--timeout is too large.");
+  let after = input.after;
+  for (;;) {
+    const timeoutMs = Math.min(sessionWaitMs, Math.max(0, Math.ceil(deadline - performance.now())));
+    const result = await waitForSession(client, { ...input, after, timeoutMs });
+    if (result.event || performance.now() >= deadline) return result;
+    after = result.cursor;
+  }
 }
 
-function savedImage(context: Context) {
-  const { id, offset } = checked(methodParams["session.image"], {
-    id: positional(context, 1, "capture-id"),
-    offset: integer(text(context, "offset") ?? "0", "--offset"),
-  });
-  const from = text(context, "from");
-  if (from === undefined)
-    throw new UsageError("Use --from <file> with saved session read or act JSON.");
-  const saved = readJson(from, "session result");
-  const image = isJsonObject(saved) ? saved["image"] : undefined;
-  if (
-    !isJsonObject(image) ||
-    image["id"] !== id ||
-    image["mediaType"] !== "image/png" ||
-    typeof image["base64"] !== "string"
-  )
-    throw new UsageError(`No PNG capture ${id} in ${from}.`);
-  const bytes = Buffer.from(image["base64"], "base64");
-  if (bytes.length !== image["byteLength"])
-    throw new UsageError(`Incomplete PNG capture in ${from}.`);
-  if (offset >= bytes.length) throw new UsageError("The offset is outside the viewport image.");
-  return {
-    id,
-    offset,
-    mediaType: "image/png",
-    byteLength: bytes.length,
-    base64: bytes.toString("base64", offset),
-    done: true,
-  };
-}
-
-async function runSession(context: Context, command: string, client: WorkshopClient) {
+async function runSession(
+  context: Context,
+  command: string,
+  client: WorkshopClient,
+): Promise<number> {
+  const output = (value: unknown) => context.out(JSON.stringify(value));
   switch (command) {
-    case "read":
-      return inlineImage(
-        client,
-        await client.call("session.read", { capture: context.options["capture"] === true }),
-      );
-    case "query":
-      return client.call("session.query", {
-        query: parseJson(positional(context, 1, "query-json"), "Query"),
+    case "read": {
+      const result = await client.call("session.read", {
+        capture: context.options["capture"] === true || text(context, "capture-file") !== undefined,
       });
+      output(
+        result.image
+          ? { ...result, image: await saveImage(context, client, result.image.id) }
+          : result,
+      );
+      return exit.ok;
+    }
+    case "query":
+      output(
+        await client.call("session.query", {
+          query: parseJson(positional(context, 1, "query-json"), "Query"),
+        }),
+      );
+      return exit.ok;
     case "act": {
       const documentId = text(context, "document");
       const revision = text(context, "revision");
@@ -103,19 +149,31 @@ async function runSession(context: Context, command: string, client: WorkshopCli
         newDraft: context.options["new-draft"] === true,
         ...(intent === undefined ? {} : { intent }),
       });
-      return inlineImage(client, await client.call("session.act", input));
+      const result = await client.call("session.act", input);
+      output(
+        result.image
+          ? { ...result, image: await saveImage(context, client, result.image.id) }
+          : result,
+      );
+      return exit.ok;
     }
     case "wait": {
       const kinds = list(context, "for");
-      const timeout = text(context, "timeout-ms");
-      return waitForSession(
-        client,
-        checked(methodParams["session.wait"], {
-          after: positional(context, 1, "cursor"),
-          ...(kinds.length ? { for: kinds } : {}),
-          ...(timeout === undefined ? {} : { timeoutMs: integer(timeout, "--timeout-ms") }),
-        }),
-      );
+      const input = checked(methodParams["session.wait"], {
+        after: positional(context, 1, "cursor"),
+        ...(kinds.length ? { for: kinds } : {}),
+      });
+      const result = await waitUntilEvent(client, input, text(context, "timeout"));
+      output(result);
+      return result.event ? exit.ok : exit.usage;
+    }
+    case "image": {
+      const { id } = checked(methodParams["session.image"], {
+        id: positional(context, 1, "capture-id"),
+        offset: 0,
+      });
+      output(await saveImage(context, client, id));
+      return exit.ok;
     }
     default:
       throw new UsageError(`Unknown session command ${command}.`);
@@ -127,52 +185,16 @@ export const sessionVerb: Verb = {
   args: "<read|query|act|wait|image>",
   summary: "Read, act or wait in the live workshop",
   subcommands,
-  details:
-    "Session commands print JSON. Save read or act output to use its captured PNG with session image.",
-  options: {
-    capture: {
-      type: "boolean",
-      help: "Include the live viewport PNG as base64 with session read.",
-    },
-    document: { type: "string", value: "id", help: "Set the document ID for session act." },
-    revision: { type: "string", value: "rev", help: "Set the document revision for session act." },
-    intent: { type: "string", value: "look|point|draft", help: "Set the intent for session act." },
-    "new-draft": { type: "boolean", help: "Replace your pending draft with session act." },
-    for: {
-      type: "string",
-      value: "kind",
-      multiple: true,
-      help: "Filter session wait by event kind (state, steer, takeover, confirm or act). Repeat for more.",
-    },
-    "timeout-ms": {
-      type: "string",
-      value: "ms",
-      help: "Set the session wait timeout in milliseconds (default and maximum 50000).",
-    },
-    from: {
-      type: "string",
-      value: "file",
-      help: "Read the capture from saved JSON with session image.",
-    },
-    offset: {
-      type: "string",
-      value: "bytes",
-      help: "Start reading the capture at this byte offset (default 0).",
-    },
-  },
+  options: Object.fromEntries(subcommands.flatMap(({ options }) => Object.entries(options))),
   async run(context) {
     const command = positional(context, 0, "session command");
     const action = subcommands.find((entry) => entry.name === `session ${command}`);
     if (!action) throw new UsageError(`Unknown session command ${command}.`);
     if (context.positionals.length > (action.args ? 2 : 1))
       throw new UsageError(`Too many arguments for ${action.name}.`);
-    if (command === "image") {
-      context.out(JSON.stringify(savedImage(context), null, 2));
-      return exit.ok;
-    }
-    return withClient(context, async (client) => {
-      context.out(JSON.stringify(await runSession(context, command, client), null, 2));
-      return exit.ok;
-    });
+    for (const key of Object.keys(sessionVerb.options))
+      if (context.options[key] !== undefined && !Object.hasOwn(action.options, key))
+        throw new UsageError(`--${key} is unavailable for ${action.name}.`);
+    return withClient(context, (client) => runSession(context, command, client));
   },
 };

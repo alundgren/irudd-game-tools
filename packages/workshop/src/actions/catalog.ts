@@ -234,7 +234,7 @@ export const actions = {
     mcp: true,
     cliArgs: "<doc-id> <proposal-id>",
     title: "Propose a change",
-    description: `Draft changes against a document revision. The review shows whether an older base can rebase onto the head. ${proposalChoice}`,
+    description: `Draft changes against a document revision. For live window edits, use session_act with intent draft. The review shows whether an older base can rebase onto the head. ${proposalChoice}`,
     cliDescription:
       "Draft a proposal for review. Provide document operations with --op or --ops-file.",
     input: Schema.Struct({ ...proposalFields, ...proposalContent }),
@@ -571,7 +571,7 @@ export const actions = {
     cliArgs: "",
     title: "Read the live session",
     description:
-      "Read the workshop's session state and live controls, with an optional viewport image.",
+      "Read live controls and the session cursor, optionally with a viewport PNG. In a live collaboration, call session_wait when ready for the person's next instruction.",
     input: methodParams["session.read"].mapFields(({ capture }) => ({
       capture: capture.annotateKey({ description: "Include a PNG of the live viewport." }),
     })),
@@ -602,7 +602,7 @@ export const actions = {
     cliArgs: "<steps-json>",
     title: "Act in the live session",
     description:
-      "Run ordered UI steps against the workshop's current document stamp. Use the live snapshot for control names, actions and arguments. Character edits become proposals unless direct edits are allowed.",
+      "Run UI steps from the live snapshot. Use the current document ID. Revision is checked when edits are submitted. After acting, call session_wait with the returned cursor.",
     input: methodParams["session.act"].mapFields(({ stamp, steps, newDraft, intent }) => ({
       stamp: stamp.annotate({
         description:
@@ -610,10 +610,13 @@ export const actions = {
       }),
       steps: steps.annotateKey({
         description:
-          "An array of ui-sdk steps. Each step has a ref and action, and can include an args array. Get the refs and actions from the live snapshot.",
+          "ui-sdk steps with ref, action and optional args. Get refs and actions from the live snapshot.",
       }),
       newDraft: newDraft.annotateKey({ description: "Replace your pending draft with this one." }),
-      intent: intent.annotateKey({ description: "How you intend to use the live controls." }),
+      intent: intent.annotateKey({
+        description:
+          "look for camera and view only, point for pins and pointing, draft to create or update your proposal.",
+      }),
     })),
     permission: "session-act",
   },
@@ -626,13 +629,14 @@ export const actions = {
     cliArgs: "<cursor>",
     title: "Wait for a session event",
     description:
-      "Wait up to 50 seconds for a live session event after the given cursor. The result includes the next cursor even on timeout. Codex wakes only while it is waiting inside a tool call.",
+      "Use this after reading an open workshop or finishing an action when you would otherwise wait in chat. Wait up to 50 seconds after the cursor from your latest result. On timeout, use the returned cursor and wait again. Codex wakes only while waiting inside a tool call.",
     cliDescription:
-      "Wait up to 50 seconds for a workshop event, starting after the cursor from session read or wait. Prints the result and exits. In Claude Code, run this command in the background to listen between turns.",
+      "Wait for an event after the cursor from your latest result. Run in the background in Claude Code. Prints the event and exits 0, or returns a cursor and exits 2 at the optional timeout.",
     input: methodParams["session.wait"].mapFields(({ after, for: kinds, timeoutMs }) => ({
-      after: after.annotate({ description: "Opaque cursor from session_read or session_wait." }),
+      after: after.annotate({ description: "Opaque cursor from your latest session result." }),
       for: kinds.annotateKey({
-        description: "Event kinds to wait for. Defaults to steer, takeover, confirm and act.",
+        description:
+          "Optional filter. Defaults include steering, takeover, confirmation, window changes and acts from other connections.",
       }),
       timeoutMs: timeoutMs.annotateKey({ description: "Milliseconds to wait, up to 50000." }),
     })),
@@ -643,11 +647,9 @@ export const actions = {
     cli: "session image",
     cliAudience: "agent",
     summary: "Read a live viewport image.",
-    mcp: true,
-    cliArgs: "<capture-id> --from <file>",
+    cliArgs: "<capture-id>",
     title: "Read a session image",
-    description: "Fetch a live viewport image by its capture ID and byte offset.",
-    cliDescription: "Read PNG bytes by capture ID from saved session read or act JSON.",
+    description: "Fetch a live viewport PNG by capture ID and save it to a file.",
     input: methodParams["session.image"].mapFields(({ id, offset }) => ({
       id: id.annotate({ description: "Capture ID returned by session_read or session_act." }),
       offset: offset.annotate({ description: "Byte offset within the PNG, starting at zero." }),
