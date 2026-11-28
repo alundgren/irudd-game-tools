@@ -25,7 +25,11 @@ export async function verifyMotion(
   mkdirSync(directory, { recursive: true });
   const gpu = await hardwareRenderer(page);
   const originalDocument = await page.inputValue("#document");
-  const originalStatus = await page.textContent("#status-right");
+  const originalRevision = /revision (\d+)\b/.exec(
+    (await page.textContent("#status-right")) ?? "",
+  )?.[1];
+  const originalStage = await page.locator(".shell-stage-rail [aria-selected=true]").textContent();
+  assert.ok(originalRevision);
   const control = (name: string) => page.getByLabel(name, { exact: true });
   const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
   const rows: { name: string; image: string }[] = [];
@@ -39,10 +43,10 @@ export async function verifyMotion(
     assert.ok(rect);
     await input.focus();
     await input.press("Home");
-    const min = Number(await input.getAttribute("aria-valuemin"));
-    const max = Number(await input.getAttribute("aria-valuemax"));
+    const min = Number(await input.getAttribute("min"));
+    const max = Number(await input.getAttribute("max"));
     if (value === max) return input.press("End");
-    const track = input.locator("..").locator('[data-slot="slider-track"]');
+    const track = page.locator('[data-slot="slider-track"]').filter({ has: input });
     const box = await track.boundingBox();
     assert.ok(box);
     await page.mouse.click(
@@ -99,7 +103,9 @@ export async function verifyMotion(
       await page
         .waitForFunction(
           (time) => {
-            const slider = document.querySelector('.core-transport [data-slot="slider-thumb"]');
+            const slider = document.querySelector(
+              '.core-transport [data-slot="slider-thumb-input"]',
+            );
             const current =
               slider instanceof HTMLInputElement
                 ? slider.valueAsNumber
@@ -109,9 +115,8 @@ export async function verifyMotion(
           target,
           { timeout: 8_000 },
         )
-        .catch(async (error: unknown) => {
-          const state = await page.locator(".core-transport").evaluate((node) => node.innerHTML);
-          throw new Error(`${motion} never reached ${target}: ${state}`, { cause: error });
+        .catch((error: unknown) => {
+          throw new Error(`${motion} never reached ${target}.`, { cause: error });
         });
       await pause();
       const png = await shot(who + "-" + motion + "-" + Math.round(target * 100));
@@ -120,9 +125,7 @@ export async function verifyMotion(
       last = png;
     }
     await slider("Clip time", 0.25);
-    const time = Number(
-      await page.getByRole("slider", { name: "Clip time" }).getAttribute("aria-valuenow"),
-    );
+    const time = Number(await page.getByRole("slider", { name: "Clip time" }).inputValue());
     assert.ok(Math.abs(time - 0.25) < 0.03);
     assert.equal(await page.getByRole("button", { name: "Play motion", exact: true }).count(), 1);
   }
@@ -130,7 +133,8 @@ export async function verifyMotion(
     await tab(page, "Motion");
     await choose(page, "Pose or clip", /^(Standing|Rest)$/);
     await tab(page, "Pose");
-    await choose(page, "Joint", match);
+    await page.getByRole("combobox", { name: "Joint", exact: true }).click();
+    await page.getByRole("option", { name: match }).first().click();
     await control("Joint step (degrees or metres)").fill("35");
     const before = await viewportScreenshot(page);
     await click("Increase joint");
@@ -208,8 +212,15 @@ export async function verifyMotion(
   await contactSheet(page, directory, rows);
   await page.selectOption("#document", originalDocument);
   await page.waitForFunction(
-    (status) => document.querySelector("#status-right")?.textContent === status,
-    originalStatus,
+    ({ id, revision }) =>
+      document.querySelector<HTMLSelectElement>("#document")?.value === id &&
+      new RegExp(`revision ${revision}\\b`).test(
+        document.querySelector("#status-right")?.textContent ?? "",
+      ) &&
+      !document.querySelector("#viewport")?.hasAttribute("inert"),
+    { id: originalDocument, revision: originalRevision },
   );
+  const stage = originalStage?.replace(/^\s*0[1-5]\s*/, "").trim();
+  if (stage) await tab(page, stage);
   return gpu;
 }

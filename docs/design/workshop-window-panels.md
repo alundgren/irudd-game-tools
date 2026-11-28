@@ -3,8 +3,8 @@
 Register panel content with `workshopPanels.register(entries)` from the module that owns it. Use `useWorkshopPanels(registry, entries)` for content whose lifetime follows a mounted component. Pass a stable array. The registration returns cleanup for the entries it accepted.
 
 - A slot entry supplies `id`, `slot` and `component`. The slots are `launchpad`, `viewToolbar`, `viewportOverlay`, `toolRail`, `tool`, `outliner`, `transport`, `draft`, `timeline`, `chat`, `presenceMenu` and `characterMenu`.
-- An inspector section supplies `id`, `tab`, `title`, `tier` and `component`. Optional `partKinds` matches selected shapes. Tier-three sections open by default in the stages listed in `defaultOpen`. **All** shows the sections from the active stage's tabs. Keep state that must survive a tab change above the section.
-- Use `useWorkshopWindow()` to read the document, selection, stage, session and registries. A duplicate ID is diagnosed and the original entry stays registered.
+- An inspector section supplies `id`, `tab`, `title`, `tier` and `component`. Optional `partKinds` matches selected shapes and `visible(state)` restricts a section to the state it supports. Tier-three sections open by default in the stages listed in `defaultOpen`. **All** shows the sections from the active stage's tabs. Keep state that must survive a tab change above the section.
+- Import `useWorkshopWindow()` from `workshop-context.ts` to read the document, selection, stage, session and registries. A duplicate ID is diagnosed and the original entry stays registered.
 
 ## Commands and deck moves
 
@@ -105,3 +105,8 @@ pnpm --filter @irudd/desktop qa:character --executable $packagedExecutable --onl
 ```
 
 The UI suite covers session attribution without starting Electron. The packaged checks use the real host, deterministic starters, hardware WebGL and pointer or keyboard gestures. The character gate captures the composited canvas with the surrounding controls hidden for the duration of each capture. Use it for model changes such as dragging a spine point, growing plates, applying a material or saving a pose, where a component test cannot validate the resulting geometry.
+
+
+The pointer transform callback keeps the trusted pointer-up event until Three.js reports that the drag ended. Clearing it in a microtask could remove the event between the capture and target listeners. The base gate checks that a pointer drag creates one revision and that a competing revision cancels an active drag.
+
+The Windows verification used ANGLE with the RTX 5070 Ti. A fresh desktop package took 54.27 seconds with other local checks running. Reusing that package, the base gate took 32.69 seconds, the four selected character checks took 171.99 seconds, the visible shell gate took 48.96 seconds, the hidden shell gate took 155.61 seconds and the viewport gate took 41.17 seconds. The visible design-system fixture took 5.54 seconds and the jsdom UI suite took 16.28 seconds without Electron and 10.55 seconds on a warm rerun. Timings come from isolated profiles and projects. Graphics and type checks also ran concurrently on this machine.

@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { createAgent } from "@ui-sdk/react/agent";
-import { CharacterDocument, createRegistry, familyFeatures } from "@irudd/document";
+import { CharacterDocument, Command, createRegistry, familyFeatures } from "@irudd/document";
 import { MotionPreview } from "@irudd/character";
 import { EditorViewport } from "../../src/renderer/viewport.js";
 import { createCoreChoices } from "../../src/renderer/panels/core-choices.js";
@@ -919,6 +919,10 @@ async function coreFixture(doc: CharacterDocument, viewport = viewportFixture())
         JSON.stringify(response.outcome.value.result),
       ).toBe(1);
       expect(response.outcome.value.requests).toHaveLength(requests);
+      for (const request of response.outcome.value.requests) {
+        const command = decodeWith(Command, request.command);
+        expect(command.ok, JSON.stringify(command)).toBe(true);
+      }
     });
     await waitFor(() => expect(store.read().control).toBe("idle"));
     expect(harness.humanCommit).not.toHaveBeenCalled();
@@ -971,9 +975,11 @@ test("Start and Part controls are named and return draft requests for character 
     nudge.unmount();
 
     core.render(<PartTransform />);
-    await core.drive("Position X", "setValue", [0.15]);
-    await core.drive("Turn Y", "setValue", [30]);
-    await core.drive("Size Z", "setValue", [0.22]);
+    for (const axis of ["X", "Y", "Z"]) {
+      await core.drive(`Position ${axis}`, "setValue", [0.15]);
+      await core.drive(`Turn ${axis}`, "setValue", [30]);
+      await core.drive(`Size ${axis}`, "setValue", [0.22]);
+    }
     await core.drive("Part colour", "setValue", ["#223344"]);
     await core.drive("Apply transform", "press", undefined, 1);
   } finally {
@@ -989,10 +995,17 @@ test("surface materials and markings on a figure draft through the bridge", asyn
     await core.drive("Material and roles", "setOpen", [true]);
     await core.drive("Part colour", "setValue", ["#416c81"]);
     await core.drive("Surface finish", "setValue", ["metal"]);
+    await core.drive("Clothing region", "setValue", ["accessory"]);
+    await core.drive("Movement role", "setValue", ["head"]);
     await core.drive("Apply material", "press", undefined, 1);
     await core.drive("Surface markings", "setOpen", [true]);
     await core.drive("Marking pattern", "setValue", ["Rosettes"]);
+    await core.drive("Marking colour", "setValue", ["#822f4c"]);
+    await core.drive("Mark spacing", "setValue", [0.3]);
+    await core.drive("Coverage", "setValue", [0.7]);
+    await core.drive("Mark angle", "setValue", [30]);
     await core.drive("Apply markings", "press", undefined, 1);
+    await core.drive("Redraw markings", "press", undefined, 1);
     await core.drive("Clear markings", "press", undefined, 1);
   } finally {
     core.session.dispose();

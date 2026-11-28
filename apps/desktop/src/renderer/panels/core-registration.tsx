@@ -1,8 +1,9 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { creatureScopes, generatedCreature } from "@irudd/character/creature";
 import { humanAdultId, lookDirections } from "@irudd/character/human";
-import { changePlateTip } from "@irudd/character";
-import { figurePlateSite } from "@irudd/document";
+import { changePlateTip, viewPart } from "@irudd/character";
+import { figurePlateSite, figureSweep } from "@irudd/document";
+import type { WindowState } from "../window-state.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { useWorkshopCommands } from "../commands.js";
 import { useWorkshopPanels, type PanelRegistration } from "../panel-registry.js";
@@ -104,12 +105,26 @@ function LookDirection() {
   );
 }
 
+const selectedPart = (state: WindowState) =>
+  state.document?.parts.find(({ id }) => id === state.selection);
+const hasSelection = (state: WindowState) => !!selectedPart(state);
+const adult = (state: WindowState) => state.document?.generation?.generator === humanAdultId;
+const refine = (state: WindowState) => state.stage === "refine";
+const test = (state: WindowState) => state.stage === "test";
+
 const panels: readonly PanelRegistration[] = [
   { id: "core-launchpad", slot: "launchpad", component: Launchpad },
   { id: "core-outliner", slot: "outliner", component: Outliner },
   { id: "core-tool", slot: "tool", component: ToolOptions },
   { id: "core-transport", slot: "transport", component: MotionTransport },
-  { id: "core-shuffle", tab: "body", title: "Shuffle", tier: 2, component: DraftDrawOptions },
+  {
+    id: "core-shuffle",
+    visible: (state) => !!state.document && !!generatedCreature(state.document),
+    tab: "body",
+    title: "Shuffle",
+    tier: 2,
+    component: DraftDrawOptions,
+  },
   {
     id: "core-scale",
     tab: "scale",
@@ -117,12 +132,34 @@ const panels: readonly PanelRegistration[] = [
     tier: 2,
     component: () => <ShapeSection name="World scale" />,
   },
-  { id: "core-identity", tab: "part", title: "Part", tier: 2, component: PartIdentity },
-  { id: "part-transform", tab: "part", title: "Transform", tier: 3, component: PartTransform },
-  { id: "part-nudge-fields", tab: "part", title: "Nudge", tier: 3, component: PartNudge },
+  {
+    id: "core-identity",
+    visible: hasSelection,
+    tab: "part",
+    title: "Part",
+    tier: 2,
+    component: PartIdentity,
+  },
+  {
+    id: "part-transform",
+    visible: hasSelection,
+    tab: "part",
+    title: "Transform",
+    tier: 3,
+    component: PartTransform,
+  },
+  {
+    id: "part-nudge-fields",
+    visible: hasSelection,
+    tab: "part",
+    title: "Nudge",
+    tier: 3,
+    component: PartNudge,
+  },
   { id: "part-build", tab: "part", title: "Build parts", tier: 3, component: PartBuild },
   {
     id: "part-graft",
+    visible: hasSelection,
     tab: "part",
     title: "Graft",
     tier: 3,
@@ -137,6 +174,10 @@ const panels: readonly PanelRegistration[] = [
   },
   {
     id: "part-plates",
+    visible: (state) => {
+      const part = selectedPart(state);
+      return !!part && !!(figurePlateSite.read(part.features) || figureSweep.read(part.features));
+    },
     tab: "part",
     title: "Spine plates",
     tier: 3,
@@ -144,6 +185,18 @@ const panels: readonly PanelRegistration[] = [
   },
   {
     id: "part-fit",
+    visible: (state) => {
+      const part = selectedPart(state);
+      if (!part) return false;
+      const built = viewPart(part);
+      return !!(
+        built.hand ||
+        built.piece?.piece === "head" ||
+        built.anatomy === "face" ||
+        (built.sweep && built.wear.role === "hand") ||
+        (part.parent && (built.cage || built.sweep || built.scute))
+      );
+    },
     tab: "part",
     title: "Fitted details",
     tier: 3,
@@ -158,6 +211,7 @@ const panels: readonly PanelRegistration[] = [
   },
   {
     id: "core-face-detail",
+    visible: refine,
     tab: "face",
     title: "Face details",
     tier: 2,
@@ -171,14 +225,29 @@ const panels: readonly PanelRegistration[] = [
     component: () => <SurfacePanel group="hair" />,
   },
   { id: "core-trace", tab: "refs", title: "Trace", tier: 3, component: TraceTools },
-  { id: "core-look-direction", tab: "wear", title: "New look", tier: 2, component: LookDirection },
+  {
+    id: "core-look-direction",
+    visible: adult,
+    tab: "wear",
+    title: "New look",
+    tier: 2,
+    component: LookDirection,
+  },
   { id: "core-clips", tab: "motion", title: "Clips", tier: 2, component: MotionClips },
   { id: "core-joints", tab: "pose", title: "Joint and guide", tier: 2, component: PoseJoints },
   { id: "core-save-pose", tab: "pose", title: "Save named pose", tier: 3, component: SavePose },
   { id: "core-arms", tab: "pose", title: "Arms", tier: 3, component: PoseArms },
-  { id: "core-posture", tab: "pose", title: "Posture", tier: 3, component: PostureFields },
+  {
+    id: "core-posture",
+    visible: adult,
+    tab: "pose",
+    title: "Posture",
+    tier: 3,
+    component: PostureFields,
+  },
   {
     id: "core-motion-face",
+    visible: test,
     tab: "face",
     title: "Expressions and gaze",
     tier: 2,

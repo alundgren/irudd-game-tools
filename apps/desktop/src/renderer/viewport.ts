@@ -297,15 +297,14 @@ export class EditorViewport {
     canvas.addEventListener(
       "pointerup",
       (event) => {
-        releaseEvent = event;
-        queueMicrotask(() => {
-          releaseEvent = undefined;
-        });
+        if (this.gizmo.dragging) releaseEvent = event;
       },
       true,
     );
     this.gizmo.addEventListener("dragging-changed", (event) => {
       const dragging = event.value === true;
+      const released = releaseEvent;
+      releaseEvent = undefined;
       this.orbit.enabled = !dragging;
       if (this.motion) {
         this.motion.playing = false;
@@ -316,7 +315,7 @@ export class EditorViewport {
         return;
       }
       if (dragging) this.beginDrag();
-      else this.endDrag(releaseEvent);
+      else this.endDrag(released);
     });
     this.scene.add(this.gizmo.getHelper());
 

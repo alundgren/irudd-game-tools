@@ -1,4 +1,3 @@
-import { viewportScreenshot } from "./display-check.js";
 import { openExample, selectPart, section, press } from "./core-controls.js";
 import assert from "node:assert/strict";
 import {
@@ -408,10 +407,11 @@ try {
     await page.getByRole("button", { name, exact: true }).click();
   };
   const xArrow = async () => {
+    const canvas = () => page.locator("#viewport canvas").screenshot({ scale: "device" });
     await pickTransform("Select");
-    const before = await viewportScreenshot(page);
+    const before = await canvas();
     await pickTransform("Move");
-    const after = await viewportScreenshot(page);
+    const after = await canvas();
     const handle = await page.evaluate(
       async ([baseline, transform]) => {
         const canvas = document.querySelector("#viewport canvas");
@@ -489,7 +489,7 @@ try {
     );
     for (const sample of handle.samples) {
       await page.mouse.move(sample.x, sample.y);
-      const hovered = await viewportScreenshot(page);
+      const hovered = await canvas();
       const highlighted = await page.evaluate(
         async ({ data, pixels }) => {
           const bytes = Uint8Array.from(atob(data), (byte) => byte.charCodeAt(0));

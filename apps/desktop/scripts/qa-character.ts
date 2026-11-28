@@ -1,4 +1,5 @@
 import {
+  choose,
   createHuman,
   filesMenu,
   openExample,
@@ -523,11 +524,10 @@ try {
           await waitRevision(page, study.revision);
           const humanPose = study.file.endsWith("Human motion.irudd-character");
           if (humanPose || study.file.endsWith("Creature motion.irudd-character")) {
-            const panel = page.locator("#motion-editor");
-            await panel.locator("summary").click();
+            await tab(page, "Test");
             const name = poseClipName(humanPose ? "Raised shoulder" : "Folded wing");
-            await panel.getByLabel("Pose or clip").selectOption(name);
-            await panel.locator("summary").click();
+            await choose(page, "Pose or clip", name);
+            await tab(page, "Export");
             await page.selectOption("#export-preset", "clay");
             await page.click("#export");
             await page.waitForSelector("#library:not([hidden]) .entries li.selected", {

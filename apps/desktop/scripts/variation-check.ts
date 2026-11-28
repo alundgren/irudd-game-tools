@@ -1,3 +1,4 @@
+import { press, section, selectPart, tab } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -30,16 +31,20 @@ export async function verifyVariation(
 ) {
   mkdirSync(out, { recursive: true });
   console.log("Variation GPU", await hardwareRenderer(page));
-  await page.click('#outliner [data-part="p-body"]');
-  const props = page.locator("#properties");
-  const reroll = props.getByRole("button", { name: "Small reroll" });
+  await tab(page, "Refine");
+  await selectPart(page, "p-body");
+  await section(page, "Nudge");
+  const nudge = page.locator("#part-nudge-fields");
+  const reroll = nudge.getByRole("button", { name: "Small reroll" });
+  const amount = nudge.getByLabel("Nudge amount", { exact: true });
   await reroll.click();
-  assert.match(await props.locator("output").innerText(), /[+-]\d+%/);
-  await props.getByRole("button", { name: "Reset", exact: true }).click();
-  assert.equal(await props.locator("output").count(), 0);
+  const rolled = Math.abs(Number(await amount.inputValue()));
+  assert.ok(rolled >= 3 && rolled <= 12);
+  await nudge.getByRole("button", { name: "Reset nudge", exact: true }).click();
+  assert.equal(await amount.inputValue(), "10");
   const before = await agent.call("inspect", { documentId });
   await reroll.click();
-  await props.getByRole("button", { name: "Apply nudge" }).click();
+  await nudge.getByRole("button", { name: "Apply nudge" }).click();
   await page.waitForFunction(
     (n) => document.querySelector("#status-right")?.textContent?.includes("revision " + n + " ·"),
     before.revision + 1,
@@ -50,6 +55,9 @@ export async function verifyVariation(
     after.document?.parts.find((p) => p.id === "p-body")?.size,
     before.document?.parts.find((p) => p.id === "p-body")?.size,
   );
+  await press(page, "Keep shape");
+  await tab(page, "Draft");
+  await tab(page, "Variation");
   await page.click("#variation summary");
   await page.fill("#variation-decks", "mood = calm | wary | fierce\nfabric = silk | wool");
   await page.selectOption("#variation-strength", "radical");
@@ -85,7 +93,6 @@ export async function verifyVariation(
   await page.click("#variation-replay");
   assert.deepEqual(await rows.allInnerTexts(), expected);
   assert.ok(await rows.first().locator("input").isChecked());
-  await page.check("#variation-protect");
   await page.selectOption("#variation-reference-role", "Body silhouette");
   const picture = await viewportScreenshot(page);
   await page
@@ -130,7 +137,8 @@ export async function verifyVariation(
   await page.click("#steering button:has-text('Send to qa-agent')");
   const request = await briefFor("Try the steering direction");
   await page.getByRole("button", { name: "Close chat" }).click();
-  await page.uncheck("#variation-protect");
+  await press(page, "Keep shape");
+  await tab(page, "All");
   await agent.call("inbox.ack", { messageId: request.messageId });
   const requestId = "qa-steering-protected-part";
   const changed = await agent.call("apply", {

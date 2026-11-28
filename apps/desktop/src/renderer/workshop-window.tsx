@@ -863,6 +863,7 @@ function Inspector({
     (item) =>
       "tab" in item &&
       available.includes(item.tab) &&
+      (item.visible?.(state) ?? true) &&
       (!item.partKinds || (part && item.partKinds.includes(part.shape))),
   );
   return (

@@ -129,7 +129,7 @@ async function captureAtTwoX(page: Page, agent: WorkshopClient) {
   const result = await agent.call("session.read", { capture: true });
   const image = result.image;
   assert.ok(image);
-  assert.equal(image.overlays, "included");
+  assert.equal(image.overlays, visible ? "included" : "scene-only", JSON.stringify(image));
   const scale = sessionCaptureLongEdge / Math.max(width, height);
   assert.ok(Math.abs(image.width - Math.round(width * scale)) <= 1);
   assert.ok(Math.abs(image.height - Math.round(height * scale)) <= 1);
