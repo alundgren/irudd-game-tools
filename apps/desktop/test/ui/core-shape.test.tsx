@@ -7,33 +7,107 @@ import {
   figurePlateSite,
   figurePlateField,
   humanCorrections,
+  requireDeclaredFeatures,
 } from "@irudd/document";
-import { buildCharacter, clayMaterials } from "@irudd/character";
+import { buildCharacter, clayMaterials, cutGarment } from "@irudd/character";
+import { Blob as NodeBlob } from "node:buffer";
 import { workshop } from "../../src/renderer/bridge.js";
 import { TraceTools } from "../../src/renderer/panels/trace-workbench.js";
 import assert from "node:assert/strict";
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vite-plus/test";
 import { Matrix4 } from "three";
 import { character, viewportFixture, coreFixture } from "./core-fixture.js";
 
-test("Trace names each region technique and its contextual agent fields", async () => {
+vi.mock(import("../../src/renderer/panels/sheet-tools.js"), async (load) => {
+  const real = await load();
+  const { panelFromPixels } = await import("@irudd/character/art-fit");
+  return {
+    ...real,
+    quadrants() {
+      const size = 256;
+      const data = new Uint8ClampedArray(size * size * 4);
+      for (let y = size / 8; y < (size * 7) / 8; y++) {
+        const row = y / size;
+        for (let x = 0; x < size; x++) {
+          const middle = Math.abs(x / size - 0.5);
+          const head = row < 0.23 && middle < 0.052;
+          const torso = row >= 0.23 && row < 0.56 && middle < 0.105;
+          const arms =
+            row > 0.235 && row < 0.53 && Math.abs(middle - (0.095 + (row - 0.235) * 0.5)) < 0.038;
+          const legs = row >= 0.56 && Math.abs(middle - 0.064) < 0.047;
+          if (head || torso || arms || legs)
+            data.fill(255, (y * size + x) * 4, (y * size + x + 1) * 4);
+        }
+      }
+      const panel = panelFromPixels(data, size);
+      const view = () => ({ panel, canvas: document.createElement("canvas") });
+      return [view(), view(), view(), view()] as const;
+    },
+  };
+});
+
+test("Trace builds a silhouette, fits a biped, and reads and writes local part maps", async () => {
   const doc = character("feline-worker");
   const part = doc.parts.find(({ paint }) => !!paint);
   assert.ok(part?.paint);
   const core = await coreFixture(doc);
-  const canvas = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+  const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  vi.stubGlobal("createImageBitmap", async () => ({ width: 64, height: 64, close() {} }));
+  const create = vi.spyOn(core.editor, "createTracedCharacter").mockResolvedValue("");
+  const send = vi.fn<(params: unknown) => void>();
+  const region = {
+    id: "crest",
+    method: "path",
+    spine: [
+      [0.3, 0.4, 0.4, 0.4, 0.04, 0.03],
+      [0.5, 0.7, 0.5, 0.7, 0.02, 0.02],
+    ],
+  };
+  const map = { format: "irudd.trace-map.v1", height: 1.75, regions: [region] };
+  const toBlob = vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation((callback) => {
+    const blob = new NodeBlob([png]);
+    callback(Object.assign(new Blob([png]), { arrayBuffer: () => blob.arrayBuffer() }));
+  });
   const host = workshop({
-    async call(method) {
+    async call(method, params) {
       if (method === "recipient.list")
         return {
           ok: true,
           value: [{ agent: "atlas", name: "Atlas", availability: { state: "ready" } }],
         };
-      throw new Error("This field fixture does not load an image or write files.");
+      if (method === "art.put") return { ok: true, value: { stored: { byteLength: png.length } } };
+      if (method === "art.request") {
+        send(params);
+        return { ok: true, value: { artId: "art-fixture" } };
+      }
+      if (method === "art.get")
+        return {
+          ok: true,
+          value: {
+            state: "open",
+            submissions: [
+              {
+                state: "recorded",
+                reply: {
+                  kind: "trace",
+                  traceMap: { ...map, regions: [{ ...region, id: "agent-crest" }] },
+                },
+              },
+            ],
+          },
+        };
+      throw new Error(`Unexpected trace request ${method}.`);
     },
   });
+  const bundledImage = vi.spyOn(core.context.api, "bundledImage").mockResolvedValue(png);
+  vi.spyOn(core.context.api, "onArt").mockReturnValue(() => {});
   vi.spyOn(core.editor, "traceContext").mockReturnValue({ ...core.context, host });
+  async function personPress(name: string) {
+    await act(async () => {
+      screen.getByRole("button", { name }).dispatchEvent(core.personEvent("click"));
+    });
+  }
   try {
     act(() => core.store.set({ selection: part.id }));
     core.render(<TraceTools />);
@@ -67,21 +141,20 @@ test("Trace names each region technique and its contextual agent fields", async 
       ],
       0,
     );
+    fireEvent.input(screen.getByLabelText("Agent steering"), {
+      target: { value: "Trace the ruff with room to bend." },
+    });
+    await personPress("Ask agent to fit parts");
+    expect((await screen.findByText("1 fitted regions")).getAttribute("data-state")).toBe("draft");
+    const sent = send.mock.calls[0]?.[0];
+    expect(sent).toMatchObject({
+      agent: "atlas",
+      brief: {
+        direction: "Trace the ruff with room to bend.",
+        attachments: [{ role: "front" }, { role: "side" }, { role: "source-sheet" }],
+      },
+    });
     await core.drive("Region shape", "setValue", ["Build from part map"]);
-    const map = {
-      format: "irudd.trace-map.v1",
-      height: 1.75,
-      regions: [
-        {
-          id: "crest",
-          method: "path",
-          spine: [
-            [0.3, 0.4, 0.4, 0.4, 0.04, 0.03],
-            [0.5, 0.7, 0.5, 0.7, 0.02, 0.02],
-          ],
-        },
-      ],
-    };
     const source = JSON.stringify(map);
     const file = Object.assign(
       new File([source], "trace-part-map.json", { type: "application/json" }),
@@ -91,6 +164,43 @@ test("Trace names each region technique and its contextual agent fields", async 
     assert.ok(picker instanceof HTMLInputElement);
     fireEvent.change(picker, { target: { files: [file] } });
     expect(await screen.findByRole("button", { name: "Save part map" })).toBeTruthy();
+    const saved = vi.fn(() => "blob:trace-map");
+    let filename = "";
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      filename = this.download;
+    });
+    vi.stubGlobal(
+      "URL",
+      class extends URL {
+        static override createObjectURL = saved;
+        static override revokeObjectURL() {}
+      },
+    );
+    try {
+      await personPress("Save part map");
+      expect(saved).toHaveBeenCalledWith(expect.objectContaining({ type: "application/json" }));
+      expect(filename).toBe("trace-part-map.json");
+    } finally {
+      click.mockRestore();
+    }
+    await personPress("Build traced form");
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+    expect(create.mock.calls[0]?.[0].parts).toEqual(
+      expect.arrayContaining([expect.objectContaining({ label: "crest" })]),
+    );
+    await core.drive("Region shape", "setValue", ["Fit whole biped"]);
+    await personPress("Build traced form");
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    expect(create.mock.calls[1]?.[0].parts.length).toBeGreaterThan(3);
+    await core.drive("Region shape", "setValue", ["Rounded loft"]);
+    await personPress("Build traced form");
+    await waitFor(() => expect(core.humanCommit).toHaveBeenCalledOnce());
+    const [silhouette] = core.humanCommit.mock.calls[0] ?? [];
+    expect(JSON.stringify(silhouette)).toContain('"op":"part.add"');
+    core.humanCommit.mockClear();
+    expect(bundledImage).toHaveBeenCalled();
     await core.drive("Close trace workbench", "press");
     const replacement = doc.assets.find(({ digest }) => digest !== part.paint?.atlas);
     assert.ok(replacement);
@@ -106,7 +216,8 @@ test("Trace names each region technique and its contextual agent fields", async 
     );
     await core.drive("Close trace workbench", "press");
   } finally {
-    canvas.mockRestore();
+    vi.unstubAllGlobals();
+    toBlob.mockRestore();
     core.session.dispose();
     cleanup();
   }
@@ -119,7 +230,16 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
   const toggle = (ref: string) => ({ ref, action: "setChecked", args: [true] });
   const doc = character("figure-42");
   const donor = character("arched-glider");
-  const imported = character("marsh-draw-3");
+  const original = character("marsh-draw-3");
+  const hostPart = original.parts[0];
+  assert.ok(hostPart);
+  const source = buildCharacter(original, { materials: clayMaterials() });
+  const garment = cutGarment(source, hostPart.id, "Cape", "#445566");
+  source.dispose();
+  const imported = requireDeclaredFeatures(
+    { ...original, parts: [...original.parts, garment] },
+    createRegistry({ features: familyFeatures }),
+  );
   const openDonor = vi.fn(async () => ({
     ok: true as const,
     action: "opened" as const,
@@ -342,16 +462,33 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
         .dispatchEvent(core.personEvent("click"));
     });
     expect(openDonor).toHaveBeenCalledWith(true);
-    await core.driveAct(
+    for (const attachment of [
+      "Attach above selection",
+      "Replace whole branch",
+      "Wear in current outfit",
+    ]) {
+      await core.driveAct(
+        [
+          ...values([
+            ["Source part", imported.parts[0]?.id ?? ""],
+            ["Attachment", attachment],
+          ]),
+          press("Graft branch"),
+        ],
+        1,
+      );
+    }
+    const [recut] = await core.driveAct(
       [
         ...values([
-          ["Source part", imported.parts[0]?.id ?? ""],
-          ["Attachment", "Attach above selection"],
+          ["Source part", garment.id],
+          ["Attachment", "Recut garment pattern"],
         ]),
         press("Graft branch"),
       ],
       1,
     );
+    expect(JSON.stringify(recut?.command)).toContain('"kind":"Cape"');
     const conductor = character("jointed-conductor");
     const select = (id: string, mode: Parameters<typeof shape.setMode>[0]) =>
       act(() => {

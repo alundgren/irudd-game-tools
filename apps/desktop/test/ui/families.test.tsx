@@ -160,7 +160,7 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
     view.unmount();
 
     view = core.render(<CreatureFields region="head" />);
-    await edit(
+    const headAndTail = await edit(
       core,
       [
         ["Skull", "wide"],
@@ -194,6 +194,8 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
       ],
       "Apply head and tail",
     );
+    expect(JSON.stringify(headAndTail)).toContain('"nostrils":true');
+    expect(JSON.stringify(headAndTail)).toContain('"ear":"swept"');
     const muzzle = await edit(
       core,
       [
@@ -283,10 +285,10 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
     view.unmount();
 
     view = core.render(<CreatureFields region="back" />);
-    await edit(
+    const shell = await edit(
       core,
       [
-        ["Back growth", "shingles"],
+        ["Back growth", "spiral shell"],
         ["Growth spread", 0.85],
         ["Growth count", 5],
         ["Growth height", 0.25],
@@ -294,6 +296,7 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
       ],
       "Apply back",
     );
+    expect(JSON.stringify(shell)).toContain('"back":{"kind":"spiral shell"');
     view.unmount();
 
     view = core.render(<CreatureFields region="equipment" />);
@@ -313,7 +316,7 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
     view.unmount();
 
     view = core.render(<CreatureFields region="clothes" />);
-    await edit(
+    const dress = await edit(
       core,
       [
         ["Outfit", "warden"],
@@ -325,6 +328,7 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
       ],
       "Apply worn layers",
     );
+    expect(JSON.stringify(dress)).toContain('"dress":{"kind":"warden","device":"tide"');
     view.unmount();
 
     core.render(<CreatureFields region="coat" />);

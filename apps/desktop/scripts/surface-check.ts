@@ -79,8 +79,11 @@ export async function verifySurface(
       );
   }
   const focus = () => press(page, "Focus view");
+  async function openNudge() {
+    if (!(await get("Nudge amount").isVisible())) await click("Open nudge controls");
+  }
   async function moveAside(centimetres: number) {
-    await expand("Nudge");
+    await openNudge();
     await choose(page, "Nudge operation", "Move (cm)");
     await choose(page, "Nudge axis", "X");
     await get("Nudge amount").fill(String(centimetres));
@@ -123,7 +126,7 @@ export async function verifySurface(
   revision = 1;
   await tab(page, "Refine");
   const head = await add("head");
-  await expand("Nudge");
+  await openNudge();
   await choose(page, "Nudge operation", "Move (cm)");
   await get("Nudge amount").fill("70");
   await edit(() => click("Apply nudge"));
@@ -134,6 +137,7 @@ export async function verifySurface(
       ["Move (cm)", "X", "2"],
       ["Turn (degrees)", "Y", "20"],
     ] as const) {
+      await openNudge();
       await choose(page, "Nudge operation", operation);
       await choose(page, "Nudge axis", axis);
       await get("Nudge amount").fill(amount);
@@ -182,7 +186,7 @@ export async function verifySurface(
   });
   await select(accessory);
   const lobe = await add("ellipsoid");
-  await expand("Nudge");
+  await openNudge();
   await choose(page, "Nudge operation", "Move (cm)");
   await choose(page, "Nudge axis", "Y");
   await get("Nudge amount").fill("-9");

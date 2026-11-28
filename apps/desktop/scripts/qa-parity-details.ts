@@ -30,6 +30,7 @@ import {
 } from "./core-controls.js";
 import { appEnvironment } from "./electron.js";
 import { callEditor, launchEditor } from "./editor-session.js";
+import { changedPixels, viewportScreenshot } from "./display-check.js";
 
 const executable = process.argv.find((_, i, args) => args[i - 1] === "--executable");
 if (!executable) throw new Error("Pass --executable with the packaged desktop path.");
@@ -186,6 +187,8 @@ try {
   await choose(page, "Drag direction", "Normal");
   const mirror = page.getByRole("switch", { name: "Mirror across the character" });
   assert.equal(await mirror.getAttribute("aria-checked"), "true");
+  await mirror.click();
+  assert.equal(await mirror.getAttribute("aria-checked"), "false");
   const box = await page.locator("#viewport canvas").first().boundingBox();
   assert.ok(box);
   const ring = page.locator(".skin-brush-ring");
@@ -209,10 +212,17 @@ try {
     await page.mouse.move(x, y + dy, { steps: 8 });
     await page.mouse.up();
   }
+  await afterEdit(() => stroke(-18));
+  const normal = humanCorrections.read((await loadedDocument()).features);
+  assert.ok(normal?.controls.length, "A normal stroke must write skin corrections.");
+  await choose(page, "Drag direction", "Normal");
+  if ((await mirror.getAttribute("aria-checked")) !== "true") await mirror.click();
+  assert.equal(await mirror.getAttribute("aria-checked"), "true");
   await afterEdit(() => stroke(-26));
   const corrected = humanCorrections.read((await loadedDocument()).features);
   assert.ok(corrected?.controls.length, "The mirrored normal stroke must write skin corrections.");
-  console.log("PASS 7a mirrored normal drag writes connected skin corrections");
+  assert.notDeepEqual(corrected, normal);
+  console.log("PASS 7a normal and mirrored drags write connected skin corrections");
   await choose(page, "Drag direction", "Soften corrections");
   await afterEdit(() => stroke(-14));
   assert.notDeepEqual(humanCorrections.read((await loadedDocument()).features), corrected);
@@ -220,7 +230,88 @@ try {
   assert.equal(humanCorrections.read((await loadedDocument()).features), undefined);
   console.log("PASS 7b soften and remove connected skin corrections");
 
+  await openExample(page, "four-hand-courier");
+  await page.locator('[data-stage="draft"]').waitFor();
+  await tab(page, "Test");
+  await choose(page, "Pose or clip", "Rest");
+  await camera(page, "Front");
+  await press(page, "Focus view");
+  await tab(page, "Pose");
+  const joint = page.getByRole("combobox", { name: "Joint", exact: true });
+  async function selectJoint(pattern: RegExp) {
+    await joint.click();
+    await page.getByRole("option", { name: pattern }).first().click();
+  }
+  async function dragTarget(delta: number) {
+    const before = await viewportScreenshot(page);
+    const hit = await page.evaluate(async (base64) => {
+      const image = await createImageBitmap(
+        new Blob([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], { type: "image/png" }),
+      );
+      const offscreen = new OffscreenCanvas(image.width, image.height);
+      const context = offscreen.getContext("2d");
+      if (!context) throw new Error("Cannot locate the pose handle in the rendered image.");
+      context.drawImage(image, 0, 0);
+      image.close();
+      const pixels = context.getImageData(0, 0, offscreen.width, offscreen.height).data;
+      const columns = new Map<number, number[]>();
+      for (let y = 0; y < offscreen.height; y++) {
+        for (let x = 0; x < offscreen.width; x++) {
+          const offset = (y * offscreen.width + x) * 4;
+          if (
+            (pixels[offset] ?? 255) >= 25 ||
+            (pixels[offset + 1] ?? 0) < 230 ||
+            (pixels[offset + 2] ?? 255) >= 25
+          )
+            continue;
+          const existing = columns.get(x) ?? [];
+          existing.push(y);
+          columns.set(x, existing);
+        }
+      }
+      const axis = [...columns].sort((a, b) => b[1].length - a[1].length)[0];
+      if (!axis || axis[1].length < 4) return null;
+      return [axis[0], axis[1][Math.floor(axis[1].length / 2)] ?? 0];
+    }, before.toString("base64"));
+    const area = await canvas.boundingBox();
+    assert.ok(hit && area, "The green translation axis is visible on the GPU frame.");
+    const [left, top] = hit;
+    assert.ok(left !== undefined && top !== undefined);
+    const x = area.x + left;
+    const y = area.y + top;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + delta, { steps: 8 });
+    await page.mouse.up();
+    assert.ok((await changedPixels(page, before, await viewportScreenshot(page))) > 30);
+    assert.ok(await page.getByRole("button", { name: "Undo pose edit", exact: true }).isEnabled());
+  }
+  await selectJoint(/^left forearm · joint 1$/i);
+  await choose(page, "Joint adjustment", "Guide wrist");
+  await dragTarget(-14);
+  await page
+    .getByText("Wrist reached the target. The hand kept its orientation.", { exact: true })
+    .waitFor();
+  await press(page, "Choose a point on the model");
+  const pickPoint = page.getByRole("button", { name: "Choose a point on the model", exact: true });
+  const poseArea = await canvas.boundingBox();
+  assert.ok(poseArea);
+  for (const row of [0.45, 0.5, 0.4, 0.55]) {
+    if ((await pickPoint.getAttribute("aria-pressed")) === "false") break;
+    await page.mouse.click(poseArea.x + poseArea.width * 0.5, poseArea.y + poseArea.height * row);
+  }
+  assert.equal(await pickPoint.getAttribute("aria-pressed"), "false");
+  console.log(
+    "PASS 48a a wrist target drag preserves hand orientation and the viewport accepts a surface target",
+  );
+  await selectJoint(/^left shin · joint 1$/i);
+  await choose(page, "Joint adjustment", "Guide limb tip");
+  await dragTarget(-18);
+  await page.getByText("The limb tip reached the target.", { exact: true }).waitFor();
+  console.log("PASS 48b a limb tip moves with a dragged viewport target");
+
   await pickCharacter(page, beforeSpan.id);
+  await tab(page, "Draft");
   const flight = await loadedDocument();
   const wing = flight.parts.find(({ label }) => /\bwing\b/i.test(label));
   assert.ok(wing);
@@ -245,6 +336,7 @@ try {
     },
   });
   assert.ok(isJson(proposed) && isJsonObject(proposed) && proposed["kind"] === "committed");
+  await page.locator("[data-workshop-draft-bar]").waitFor();
   await press(page, "Draft options");
   await press(page, "Inspect game export");
   const review = page.getByRole("region", { name: "Proposal export review", exact: true });
@@ -263,6 +355,112 @@ try {
   await review.locator("details[open]").waitFor();
   await press(page, "Close export review");
   console.log("PASS 59a packaged proposal review renders current, earlier and motion frames");
+
+  await page.evaluate(() => {
+    const create = URL.createObjectURL.bind(URL);
+    URL.createObjectURL = (value) => {
+      if (value instanceof Blob && value.type === "application/json") {
+        void value.text().then((json) => {
+          document.documentElement.dataset["refinementExport"] = json;
+        });
+      }
+      return create(value);
+    };
+  });
+  await press(page, "Draft options");
+  await press(page, "Export refinement");
+  await page.getByLabel("Refinement notes").fill("Leave more room between the wing and the body.");
+  await press(page, "Save refinement file");
+  const output = page.locator("html[data-refinement-export]");
+  await output.waitFor({ state: "attached", timeout: 25_000 });
+  const exported: unknown = JSON.parse((await output.getAttribute("data-refinement-export")) ?? "");
+  assert.ok(isJson(exported) && isJsonObject(exported));
+  const brief = exported["brief"];
+  const files = exported["files"];
+  assert.ok(isJsonObject(brief) && isJsonObject(brief["refinement"]));
+  assert.equal(brief["direction"], "Leave more room between the wing and the body.");
+  assert.ok(Array.isArray(files) && files.length === 2, "The export includes two captured views.");
+  assert.equal(brief["refinement"]["proposal"], "prop-parity-frames");
+  assert.equal(brief["refinement"]["version"], 1);
+  await press(page, "Close chat");
+  console.log("PASS 58b exporting a refinement captures the draft identity and two paired views");
+
+  await openExample(page, "feline-worker");
+  await page.locator('[data-stage="draft"]').waitFor();
+  await tab(page, "Refine");
+  const painted = (await loadedDocument()).parts.find(({ paint }) => paint);
+  assert.ok(painted?.paint);
+  await selectPart(page, painted.id);
+  await tab(page, "Refs");
+  await section(page, "Trace");
+  await press(page, "Trace another region");
+  await choose(page, "Region shape", "Curved centreline");
+  for (const name of ["Front outline marks", "Profile outline marks"]) {
+    const guide = page.getByLabel(name, { exact: true });
+    await guide.scrollIntoViewIfNeeded();
+    const bounds = await guide.boundingBox();
+    assert.ok(bounds);
+    for (const [x, y] of [
+      [0.47, 0.36],
+      [0.54, 0.59],
+      [0.52, 0.69],
+    ] as const) {
+      await page.mouse.click(bounds.x + bounds.width * x, bounds.y + bounds.height * y);
+    }
+  }
+  assert.equal(await page.getByText("3 marks", { exact: true }).count(), 2);
+  await page.getByLabel("Region name").fill("Woven ruff");
+  await afterEdit(() => press(page, "Build traced form"));
+  const traced = (await loadedDocument()).parts.find(({ label }) => label === "Woven ruff");
+  assert.equal(traced?.paint?.atlas, painted.paint.atlas);
+  assert.equal(traced?.parent, painted.id);
+  console.log(
+    "PASS 61b matched centres in front and profile build a painted path on the selected part",
+  );
+
+  await openExample(page, "composed-portrait");
+  await page.locator('[data-stage="draft"]').waitFor();
+  await tab(page, "Refine");
+  const portrait = await loadedDocument();
+  const headPart = portrait.parts.find(({ id }) => id === "p-head-and-neck");
+  assert.ok(headPart?.paint);
+  await selectPart(page, headPart.id);
+  await press(page, "Request artwork");
+  await choose(page, "Kind of artwork", "Turnaround paint");
+  for (const [label, action] of [
+    ["Revise this portrait from its source art", "revise"],
+    ["Fit a clean scalp under this hair", "scalp"],
+  ] as const) {
+    await choose(page, "Painted edit", label);
+    const direction = `Keep the registration for the ${action} study.`;
+    await page.getByLabel("Direction", { exact: true }).fill(direction);
+    await press(page, "Capture measured views");
+    await page.getByRole("img", { name: "close-up", exact: true }).waitFor();
+    await press(page, "Prepare offline brief");
+    await page.locator(".art-request").getByText(direction, { exact: true }).waitFor();
+    const requests = await callEditor(page, "art.list", { documentId: portrait.id, all: true });
+    assert.ok(isJson(requests) && isJsonObject(requests) && Array.isArray(requests["requests"]));
+    const brief = requests["requests"]
+      .flatMap((row: unknown) =>
+        isJson(row) && isJsonObject(row) && isJsonObject(row["brief"]) ? [row["brief"]] : [],
+      )
+      .find((brief) => brief["direction"] === direction);
+    assert.equal(brief?.["paintAction"], action);
+    assert.deepEqual(brief?.["parts"], [headPart.id]);
+    assert.ok(
+      Array.isArray(brief?.["attachments"]) &&
+        brief["attachments"].some(
+          (attachment: unknown) =>
+            isJson(attachment) &&
+            isJsonObject(attachment) &&
+            attachment["role"] === "source-sheet" &&
+            attachment["digest"] === headPart.paint?.atlas,
+        ),
+    );
+  }
+  console.log(
+    "PASS 57b calibrated portrait and clean scalp briefs target the head and include its source sheet",
+  );
 
   const renderer = await page
     .locator("#viewport canvas")

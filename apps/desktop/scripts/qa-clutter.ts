@@ -22,6 +22,7 @@ const fixtures = [
 let missed = 0;
 for (const { name, ...fixture } of fixtures) {
   let mainTotal = 0;
+  let part: string | null = null;
   for (const [build, exe] of [
     ["main", main],
     ["branch", branch],
@@ -63,15 +64,15 @@ for (const { name, ...fixture } of fixtures) {
       assert.ok(renderer);
       assert.doesNotMatch(renderer, /swiftshader|software|llvmpipe|warp/i);
       if (build === "main") {
-        await page.locator("#outliner [data-part]").first().click();
+        const row = page.locator("#outliner [data-part]").first();
+        part = await row.getAttribute("data-part");
+        assert.ok(part);
+        await row.click();
         const count = await countControls(page);
         mainTotal = count.total;
-        console.log(JSON.stringify({ name, build, renderer, ...count }));
+        console.log(JSON.stringify({ name, build, part, renderer, ...count }));
       } else {
         await tab(page, "Refine");
-        const row = page.locator("[role=treeitem][data-part-id]").first();
-        if (!(await row.isVisible())) await page.locator("#viewport").press("o");
-        const part = await row.getAttribute("data-part-id");
         assert.ok(part);
         await selectPart(page, part);
         await page.mouse.move(0, 0);
@@ -80,7 +81,7 @@ for (const { name, ...fixture } of fixtures) {
           await tab(page, stage);
           const count = await countControls(page);
           if (count.total > cap) missed++;
-          console.log(JSON.stringify({ name, build, stage, cap, renderer, ...count }));
+          console.log(JSON.stringify({ name, build, stage, cap, part, renderer, ...count }));
         }
       }
       assert.deepEqual(await security(), { requests: [], violations: [] });

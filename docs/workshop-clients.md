@@ -7,9 +7,8 @@
 3. Open **Agent chat**, choose its name and send a message. Review any changes
    in the draft bar.
 
-The installer registers the workshop MCP server with Claude Code and Codex, at user
-scope. Every new session of either agent can then use the project open in the desktop
-app, with no pairing step:
+The installer registers the workshop MCP server for your Claude Code and
+Codex sessions. New sessions connect to the project open in the desktop app.
 
 ```
 irudd agents connect      # what the installer runs; repeat it after installing an agent
@@ -17,7 +16,7 @@ irudd agents status
 irudd agents disconnect
 ```
 
-Run `irudd guide` for the workshop's agent instructions and command usage.
+Run `irudd guide` for the agent instructions, tool arguments and command usage.
 
 One process owns a workshop project at a time. That owner is either the desktop app or
 `irudd host`. The `irudd` command line and MCP agents connect to that owner, so a person
@@ -121,11 +120,11 @@ What an agent can do:
 
 ## Work in the live workshop
 
-The live session exposes the workshop's current selection, camera, preview and
-controls as soon as the agent connects. Open chat from the console to talk to
-the agent, and open the presence menu to view its status or change its access.
-Any input from the person takes control back. Agents in Claude Code and Codex
-use the following MCP tools.
+The live session exposes the current selection, camera, preview and controls
+as soon as the agent connects. Open chat from the console to talk to the
+agent. Open the presence menu to view its status or change its access. Your
+input takes control back. Run `irudd guide` for the available Viewport actions
+and edit operations.
 
 | MCP tool | What it does |
 | --- | --- |
@@ -194,20 +193,7 @@ command in Claude Code to listen between turns. It stays running across
 to cap the total wait. On timeout the command prints the current cursor
 and exits 2.
 
-### Local session verification
-
-Run `pnpm --filter @irudd/mcp gate:session` for scripted transport coverage.
-Set `IRUDD_SESSION_GATE_LONG_WAIT=1` to exercise a CLI wait across the full
-50-second host timeout. Run `pnpm --filter @irudd/mcp gate:native` when changing
-agent guidance, tool discovery or MCP session responses. It needs signed-in
-`claude` and `codex` executables on PATH and uses three fresh Haiku sessions
-plus one Codex session. The fixture publishes a 64 × 64 PNG and sends real
-steering messages. The rehearsal ends each client once its expected wait
-behavior is observed. [Local gate timings](parity.md#local-timing-samples)
-
-The clients gate caps the serialized `tools/list` result at 64 KiB to bound
-schema overhead at client startup. It also checks that generated instructions
-fit under 2,000 bytes.
+Development gates and timing samples are in [the parity guide](parity.md#run-the-gates-locally).
 
 ## Inspect an exported character
 

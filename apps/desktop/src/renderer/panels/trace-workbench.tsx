@@ -317,14 +317,15 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
         );
         if (active) {
           if (technique === "map" && !partMap) throw new Error("Import a part map first.");
+          const recipe = technique === "biped" ? undefined : partMap;
           const result = fittedPaintOperations(
             doc ?? traced,
             "whole",
             undefined,
             atlas,
             images,
-            partMap?.height ?? height,
-            partMap?.regions ?? [],
+            recipe?.height ?? height,
+            recipe?.regions ?? [],
             "open",
             [],
             undefined,

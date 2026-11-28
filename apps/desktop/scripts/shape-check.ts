@@ -107,11 +107,19 @@ export async function verifyShapes(
     await page.mouse.up();
   }
   async function handle(kind: string) {
-    const node = page.getByRole("button", { name: kind + " point 2", exact: true });
-    await node.hover();
-    const b = await node.boundingBox();
-    assert.ok(b);
-    await edit(() => drag(b.x + b.width / 2, b.y + b.height / 2, 17, -12));
+    const controls = page.getByRole("button", { name: new RegExp(`^${kind} point \\d+$`) });
+    await controls.first().waitFor();
+    const point = await controls.evaluateAll((nodes) => {
+      for (const node of nodes) {
+        const box = node.getBoundingClientRect();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        if (box.width && box.height && document.elementFromPoint(x, y) === node) return { x, y };
+      }
+      return null;
+    });
+    assert.ok(point, `${kind} must have an unobstructed point`);
+    await edit(() => drag(point.x, point.y, 17, -12));
   }
   await fresh("human-adult/preset/seed-491");
   await tab(page, "Wear");
