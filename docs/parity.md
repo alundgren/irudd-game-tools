@@ -216,6 +216,45 @@ MCP and CLI package tests, and the MCP gates `gate:clients`, `gate:steering`,
 `gate:session`, `gate:native`, `gate:auto` and `gate:art`. Native exercises
 use signed-in Claude Code and Codex clients.
 
+## Local timing samples
+
+Times are wall seconds with the command exit code in parentheses. These
+first and repeat samples span the cleanup runs on Windows with an RTX 5070 Ti.
+The packaged gates use separate projects and real rendering. Concurrent runs
+share the GPU. The reference gate builds and fits generated fixtures, runs 67
+paired browser and desktop comparisons, and reopens saved results. Run that
+gate when changing fitting, reference inputs or studio-head export.
+
+| Command | First | Repeat |
+| --- | ---: | ---: |
+| `check` | 29.06 (0) | 28.04 (0) |
+| `check:comments` | 6.04 (0) | 2.79 (0) |
+| `test:port` | 38.76 (0) | 48.46 (0) |
+| Desktop `typecheck` | 60.80 (0) | 12.85 (0) |
+| Desktop `test` | 23.54 (0) | 14.99 (0) |
+| Desktop `test:ui` | 84.51 (0) | 103.87 (0) |
+| `qa` | 45.55 (0) | 66.28 (0) |
+| `qa:character` | 353.32 (0) | 256.56 (1) |
+| `qa:adult` | 250.75 (0) | 222.63 (0) |
+| `qa:portraits` | 119.89 (0) | 138.69 (1) |
+| `qa:art` | 229.39 (0) | 228.01 (0) |
+| `qa:review` | 253.37 (0) | 222.48 (0) |
+| `qa:player` | 19.62 (0) | 36.44 (0) |
+| `qa:design-system` | 1.86 (0) | 2.83 (0) |
+| `qa:window-shell` | 135.90 (0) | 100.16 (0) |
+| `qa:viewport` | 71.16 (0) | 74.11 (0) |
+| `qa:agent-drafts` | 121.59 (0) | 105.34 (0) |
+| `qa:reference-parity` | 832.23 (0) | 644.76 (0) |
+| Workshop `test` | 7.30 (0) | 6.76 (0) |
+| MCP `test` | 2.01 (0) | 2.14 (0) |
+| CLI `test` | 1.95 (0) | 1.97 (0) |
+| `gate:clients` | 10.78 (0) | 7.50 (0) |
+| `gate:steering` | 19.84 (0) | 19.64 (0) |
+| `gate:session` | 10.30 (0) | 9.89 (0) |
+| `gate:native` | 39.73 (0) | 38.27 (0) |
+| `gate:auto` | 3.70 (0) | 2.36 (0) |
+| `gate:art` | 14.05 (0) | 16.43 (0) |
+
 ## Human checks
 
 ### Together
