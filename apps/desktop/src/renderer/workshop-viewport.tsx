@@ -4,6 +4,7 @@ import { generatedCreature } from "@irudd/character/creature";
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
 import { createParts } from "@ui-sdk/react/primitive";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { markLocation } from "@irudd/character";
 import type { SessionView } from "@irudd/workshop/wire";
 import type { DesktopApi } from "../shared/api.js";
@@ -65,7 +66,12 @@ export function WorkshopViewport({
   stageName: string;
   toolbar: ReactNode;
   overlay: ReactNode;
-  commandButton: (id: string, label?: ReactNode, selected?: boolean) => ReactNode;
+  commandButton: (
+    id: string,
+    label?: ReactNode,
+    selected?: boolean,
+    inToolbar?: boolean,
+  ) => ReactNode;
   selectionActions?: ReactNode;
 }) {
   const { editor, session, store, state } = runtime;
@@ -238,9 +244,10 @@ export function WorkshopViewport({
         <div className="shell-crumb">
           {state.document?.label ?? "Workshop"} <span>›</span> {stageName}
         </div>
-        <div className="shell-view-controls hudbar" role="group" aria-label="Viewport controls">
+        <Toolbar className="shell-view-controls hudbar" aria-label="Viewport controls">
           <ShellMenu
             id="display"
+            inToolbar
             className="shell-menu-trigger viewport-hud-button"
             label="Shading"
             text={
@@ -272,6 +279,7 @@ export function WorkshopViewport({
             ))}
           </ShellMenu>
           <ShellMenu
+            inToolbar
             className="shell-menu-trigger viewport-hud-button"
             label="Camera angles"
             hint={cameraHelp}
@@ -310,9 +318,12 @@ export function WorkshopViewport({
                 <ViewIcon kind="focus" />
                 Focus <kbd>F</kbd>
               </>,
+              undefined,
+              true,
             )}
           {state.stage === "test" && playback?.preview && (
             <ActionButton
+              render={<ToolbarButton />}
               size="hud"
               className="viewport-hud-button"
               aria-label="Joints (J)"
@@ -329,7 +340,7 @@ export function WorkshopViewport({
             </ActionButton>
           )}
           {toolbar}
-        </div>
+        </Toolbar>
       </div>
       {showing && (
         <div className="viewport-anchors" ref={anchors} data-panel-interior>
