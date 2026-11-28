@@ -232,8 +232,7 @@
   display: none;
 }
 
-.viewport-camera-help,
-.viewport-camera-tooltip {
+.viewport-camera-help {
   margin: 0;
   padding: 6px 8px;
   color: var(--text);
@@ -244,11 +243,10 @@
   cursor: crosshair;
 }
 
-.viewport-camera-tooltip {
-  z-index: 5;
-  border: 1px solid var(--edge);
-  border-radius: var(--r-hud);
-  background: var(--s1);
+.viewport-camera-hint {
+  border-inline-start: 1px solid var(--edge);
+  padding-inline-start: 5px;
+  color: var(--text-2);
 }
 
 .viewport > [data-workshop-motion="camera-crossfade"] {

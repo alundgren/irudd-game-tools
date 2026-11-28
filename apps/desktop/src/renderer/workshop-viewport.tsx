@@ -4,7 +4,6 @@ import { generatedCreature } from "@irudd/character/creature";
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
 import { createParts } from "@ui-sdk/react/primitive";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { markLocation } from "@irudd/character";
 import type { SessionView } from "@irudd/workshop/wire";
 import type { DesktopApi } from "../shared/api.js";
@@ -273,10 +272,14 @@ export function WorkshopViewport({
           <ShellMenu
             className="shell-menu-trigger viewport-hud-button"
             label="Camera angles"
+            hint={cameraHelp}
             text={
               <>
                 <ViewIcon kind="camera" />
                 {pickedCamera?.label ?? "Camera"} {pickedCamera && <kbd>{pickedCamera.key}</kbd>}
+                <span className="viewport-camera-hint" aria-hidden="true">
+                  ?
+                </span>
               </>
             }
           >
@@ -323,17 +326,6 @@ export function WorkshopViewport({
               Joints <kbd>J</kbd>
             </ActionButton>
           )}
-          <Tooltip>
-            <TooltipTrigger
-              className="shell-menu-trigger viewport-hud-button"
-              aria-label="Camera help"
-            >
-              ?
-            </TooltipTrigger>
-            <TooltipContent className="viewport-camera-tooltip" side="bottom">
-              {cameraHelp}
-            </TooltipContent>
-          </Tooltip>
           {toolbar}
         </div>
       </div>
