@@ -49,7 +49,7 @@ import { mountStart } from "./panels/start.js";
 import { exportGlb } from "./panels/export-files.js";
 import { describe, failure, type PanelContext } from "./panels/context.js";
 import type { WindowSession } from "./window-session.js";
-import type { WindowStore } from "./window-state.js";
+import { latestDraft, type WindowStore } from "./window-state.js";
 
 export function mountEditor(
   sourceApi: DesktopApi,
@@ -646,12 +646,24 @@ export function mountEditor(
     return { document: character, studio, humanPaint };
   }
 
-  async function showDraftGhost(proposalId?: string, version?: number, signal?: AbortSignal) {
+  async function showDraftGhost(
+    proposalId?: string | null,
+    version?: number,
+    signal?: AbortSignal,
+  ) {
     signal?.throwIfAborted();
-    const proposal = view?.proposals.find(
-      ({ id, status }) => id === proposalId && status === "draft",
-    );
-    if (proposalId && !proposal) throw new Error("There is no matching draft.");
+    if (signal && proposalId !== null) {
+      let request: number;
+      do {
+        request = headRequest + 1;
+        await loadDocument();
+        signal.throwIfAborted();
+      } while (request !== headRequest);
+    }
+    const id = signal && proposalId === undefined ? latestDraft(store.read())?.id : proposalId;
+    const proposal = view?.proposals.find((item) => item.id === id && item.status === "draft");
+    if ((id || (signal && proposalId !== null)) && !proposal)
+      throw new Error("There is no matching draft to show.");
     const target = version ?? proposal?.version;
     if (
       proposal &&

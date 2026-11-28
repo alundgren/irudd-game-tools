@@ -134,6 +134,8 @@ Discard is on the draft bar and checks the displayed proposal version at commit.
 
 Use **Draft options → Preview draft** to hold the version in view. While a person previews or compares, an incoming agent draft waits. The session reports the visible proposal and version under `state.preview` and the queued choice under `state.preview.waiting`. **Close preview** releases the queue. The inspector continues to show the displayed version’s changes until then.
 
+Pass the returned draft ID to `Viewport.showDraft` immediately after the edit. The action reads the current proposal list from the host before it chooses a version.
+
 Use the packaged draft gate after changing the preview queue, editing attribution or shared steering.
 
 ```powershell
