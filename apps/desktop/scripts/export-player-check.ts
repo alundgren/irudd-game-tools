@@ -8,6 +8,16 @@ import { isJsonObject } from "@irudd/document";
 import { callEditor, launchEditor, type Running } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
 
+async function waitForIdle(agent: WorkshopClient) {
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    const read = await agent.call("session.read", {});
+    if (read.state.control === "idle" && (read.state.quietUntil ?? 0) <= Date.now()) return read;
+    assert.ok(Date.now() < deadline, "The player did not release person control.");
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  }
+}
+
 export async function checkExportPlayer(executable: string, output?: string): Promise<void> {
   const root = mkdtempSync(join(tmpdir(), "irudd-export-player-"));
   const problems: string[] = [];
@@ -48,8 +58,8 @@ export async function checkExportPlayer(executable: string, output?: string): Pr
     assert.match(await page.getByRole("heading", { name: /^Player ·/ }).innerText(), /\.glb$/);
     const player = page.locator("#player-controls");
     const paired = await callEditor(page, "pair.agent", {
-      agent: "library-qa",
-      name: "Library QA",
+      agent: "export-player-qa",
+      name: "Export Player QA",
     });
     assert.ok(
       !!paired &&
@@ -61,12 +71,7 @@ export async function checkExportPlayer(executable: string, output?: string): Pr
       credential: { role: "agent", file: paired["credentialFile"] },
       stateDir,
     });
-    let read = await agent.call("session.read", {});
-    const deadline = Date.now() + 6_000;
-    while (read.state.control !== "idle" && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 80));
-      read = await agent.call("session.read", {});
-    }
+    const read = await waitForIdle(agent);
     const names = Array.isArray(read.snapshot)
       ? read.snapshot.filter(isJsonObject).map((entry) => entry["label"])
       : [];
@@ -125,6 +130,7 @@ export async function checkExportPlayer(executable: string, output?: string): Pr
         ),
       );
     }
+    await waitForIdle(agent);
     const viewport = await agent.call("session.read", { capture: true });
     assert.ok(viewport.image && viewport.image.byteLength > 1_000);
     assert.deepEqual(await security(), { requests: [], violations: [] });

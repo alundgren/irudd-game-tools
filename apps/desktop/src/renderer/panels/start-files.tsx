@@ -4,6 +4,9 @@ import { ActionButton } from "../ui/controls.js";
 
 export function StartFiles({ children }: { children: ReactNode }) {
   const { editor, state, session } = useWorkshopWindow();
+  const recentProjects = state.recentProjects.filter(
+    (directory) => directory !== state.project?.directory,
+  );
 
   return (
     <section
@@ -56,11 +59,11 @@ export function StartFiles({ children }: { children: ReactNode }) {
           </ul>
         </>
       )}
-      {state.recentProjects.length > 0 && (
+      {recentProjects.length > 0 && (
         <>
           <h2>Recent projects</h2>
           <ul className="shell-recent-files" data-agent-hidden>
-            {state.recentProjects.map((directory) => (
+            {recentProjects.map((directory) => (
               <li key={directory}>
                 <ActionButton
                   title={directory}
