@@ -26,10 +26,9 @@ export async function pinInspectorWidth(page: Page) {
 
 export async function choose(page: Page, name: string, label: string | RegExp) {
   if (name === "Export preset") {
-    const option = label === "Full" ? "Colour" : label;
     await page
       .locator('[aria-label="Export preset"]')
-      .getByText(option, { exact: typeof option === "string" })
+      .getByText(label, { exact: typeof label === "string" })
       .click();
     return;
   }
