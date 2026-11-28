@@ -182,6 +182,11 @@ measurements. Each QA runner launches its own project and state.
 | `vp test run --project desktop-ui` | Repository root | Named controls, agent requests, keyboard interaction and renderer state |
 | `vp test run --project desktop-fitting-ui` | Repository root | Staged fitting and transfer across reference meshes, run when changing either workflow |
 
+The packaged action-feedback gate took 47 seconds on a warm run and 76 seconds
+alongside other validation. Run it after changes to edit progress, coat previews
+or the export action. It records the longest renderer frame gap and checks narrow
+export layout, cancellation and the isolated export directory.
+
 ## Control counts and contrast
 
 Run `vp run @irudd/desktop#qa:clutter <main-exe> <branch-exe>`

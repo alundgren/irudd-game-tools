@@ -56,7 +56,7 @@ The Library (the GLB player) is a view, not a stage. Open it with Ctrl+L, from t
 
 - Click the stage rail, or press Alt+1 to Alt+5. The rail is a single ui-sdk Tabs list with the stage panels rendered as view configurations.
 - Creating or opening a character moves you from Start to Draft. Opening a character that has been exported moves you to Refine. No other action switches stage implicitly.
-- Running a tier 1 move from the palette that belongs to another stage, such as Export GLB from Refine, runs it in place. It shows a toast with a link to that stage. It does not move you.
+- Running a tier 1 move from the palette that belongs to another stage, such as Export GLB from Refine, runs it in place. The status line can show where the action lives.
 - The current stage is remembered per character, and restored when the character is reopened.
 - The agent can show where it is working with a magenta dot on the rail. It can suggest a stage in chat as a chip you can click. It cannot change your stage.
 
