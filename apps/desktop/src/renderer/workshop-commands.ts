@@ -259,6 +259,7 @@ const builtIn: WindowCommand[] = [
     id: "shuffle",
     category: "Shape",
     description: "Draw a new shape within the chosen scope.",
+    busyLabel: "Shuffling\u2026",
     label: "Shuffle body",
     home: "Draft › Body plan › Shuffle scope",
     stage: "draft",
@@ -270,7 +271,7 @@ const builtIn: WindowCommand[] = [
       state.document?.generation?.generator === creatureGenerator.id
         ? undefined
         : "Open a creature body plan first.",
-    run: ({ state, editor, commit }) => {
+    prepare: ({ state, editor }) => {
       const document = state.document;
       const plan = document && currentCreature(document);
       if (!document || !plan) return;
@@ -278,8 +279,8 @@ const builtIn: WindowCommand[] = [
         editor?.coreChoices.get() ?? {};
       const direction = editor?.variationDirection();
       const summary = `Shuffle ${scope.toLowerCase()}`;
-      return commit(
-        {
+      return {
+        command: {
           type: "edit",
           summary,
           ops: creatureEdits(
@@ -289,7 +290,7 @@ const builtIn: WindowCommand[] = [
           ),
         },
         summary,
-      );
+      };
     },
   },
   {
@@ -318,6 +319,7 @@ const builtIn: WindowCommand[] = [
     id: "generate-coat",
     category: "Surface",
     description: "Try a new coat or look on the current character.",
+    busyLabel: "Generating\u2026",
     label: "Generate coat",
     home: "Refine › Surface › Coat",
     stage: "refine",
@@ -330,7 +332,7 @@ const builtIn: WindowCommand[] = [
       (state.document.generation?.generator === humanAdultId || currentCreature(state.document))
         ? undefined
         : "Open a creature or adult human first.",
-    run: ({ state, editor, commit }) => {
+    prepare: ({ state, editor }) => {
       const document = state.document;
       if (!document) return;
       const direction = editor?.variationDirection();
@@ -345,12 +347,15 @@ const builtIn: WindowCommand[] = [
         const look = newHumanLook(adult, randomSeed(), lean);
         const skin = pick("skin");
         const params = skin && /^#[0-9a-f]{6}$/i.test(skin) ? tintSkin(look, skin) : look;
-        return commit({ type: "edit", ops: [{ op: "generation.steer", params }] }, "Try new look");
+        return {
+          command: { type: "edit", ops: [{ op: "generation.steer", params }] },
+          summary: "Try new look",
+        };
       }
       const plan = currentCreature(document);
       if (!plan) return;
-      return commit(
-        {
+      return {
+        command: {
           type: "edit",
           ops: creatureEdits(
             document,
@@ -358,8 +363,8 @@ const builtIn: WindowCommand[] = [
             shuffleCreature(plan, "Coat", randomSeed(), direction),
           ),
         },
-        "Generate creature coat",
-      );
+        summary: "Generate creature coat",
+      };
     },
   },
   {
@@ -458,7 +463,7 @@ const catalog = featureHomes.map(
       run(context) {
         const stores = context.store;
         if (stage && stage !== context.state.stage) stores.switchStage(stage);
-        const direct = (id: string) => builtIn.find((command) => command.id === id)?.run(context);
+        const direct = (id: string) => builtIn.find((command) => command.id === id)?.run?.(context);
         switch (key) {
           case "7":
             return direct(number === "7" ? "pull" : "sculpt-skin");

@@ -70,7 +70,7 @@ until a changed untitled character has been saved to a file.
 
 - Click the stage rail, or press Alt+1 to Alt+5. The rail is a single ui-sdk Tabs list with the stage panels rendered as view configurations.
 - Creating or opening a character moves you from Start to Draft. Opening a character that has been exported moves you to Refine. No other action switches stage implicitly.
-- **Export GLB** opens Export so the result stays in view. Other stage-specific moves can offer a link to their stage.
+- Running a tier 1 move from the palette that belongs to another stage, such as Export GLB from Refine, runs it in place. The status line can show where the action lives.
 - The current stage is remembered per character, and restored when the character is reopened.
 - The agent can show where it is working with a magenta dot on the rail. It can suggest a stage in chat as a chip you can click. It cannot change your stage.
 
@@ -477,6 +477,16 @@ Rules: at most one decorative animation at a time. Nothing decorative loops, exc
 `prefers-reduced-motion: reduce` turns off the scan sweep, glitch, pulse and ink wipes; panels appear at once. Agent camera moves become cuts with a short crossfade, and the presence pulse becomes a static ring. Hatching stays, because it carries meaning.
 
 Use `data-workshop-motion="camera-crossfade"` on the camera overlay for the reduced-motion crossfade.
+
+### Action feedback
+
+Reserve space for the spinner, check mark and action verb so controls do not
+move between idle and busy states. Long operations show their current step
+above the visible viewport. Export can stop before saving and shows elapsed
+seconds during the build. A successful edit flashes its affected parts and the
+new timeline step. Hover and keyboard focus use a dashed amber outline alongside
+selection. Whole-body operations show a tooltip instead of outlining every
+part. Untouched forms explain why Apply is disabled.
 
 ### Styling within the CSP
 

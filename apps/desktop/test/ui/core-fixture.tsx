@@ -181,6 +181,7 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
     variationBrief: unused,
     host,
     peekDraft: unused,
+    predictEdit: () => undefined,
     exportGlb: unused,
     saveCharacter: unused,
     openCharacter: unused,

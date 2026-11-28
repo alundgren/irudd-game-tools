@@ -1,3 +1,4 @@
+import type { OperationProgress } from "./action-feedback.js";
 import type { Actor, CharacterDocument } from "@irudd/document";
 import type { InspectView } from "@irudd/workshop/contract";
 import type { SessionState, SessionView } from "@irudd/workshop/wire";
@@ -61,6 +62,13 @@ export interface WindowState {
     allOutfits: boolean;
   };
   exporting: boolean;
+  operations: readonly OperationProgress[];
+  lastEdit: {
+    documentId: string;
+    revision: number;
+    affectedParts: readonly string[];
+  } | null;
+  editComparison: boolean;
   savedExport: LibraryEntry | null;
   bodyPlanOpen: boolean;
   outlinerOpen: boolean;
@@ -117,6 +125,9 @@ export function createWindowStore() {
     checkedFile: null,
     exportOptions: { preset: "full", includeMotion: true, allOutfits: false },
     exporting: false,
+    operations: [],
+    lastEdit: null,
+    editComparison: false,
     savedExport: null,
     bodyPlanOpen: false,
     outlinerOpen: false,
@@ -152,6 +163,10 @@ export function createWindowStore() {
     const next = { ...state, ...update };
     if (Object.entries(update).every(([key, value]) => Object.is(Reflect.get(state, key), value)))
       return;
+    if (next.documentId !== state.documentId || next.project !== state.project) {
+      next.lastEdit = null;
+      next.editComparison = false;
+    }
     if (next.project !== state.project) {
       next.checkedFile = null;
       next.checkFileId = null;

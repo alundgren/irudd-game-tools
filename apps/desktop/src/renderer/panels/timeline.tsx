@@ -102,6 +102,7 @@ export function Timeline() {
               className="timeline-mark"
               key={item.revision}
               data-author={item.author.kind === "agent" ? "agent" : "person"}
+              data-workshop-edit-pulse={item.revision === state.lastEdit?.revision ? "" : undefined}
               aria-label={`Show edit ${item.revision} for ${labelFor(item)}`}
               onClick={(event) =>
                 void session.runEdit(
@@ -183,6 +184,7 @@ export function RevisionHistory() {
             <li
               key={item.revision}
               className={item.undone ? "undone" : ""}
+              data-workshop-edit-pulse={item.revision === state.lastEdit?.revision ? "" : undefined}
               tabIndex={-1}
               ref={item.revision === state.historyFocus?.revision ? focused : undefined}
             >

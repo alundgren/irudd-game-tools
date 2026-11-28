@@ -85,10 +85,8 @@ export const collaborationCommands: readonly WindowCommand[] = [
     group: "files",
     unavailable: (context) =>
       context.state.exporting ? "Export in progress." : character(context),
-    run: ({ editor, store }) => {
-      store.switchStage("export");
-      return editor?.exportGlb();
-    },
+    busyLabel: "Exporting\u2026",
+    run: ({ editor, operation }) => editor?.exportGlb(operation),
   },
   {
     id: "check-file",
@@ -135,6 +133,7 @@ export const collaborationCommands: readonly WindowCommand[] = [
     id: "draw-variation",
     category: "Character",
     description: "Draw a fresh direction for the current character.",
+    busyLabel: "Drawing variation\u2026",
     label: "Draw variation",
     home: "Draft › Variation",
     exposure: "look",

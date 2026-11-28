@@ -162,6 +162,7 @@ export const CommitEvent = Schema.Struct({
   sequence: Schema.Int,
   command: Schema.String,
   actor: Actor,
+  affectedParts: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type CommitEvent = typeof CommitEvent.Type;
 

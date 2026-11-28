@@ -83,7 +83,11 @@ export function sessionTools(host: HostConnection) {
         result.status === "failed" ||
         result.status === "canceled" ||
         result.status === "declined" ||
-        result.applied.some(({ kind }) => kind === "rejected") ||
+        result.applied.some(
+          (item) =>
+            item.kind === "rejected" &&
+            (!item.diagnostics.length || item.diagnostics.some(({ code }) => code !== "no-change")),
+        ) ||
         (result.status === "completed" &&
           isJsonObject(result.result) &&
           result.result["ok"] === false);

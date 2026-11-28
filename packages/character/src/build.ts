@@ -549,12 +549,47 @@ export function buildCharacter(doc: CharacterDocument, options: BuildOptions): B
   return buildFigure(buildView(doc), options, undefined, generatedCreature(doc));
 }
 
+export async function buildCreatureInSlices(
+  doc: CharacterDocument,
+  options: BuildOptions,
+  yieldFrame: () => Promise<void>,
+): Promise<BuiltCharacter> {
+  if (isHumanDocument(doc) || doc.parts.some((part) => humanRegionCopy.read(part.features)))
+    return buildCharacter(doc, options);
+  let deadline = performance.now() + 10;
+  const stages = buildFigureSteps(
+    buildView(doc),
+    options,
+    undefined,
+    generatedCreature(doc),
+    () => performance.now() >= deadline,
+  );
+  for (let next = stages.next(); ; next = stages.next()) {
+    if (next.done) return next.value;
+    await yieldFrame();
+    deadline = performance.now() + 10;
+  }
+}
+
 function buildFigure(
   view: BuildView,
   options: BuildOptions,
   host?: BuiltCharacter,
   generatedDress = false,
 ): BuiltCharacter {
+  const stages = buildFigureSteps(view, options, host, generatedDress, () => false);
+  for (let next = stages.next(); ; next = stages.next()) {
+    if (next.done) return next.value;
+  }
+}
+
+function* buildFigureSteps(
+  view: BuildView,
+  options: BuildOptions,
+  host?: BuiltCharacter,
+  generatedDress = false,
+  shouldPause: () => boolean = () => false,
+): Generator<void, BuiltCharacter> {
   const portrait = view.parts.find((p) => p.nativePortrait);
   if (portrait)
     throw new Error(
@@ -823,6 +858,7 @@ function buildFigure(
     object.add(shell);
   };
   for (const part of view.parts) {
+    if (shouldPause()) yield;
     const piece = pieceOf(part);
     const fit = piece ? undefined : regionFit(view, part);
     const object: T.Object3D = piece ?? partMesh(part, fit);
@@ -870,7 +906,9 @@ function buildFigure(
       seatHair(object, lining, head.object, head.part.sweep.knots, part.hairCap);
   }
   fitGarments(view, host ? new Map([...host.parts, ...built]) : built, reliefs);
+  if (shouldPause()) yield;
   const blendOwners = blendSkin(view, built, options.materials);
+  if (shouldPause()) yield;
   const warp = view.build && warpBuild(group, view.build, built, blendOwners);
   for (const { part, object } of built.values()) {
     if (part.piece?.cranialProfile !== "adult" || part.frontFits.length || part.profileFit)
@@ -898,12 +936,14 @@ function buildFigure(
     if (part.profileFit && !part.profileFit.stage)
       fitHeadProfile(face, part.profileFit, faces.get(face));
   }
+  if (shouldPause()) yield;
   fitSurfaceJoins(
     view.parts,
     new Map([...built].map(([id, b]) => [id, b.object])),
     { owners: blendOwners, cageFaces },
     Boolean(options.game),
   );
+  if (shouldPause()) yield;
   const eyeMaterial = options.finish ? null : options.materials("#adb4ad", "plain");
   const fitEyes = (finish: boolean): void => {
     for (const { part, object } of built.values()) {
@@ -955,6 +995,7 @@ function buildFigure(
       );
     }
   fitEyes(true);
+  if (shouldPause()) yield;
   fitSurfaceJoins(
     view.parts,
     new Map([...built].map(([id, b]) => [id, b.object])),
@@ -962,6 +1003,7 @@ function buildFigure(
     Boolean(options.game),
     true,
   );
+  if (shouldPause()) yield;
   const cleared = new Set<string>();
   for (const part of view.parts) {
     const parent = part.parent;
@@ -997,6 +1039,7 @@ function buildFigure(
       return fibreMaterial;
     },
   });
+  if (shouldPause()) yield;
   if (options.finish) {
     const objectOf = (id: string): T.Object3D | undefined => built.get(id)?.object;
     const skinShows = (part: BuildPart): boolean => {
@@ -1008,7 +1051,7 @@ function buildFigure(
       : new Map();
     const hidden =
       plan && creatureRaster
-        ? bakeCreatureHide(
+        ? yield* bakeCreatureHide(
             {
               plan,
               parts: view.parts,
@@ -1020,10 +1063,12 @@ function buildFigure(
             },
             limbTints,
             textures,
+            shouldPause,
           )
         : new Set<string>();
     const coat = plan && creatureCoatField(plan, view.parts, objectOf);
     for (const { part, object } of built.values()) {
+      if (shouldPause()) yield;
       if (hidden.has(part.id) || !isMesh(object) || !object.visible || !skinShows(part)) continue;
       const tint = limbTints.get(part.id);
       if (

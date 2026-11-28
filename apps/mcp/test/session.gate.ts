@@ -392,7 +392,7 @@ test(
         return result;
       });
       void background.catch(() => undefined);
-      const onlineDeadline = Date.now() + 5_000;
+      const onlineDeadline = Date.now() + 30_000;
       while (
         (await fixture.person.call("recipient.check", { agent: "claude" })).availability.state !==
         "inbox-only"

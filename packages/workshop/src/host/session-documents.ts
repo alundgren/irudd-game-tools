@@ -169,6 +169,8 @@ export async function applySessionDocuments(
           throw stale(latest.document ? { documentId, revision: expectedRevision } : null);
       }
       applied.push(result);
+      if (result.diagnostics.length && result.diagnostics.every(({ code }) => code === "no-change"))
+        continue;
       break;
     }
     applied.push(result);

@@ -4,6 +4,7 @@ import { createParts } from "@ui-sdk/react/primitive";
 import { definePrimitive } from "@ui-sdk/core";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
+import { OperationStrip } from "../ui/action-progress.js";
 import { ActionButton, SwitchField } from "../ui/controls.js";
 import type { ActionSource } from "../window-session.js";
 import { useWorkshopWindow } from "../workshop-context.js";
@@ -76,7 +77,7 @@ export function FittingRoom({
   family?: boolean;
   references: FittingReferences;
 }) {
-  const { api, session, store } = useWorkshopWindow();
+  const { api, session, state, store } = useWorkshopWindow();
   const { report } = useCoreEdit();
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -131,7 +132,7 @@ export function FittingRoom({
           refresh();
           return Promise.resolve(result);
         },
-        source,
+        { ...source, busyLabel: "Preparing fit\u2026" },
         false,
       )
       .catch(report);
@@ -156,6 +157,7 @@ export function FittingRoom({
         </header>
         <div className="hfit-body">
           <div className="hfit-view">
+            <OperationStrip operations={state.operations} />
             {room && current && (
               <div className="core-fields">
                 <SegmentedControl
@@ -266,7 +268,9 @@ export function FittingRoom({
             id="hfit-apply"
             tier={1}
             tone="primary"
+            busyLabel={"Applying fit\u2026"}
             disabled={!current || stale || current.disabled("apply")}
+            title={!current || current.disabled("apply") ? "No changes to apply" : undefined}
             onClick={(event) => {
               if (!room) return;
               void session

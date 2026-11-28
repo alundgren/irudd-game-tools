@@ -6,7 +6,7 @@ import {
   outfitLooks,
 } from "@irudd/document";
 import assert from "node:assert/strict";
-import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { expect, test, vi } from "vite-plus/test";
 import { useSyncExternalStore } from "react";
@@ -1151,6 +1151,43 @@ test.each([
     }
   },
 );
+
+test("unchanged creature Apply controls send no edit and display no error", async () => {
+  const plan = randomCreature(21);
+  const doc = generatedCharacter(character("feline-worker").id, creatureGenerator, {
+    ...plan,
+    limbs: [...plan.limbs, limbGroup("wing", 21)],
+  });
+  const core = await coreFixture(doc);
+  try {
+    const { container } = core.render(
+      <>
+        {(["plan", "head", "back", "equipment", "clothes", "limbs", "wings", "coat"] as const).map(
+          (region) => (
+            <CreatureFields key={region} region={region} />
+          ),
+        )}
+      </>,
+    );
+    for (const group of container.querySelectorAll(
+      '[data-creature-section] [data-slot="collapsible-trigger"][aria-expanded="false"]',
+    ))
+      fireEvent.click(group);
+    const buttons = [...container.querySelectorAll("button")].filter((button) =>
+      button.textContent.startsWith("Apply "),
+    );
+    expect(buttons).toHaveLength(8);
+    for (const button of buttons) {
+      expect(button.getAttribute("title")).toBe("No changes to apply");
+      fireEvent(button, core.personEvent(createEvent.click(button)));
+    }
+    expect(core.store.read().banner).toBeNull();
+    expect(core.humanCommit).not.toHaveBeenCalled();
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+}, 15000);
 
 test("the inspector names the active scope and edits the selected wing group", async () => {
   const limbs = [

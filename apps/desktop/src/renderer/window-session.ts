@@ -1,4 +1,5 @@
 import { isJson, isJsonObject, type Json } from "@irudd/document";
+import { actionObserver, runOperation, type Operation } from "./action-feedback.js";
 import { elementOf } from "@ui-sdk/core/observe";
 import { createAgent } from "@ui-sdk/react/agent";
 import { viewportSignatures } from "@irudd/workshop/viewport";
@@ -25,10 +26,19 @@ export type DocumentCommit = (
   command: Record<string, unknown>,
   label: string,
   base?: RevisionStamp,
+  operation?: Operation,
 ) => Promise<boolean>;
 
-export type ActionSource = { source?: string; event?: Event | null | undefined };
-type EditAction = (commit: DocumentCommit, agent: boolean) => void | Promise<unknown>;
+export type ActionSource = {
+  source?: string;
+  event?: Event | null | undefined;
+  busyLabel?: string;
+};
+type EditAction = (
+  commit: DocumentCommit,
+  agent: boolean,
+  operation: Operation,
+) => void | Promise<unknown>;
 
 interface Confirm {
   label: string;
@@ -47,6 +57,7 @@ interface RunningAct {
   viewportStepLabel?: string;
   steps: StepResult[];
   completedSteps: number;
+  unchangedSteps: Set<number>;
   fieldResets: Set<() => void>;
   activity?: string;
   image?: ViewportFrame;
@@ -133,6 +144,7 @@ export function createWindowSession(
       ) => Promise<SessionViewportFrame>)
     | undefined;
   let personCommit: DocumentCommit | undefined;
+  let isUnchanged: ((command: Record<string, unknown>) => boolean) | undefined;
   let readCamera: (() => Json) | undefined;
   let publishedCamera: Json = null;
   let cameraTimer: ReturnType<typeof setTimeout> | undefined;
@@ -183,6 +195,19 @@ export function createWindowSession(
               ...(state.selectionAuthor ? { author: state.selectionAuthor } : {}),
             }
           : null,
+      ...(selected &&
+      state.lastEdit?.documentId === selected.documentId &&
+      state.lastEdit.revision === selected.revision
+        ? { affectedParts: state.lastEdit.affectedParts }
+        : {}),
+      ...(state.operations.length
+        ? {
+            operations: state.operations.map(({ label, cancel }) => ({
+              label,
+              cancellable: !!cancel,
+            })),
+          }
+        : {}),
       highlight: editing ? state.viewportHighlight : null,
       tool: editing ? (state.shapeMode === "Select" ? state.tool : state.shapeMode) : null,
       camera: editing ? camera : null,
@@ -406,16 +431,30 @@ export function createWindowSession(
     const base = view().stamp;
     if (!act) {
       const commit = personCommit;
-      if (agentOrigin || !isTrusted(source?.event) || !commit)
+      if (agentOrigin || !isTrusted(source?.event) || (editsDocument && !commit))
         return Promise.reject(
           new Error("This workshop edit needs a trusted person event or an active agent step."),
         );
-      return (async () =>
-        action((command, label, expected) => {
-          if (!editsDocument)
-            return Promise.reject(new Error("This workshop action cannot change the character."));
-          return commit(command, label, expected ?? base ?? undefined);
-        }, false))();
+      let result: boolean | undefined;
+      const work = perform(
+        source?.busyLabel ?? (editsDocument ? "Applying\u2026" : "Working\u2026"),
+        async (operation) => {
+          const value = await action(
+            async (command, label, expected) => {
+              if (!editsDocument || !commit)
+                throw new Error("This workshop action cannot change the character.");
+              operation.step(label + "\u2026");
+              result = await commit(command, label, expected ?? base ?? undefined, operation);
+              return result;
+            },
+            false,
+            operation,
+          );
+          return result ?? value ?? (editsDocument ? false : undefined);
+        },
+      );
+      actionObserver(source?.event)?.(work);
+      return work;
     }
     const commit: DocumentCommit = async (command, label, expected = base ?? undefined) => {
       if (act.closed || act.signal.aborted) {
@@ -444,6 +483,10 @@ export function createWindowSession(
         throw new Error("The character changed while the workshop action was running.");
       if (!["edit", "proposal.create", "proposal.refine"].includes(String(command["type"])))
         throw new Error(`Only you can run ${label}.`);
+      if (isUnchanged?.(command)) {
+        act.unchangedSteps.add(act.completedSteps);
+        return false;
+      }
       act.requests.push({
         requestId: `desk-${crypto.randomUUID()}`,
         command: json(
@@ -454,7 +497,23 @@ export function createWindowSession(
       });
       return true;
     };
-    return track(act, (async () => action(commit, true))());
+    const work = perform(
+      source?.busyLabel ?? (editsDocument ? "Applying\u2026" : "Working\u2026"),
+      (operation) => action(commit, true, operation),
+    );
+    actionObserver(source?.event)?.(work);
+    return track(act, work);
+  }
+
+  function perform<T>(label: string, work: (operation: Operation) => T | PromiseLike<T>) {
+    return runOperation(
+      label,
+      (progress, visible) => {
+        const operations = store.read().operations.filter(({ id }) => id !== progress.id);
+        store.set({ operations: visible ? [...operations, progress] : operations });
+      },
+      work,
+    );
   }
 
   function track<T>(act: RunningAct, work: Promise<T>) {
@@ -485,7 +544,14 @@ export function createWindowSession(
       status,
       result: json({
         ok: !lastError && status === "completed",
-        steps: act.steps.flatMap((result, step) => result.steps.map((item) => ({ ...item, step }))),
+        ...(act.unchangedSteps.size && !act.requests.length ? { unchanged: true } : {}),
+        steps: act.steps.flatMap((result, step) =>
+          result.steps.map((item) => ({
+            ...item,
+            step,
+            ...(act.unchangedSteps.has(step) ? { result: { unchanged: true } } : {}),
+          })),
+        ),
         values: Object.fromEntries(act.steps.flatMap(({ values }) => Object.entries(values))),
         appeared: act.steps.flatMap((result) => result.appeared),
         ...(lastError
@@ -520,6 +586,7 @@ export function createWindowSession(
       errors: [],
       steps: [],
       completedSteps: 0,
+      unchangedSteps: new Set(),
       fieldResets: new Set(),
       readyToSettle: false,
       closed: false,
@@ -750,6 +817,7 @@ export function createWindowSession(
     disconnect,
     decide,
     runEdit,
+    perform,
     runDraftValue(action: EditAction, source: ActionSource) {
       if (source.source !== "agent")
         return Promise.reject(new Error("A draft field change needs an agent step."));
@@ -849,8 +917,9 @@ export function createWindowSession(
     setCapture: (value: typeof capture) => {
       capture = value;
     },
-    setPersonCommit: (value: DocumentCommit | undefined) => {
+    setPersonCommit: (value: DocumentCommit | undefined, predictsNoChange?: typeof isUnchanged) => {
       personCommit = value;
+      isUnchanged = predictsNoChange;
     },
     dispose() {
       unsubscribeStore();

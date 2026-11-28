@@ -3,6 +3,7 @@ import { headAccess, markWritable, type Access } from "./access.js";
 import { diagnostic, type Diagnostic } from "./diagnostics.js";
 import { canonicalJson, isJson, isJsonObject, type Json } from "./json.js";
 import { digestJson } from "./sha256.js";
+import { affectedPartIds } from "./affected-parts.js";
 import { applyChanges, diff, invert, pathsOverlap, type Change } from "./changes.js";
 import {
   documentDigest,
@@ -179,6 +180,7 @@ interface Accepted {
   readonly undoes?: number;
   readonly restores?: number;
   readonly proposal?: Proposal;
+  readonly affectedParts?: readonly string[];
   readonly policy?: { readonly agentDirectEdit: boolean };
   readonly summary?: string;
 }
@@ -249,6 +251,10 @@ function commit(
     proposals = new FrozenMap(map);
   }
   const policy = accepted.policy ? own(accepted.policy) : state.policy;
+  const affectedParts =
+    state.document && document && document !== state.document
+      ? affectedPartIds(state.document, document)
+      : accepted.affectedParts;
   const receipt: Receipt = own({
     requestId: envelope.requestId,
     payload,
@@ -259,6 +265,7 @@ function commit(
       ? (history[history.length - 1]?.digest ?? documentDigest(document))
       : digestBrand(digestJson(null)),
     appended: head !== state.head,
+    ...(affectedParts ? { affectedParts } : {}),
     ...(proposal
       ? { proposal: { id: proposal.id, version: proposal.version, status: proposal.status } }
       : {}),
@@ -380,7 +387,11 @@ function proposalTarget(
   startingDocument = base,
   previous?: Proposal,
 ):
-  | { readonly ok: true; readonly changes: ReadonlyArray<Change> }
+  | {
+      readonly ok: true;
+      readonly changes: ReadonlyArray<Change>;
+      readonly document: CharacterDocument;
+    }
   | { readonly ok: false; readonly diagnostics: ReadonlyArray<Diagnostic> } {
   let candidate: CharacterDocument;
   if (content.kind === "ops") {
@@ -412,7 +423,7 @@ function proposalTarget(
   }
   const done = finish(state, base, candidate, env);
   if (!done.ok) return done;
-  return { ok: true, changes: diff(base, done.document) };
+  return { ok: true, changes: diff(base, done.document), document: done.document };
 }
 
 function documentAtRevision(state: DocumentState, revision: number): CharacterDocument | undefined {
@@ -721,7 +732,10 @@ export function reduce(state: DocumentState, input: unknown, env: Environment): 
         changes: target.changes,
         status: "draft",
       };
-      return commit(state, envelope, payload, raw, env, { proposal });
+      return commit(state, envelope, payload, raw, env, {
+        proposal,
+        affectedParts: affectedPartIds(base, target.document),
+      });
     }
     case "proposal.discard": {
       const existing = state.proposals.get(c.proposal);

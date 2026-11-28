@@ -173,19 +173,29 @@ test("Part controls and the Tree route selection and edits through the session",
     const nudge = core.render(<PartNudge />);
     await core.drive("Small reroll", "press");
     await core.drive("Reset nudge", "press");
-    await core.drive("Nudge operation", "setValue", ["Move (cm)"]);
-    await core.drive("Nudge axis", "setValue", ["Z"]);
-    await core.drive("Nudge amount", "setValue", [7]);
-    await core.drive("Apply nudge", "press", undefined, 1);
+    await core.driveAct(
+      [
+        { ref: "Nudge operation", action: "setValue", args: ["Move (cm)"] },
+        { ref: "Nudge axis", action: "setValue", args: ["Z"] },
+        { ref: "Nudge amount", action: "setValue", args: [7] },
+        { ref: "Apply nudge", action: "press" },
+      ],
+      1,
+    );
     nudge.unmount();
 
     core.render(<PartTransform />);
-    for (const axis of ["X", "Y", "Z"]) {
-      await core.drive(`Position ${axis}`, "setValue", [0.15]);
-      await core.drive(`Turn ${axis}`, "setValue", [30]);
-      await core.drive(`Size ${axis}`, "setValue", [0.22]);
-    }
-    await core.drive("Apply transform", "press", undefined, 1);
+    await core.driveAct(
+      [
+        ...["X", "Y", "Z"].flatMap((axis) => [
+          { ref: `Position ${axis}`, action: "setValue", args: [0.15] },
+          { ref: `Turn ${axis}`, action: "setValue", args: [30] },
+          { ref: `Size ${axis}`, action: "setValue", args: [0.22] },
+        ]),
+        { ref: "Apply transform", action: "press" },
+      ],
+      1,
+    );
   } finally {
     core.session.dispose();
     cleanup();
@@ -245,18 +255,28 @@ test("surface materials and markings on a figure draft through the bridge", asyn
       </>,
     );
     await core.drive("Material and roles", "setOpen", [true]);
-    await core.drive("Part colour", "setValue", ["#416c81"]);
-    await core.drive("Surface finish", "setValue", ["metal"]);
-    await core.drive("Clothing region", "setValue", ["accessory"]);
-    await core.drive("Movement role", "setValue", ["head"]);
-    await core.drive("Apply material", "press", undefined, 1);
+    await core.driveAct(
+      [
+        { ref: "Part colour", action: "setValue", args: ["#416c81"] },
+        { ref: "Surface finish", action: "setValue", args: ["metal"] },
+        { ref: "Clothing region", action: "setValue", args: ["accessory"] },
+        { ref: "Movement role", action: "setValue", args: ["head"] },
+        { ref: "Apply material", action: "press" },
+      ],
+      1,
+    );
     await core.drive("Surface markings", "setOpen", [true]);
-    await core.drive("Marking pattern", "setValue", ["Rosettes"]);
-    await core.drive("Marking colour", "setValue", ["#822f4c"]);
-    await core.drive("Mark spacing", "setValue", [0.3]);
-    await core.drive("Coverage", "setValue", [0.7]);
-    await core.drive("Mark angle", "setValue", [30]);
-    await core.drive("Apply markings", "press", undefined, 1);
+    await core.driveAct(
+      [
+        { ref: "Marking pattern", action: "setValue", args: ["Rosettes"] },
+        { ref: "Marking colour", action: "setValue", args: ["#822f4c"] },
+        { ref: "Mark spacing", action: "setValue", args: [0.3] },
+        { ref: "Coverage", action: "setValue", args: [0.7] },
+        { ref: "Mark angle", action: "setValue", args: [30] },
+        { ref: "Apply markings", action: "press" },
+      ],
+      1,
+    );
     await core.drive("Redraw markings", "press", undefined, 1);
     await core.drive("Clear markings", "press", undefined, 1);
     await core.drive("Shared skin", "setOpen", [true]);
@@ -326,8 +346,7 @@ test("agent form values stay available to Apply during the act and clear before 
         .getByRole("button", { name: "Apply markings" })
         .dispatchEvent(core.personEvent("click"));
     });
-    await waitFor(() => expect(core.humanCommit).toHaveBeenCalledOnce());
-    expect(JSON.stringify(core.humanCommit.mock.calls)).not.toContain('"spacing":0.37');
+    expect(core.humanCommit).not.toHaveBeenCalled();
   } finally {
     core.session.dispose();
     cleanup();

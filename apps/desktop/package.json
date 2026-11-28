@@ -14,6 +14,7 @@
     "qa:clutter": "node --import ../../packages/document/test/support/register.ts scripts/qa-clutter.ts",
     "qa:window-shell": "node --import ../../packages/document/test/support/register.ts scripts/qa-window-shell.ts",
     "qa:viewport": "node --import ../../packages/document/test/support/register.ts scripts/qa-viewport.ts",
+    "qa:action-feedback": "node --import ../../packages/document/test/support/register.ts scripts/qa-action-feedback.ts",
     "qa:agent-drafts": "node --import ../../packages/document/test/support/register.ts scripts/qa-agent-drafts.ts",
     "qa:review": "node --import ../../packages/document/test/support/register.ts scripts/qa-review.ts",
     "qa:art": "node --import ../../packages/document/test/support/register.ts scripts/qa-art.ts",

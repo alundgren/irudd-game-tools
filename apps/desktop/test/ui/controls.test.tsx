@@ -1,4 +1,12 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { createToaster } from "@ui-sdk/react/toast";
@@ -11,6 +19,8 @@ import {
   TextField,
   ValueSlider,
 } from "../../src/renderer/ui/controls.js";
+import { sessionFixture } from "./session-fixture.js";
+import { character } from "./core-fixture.js";
 import { DraftBar, Pin, PresenceChip, WorkshopToasts } from "../../src/renderer/ui/feedback.js";
 import "../../src/renderer/ui/workshop.css";
 
@@ -203,4 +213,86 @@ test("cancelled agent edits leave each control unchanged", { timeout: 10_000 }, 
   expect(screen.getByRole("switch", { name: "Show landmarks" }).getAttribute("aria-checked")).toBe(
     "false",
   );
+});
+
+test("the toast close button dismisses a persistent toast", () => {
+  const toaster = createToaster();
+  render(<WorkshopToasts toaster={toaster} />);
+  act(() => {
+    toaster.info("Camera ready", { duration: Infinity });
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss Camera ready" }));
+  expect(screen.queryByText("Camera ready")).toBeNull();
+});
+
+test.each([
+  "Applying",
+  "Exporting",
+  "Generating",
+  "Shuffling",
+  "Preparing fit",
+  "Preparing brief",
+  "Inspecting",
+])("%s shows busy feedback through slow work and clears it on finish", async (label) => {
+  const { session, store, personEvent } = await sessionFixture(character("feline-worker"));
+  vi.useFakeTimers();
+  try {
+    let finish: (() => void) | undefined;
+    const work = vi.fn(
+      () =>
+        new Promise<boolean>((resolve) => {
+          finish = () => resolve(true);
+        }),
+    );
+    const busyLabel = label + "\u2026";
+    render(
+      <ActionButton
+        busyLabel={busyLabel}
+        onClick={(event) => {
+          void session.runEdit(work, { event: event.nativeEvent, busyLabel }, false);
+        }}
+      >
+        Run action
+      </ActionButton>,
+    );
+    const button = screen.getByRole("button", { name: "Run action" });
+    fireEvent(button, personEvent(createEvent.click(button)));
+    const pending = screen.getByRole("button", { name: "Run action" });
+    expect(pending.textContent).toContain(busyLabel);
+    expect(pending.hasAttribute("data-pending")).toBe(true);
+    fireEvent.click(pending);
+    expect(work).toHaveBeenCalledOnce();
+    await act(async () => vi.advanceTimersByTimeAsync(399));
+    expect(store.read().operations).toEqual([]);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(store.read().operations[0]?.label).toBe(busyLabel);
+    await act(async () => finish?.());
+    expect(store.read().operations).toEqual([]);
+    expect(
+      screen.getByRole("button", { name: "Run action" }).querySelector("[data-workshop-done]"),
+    ).not.toBeNull();
+  } finally {
+    session.dispose();
+    vi.useRealTimers();
+  }
+});
+
+test("opening a panel or drawing direction does not show completion", async () => {
+  const { session, personEvent } = await sessionFixture(character("feline-worker"));
+  try {
+    render(
+      <ActionButton
+        onClick={(event) => session.runEdit(() => {}, { event: event.nativeEvent }, false)}
+      >
+        Limbs
+      </ActionButton>,
+    );
+    const button = screen.getByRole("button", { name: "Limbs" });
+    await act(async () => {
+      fireEvent(button, personEvent(createEvent.click(button)));
+    });
+    expect(button.querySelector("[data-workshop-done]")).toBeNull();
+  } finally {
+    session.dispose();
+  }
 });

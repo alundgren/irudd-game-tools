@@ -347,6 +347,7 @@ export function Launchpad() {
         <ActionButton
           tier={1}
           tone="primary"
+          busyLabel={"Creating\u2026"}
           disabled={disabled}
           aria-keyshortcuts="Enter"
           onClick={(event) => void edit(event.nativeEvent, create)}

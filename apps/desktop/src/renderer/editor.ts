@@ -7,6 +7,14 @@ import {
 } from "@irudd/character/creature";
 import "@irudd/player/player.css";
 import {
+  affectedPartIds,
+  applyOperations,
+  decodeOperations,
+  derivePartId,
+  digestJson,
+  isJson,
+  isJsonObject,
+  jsonEqual,
   commandFormat,
   commandVersion,
   createRegistry,
@@ -42,6 +50,7 @@ import { createVariation } from "./panels/variation.js";
 import { mountShape } from "./panels/shape.js";
 import { planHandles } from "./panels/creature-handles.js";
 import { createStarterShelf } from "./panels/starters.js";
+import { actionObserver, yieldTask, type Operation } from "./action-feedback.js";
 import { exportGlb } from "./panels/export-files.js";
 import { describe, failure, type PanelContext } from "./panels/context.js";
 import type { WindowSession } from "./window-session.js";
@@ -158,19 +167,111 @@ export function mountEditor(
     event?: Event,
   ): Promise<boolean> {
     if (!event || !session.isTrusted(event)) return false;
-    return (await session.runEdit((apply) => apply(command, what, base), { event })) === true;
+    const controlled = actionObserver(event);
+    try {
+      return (await session.runEdit((apply) => apply(command, what, base), { event })) === true;
+    } catch (error) {
+      if (!controlled) showBanner("error", failure(error));
+      return false;
+    }
+  }
+
+  const predictions = new Map<string, NonNullable<ReturnType<typeof calculatePrediction>>>();
+  let predictionHead: CharacterDocument | undefined;
+
+  function predictionKey(command: Record<string, unknown>) {
+    const ops = command["ops"];
+    if (doc !== predictionHead) {
+      predictions.clear();
+      predictionHead = doc;
+    }
+    return command["type"] === "edit" && isJson(ops)
+      ? `${view?.revision ?? 0}:${digestJson(ops)}`
+      : undefined;
+  }
+
+  function unchanged(command: Record<string, unknown>, id: string, agent = false) {
+    if (!doc || command["type"] !== "edit") return false;
+    const ops = command["ops"];
+    if (doc.generation && Array.isArray(ops) && ops.length === 1) {
+      const operation: unknown = ops[0];
+      if (
+        isJson(operation) &&
+        isJsonObject(operation) &&
+        operation["op"] === "generation.steer" &&
+        operation["discardEdits"] !== true
+      )
+        return jsonEqual(doc.generation.params, operation["params"]);
+    }
+    const key = predictionKey(command);
+    const cached = key ? predictions.get(key) : undefined;
+    if (cached) return cached.unchanged;
+    if (
+      agent &&
+      Array.isArray(ops) &&
+      ops.some(
+        (op: unknown) =>
+          isJson(op) &&
+          isJsonObject(op) &&
+          typeof op["op"] === "string" &&
+          op["op"].startsWith("generation."),
+      )
+    )
+      return false;
+    const prediction = candidate(command, id);
+    return !!prediction?.ok && jsonEqual(doc, prediction.value);
+  }
+
+  function candidate(command: Record<string, unknown>, id: string) {
+    const original = doc;
+    if (command["type"] !== "edit" || !original) return;
+    const operations = decodeOperations(command["ops"]);
+    if (!operations.ok) return operations;
+    return applyOperations(original, operations.value, {
+      registry,
+      retired: new Set(),
+      idFor: (slot) => derivePartId(original.id, id, slot),
+    });
+  }
+
+  function predictEdit(command: Record<string, unknown>) {
+    const key = predictionKey(command);
+    if (!key) return;
+    const cached = predictions.get(key);
+    if (cached) return cached;
+    const result = calculatePrediction(command);
+    if (result) {
+      if (predictions.size >= 24) predictions.clear();
+      predictions.set(key, result);
+    }
+    return result;
+  }
+
+  function calculatePrediction(command: Record<string, unknown>) {
+    const next = candidate(command, "action-preview");
+    if (!doc || !next?.ok) return;
+    return {
+      unchanged: jsonEqual(doc, next.value),
+      parts: affectedPartIds(doc, next.value),
+    };
+  }
+
+  function editFeedback(revision: number, affectedParts: readonly string[]) {
+    if (!documentId) return;
+    store.set({ lastEdit: { documentId, revision, affectedParts } });
+    viewport.flashParts(affectedParts);
   }
 
   async function commitPerson(
     command: Record<string, unknown>,
     what: string,
     base?: { readonly documentId: string; readonly revision: number },
+    operation?: Operation,
   ): Promise<boolean> {
     if (disposed || !view || !documentId || busy) return false;
     if (base && (base.documentId !== documentId || base.revision !== view.revision)) {
-      showBanner("error", `${what} was not applied: the character changed while you worked.`);
       await loadDocument();
-      return false;
+      throw new Error(`${what} was not applied: the character changed while you worked.`);
     }
     if (
       proposals.active &&
@@ -178,64 +279,82 @@ export function mountEditor(
       command["type"] !== "proposal.refine" &&
       command["type"] !== "proposal.discard"
     ) {
-      showBanner("error", "Leave the proposal preview before editing.");
-      void showHead();
-      return false;
+      throw new Error("Leave the proposal preview before editing.");
     }
+    const previous = doc;
+    const id = requestId();
     busy = true;
-    const request = {
-      format: commandFormat,
-      version: commandVersion,
-      requestId: requestId(),
-      documentId: base?.documentId ?? documentId,
-      expectedRevision:
-        command["type"] === "proposal.refine"
-          ? (view.proposals.find((p) => p.id === command["proposal"])?.baseRevision ??
-            view.revision)
-          : (base?.revision ?? view.revision),
-      command,
-    };
-    let result: ApplyResult;
     try {
-      result = await host.call("apply", { request });
-    } catch (error) {
-      busy = false;
-      showBanner("error", `${what} failed: ${failure(error)}`);
-      void showHead();
-      return false;
-    }
-    busy = false;
-    if (result.kind === "rejected") {
-      const stale = result.diagnostics.some((d) => d.code === "stale-revision");
-      showBanner(
-        "error",
-        stale
-          ? `${what} was not applied: the document changed while you worked. It now shows the latest revision.`
-          : `${what} was refused: ${describe(result.diagnostics)}`,
+      const request = {
+        format: commandFormat,
+        version: commandVersion,
+        requestId: id,
+        documentId: base?.documentId ?? documentId,
+        expectedRevision:
+          command["type"] === "proposal.refine"
+            ? (view.proposals.find((p) => p.id === command["proposal"])?.baseRevision ??
+              view.revision)
+            : (base?.revision ?? view.revision),
+        command,
+      };
+      if (operation && previous && currentCreature(previous) && command["type"] === "edit")
+        await operation.paint(what + "\u2026");
+      if (unchanged(command, id)) {
+        say("No changes to apply.");
+        return false;
+      }
+      let result: ApplyResult;
+      try {
+        result = await host.call("apply", { request });
+      } catch (error) {
+        throw new Error(`${what} failed: ${failure(error)}`);
+      }
+      if (result.kind === "rejected") {
+        if (result.diagnostics.length && result.diagnostics.every((d) => d.code === "no-change")) {
+          say(describe(result.diagnostics));
+          return false;
+        }
+        const stale = result.diagnostics.some((d) => d.code === "stale-revision");
+        if (stale) await loadDocument();
+        throw new Error(
+          stale
+            ? `${what} was not applied: the document changed while you worked. It now shows the latest revision.`
+            : `${what} was refused: ${describe(result.diagnostics)}`,
+        );
+      }
+      const proposal =
+        result.receipt.proposal &&
+        view?.proposals.find(({ id }) => id === result.receipt.proposal?.id);
+      const decision =
+        command["type"] === "proposal.accept"
+          ? "accepted"
+          : command["type"] === "proposal.discard"
+            ? "discarded"
+            : null;
+      say(
+        decision && proposal
+          ? `You ${decision} ${proposal.author.kind === "human" ? "your" : `${proposal.author.name ?? proposal.author.id}’s`} draft`
+          : what,
       );
-      await loadDocument();
-      return false;
+      const compare = previous && /^(Generate creature coat|Try new look)$/.test(what);
+      viewport.rememberComparison(compare ? previous : undefined);
+      store.set({ editComparison: !!compare });
+      await loadDocument(command["type"] === "edit");
+      if (
+        result.receipt.appended &&
+        result.receipt.affectedParts &&
+        documentId === result.receipt.documentId &&
+        view?.revision === result.receipt.revision
+      )
+        editFeedback(result.receipt.revision, result.receipt.affectedParts);
+      if (what === "Shuffle whole creature") viewport.reframeUnmoved();
+      return true;
+    } finally {
+      busy = false;
     }
-    const proposal =
-      result.receipt.proposal &&
-      view?.proposals.find(({ id }) => id === result.receipt.proposal?.id);
-    const decision =
-      command["type"] === "proposal.accept"
-        ? "accepted"
-        : command["type"] === "proposal.discard"
-          ? "discarded"
-          : null;
-    say(
-      decision && proposal
-        ? `You ${decision} ${proposal.author.kind === "human" ? "your" : `${proposal.author.name ?? proposal.author.id}’s`} draft`
-        : what,
-    );
-    await loadDocument(command["type"] === "edit");
-    if (what === "Shuffle whole creature") viewport.reframeUnmoved();
-    return true;
   }
 
-  session.setPersonCommit(commitPerson);
+  session.setPersonCommit(commitPerson, (command) => unchanged(command, "agent-preview", true));
   session.setCapture((longEdge, signal, requestId, sceneOnly) =>
     viewport.captureWindow(longEdge, signal, {
       captureViewport: (cap, bounds) => api.captureViewport(requestId, cap, bounds),
@@ -699,14 +818,48 @@ export function mountEditor(
     return promise;
   }
 
-  async function displayDocument(character: CharacterDocument | undefined): Promise<boolean> {
-    const seq = ++displaySequence;
+  let displayInFlight:
+    | {
+        readonly character: CharacterDocument | undefined;
+        readonly sequence: number;
+        readonly promise: Promise<boolean>;
+      }
+    | undefined;
+
+  function displayDocument(character: CharacterDocument | undefined): Promise<boolean> {
+    if (displayInFlight?.character === character && displayInFlight?.sequence === displaySequence)
+      return displayInFlight.promise;
+    const sequence = ++displaySequence;
+    const promise = renderDocument(character, sequence).finally(() => {
+      if (displayInFlight?.sequence === sequence) displayInFlight = undefined;
+    });
+    displayInFlight = { character, sequence, promise };
+    return promise;
+  }
+
+  async function renderDocument(
+    character: CharacterDocument | undefined,
+    seq: number,
+  ): Promise<boolean> {
     const element = viewportElement;
     element.inert = true;
     try {
       const prepared = character && (await prepareView(character));
       if (seq !== displaySequence) return false;
-      viewport.show(character, registry, prepared?.studio, prepared?.humanPaint);
+      const built =
+        character && prepared && currentCreature(character)
+          ? await viewport.prepareCreature(
+              character,
+              prepared.studio,
+              prepared.humanPaint,
+              yieldTask,
+            )
+          : undefined;
+      if (seq !== displaySequence || disposed) {
+        built?.dispose();
+        return false;
+      }
+      viewport.show(character, registry, prepared?.studio, prepared?.humanPaint, built);
       viewport.showDraftGhost(character === doc);
       refreshHandles();
       syncMotion(character);
@@ -959,7 +1112,21 @@ export function mountEditor(
                 : "edited the character";
         say(`${notice.actor.name ?? notice.actor.id} ${action}`);
       }
-      if (!busy) void loadDocument(notice.command === "edit");
+      if (!busy) {
+        const parts = notice.affectedParts;
+        void loadDocument(notice.command === "edit").then(() => {
+          if (
+            notice.actor.kind === "agent" &&
+            parts &&
+            documentId === notice.documentId &&
+            view?.revision === notice.revision
+          ) {
+            viewport.rememberComparison();
+            store.set({ editComparison: false });
+            editFeedback(notice.revision, parts);
+          }
+        });
+      }
     }
     if (notice.command === "document.create" || notice.command === "document.open")
       void loadDocuments();
@@ -1017,7 +1184,9 @@ export function mountEditor(
   function peekDraft(holder: "keyboard" | "comparison", held: boolean) {
     if (held) draftHolders.add(holder);
     else draftHolders.delete(holder);
-    viewport.peekBeforeDraft(draftHolders.size > 0);
+    const peeking = draftHolders.size > 0;
+    viewport.peekBeforeDraft(peeking);
+    viewport.peekBeforeEdit(peeking && !store.read().draftGhost && store.read().editComparison);
   }
 
   const editor = {
@@ -1049,7 +1218,8 @@ export function mountEditor(
     compareDraft,
     peekDraft,
     variation,
-    exportGlb: (): Promise<void> => exportGlb({ api, store, host }),
+    predictEdit,
+    exportGlb: (operation?: Operation) => exportGlb({ api, store, host, operation }),
     saveCharacter,
     openCharacter,
     upgrade: (event: Event) => commit({ type: "document.upgrade" }, "Upgrade", undefined, event),

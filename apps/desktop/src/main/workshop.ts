@@ -158,6 +158,7 @@ function notice(event: CommitEvent): CommitNotice {
     sequence: event.sequence,
     command: event.command,
     actor: event.actor,
+    ...(event.affectedParts ? { affectedParts: event.affectedParts } : {}),
   };
 }
 

@@ -752,8 +752,20 @@ export class LiveSession {
     label?: string,
     image?: SessionImage,
   ): ActResult {
-    const rejected = applied?.applied.find((value) => value.kind === "rejected");
-    if (rejected && status === "completed") {
+    const rejected = applied?.applied.find(
+      (value) =>
+        value.kind === "rejected" &&
+        (!value.diagnostics.length || value.diagnostics.some(({ code }) => code !== "no-change")),
+    );
+    if (
+      applied?.applied.length &&
+      !rejected &&
+      applied.applied.every((item) => item.kind === "rejected")
+    ) {
+      const result = isJsonObject(active.result) ? active.result : {};
+      active.result = { ...result, unchanged: true };
+    }
+    if (rejected?.kind === "rejected" && status === "completed") {
       status = "failed";
       const message = (
         rejected.diagnostics.map((diagnostic) => diagnostic.message).join(" ") ||
@@ -776,14 +788,23 @@ export class LiveSession {
     const presenceChanged = this.touch(active.owner, "ready", active.targetPartId);
     const stamp = applied?.stamp;
     if (this.currentWindow === active.window) {
-      if (stamp && this.sameDocument(stamp) && stamp.revision >= (this.view.stamp?.revision ?? 0))
-        this.view = { ...this.view, stamp };
+      if (stamp && this.sameDocument(stamp) && stamp.revision > (this.view.stamp?.revision ?? 0)) {
+        const result = applied?.applied.findLast(
+          (item) =>
+            item.kind !== "rejected" &&
+            item.receipt.appended &&
+            item.receipt.revision === stamp.revision,
+        );
+        const parts = result?.kind !== "rejected" ? result?.receipt.affectedParts : undefined;
+        const { affectedParts: _previousParts, ...view } = this.view;
+        this.view = { ...view, stamp, ...(parts ? { affectedParts: parts } : {}) };
+      }
       const kind =
         reason?._tag === "PersonTookControl" || reason?._tag === "PersonDriving"
           ? "takeover"
           : active.confirmation
             ? "confirm"
-            : status !== "completed" || applied?.applied.some((value) => value.kind === "rejected")
+            : status !== "completed" || rejected
               ? "refused"
               : applied?.draftId
                 ? "draft"
@@ -1158,6 +1179,13 @@ export class LiveSession {
     takeover: boolean,
     activity?: string,
   ): SessionState {
+    if (
+      view.affectedParts === undefined &&
+      this.view.affectedParts &&
+      view.stamp?.documentId === this.view.stamp?.documentId &&
+      view.stamp?.revision === this.view.stamp?.revision
+    )
+      view = { ...view, affectedParts: this.view.affectedParts };
     this.checkViewSize(view);
     const same = JSON.stringify(this.view) === JSON.stringify(view);
     const wasPerson = this.view.control === "person";

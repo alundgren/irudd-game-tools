@@ -65,6 +65,10 @@ const PartIndex = Schema.Array(
 );
 
 export const SessionView = Schema.Struct({
+  affectedParts: Schema.optionalKey(Schema.Array(Text)),
+  operations: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ label: Text, cancellable: Schema.Boolean })),
+  ),
   error: Schema.optionalKey(Text),
   stamp: Schema.NullOr(RevisionStamp),
   stage: Schema.NullOr(Schema.Literals(["start", "draft", "refine", "test", "export"])),
