@@ -105,7 +105,15 @@ export async function checkExportPlayer(executable: string, output?: string): Pr
     for (let visit = 0; visit < 20; visit++) {
       await page.keyboard.press("Control+l");
       await page.getByRole("heading", { name: /^Player ·/ }).waitFor();
-      await page.locator("#player canvas").waitFor();
+      const playerCanvas = page.locator("#player canvas");
+      await playerCanvas.waitFor();
+      assert.ok(
+        await playerCanvas.evaluate(
+          (canvas) =>
+            canvas instanceof HTMLCanvasElement &&
+            canvas.getContext("webgl2")?.isContextLost() === false,
+        ),
+      );
       await close.click();
       await page.locator("#player canvas").waitFor({ state: "detached" });
       assert.ok(

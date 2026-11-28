@@ -374,7 +374,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     await page
       .getByRole("combobox", { name: "Search workshop commands" })
       .fill(">garment coverage");
-    await page.getByText("Compare a proposal's game export", { exact: false }).waitFor();
+    await page.getByRole("option", { name: /Compare a proposal's game export/ }).waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("dialog", { name: "Everything drawer" }).waitFor({ state: "hidden" });
     const beforeShading = (await agent.call("session.read", {})).state.camera;
