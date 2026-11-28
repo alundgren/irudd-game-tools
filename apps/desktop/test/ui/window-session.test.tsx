@@ -2,11 +2,35 @@ import { mountShape } from "../../src/renderer/panels/shape.js";
 import { ShapeSection } from "../../src/renderer/panels/core-registration.js";
 import { resolve } from "node:path";
 import { existsSync, readFileSync } from "node:fs";
+import { Blob as NodeBlob } from "node:buffer";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { createAgent } from "@ui-sdk/react/agent";
-import { CharacterDocument, Command, createRegistry, familyFeatures } from "@irudd/document";
-import { MotionPreview } from "@irudd/character";
-import { EditorViewport } from "../../src/renderer/viewport.js";
+import {
+  CharacterDocument,
+  Command,
+  createRegistry,
+  emptyState,
+  familyFeatures,
+  figureSweep,
+  memoryEnvironment,
+  reduce,
+  type GeneratorDefinition,
+  type Json,
+} from "@irudd/document";
+import { MotionPreview, PoseSession, type PoseChoice } from "@irudd/character";
+import { creatureGenerator, randomCreature } from "@irudd/character/creature";
+import {
+  humanAdultGenerator,
+  loadHumanPacks,
+  postureStyleNames,
+  seededHumanAdult,
+} from "@irudd/character/human";
+import {
+  cameraPresets,
+  EditorViewport,
+  type CameraAngle,
+  type DisplayMode,
+} from "../../src/renderer/viewport.js";
 import { createCoreChoices } from "../../src/renderer/panels/core-choices.js";
 import { WorkshopPanelContext } from "../../src/renderer/workshop-context.js";
 import type { Editor } from "../../src/renderer/editor.js";
@@ -14,12 +38,25 @@ import { Launchpad } from "../../src/renderer/panels/core-start.js";
 import {
   Outliner,
   PartBuild,
+  PartCommandButton,
   PartNudge,
   PartTransform,
+  SelectionActions,
+  partCommands,
 } from "../../src/renderer/panels/core-parts.js";
 import { SurfacePanel } from "../../src/renderer/panels/core-surface.js";
 import { createMotionControls } from "../../src/renderer/panels/motion-controls.js";
-import { MotionClips, MotionTransport, SavePose } from "../../src/renderer/panels/motion.js";
+import {
+  MotionClips,
+  MotionFace,
+  MotionTransport,
+  PoseJoints,
+  SavePose,
+} from "../../src/renderer/panels/motion.js";
+import { PostureFields } from "../../src/renderer/panels/posture.js";
+import { WorkshopViewport } from "../../src/renderer/workshop-viewport.js";
+import * as desktopEditor from "../../src/renderer/editor.js";
+import { bridge as desktopBridge } from "../../src/renderer/bridge.js";
 import { workshopCommands } from "../../src/renderer/workshop-commands.js";
 import assert from "node:assert/strict";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -812,6 +849,48 @@ function character(name: string): CharacterDocument {
   return result.value;
 }
 
+let loadedBody: Awaited<ReturnType<typeof loadHumanPacks>> | undefined;
+async function adultBody() {
+  if (loadedBody) return loadedBody;
+  const relative = "packages/character/assets/human";
+  const directory = resolve(existsSync(relative) ? "." : "../..", relative);
+  vi.stubGlobal("Blob", NodeBlob);
+  try {
+    loadedBody = await loadHumanPacks((file) => readFileSync(resolve(directory, file)));
+    return loadedBody;
+  } finally {
+    vi.unstubAllGlobals();
+  }
+}
+
+function generatedCharacter(
+  documentId: CharacterDocument["id"],
+  generator: GeneratorDefinition,
+  params: Json,
+) {
+  const { state, outcome } = reduce(
+    emptyState(documentId),
+    {
+      format: "irudd.command",
+      version: 1,
+      requestId: "req-core-starter",
+      documentId,
+      actor: { kind: "human", id: "tester" },
+      expectedRevision: 0,
+      command: {
+        type: "document.generate",
+        label: "Seeded fixture",
+        generator: generator.id,
+        version: generator.version,
+        params,
+      },
+    },
+    memoryEnvironment(createRegistry({ features: familyFeatures, generators: [generator] })),
+  );
+  assert.ok(state.document, JSON.stringify(outcome));
+  return state.document;
+}
+
 function viewportFixture() {
   const fixture: unknown = Object.create(EditorViewport.prototype);
   assert.ok(fixture instanceof EditorViewport);
@@ -823,6 +902,7 @@ async function coreFixture(doc: CharacterDocument, viewport = viewportFixture())
   const { store, session, start, responses } = harness;
   const registry = createCommandRegistry();
   registry.register(workshopCommands);
+  registry.register(partCommands);
   const panels = createPanelRegistry();
   const locks = new Set<string>();
   const defaultShelf = { starters: [], studies: [], rig: false };
@@ -892,14 +972,18 @@ async function coreFixture(doc: CharacterDocument, viewport = viewportFixture())
       </WorkshopPanelContext.Provider>
     );
   }
+  function liveControls() {
+    const live = bridge.snapshot().filter((entry) => !entry.offPage && entry.component !== "more");
+    for (const entry of live) expect(entry.label, `${entry.component} ${entry.ref}`).toBeTruthy();
+    return live;
+  }
   async function drive(
     label: string,
     action: string,
     args?: (string | number | boolean)[],
     requests = 0,
   ) {
-    const live = bridge.snapshot().filter((entry) => !entry.offPage && entry.component !== "more");
-    for (const entry of live) expect(entry.label, `${entry.component} ${entry.ref}`).toBeTruthy();
+    const live = liveControls();
     const target = live.find((entry) => entry.label === label);
     expect(target, live.map((entry) => entry.label).join(", ")).toBeDefined();
     assert.ok(target);
@@ -930,6 +1014,7 @@ async function coreFixture(doc: CharacterDocument, viewport = viewportFixture())
   return {
     ...harness,
     editor,
+    registry,
     render: (child: ReactNode) => render(<Provider>{child}</Provider>),
     drive,
   };
@@ -939,25 +1024,60 @@ test("Start and Part controls are named and return draft requests for character 
   const doc = character("arched-glider");
   const core = await coreFixture(doc);
   try {
+    const body = await adultBody();
+    vi.spyOn(core.editor, "humanBody").mockReturnValue(body);
     const launch = core.render(<Launchpad />);
     await core.drive("Choose Figure", "press");
     await core.drive("Figure form", "setValue", ["Humanoid"]);
+    await core.drive("Figure archetype", "setValue", ["female"]);
     await core.drive("Starting seed", "setValue", [27]);
     await core.drive("Create figure", "press", undefined, 1);
+    await core.drive("Choose Human", "press");
+    await core.drive("Adult archetype", "setValue", ["neutral"]);
+    await core.drive("Adult colour range", "setValue", ["Natural"]);
+    await core.drive("Create human", "press", undefined, 1);
     await core.drive("Choose Creature", "press");
     await core.drive("Creature family", "setValue", ["glider"]);
     await core.drive("Biome", "setValue", ["reef"]);
     await core.drive("Colour range", "setValue", ["Natural"]);
     await core.drive("Create creature", "press", undefined, 1);
+    await core.drive("Trace from artwork", "press");
+    await core.drive("Close trace workbench", "press");
     launch.unmount();
 
     const part = doc.parts.find(({ parent }) => parent !== null);
     assert.ok(part);
     const outliner = core.render(<Outliner />);
+    for (const { id, label } of doc.parts.filter(
+      ({ parent }) => parent === null || parent === part.parent,
+    )) {
+      await core.drive(`Select ${label}`, "press");
+      expect(core.store.read().selection).toBe(id);
+      await core.drive(`Protect ${label}`, "press");
+      expect(core.editor.isProtected(id)).toBe(true);
+    }
     await core.drive(`Select ${part.label}`, "press");
-    expect(core.store.read().selection).toBe(part.id);
-    await core.drive(`Protect ${part.label}`, "press");
+    await core.drive("Outliner branch actions", "press");
+    await core.drive("Keep shape in AI edits", "press");
     outliner.unmount();
+
+    const chip = core.render(<SelectionActions />);
+    await core.drive("Open nudge controls", "press");
+    await core.drive("Keep shape", "press");
+    for (const [label, requests] of [
+      ["Add a part", 0],
+      ["Mirror branch", 1],
+      ["Duplicate branch", 1],
+      ["Remove branch", 1],
+      ["Seat or release", 0],
+      ["Choose a graft source", 0],
+      ["Pin selection", 0],
+    ] as const) {
+      await core.drive("Selected part actions", "press");
+      await core.drive(label, "press", undefined, requests);
+    }
+    expect(core.store.read().viewportPins[0]?.author.kind).toBe("agent");
+    chip.unmount();
 
     const panels = core.render(<PartBuild />);
     await core.drive("New part shape", "setValue", ["sweep"]);
@@ -986,7 +1106,7 @@ test("Start and Part controls are named and return draft requests for character 
     core.session.dispose();
     cleanup();
   }
-}, 15_000);
+}, 25_000);
 
 test("surface materials and markings on a figure draft through the bridge", async () => {
   const core = await coreFixture(character("figure-42"));
@@ -1007,11 +1127,147 @@ test("surface materials and markings on a figure draft through the bridge", asyn
     await core.drive("Apply markings", "press", undefined, 1);
     await core.drive("Redraw markings", "press", undefined, 1);
     await core.drive("Clear markings", "press", undefined, 1);
+    await core.drive("Shared skin", "setOpen", [true]);
+    await core.drive("Skin tint", "setValue", ["#946755"]);
+    await core.drive("Blend softness (mm)", "setValue", [22]);
+    await core.drive("Skin texture", "setValue", ["scales"]);
+    await core.drive("Join body surfaces", "press", undefined, 1);
+    await core.drive("Join shared skin", "press", undefined, 1);
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+}, 12_000);
+
+test("deck and selection commands draft on a generated creature", async () => {
+  const doc = generatedCharacter(
+    character("creature-42").id,
+    creatureGenerator,
+    randomCreature(42, "glider", "Natural", "reef"),
+  );
+  const core = await coreFixture(doc);
+  try {
+    core.store.switchStage("draft");
+    core.render(
+      <>
+        {core.registry
+          .read()
+          .flatMap((command) =>
+            ["start-new", "shuffle", "generate-coat"].includes(command.id)
+              ? [<PartCommandButton key={command.id} command={command} />]
+              : [],
+          )}
+        <SelectionActions />
+      </>,
+    );
+    await core.drive("Shuffle body", "press", undefined, 1);
+    await core.drive("Generate coat", "press", undefined, 1);
+    await core.drive("Selected part actions", "press");
+    await core.drive("Shuffle selected region", "press", undefined, 1);
+    await core.drive("New character", "press");
+    expect(core.store.read().stage).toBe("start");
   } finally {
     core.session.dispose();
     cleanup();
   }
 });
+
+test("Display HUD changes shading, camera presets and focus through the session", async () => {
+  const viewport = viewportFixture();
+  let shading: DisplayMode = "studio";
+  let angle: CameraAngle | null = null;
+  let update = () => {};
+  const setAngle = vi.fn((next: CameraAngle) => {
+    angle = next;
+    update();
+  });
+  const setDisplay = vi.fn((next: DisplayMode) => {
+    shading = next;
+    update();
+  });
+  const focus = vi.fn();
+  Object.assign(viewport, {
+    setAngle,
+    setDisplay,
+    focusSelection: focus,
+    highlightPart: vi.fn(),
+    setSelectionAuthor: vi.fn(),
+    request: vi.fn(),
+    subscribeFrame: () => () => {},
+    cameraChoice: () => angle,
+    sessionCamera: () => ({ shading }),
+    subscribeHud: (sync: () => void) => {
+      update = sync;
+      return () => {};
+    },
+  });
+  const core = await coreFixture(character("figure-42"), viewport);
+  core.store.switchStage("refine");
+  core.store.set({ selection: null });
+  const mounted = vi.spyOn(desktopEditor, "mountEditor").mockReturnValue(core.editor);
+  vi.spyOn(core.editor, "refreshDraftGhost").mockResolvedValue(undefined);
+  const unexpected = () => {
+    throw new Error("The display fixture does not require a desktop call.");
+  };
+  vi.stubGlobal("workshop", {
+    app: unexpected,
+    projectState: unexpected,
+    call: unexpected,
+    onCommit: unexpected,
+    onSteer: unexpected,
+    library: unexpected,
+    saveExport: unexpected,
+    sessionReady: unexpected,
+    sessionPublish: unexpected,
+    sessionRespond: unexpected,
+    captureViewport: unexpected,
+    onSessionEvent: unexpected,
+    onSessionRequest: unexpected,
+  });
+  try {
+    core.render(
+      <WorkshopViewport
+        api={desktopBridge()}
+        onEditor={() => {}}
+        stageName="Refine"
+        runtime={{
+          editor: core.editor,
+          registry: core.registry,
+          session: core.session,
+          state: core.store.read(),
+          store: core.store,
+        }}
+        toolbar={null}
+        overlay={null}
+        commandButton={(id) => {
+          const command = core.registry.read().find((entry) => entry.id === id);
+          return command && <PartCommandButton command={command} key={id} />;
+        }}
+      />,
+    );
+    for (const [label, mode] of [
+      ["Clay", "clay"],
+      ["Silhouette", "silhouette"],
+      ["Colour", "studio"],
+    ] as const) {
+      await core.drive("Shading", "press");
+      await core.drive(label, "press");
+      expect(setDisplay).toHaveBeenLastCalledWith(mode);
+    }
+    for (const preset of cameraPresets) {
+      await core.drive("Camera angles", "press");
+      await core.drive(`${preset.label} camera`, "press");
+      expect(setAngle.mock.lastCall?.[0]).toBe(preset.angle);
+    }
+    await core.drive("Focus view", "press");
+    expect(focus).toHaveBeenCalledOnce();
+  } finally {
+    mounted.mockRestore();
+    vi.unstubAllGlobals();
+    core.session.dispose();
+    cleanup();
+  }
+}, 12_000);
 
 test("Shape and Scale drive the same edit operations as the workshop panels", async () => {
   const doc = character("figure-42");
@@ -1023,6 +1279,7 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
     request: vi.fn(),
     shows: () => true,
     height: () => 1.75,
+    comparisonImage: () => "data:image/png;base64,",
   });
   const core = await coreFixture(doc, viewport);
   const originalFetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("[]"));
@@ -1045,7 +1302,10 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
         part: (id) => doc.parts.find((part) => part.id === id),
         api: { bundledImage: unused, openCharacter: unused },
         host: { call: unused },
-        showBanner: unused,
+        showBanner: (_kind, status) =>
+          core.store.set({
+            status: typeof status === "string" ? status : (status.textContent ?? ""),
+          }),
         say: () => {},
         selectPart: (part) => core.store.set({ selection: part }),
       },
@@ -1064,34 +1324,147 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
       <>
         <ShapeSection name="Shape" />
         <ShapeSection name="World scale" />
+        <ShapeSection name="Tool" />
+        <ShapeSection name="Spine plates" />
       </>,
     );
     await core.drive("Shape mode", "setValue", ["Build"]);
+    await core.drive("Build feature", "setValue", ["mass"]);
     await core.drive("Build multiplier", "setValue", [1.25]);
     await core.drive("Shape build", "press", undefined, 1);
     await core.drive("Target height (m)", "setValue", [2.1]);
     await core.drive("Set height", "press", undefined, 1);
+    await core.drive("Pin height for comparison", "press");
+    expect(screen.getByText(/current character 1.00 times as tall/i)).toBeTruthy();
+    act(() => shape.setMode("Pull"));
+    await core.drive("Reach (cm)", "setValue", [20]);
+    await core.drive("Drag direction", "setValue", ["Normal"]);
+    await core.drive("Mirror across this part", "setChecked", [true]);
+    act(() => shape.setMode("Draw"));
+    await core.drive("Radius (m)", "setValue", [0.085]);
+    await core.drive("Mirror across the character", "setChecked", [true]);
+    await core.drive("Appendage", "setValue", ["Fin"]);
+    await core.drive("Branch colour", "setValue", ["#765132"]);
+    act(() => shape.setMode("Mark"));
+    await core.drive("Location name", "setValue", ["Wing guide"]);
+    act(() => shape.setMode("Place branch"));
+    await core.drive("Placement", "setValue", ["Move branch"]);
+    await core.drive("Branch size (%)", "setValue", [80]);
+    await core.drive("Turn around", "setValue", ["View axis"]);
+    await core.drive("Turn (degrees)", "setValue", [40]);
+    await core.drive("Seat inside surface (mm)", "setValue", [10]);
+    await core.drive("Match destination height", "setChecked", [true]);
+    const swept = doc.parts.find((part) => part.id === "p-body" && figureSweep.read(part.features));
+    assert.ok(swept);
+    act(() => {
+      core.store.set({ selection: swept.id });
+      shape.setMode("Cloth");
+    });
+    await core.drive("Fold count", "setValue", [12]);
+    await core.drive("Fold depth", "setValue", [0.12]);
+    await core.drive("Hem opening", "setValue", [0.11]);
+    await core.drive("Slit height", "setValue", [0.6]);
+    await core.drive("Drape cloth", "press", undefined, 1);
+    for (const [label, value] of [
+      ["Field rows", 4],
+      ["Field columns", "5"],
+      ["Field face", "Right"],
+      ["Tips point toward", "first"],
+      ["Field colour", "#484137"],
+      ["Start along spine", 0.14],
+      ["End along spine", 0.86],
+      ["Wrap (degrees)", 90],
+      ["Plate overlap", 0.14],
+      ["Crest height", 0.3],
+      ["Plate relief", 1.15],
+      ["Plate rows", 4],
+      ["Plate columns", 3],
+      ["Plate face", "Left"],
+      ["Repeated plate width (cm)", 9],
+      ["Armour colour", "#837753"],
+    ] as const) {
+      await core.drive(label, "setValue", [value]);
+    }
+    await core.drive("Wear plates only with this outfit", "setChecked", [true]);
+    await core.drive("Grow plate field", "press", undefined, 1);
+    await core.drive("Repeat plates", "press", undefined, 1);
   } finally {
     originalFetch.mockRestore();
     core.session.dispose();
     cleanup();
   }
-});
+}, 15_000);
 
 test("Test transport operates through the session without committing a person edit", async () => {
-  const doc = character("human-42");
+  const body = await adultBody();
+  const doc = generatedCharacter(
+    character("human-42").id,
+    humanAdultGenerator(body),
+    seededHumanAdult(body, 42),
+  );
   const preview: unknown = Object.create(MotionPreview.prototype);
   assert.ok(preview instanceof MotionPreview);
+  const pose: unknown = Object.create(PoseSession.prototype);
+  assert.ok(pose instanceof PoseSession);
+  const nudge = vi.fn();
+  const relax = vi.fn();
+  const poseUndo = vi.fn();
+  const reguide = vi.fn();
+  Object.defineProperty(pose, "undoable", { value: true });
+  Object.assign(pose, {
+    elbow: "original",
+    roll: 0,
+    scopeLabel: (scope: PoseChoice["scope"]) => (scope === "pair" ? "Left and right" : "One joint"),
+    choose: (
+      key: string,
+      tool: PoseChoice["tool"],
+      scope: PoseChoice["scope"],
+      plant = false,
+    ): PoseChoice => ({
+      key,
+      tool,
+      scope,
+      scopes: ["one", "pair"],
+      canReach: true,
+      canTip: true,
+      canPlant: true,
+      plant,
+      guided: tool === "reach" || tool === "tip",
+    }),
+    nudge,
+    relax,
+    undo: poseUndo,
+    reguide,
+  });
   const seek = vi.fn((time: number) => {
     preview.time = time;
+  });
+  const setFace = vi.fn((expression: string, strength: number, x: number, y: number) => {
+    Object.assign(preview, { expression, strength, gaze: [x, y] });
+    viewport.onMotionFrame?.(preview.time);
   });
   Object.assign(preview, {
     clips: [{ name: "Walk" }],
     select: vi.fn(),
     playing: false,
     time: 0,
-    rig: { bindings: new Map() },
-    posing: vi.fn(),
+    expression: "Rest",
+    strength: 1,
+    gaze: [0, 0],
+    morphs: new Map([
+      ["Blink", 0],
+      ["Smile", 1],
+      ["BrowLift", 2],
+      ["LookLeft", 3],
+    ]),
+    setFace,
+    rig: {
+      bindings: new Map([
+        ["root", { address: { part: null, station: 0 } }],
+        ["child", { address: { part: doc.parts[0]?.id, station: 0 } }],
+      ]),
+    },
+    posing: () => pose,
     capture: (name: string) => ({ name, joints: [] }),
     seek,
   });
@@ -1102,6 +1475,8 @@ test("Test transport operates through the session without committing a person ed
     shows: () => true,
     showJoints: vi.fn(),
     request: vi.fn(),
+    poseJoint: vi.fn(),
+    setAngle: vi.fn(),
   });
   const core = await coreFixture(doc, viewport);
   core.editor.motion.sync(doc, true);
@@ -1110,19 +1485,66 @@ test("Test transport operates through the session without committing a person ed
       <>
         <MotionClips />
         <MotionTransport />
+        <MotionFace />
         <SavePose />
+        <PoseJoints />
+        <PostureFields />
+        {core.registry
+          .read()
+          .flatMap((command) =>
+            command.id === "generate-coat"
+              ? [<PartCommandButton key={command.id} command={command} label="Try new look" />]
+              : [],
+          )}
       </>,
     );
     await core.drive("Pose or clip", "setValue", ["Walk"]);
     await core.drive("Show joints", "setChecked", [false]);
     await core.drive("Play motion", "press");
     expect(preview.playing).toBe(true);
+    await core.drive("Pause motion", "press");
+    expect(preview.playing).toBe(false);
     await core.drive("Clip time", "setValue", [0.25]);
     expect(seek).toHaveBeenCalledWith(0.25);
     await core.drive("Pose name", "setValue", ["Lifted pose"]);
     await core.drive("Save pose", "press", undefined, 1);
+    await core.drive("Expression", "setValue", ["Smile"]);
+    await core.drive("Expression strength", "setValue", [0.6]);
+    await core.drive("Horizontal gaze", "setValue", [-0.4]);
+    await core.drive("Vertical gaze", "setValue", [0.2]);
+    await core.drive("Centre gaze", "press");
+    expect(setFace).toHaveBeenLastCalledWith("Smile", 0.6, 0, 0);
+    const posture = postureStyleNames[0];
+    assert.ok(posture);
+    await core.drive("Standing posture", "setValue", [posture], 1);
+    await core.drive("Posture control", "setValue", ["Forward lean"]);
+    await core.drive("Forward lean", "setValue", [0.12], 1);
+    await core.drive("New posture", "press", undefined, 1);
+    await core.drive("Try new look", "press", undefined, 1);
+    await core.drive("Joint", "setValue", ["child"]);
+    await core.drive("Joint adjustment", "setValue", ["Guide wrist"]);
+    await core.drive("Front view", "press");
+    await core.drive("Pose together", "setValue", ["Left and right"]);
+    await core.drive("Keep the other feet planted", "setChecked", [true]);
+    await core.drive("Choose a point on the model", "press");
+    await core.drive("Point elbow", "setValue", ["Toward floor"]);
+    await core.drive("Elbow turn in degrees", "setValue", [25]);
+    await core.drive("Joint axis", "setValue", ["Y"]);
+    await core.drive("Joint step (degrees or metres)", "setValue", [0.05]);
+    await core.drive("Increase joint", "press");
+    await core.drive("Decrease joint", "press");
+    expect(nudge.mock.calls).toEqual([
+      ["y", 0.05],
+      ["y", -0.05],
+    ]);
+    await core.drive("Relax joint", "press");
+    await core.drive("Undo pose edit", "press");
+    expect(pose.roll).toBe(25);
+    expect(reguide).toHaveBeenCalledTimes(2);
+    expect(relax).toHaveBeenCalledOnce();
+    expect(poseUndo).toHaveBeenCalledOnce();
   } finally {
     core.session.dispose();
     cleanup();
   }
-});
+}, 15_000);

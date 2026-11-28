@@ -185,12 +185,11 @@ const builtIn: WindowCommand[] = [
     shortcut: "Mod+N",
     tier: 1,
     exposure: "look",
-    legacy: true,
     home: "Start › Launchpad",
     stage: "start",
     group: "files",
-    run: ({ store }) => {
-      pressLegacy("tab-workshop");
+    run: ({ state, store }) => {
+      if (state.libraryOpen) pressLegacy("tab-workshop");
       store.switchStage("start");
     },
   },

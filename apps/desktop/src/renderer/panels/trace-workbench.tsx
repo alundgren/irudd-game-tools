@@ -105,7 +105,10 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
   const doc = state.document;
   const part = doc?.parts.find(({ id }) => id === state.selection);
   const paint = part && figurePaint.read(part.features);
-  const [assetId, setAssetId] = useState<string>(part?.paint?.atlas ?? "");
+  const firstPainted = part?.paint ? part : doc?.parts.find((entry) => entry.paint);
+  const [assetId, setAssetId] = useState<string>(
+    mode === "reuse" ? "" : (part?.paint?.atlas ?? ""),
+  );
   const [name, setName] = useState(mode === "add" ? "Traced region" : "Traced figure");
   const [destination, setDestination] = useState<"new" | "add">(mode === "add" ? "add" : "new");
   const [technique, setTechnique] = useState<Technique>("loft");
@@ -119,7 +122,7 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
   const [agent, setAgent] = useState("");
   const [brief, setBrief] = useState("");
   const [partMap, setPartMap] = useState<Recipe>();
-  const [targets, setTargets] = useState<PartId[]>(part ? [part.id] : []);
+  const [targets, setTargets] = useState<PartId[]>(firstPainted ? [firstPainted.id] : []);
   const [upload, setUpload] = useState<{ name: string; bytes: Uint8Array }>();
   const [loaded, setLoaded] = useState<{
     source: string;
@@ -149,8 +152,16 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
       value,
   }));
   if (upload) choices.push({ value: "imported", label: upload.name });
-  const selected = choices.find(({ value }) => value === assetId) ?? choices[0];
+  const selected =
+    choices.find(({ value }) => value === assetId) ??
+    (mode === "reuse"
+      ? choices.find(({ value }) => value !== firstPainted?.paint?.atlas)
+      : undefined) ??
+    choices[0];
   const asset = selected && [...sources.values()].find(({ digest }) => digest === selected.value);
+  const repaintable =
+    doc?.parts.filter(({ paint }) => paint && paint.atlas !== asset?.digest) ?? [];
+  const repaintTargets = repaintable.flatMap(({ id }) => (targets.includes(id) ? [id] : []));
 
   useEffect(() => {
     if (!gui.current) return;
@@ -268,7 +279,7 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
       setBuilding(true);
       try {
         if (mode === "reuse" && doc) {
-          const ops = repaintOperations(doc, targets, await stagedAsset());
+          const ops = repaintOperations(doc, repaintTargets, await stagedAsset());
           if ((await commit({ type: "edit", summary, ops }, summary)) && !agentStep) close();
           return;
         }
@@ -424,21 +435,17 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
       </FileInput>
       {mode === "reuse" ? (
         <>
-          {doc?.parts
-            .filter(({ paint }) => paint && paint.atlas !== digest)
-            .map(({ id, label }) => (
-              <SwitchField
-                key={id}
-                label={`Repaint ${label}`}
-                aria-label={`Repaint ${label}`}
-                checked={targets.includes(id)}
-                onCheckedChange={(checked) =>
-                  setTargets((ids) =>
-                    checked ? [...ids, id] : ids.filter((value) => value !== id),
-                  )
-                }
-              />
-            ))}
+          {repaintable.map(({ id, label }) => (
+            <SwitchField
+              key={id}
+              label={`Repaint ${label}`}
+              aria-label={`Repaint ${label}`}
+              checked={targets.includes(id)}
+              onCheckedChange={(checked) =>
+                setTargets((ids) => (checked ? [...ids, id] : ids.filter((value) => value !== id)))
+              }
+            />
+          ))}
         </>
       ) : (
         <>
@@ -592,7 +599,7 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
         disabled={
           building ||
           (mode === "reuse"
-            ? !targets.length
+            ? !repaintTargets.length || !selected
             : !sheet || ((technique === "agent" || technique === "map") && !partMap))
         }
         onClick={(event) => build(event.nativeEvent)}
