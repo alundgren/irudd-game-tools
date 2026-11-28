@@ -407,8 +407,23 @@ try {
   await page.getByRole("textbox", { name: "Variation name" }).fill("Courier alternate");
   await press(page, "Keep current variation");
   await filesMenu(page);
-  await page.getByText("Variations and alternates", { exact: true }).click();
-  await page.getByRole("button", { name: "Compare Courier alternate", exact: true }).waitFor();
+  await section(page, "Variations and alternates");
+  await press(page, "Compare Courier alternate");
+  await page.getByRole("button", { name: "Discard draft", exact: true }).waitFor({
+    state: "attached",
+  });
+  await page.keyboard.press("Escape");
+  await press(page, "Discard draft");
+  await filesMenu(page);
+  await section(page, "Variations and alternates");
+  await press(page, "Remove Courier alternate");
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Remove alternate", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Compare Courier alternate" })
+    .waitFor({ state: "hidden" });
   await page.keyboard.press("Escape");
   assert.equal(await currentCharacter(page), traced);
 
