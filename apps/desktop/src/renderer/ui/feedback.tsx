@@ -129,6 +129,7 @@ export function DraftBar({
         <ActionButton
           tier={1}
           tone="primary"
+          busyLabel={"Applying draft\u2026"}
           size="compact"
           yoursOnly
           disabled={acceptDisabled ?? false}

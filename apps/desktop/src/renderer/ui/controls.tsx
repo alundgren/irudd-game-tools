@@ -35,7 +35,7 @@ export function ActionButton({
   ...props
 }: ActionButtonProps) {
   const busyLabel = workingLabel ?? "Applying\u2026";
-  const iconSlot = !!workingLabel || (tier === 1 && children != null);
+  const iconSlot = !!workingLabel;
   const [result, setResult] = useState<{ done: true } | { error: string }>();
   const reset = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const errorId = useId();

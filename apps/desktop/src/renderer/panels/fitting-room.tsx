@@ -268,6 +268,7 @@ export function FittingRoom({
             id="hfit-apply"
             tier={1}
             tone="primary"
+            busyLabel={"Applying fit\u2026"}
             disabled={!current || stale || current.disabled("apply")}
             title={!current || current.disabled("apply") ? "No changes to apply" : undefined}
             onClick={(event) => {
