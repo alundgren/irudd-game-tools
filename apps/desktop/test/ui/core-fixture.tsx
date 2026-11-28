@@ -108,6 +108,12 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
   };
   vi.stubGlobal("workshop", {
     app: unused,
+    connectAgents: unused,
+    fileActionsReady: unused,
+    respondToLeave: unused,
+    onLeaveProject: unused,
+    onFileAction: unused,
+    onFileProblem: unused,
     projectState: unused,
     call: unused,
     onCommit: unused,

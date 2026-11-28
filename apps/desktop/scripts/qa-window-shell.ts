@@ -199,6 +199,17 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         counts[stage] = (await countControls(page)).total;
         if (mode === "host")
           await picture(running, `${stage.toLowerCase()}-${width}`, width, height);
+        if (mode === "host" && stage === "Export") {
+          await page.keyboard.press("Control+k");
+          await page.getByRole("dialog", { name: "Everything drawer" }).waitFor();
+          await picture(running, `everything-drawer-${width}`, width, height);
+          await page.keyboard.press("Escape");
+          const presence = page.getByRole("button", { name: /Workshop presence and access/ });
+          await presence.click();
+          await page.getByRole("button", { name: "Connect Claude Code / Codex" }).waitFor();
+          await picture(running, `agent-presence-${width}`, width, height);
+          await page.keyboard.press("Escape");
+        }
         if (mode === "host" && stage === "Refine") {
           const partId = await partItems(page).first().getAttribute("data-part-id");
           assert.ok(partId);
@@ -324,69 +335,53 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     await page.getByRole("button", { name: "Close history", exact: true }).waitFor();
     await page.getByRole("button", { name: "Close history", exact: true }).click();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Workshop presence and access", exact: true }).click();
+    await page.getByRole("button", { name: /Workshop presence and access/ }).click();
     await page.getByRole("button", { name: "Disconnect Shell QA", exact: true }).waitFor();
-    await page.getByText("The lock marks actions reserved for you", { exact: false }).waitFor();
+    await page.getByRole("switch", { name: "Agent edits need your approval" }).waitFor();
     const accessView = (await agent.call("session.read", {})).snapshot;
     assert.ok(Array.isArray(accessView));
     assert.ok(
       accessView
         .filter(isJsonObject)
-        .every(({ label }) => label !== "Allow direct agent edits" && label !== "Pair an agent"),
+        .every(
+          ({ label }) => label !== "Agent edits need your approval" && label !== "Pair an agent",
+        ),
     );
     await page.keyboard.press("Escape");
-    const fileMenu = page.getByRole("button", { name: "Character and file actions", exact: true });
-    const saved = page.getByRole("button", { name: "Save character", exact: true });
-    const open = page.getByRole("button", { name: "Open character", exact: true });
-    await fileMenu.click();
-    await saved.waitFor();
-    assert.equal(await saved.getAttribute("data-agent-hidden"), "");
-    assert.equal(await open.getAttribute("data-agent-hidden"), "");
+    await tab(page, "Start");
+    const open = page.getByRole("button", { name: "Open character…", exact: true });
+    await open.waitFor();
     const fileView = (await agent.call("session.read", {})).snapshot;
     assert.ok(Array.isArray(fileView));
     assert.ok(
       fileView
         .filter(isJsonObject)
-        .every(({ label }) => label !== "Save character" && label !== "Open character"),
+        .every(({ label }) => label !== "Save character" && label !== "Open character…"),
     );
-    await page.keyboard.press("Escape");
-    await saved.waitFor({ state: "hidden" });
-    assert.ok(await fileMenu.evaluate((button) => button === document.activeElement));
-    await fileMenu.click();
-    await saved.waitFor();
-    await page.locator("#status").click();
-    await saved.waitFor({ state: "hidden" });
-    await fileMenu.click();
-    await saved.waitFor();
-    await page.keyboard.press("Alt+2");
-    await saved.waitFor({ state: "hidden" });
-    await page.keyboard.press("Alt+3");
+    await tab(page, "Refine");
+    await open.waitFor({ state: "hidden" });
     await page.keyboard.press("Control+k");
     await page.getByRole("combobox", { name: "Search workshop commands" }).fill("export");
-    assert.match(
-      await page.locator('[data-slot="command-item"]').first().innerText(),
-      /^Export GLB\b/,
-    );
-    assert.match(await page.locator('[data-slot="command-item"]').first().innerText(), /Ctrl E/);
+    await page.getByRole("button", { name: "Files", exact: true }).click();
+    const exportGlb = page.getByRole("option", { name: /Export GLB/ }).first();
+    assert.match(await exportGlb.innerText(), /Ctrl\+E/);
+    assert.equal(await exportGlb.getAttribute("aria-description"), "Only you");
+    assert.equal(await exportGlb.locator("[data-workshop-lock]").count(), 0);
     assert.equal(
-      await page
-        .locator('[data-slot="command-item"]')
-        .first()
-        .locator("[data-workshop-lock]")
-        .count(),
-      1,
+      await page.getByRole("option", { name: /Check file/ }).getAttribute("data-navigation"),
+      "",
     );
     await page
       .getByRole("combobox", { name: "Search workshop commands" })
       .fill(">garment coverage");
     await page.getByText("Compare a proposal's game export", { exact: false }).waitFor();
     await page.keyboard.press("Escape");
-    await page.getByRole("dialog", { name: "Command palette" }).waitFor({ state: "hidden" });
+    await page.getByRole("dialog", { name: "Everything drawer" }).waitFor({ state: "hidden" });
     const beforeShading = (await agent.call("session.read", {})).state.camera;
     await page.keyboard.press("Control+k");
     await page.getByRole("combobox", { name: "Search workshop commands" }).fill("Cycle shading");
     await page.keyboard.press("Enter");
-    await page.getByRole("dialog", { name: "Command palette" }).waitFor({ state: "hidden" });
+    await page.getByRole("dialog", { name: "Everything drawer" }).waitFor({ state: "hidden" });
     let afterShading = beforeShading;
     for (let attempt = 0; attempt < 10; attempt++) {
       afterShading = (await agent.call("session.read", {})).state.camera;

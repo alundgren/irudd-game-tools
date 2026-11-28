@@ -85,7 +85,7 @@ export function WorkshopViewport({
   const anchors = useRef<HTMLDivElement>(null);
   const availableArea = useRef<ViewportArea | undefined>(undefined);
   const shading = useRef<DisplayMode | null>(null);
-  const showing = state.stage !== "start" && !state.libraryOpen;
+  const showing = state.stage !== "start" && !state.checkFileOpen;
   const pending = state.inspect?.proposals.find(({ status }) => status === "draft");
   const part = state.document?.parts.find(({ id }) => state.selection === id);
   const pins = state.viewportPins;

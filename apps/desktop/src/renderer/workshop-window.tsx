@@ -41,10 +41,13 @@ import { useWorkshopWindow, WorkshopPanelContext } from "./workshop-context.js";
 import { CorePanels, LookDirection, DraftDrawOptions } from "./panels/core-registration.js";
 import { SelectionActions } from "./panels/core-parts.js";
 import { ExportPreset } from "./panels/export-settings.js";
-import { Choice } from "./panels/choice.js";
+import { StartFiles } from "./panels/start-files.js";
+import { AgentPresence } from "./panels/agent-presence.js";
+import { ProjectConfirmation } from "./project-confirmation.js";
+import { shortcutText } from "./command-palette.js";
 import { FamilyPanels } from "./panels/family-registration.js";
 import { ActionButton } from "./ui/controls.js";
-import { PresenceChip, WorkshopBanner, WorkshopStatus, WorkshopToasts } from "./ui/feedback.js";
+import { WorkshopBanner, WorkshopStatus, WorkshopToasts } from "./ui/feedback.js";
 import type { WindowSession } from "./window-session.js";
 import {
   activeDraft,
@@ -66,6 +69,13 @@ const stageNames = {
   test: "Test",
   export: "Export",
 };
+const stagePurpose = {
+  start: "Choose a starting form or open a character.",
+  draft: "Explore the body plan, shape and proportions.",
+  refine: "Shape the parts, finish the surface and dress the character.",
+  test: "Try poses and motion before exporting.",
+  export: "Save a GLB and check it in the player.",
+};
 const tabNames: Record<InspectorTab, string> = {
   all: "All",
   body: "Body plan",
@@ -81,7 +91,6 @@ const tabNames: Record<InspectorTab, string> = {
   pose: "Pose",
   review: "Review",
   export: "Export",
-  library: "Library",
 };
 
 export function WorkshopWindow({
@@ -101,7 +110,6 @@ export function WorkshopWindow({
   const commands = useSyncExternalStore(registry.subscribe, registry.read);
   const panels = useSyncExternalStore(panelRegistry.subscribe, panelRegistry.read);
   const slot = (name: WorkshopSlot) => renderSlot(panels, name);
-  const [accessOpen, setAccessOpen] = useState(false);
   const editorRef = useRef<Editor | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const onEditor = useCallback((instance: Editor | null) => {
@@ -110,8 +118,13 @@ export function WorkshopWindow({
   }, []);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const historyOpen = state.historyFocus !== null;
+  const checkingFile = useRef(false);
+  useEffect(() => {
+    if (checkingFile.current && !state.checkFileOpen && state.stage === "export")
+      document.getElementById("check-file")?.focus();
+    checkingFile.current = state.checkFileOpen;
+  }, [state.checkFileOpen, state.stage]);
   const setHistoryOpen = (open: boolean) => store.set({ historyFocus: open ? {} : null });
-  const fileButton = useRef<HTMLButtonElement>(null);
   const draftBar = useRef<HTMLDivElement>(null);
   const [draftHeight, setDraftHeight] = useState(0);
   const [brandOpen, setBrandOpen] = useState(false);
@@ -149,25 +162,7 @@ export function WorkshopWindow({
     observer.observe(view);
     measure();
     return () => observer.disconnect();
-  }, [state.chatOpen, draft, state.stage, state.libraryOpen]);
-  useEffect(() => {
-    if (!state.characterMenuOpen && document.activeElement?.closest(".shell-character-actions"))
-      fileButton.current?.focus();
-  }, [state.characterMenuOpen]);
-  useEffect(() => {
-    const saved = state.savedExport;
-    if (!saved || !api) return;
-    toaster.success("GLB exported", {
-      description: saved.path,
-      action: {
-        label: "Show in folder",
-        onAction: (event, details) => {
-          if (details.source !== "agent" && session.isTrusted(event))
-            void api.revealExport(saved.id).catch((error: unknown) => toaster.error(String(error)));
-        },
-      },
-    });
-  }, [api, session, state.savedExport, toaster]);
+  }, [state.chatOpen, draft, state.stage, state.checkFileOpen]);
   const offerStage = useCallback(
     (label: string, stage: ShellStage) => {
       toaster(label, {
@@ -175,7 +170,6 @@ export function WorkshopWindow({
           label: `Go to ${stageNames[stage]}`,
           onAction: (_event, details) => {
             if (details.source === "agent" || !session.isTrusted(_event)) return;
-            store.set({ libraryOpen: false });
             store.switchStage(stage);
           },
         },
@@ -225,7 +219,13 @@ export function WorkshopWindow({
 
   useEffect(() => {
     function keydown(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || !session.isTrusted(event)) return;
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        !session.isTrusted(event) ||
+        document.querySelector("[data-project-confirm][data-open]")
+      )
+        return;
       const state = store.read();
       const currentEditor = editorRef.current;
       const target = event.target;
@@ -245,7 +245,7 @@ export function WorkshopWindow({
         !event.shiftKey &&
         !paletteRef.current &&
         !state.session?.pendingConfirm &&
-        !state.libraryOpen &&
+        !state.checkFileOpen &&
         activeDraft(state)
       ) {
         event.preventDefault();
@@ -264,7 +264,6 @@ export function WorkshopWindow({
         const stage = stages[Number(key) - 1];
         if (stage) {
           event.preventDefault();
-          store.set({ libraryOpen: false });
           store.switchStage(stage);
           return;
         }
@@ -282,7 +281,7 @@ export function WorkshopWindow({
         if (
           paletteRef.current ||
           state.session?.pendingConfirm ||
-          document.querySelector("dialog[open]") ||
+          document.querySelector("dialog[open], [data-project-confirm][data-open]") ||
           (target instanceof Element &&
             target.closest(
               '[data-slot="select-content"], [data-slot="select-trigger"][aria-expanded=true]',
@@ -290,7 +289,6 @@ export function WorkshopWindow({
         )
           return;
         if (
-          state.characterMenuOpen ||
           (target instanceof Element && target.closest('[role="menu"]')) ||
           document.querySelector('[data-slot="menu-content"][data-open]')
         )
@@ -298,7 +296,7 @@ export function WorkshopWindow({
         if (state.proposalReviewOwner) store.set({ proposalReviewOwner: null });
         else if (state.chatOpen) store.set({ chatOpen: false });
         else if (state.historyFocus) store.set({ historyFocus: null });
-        else if (state.libraryOpen) store.set({ libraryOpen: false });
+        else if (state.checkFileOpen) store.set({ checkFileOpen: false });
         else currentEditor?.closePreview();
         return;
       }
@@ -315,10 +313,10 @@ export function WorkshopWindow({
         .find(
           ({ shortcut, shortcutStage, viewportShortcut, group }) =>
             shortcut?.toLowerCase() === chord &&
-            (!shortcutStage || (!state.libraryOpen && state.stage === shortcutStage)) &&
+            (!shortcutStage || state.stage === shortcutStage) &&
             (!viewportShortcut || (active && viewportFocused)) &&
             (group !== "selection" ||
-              (active && !!state.selection && !state.libraryOpen && state.stage !== "start")),
+              (active && !!state.selection && !state.checkFileOpen && state.stage !== "start")),
         );
       if (!command || (!active && !mod)) return;
       if (key === "enter" && target instanceof Element && target.closest("button, a[href]")) return;
@@ -363,7 +361,7 @@ export function WorkshopWindow({
     });
   }, [draft, store]);
   const playing = activeStage === "test";
-  const showingCharacter = activeStage !== "start" && !state.libraryOpen;
+  const showingCharacter = activeStage !== "start";
   const confirmation = state.session?.pendingConfirm;
   const deck = commands
     .filter(
@@ -391,7 +389,17 @@ export function WorkshopWindow({
         aria-keyshortcuts={command.viewportShortcut ? command.shortcut : undefined}
         aria-pressed={selected}
         disabled={Boolean(command.unavailable?.(runtime))}
-        title={command.shortcut}
+        title={
+          command.shortcut
+            ? [
+                command.label,
+                shortcutText(command.shortcut),
+                command.exposure === "person" ? "Only you" : undefined,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : undefined
+        }
         onClick={(event) =>
           void runCommand(command, runtime, session, { event: event.nativeEvent })
         }
@@ -461,88 +469,18 @@ export function WorkshopWindow({
                   setPaletteOpen(true);
                 }}
               >
-                Command palette
+                Everything drawer
               </ActionButton>
               {historyActions()}
             </PopoverContent>
           </Popover>
-          <div className="shell-characters" data-current-character={state.documentId ?? ""}>
-            <Choice
-              label="Character"
-              yoursOnly
-              disabled={state.characters.length === 0}
-              value={state.documentId ?? null}
-              items={state.characters.map(({ documentId, label, revision }) => ({
-                value: documentId,
-                label:
-                  documentId === state.documentId && state.document
-                    ? `${state.document.label} · r${state.inspect?.revision ?? revision}`
-                    : `${label ?? documentId} · r${revision}`,
-              }))}
-              onChange={(id) => void editor?.chooseCharacter(id)}
-            />
-            <Popover
-              open={state.characterMenuOpen}
-              onOpenChange={(open) => store.set({ characterMenuOpen: open })}
-            >
-              <PopoverTrigger
-                ref={fileButton}
-                className="shell-menu-trigger"
-                aria-label="Character and file actions"
-              >
-                ⋯
-              </PopoverTrigger>
-              <PopoverContent
-                className="shell-menu shell-character-actions"
-                keepMounted
-                finalFocus={() => fileButton.current}
-              >
-                <PopoverTitle data-workshop-sr-only>Character and file actions</PopoverTitle>
-                {commandButton("start-new")}
-                <div className="shell-project" data-agent-hidden>
-                  <span
-                    title={
-                      state.project?.untitled
-                        ? "Characters stay in memory until you save them."
-                        : state.project?.directory
-                    }
-                  >
-                    {state.project?.label ?? "No project"}
-                  </span>
-                  <ActionButton
-                    yoursOnly
-                    onClick={(event) => {
-                      if (session.isTrusted(event.nativeEvent))
-                        void editor?.changeProject("untitled");
-                    }}
-                  >
-                    New untitled
-                  </ActionButton>
-                  <ActionButton
-                    yoursOnly
-                    onClick={(event) => {
-                      if (session.isTrusted(event.nativeEvent)) void editor?.changeProject("open");
-                    }}
-                  >
-                    Open project…
-                  </ActionButton>
-                  <ActionButton
-                    yoursOnly
-                    onClick={(event) => {
-                      if (session.isTrusted(event.nativeEvent))
-                        void editor?.changeProject("folder");
-                    }}
-                  >
-                    New folder project…
-                  </ActionButton>
-                </div>
-                {commandButton("character-save")}
-                {commandButton("character-open")}
-                {commandButton("tab-library")}
-                {slot("characterMenu")}
-              </PopoverContent>
-            </Popover>
-          </div>
+          <span
+            className="shell-character-title"
+            data-current-character={state.documentId ?? ""}
+            title={state.inspect ? String(state.inspect.revision) + " edits saved" : undefined}
+          >
+            {state.document?.label}
+          </span>
           <Tabs<ShellStage>
             value={activeStage}
             className="shell-stage-rail"
@@ -555,7 +493,6 @@ export function WorkshopWindow({
                 details.cancel();
                 return;
               }
-              store.set({ libraryOpen: false });
               store.switchStage(stage);
             }}
           >
@@ -581,81 +518,9 @@ export function WorkshopWindow({
                 {commandButton("redo", "↷", undefined, true)}
               </Toolbar>
             )}
-            <Popover
-              open={accessOpen || !!state.accessRequested}
-              onOpenChange={(open) => {
-                setAccessOpen(open);
-                if (state.accessRequested) store.set({ accessRequested: false });
-              }}
-            >
-              <PopoverTrigger
-                id="workshop-access"
-                aria-label="Workshop presence and access"
-                className="shell-presence"
-                data-agent-hidden
-              >
-                <PresenceChip author="person" name="You" />
-                {state.inspect && (
-                  <span className="shell-policy">
-                    {state.inspect.policy.agentDirectEdit
-                      ? "Agents can edit"
-                      : "You approve drafts"}
-                  </span>
-                )}
-                {participants.map(({ actor, status }) => (
-                  <PresenceChip
-                    key={actor.id}
-                    author="agent"
-                    name={actor.name ?? actor.id}
-                    state={status === "idle" ? "ready" : status}
-                  />
-                ))}
-              </PopoverTrigger>
-              <PopoverContent className="shell-menu shell-access" keepMounted data-agent-hidden>
-                <PopoverTitle>
-                  {name ? `${name} · Workshop access` : "Workshop access"}
-                </PopoverTitle>
-                <p>
-                  The lock marks actions reserved for you, including files, pairing, policy, undo
-                  and accepting drafts.
-                </p>
-                <p>
-                  {state.inspect?.policy.agentDirectEdit
-                    ? "Direct edits are on. Agents can edit this character under their own name."
-                    : "Draft review is on. Agents can look and propose changes for you to accept."}
-                </p>
-                {state.inspect && (
-                  <ActionButton
-                    yoursOnly
-                    aria-pressed={state.inspect.policy.agentDirectEdit}
-                    disabled={state.inspect.access.mode !== "writable"}
-                    onClick={(event) => {
-                      if (session.isTrusted(event.nativeEvent))
-                        void editor?.setAgentPolicy(
-                          !state.inspect?.policy.agentDirectEdit,
-                          event.nativeEvent,
-                        );
-                    }}
-                  >
-                    Allow direct agent edits
-                  </ActionButton>
-                )}
-                {connected && (
-                  <ActionButton
-                    yoursOnly
-                    onClick={(event) => {
-                      if (session.isTrusted(event.nativeEvent))
-                        void editor?.disconnectAgent(connected.actor.id);
-                    }}
-                  >
-                    Disconnect {name}
-                  </ActionButton>
-                )}
-                {slot("presenceMenu")}
-              </PopoverContent>
-            </Popover>
           </div>
         </header>
+        <p className="shell-stage-purpose">{stagePurpose[activeStage]}</p>
 
         <div className="shell-body">
           <Toolbar
@@ -665,7 +530,7 @@ export function WorkshopWindow({
             data-shell-region
             tabIndex={-1}
           >
-            {showingCharacter && state.document && (
+            {showingCharacter && !state.checkFileOpen && state.document && (
               <>
                 <ShellMenu
                   inToolbar
@@ -701,7 +566,7 @@ export function WorkshopWindow({
               </>
             )}
           </Toolbar>
-          <main id="workshop" className="shell-stage-view" hidden={state.libraryOpen}>
+          <main id="workshop" className="shell-stage-view">
             <div
               id="stage-view"
               className="shell-workspace"
@@ -709,7 +574,10 @@ export function WorkshopWindow({
               role="tabpanel"
               aria-label={`${stageNames[activeStage]} workspace`}
               data-inspector-width={inspectorWidth}
-              data-inspector={showingCharacter && state.inspectorOpen ? "open" : "closed"}
+              data-check-file={state.checkFileOpen || undefined}
+              data-inspector={
+                showingCharacter && state.inspectorOpen && !state.checkFileOpen ? "open" : "closed"
+              }
             >
               <section
                 className="viewport-wrap shell-viewport"
@@ -717,6 +585,7 @@ export function WorkshopWindow({
                 data-shell-keymap="viewport"
                 tabIndex={-1}
                 aria-label={activeStage === "start" ? "Launchpad" : "Viewport area"}
+                inert={state.checkFileOpen}
               >
                 <WorkshopViewport
                   api={api}
@@ -734,6 +603,7 @@ export function WorkshopWindow({
                   hidden={activeStage !== "start"}
                 >
                   {slot("launchpad")}
+                  <StartFiles>{slot("startFiles")}</StartFiles>
                 </div>
                 <div
                   className="shell-outliner"
@@ -742,7 +612,14 @@ export function WorkshopWindow({
                 >
                   {slot("outliner")}
                 </div>
+                {activeStage === "refine" && state.document && !state.selection && (
+                  <p className="shell-refine-hint">
+                    Click a part of the character to shape, colour or dress it. You can also choose
+                    a part in the outliner.
+                  </p>
+                )}
                 <WorkshopBanner banner={state.banner} dismiss={() => store.set({ banner: null })} />
+                {activeStage === "export" && slot("exportResult")}
                 {showingCharacter && (
                   <div className="shell-deck">
                     {draft && slot("draft") ? (
@@ -755,6 +632,7 @@ export function WorkshopWindow({
                         role="toolbar"
                         aria-label={playing ? "Transport" : "Action deck"}
                       >
+                        {activeStage === "export" && commandButton("check-file")}
                         {deck.map((command) => {
                           const reason = command.unavailable?.(runtime);
                           const label =
@@ -845,7 +723,7 @@ export function WorkshopWindow({
                   </div>
                 )}
               </section>
-              {showingCharacter && state.inspectorOpen && (
+              {showingCharacter && state.inspectorOpen && !state.checkFileOpen && (
                 <div
                   className="shell-inspector-resize"
                   role="separator"
@@ -879,29 +757,11 @@ export function WorkshopWindow({
                 store={store}
                 session={session}
                 panels={panels}
-                hidden={!showingCharacter || !state.inspectorOpen}
+                hidden={!showingCharacter || !state.inspectorOpen || state.checkFileOpen}
               />
+              {state.checkFileOpen && slot("checkFile")}
             </div>
           </main>
-          <div className="shell-library-view" hidden={!state.libraryOpen}>
-            <>
-              <div className="shell-library-return">
-                <ActionButton
-                  id="tab-workshop"
-                  onClick={(event) => {
-                    void session.runEdit(
-                      () => store.set({ libraryOpen: false }),
-                      { event: event.nativeEvent },
-                      false,
-                    );
-                  }}
-                >
-                  Return to {stageNames[activeStage]}
-                </ActionButton>
-              </div>
-              <div className="shell-library">{slot("library")}</div>
-            </>
-          </div>
           <div
             className="shell-chat"
             data-panel-interior
@@ -933,7 +793,10 @@ export function WorkshopWindow({
           aria-label="Workshop console"
         >
           {slot("timeline")}
-          <div hidden={!!draft && showingCharacter} className="shell-console-prompt">
+          <div className="shell-console-prompt">
+            <AgentPresence participants={participants} connected={connected}>
+              {slot("presenceMenu")}
+            </AgentPresence>
             {commandButton(
               "chat",
               <>
@@ -969,6 +832,7 @@ export function WorkshopWindow({
       <div data-agent-hidden>
         <WorkshopToasts toaster={toaster} />
       </div>
+      <ProjectConfirmation api={api} editor={editor} store={store} />
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}

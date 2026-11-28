@@ -81,7 +81,7 @@ export function MotionTransport() {
 export function MotionClips() {
   const context = useMotion();
   const { motion, playback, registry, session } = context;
-  const player = registry.read().find(({ id }) => id === "tab-library");
+  const player = registry.read().find(({ id }) => id === "check-file");
   const preview = playback?.preview;
   if (!motion || !playback?.preview) return null;
   return (

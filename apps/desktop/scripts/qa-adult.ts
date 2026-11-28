@@ -94,8 +94,6 @@ async function waitRevision(page: Page, at: number): Promise<void> {
 async function exportAt(page: Page, preset: string): Promise<string> {
   const exportsDir = join(projectDir, "exports");
   const before = new Set(existsSync(exportsDir) ? readdirSync(exportsDir) : []);
-  if (await page.getByRole("button", { name: "Return to Export", exact: true }).isVisible())
-    await press(page, "Return to Export");
   await tab(page, "Export");
   await section(page, "Game export");
   await choose(page, "Export preset", preset.charAt(0).toUpperCase() + preset.slice(1));
@@ -184,7 +182,7 @@ try {
     );
   });
   await step("pair an agent and connect it", async () => {
-    await press(page, "Workshop presence and access");
+    await page.getByRole("button", { name: /Workshop presence and access/ }).click();
     await press(page, "Pair an agent");
     await page.getByRole("textbox", { name: "Agent ID" }).fill("qa-agent");
     await press(page, "Pair");

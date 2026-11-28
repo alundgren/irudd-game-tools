@@ -23,6 +23,12 @@ function isPreload(value: unknown): value is PreloadApi {
   if (!isRecord(value)) return false;
   return [
     "app",
+    "connectAgents",
+    "fileActionsReady",
+    "respondToLeave",
+    "onLeaveProject",
+    "onFileAction",
+    "onFileProblem",
     "projectState",
     "call",
     "onCommit",
@@ -113,6 +119,21 @@ export function bridge(): DesktopApi {
     throw new Error("The workshop bridge is missing; this page runs only in the desktop app.");
   const api = raw;
   return {
+    connectAgents: async () =>
+      check(
+        await api.connectAgents(),
+        (v): v is string => typeof v === "string",
+        "agent connection status",
+      ),
+    fileActionsReady: async (ready) => {
+      await api.fileActionsReady(ready);
+    },
+    respondToLeave: async (id, choice) => {
+      await api.respondToLeave(id, choice);
+    },
+    onLeaveProject: (listener) => api.onLeaveProject(listener),
+    onFileAction: (listener) => api.onFileAction(listener),
+    onFileProblem: (listener) => api.onFileProblem(listener),
     copyDirection: async (code) => {
       await api.copyDirection(code);
     },

@@ -4,7 +4,7 @@ This is the coverage map for the React workshop. The stages and breadcrumbs in
 the table start from the loaded character unless the home is on the Start
 launchpad. Fixtures are public examples. The [design specification](design/workshop-ui.md#6-where-everything-went)
 also maps the desktop's common surfaces, including history, pairing, policy and
-the GLB Library.
+the player in Export.
 
 The shared-session checks use `state.stamp` and `state.parts` from
 `session_read`, the advertised positional Viewport actions and labelled
@@ -79,9 +79,9 @@ absent.
 | 60 | Generate a starting form by archetype, colouring and family, dealt from the browser's family deck and biomes | Start launchpad cards; the creature drawer adds Biome (see 60a) | `qa:character` |
 | 61 | Trace artwork manually to build a character | Launchpad › Trace from artwork → Trace workbench (see 61a–61f) | `qa:portraits` |
 | 62 | Reuse a turnaround on other regions | Trace workbench / Refs › Trace › Reuse turnaround (see 62a) | `qa:portraits` |
-| 63 | Save and open form files and choose export options | Character switcher › Save/Open; Export inspector | `qa:character`, `qa:player` |
+| 63 | Save and open form files and choose export options | Native File menu; Export settings | `qa:character`, `qa:player` |
 | 64 | Graft a part from a saved form | Part › Part tools › Build parts › Graft drill-in; outliner context menu (see 64a–64b) | `qa:character` |
-| 65 | Save and revisit variations and alternates | Character switcher › Variations and alternates; draft bar ⋯ Keep (see 65a) | `qa:art` |
+| 65 | Save and revisit variations and alternates | Start › Variations and alternates; draft bar ⋯ Keep (see 65a) | `qa:art` |
 | 66 | Open reference studies | Start launchpad › Starters and studies (see 66a–66b) | `qa:portraits` |
 | 6a | Load a mesh or installed example, set units and orientation, compare side by side, with a wipe, an overlay or a deviation map | Fitting room › Alignment and comparison view | `qa:reference-parity` |
 | 6b | Fit measurements and local contours for the whole body or a region; set stature and rest the arms at the reference angle; undo a step or start over | Fitting room › Fit shape; Apply to character records one History edit | `qa:reference-parity` |
@@ -122,7 +122,7 @@ absent.
 | 62a | Reuse a turnaround with chosen regions and a sheet. Choose matching edges and direction when tracing a membrane | Refs › Trace › Reuse turnaround and Trace another region › Thin membrane | `qa:portraits`, `test:ui` (core-shape fields and repaint request) |
 | 64a | Graft from a project character, a shelf component or a saved character file | Graft drill-in › Source Combobox (Project characters, Shelf components, From a file) | `qa:agent-drafts` (shelf), `test:ui` (project and file donors) |
 | 64b | Attach the donor branch, replace the part or its whole branch, wear it in the current outfit, recut its garment pattern | Build parts › Graft › Attachment | `test:ui` (core-shape), `qa:character` |
-| 65a | Compare a saved alternate with the open character, or remove it | Character switcher › Variations and alternates › Compare, Remove (Alert Dialog) | `qa:portraits` |
+| 65a | Compare a saved alternate with the open character, or remove it | Start › Variations and alternates › Compare, Remove (Alert Dialog) | `qa:portraits` |
 | 66a | Study catalogue: body scan studies, the measured torso, editable body fits, the head scan study, and example forms; each opens with its display mode and camera | Launchpad › Starters and studies, grouped as Studies and Example forms | `qa:parity-details` (52 catalogue entries), `qa:portraits`; skip when optional assets are absent |
 | 66b | View the original scan; compare the measured torso with a rigged reference; open a study or its fitting comparison from the command line | Study card ⋯ menu; the comparison opens in its own window; a command-line study opens on the launchpad, and a 3D comparison opens the Fitting room | `qa:parity-details` (bundled command-line study); skip when optional assets are absent |
 
@@ -159,7 +159,7 @@ measurements. Each QA runner launches its own project and state.
 | `qa:clutter` | `<main-exe> <branch-exe>` | Changes to the controls visible by default |
 | `qa:art` | `--packaged <bundle-directory>` | Brief transport, image import and the proposal lifecycle |
 | `qa:review` | `--packaged <bundle-directory>` | Offscreen render comparisons, export formats and wardrobe scenes |
-| `qa:player` | `--packaged <exe>` | GLB player, project export or Library changes |
+| `qa:player` | `--packaged <exe>` | GLB player, project export or Check file changes |
 | `qa:window-shell`, `qa:viewport`, `qa:agent-drafts` | `<exe> <temporary-output>` | Shell, capture, live session or draft review changes |
 | `qa:design-system` | Build desktop first. Set `IRUDD_QA_VISIBLE=1`. | Tokens, keyboard behavior, fonts, reduced motion or CSP changes |
 | `test:ui` | Desktop workspace | Named controls, agent requests, keyboard interaction and renderer state |
@@ -328,8 +328,11 @@ command was measured once in this review.
 
 ### Together
 
-On the person's machine, open a fresh starter and connect Claude Code or Codex.
-Have the agent read the window and wait for a message. Start a 15-minute timer.
+Open the installed Irudd Workshop and create a fresh starter. Beside **Open
+agent chat**, open the presence menu and choose **Connect Claude Code / Codex**.
+Check the registration status, start a new session in a connected client and ask
+it to use Irudd Workshop. Have the agent read the window and wait for a message.
+Start a 15-minute timer.
 Keep the person in the workshop. Ask them to select a part, request a change in
 chat, watch the agent point or turn the camera, interrupt the camera, review
 the draft with **B**, and accept or request an adjustment. Have the agent wait
@@ -340,10 +343,12 @@ agent was doing?” and “How did this compare with your usual workflow?”
 
 ### First run
 
-Launch a packaged app with fresh app state for someone who has never used the
+Launch the installed app with fresh app state for someone who has never used the
 workshop. Give only this task sentence. “Make a winged creature, give it longer
-wings, watch it fly and export a GLB.” Watch quietly and record any hesitation
-or point where progress stops. Afterwards ask “What did the big buttons do?”,
-“Where would you change the wing membrane colour?” and “What was your first
-impression of the look?” The observer records whether the GLB exists and the
-person's responses.
+wings, watch it fly and export a GLB.” Watch quietly and record any hesitation.
+Record whether Export shows the file name, path and size, and whether the person
+finds **Check in player**. Then ask them to connect Claude Code or Codex. Observe
+whether they find **Connect Claude Code / Codex** in the presence menu and can
+start a fresh client session and ask it to use Irudd Workshop. Afterwards ask
+what the big buttons did, where they would change wing membrane colour and what
+their first impression of the look was.

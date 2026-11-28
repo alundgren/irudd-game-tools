@@ -73,9 +73,9 @@ function run(executable: string, args: ReadonlyArray<string>): { code: number; o
     ? spawnSync(
         process.env["ComSpec"] ?? "cmd.exe",
         ["/d", "/s", "/c", `"${[executable, ...args].map(quote).join(" ")}"`],
-        { encoding: "utf8", windowsVerbatimArguments: true, timeout: 60_000 },
+        { encoding: "utf8", windowsVerbatimArguments: true, windowsHide: true, timeout: 60_000 },
       )
-    : spawnSync(executable, [...args], { encoding: "utf8", timeout: 60_000 });
+    : spawnSync(executable, [...args], { encoding: "utf8", windowsHide: true, timeout: 60_000 });
   return {
     code: result.status ?? 1,
     output: `${result.stdout ?? ""}${result.stderr ?? ""}${result.error ? String(result.error) : ""}`,
@@ -172,6 +172,6 @@ export function runAgents(
     }
   }
   if (found === 0 && action === "connect")
-    out("No Claude Code or Codex found on PATH. Install one, then run irudd agents connect.");
+    out("No Claude Code or Codex found on PATH. Install one to connect it.");
   return failed ? 1 : 0;
 }

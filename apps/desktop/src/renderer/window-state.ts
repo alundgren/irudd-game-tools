@@ -1,7 +1,7 @@
 import type { Actor, CharacterDocument } from "@irudd/document";
 import type { InspectView } from "@irudd/workshop/contract";
 import type { SessionState, SessionView } from "@irudd/workshop/wire";
-import type { ProjectState, SteerNotice } from "../shared/api.js";
+import type { LibraryEntry, LibraryFile, ProjectState, SteerNotice } from "../shared/api.js";
 import type { ShapeMode } from "./shape-mode.js";
 import type { Tool } from "./viewport.js";
 
@@ -23,7 +23,7 @@ export const stageTabs = {
   draft: ["body", "variation", "scale"],
   refine: ["part", "surface", "face", "hair", "wear", "refs"],
   test: ["motion", "pose", "face", "review"],
-  export: ["export", "library"],
+  export: ["export"],
 } as const satisfies Record<Stage, readonly string[]>;
 
 export type InspectorTab = (typeof stageTabs)[Stage][number] | "all";
@@ -37,25 +37,25 @@ export interface WindowState {
   document: CharacterDocument | undefined;
   inspect: InspectView | undefined;
   project: ProjectState["project"];
+  recentProjects: ProjectState["recent"];
   characters: readonly { documentId: string; label?: string | null; revision: number }[];
   selection: string | null;
   selectionAuthor: Actor | null;
   tool: Tool;
   shapeMode: ShapeMode;
-  libraryOpen: boolean;
-  libraryVisited: boolean;
-  characterMenuOpen: boolean;
+  checkFileOpen: boolean;
+  checkFileId: string | null;
   historyFocus: { revision?: number; activity?: string } | null;
   comparingCurrent: boolean;
   draftComparison: readonly [Uint8Array, Uint8Array] | null;
-  libraryFile: import("../shared/api.js").LibraryFile | null;
+  checkedFile: LibraryFile | null;
   exportOptions: {
     preset: import("@irudd/workshop/wire").ReviewPreset;
     includeMotion: boolean;
     allOutfits: boolean;
   };
   exporting: boolean;
-  savedExport: { id: string; path: string } | null;
+  savedExport: LibraryEntry | null;
   bodyPlanOpen: boolean;
   outlinerOpen: boolean;
   inspectorOpen: boolean;
@@ -95,18 +95,18 @@ export function createWindowStore() {
     document: undefined,
     inspect: undefined,
     project: null,
+    recentProjects: [],
     characters: [],
     selection: null,
     selectionAuthor: null,
     tool: "select",
     shapeMode: "Select",
-    libraryOpen: false,
-    libraryVisited: false,
-    characterMenuOpen: false,
+    checkFileOpen: false,
+    checkFileId: null,
     historyFocus: null,
     comparingCurrent: false,
     draftComparison: null,
-    libraryFile: null,
+    checkedFile: null,
     exportOptions: { preset: "full", includeMotion: true, allOutfits: false },
     exporting: false,
     savedExport: null,
@@ -145,19 +145,18 @@ export function createWindowStore() {
     if (Object.entries(update).every(([key, value]) => Object.is(Reflect.get(state, key), value)))
       return;
     if (next.project !== state.project) {
-      next.libraryFile = null;
+      next.checkedFile = null;
       next.savedExport = null;
-      next.libraryOpen = false;
+      next.checkFileOpen = false;
     }
-    if (next.stage !== state.stage || next.libraryOpen !== state.libraryOpen)
-      next.characterMenuOpen = false;
+    if (next.stage !== "export") next.checkFileOpen = false;
+    if (!next.checkFileOpen) next.checkFileId = null;
     if (
       next.stage === "refine" &&
       next.selection !== state.selection &&
       update.outlinerOpen === undefined
     )
       next.outlinerOpen = !next.selection;
-    if (next.libraryOpen) next.libraryVisited = true;
     if (next.documentId !== state.documentId) {
       next.studyComparison = null;
       next.draftComparison = null;
@@ -228,7 +227,6 @@ export function createWindowStore() {
           next.draftPreviewOwner = null;
           next.proposalReviewOwner = null;
         }
-        next.characterMenuOpen = false;
       }
       if (!pending && previous) next.viewportHighlight = null;
     }
@@ -252,7 +250,12 @@ export function createWindowStore() {
       outlinerOpen: stage === "refine" && !state.selection,
       inspectorSection: null,
     });
-    if (remember && state.documentId && state.inspect?.documentId === state.documentId)
+    if (
+      remember &&
+      stage !== "start" &&
+      state.documentId &&
+      state.inspect?.documentId === state.documentId
+    )
       localStorage.setItem(preference(state.documentId), stage);
   }
 
@@ -300,7 +303,7 @@ export function createWindowStore() {
           : state.stage === "start"
             ? "draft"
             : state.stage;
-      switchStage(isStage(saved) ? saved : next, false);
+      switchStage(isStage(saved) && saved !== "start" ? saved : next, false);
     },
     markExported(documentId: string) {
       localStorage.setItem(`${preference(documentId)}.exported`, "true");

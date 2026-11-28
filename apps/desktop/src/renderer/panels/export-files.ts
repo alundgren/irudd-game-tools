@@ -69,9 +69,7 @@ export async function exportGlb({
     if (store.read().project !== project) return;
     store.markExported(documentId);
     store.set({
-      libraryOpen: true,
-      libraryFile: { entry, bytes },
-      savedExport: { id: entry.id, path: entry.path ?? entry.name },
+      savedExport: entry,
       status: `Exported ${entry.name}${exported.wardrobe ? ` with outfits ${exported.wardrobe.looks.join(", ")}` : ""}.`,
     });
   } catch (error) {

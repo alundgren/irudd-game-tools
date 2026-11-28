@@ -1693,9 +1693,7 @@ try {
     try {
       for (const entry of kept) {
         await replay.answerDialogs({ open: entry.file });
-        const menu = replay.page.getByRole("button", { name: "Character and file actions" });
-        if ((await menu.getAttribute("aria-expanded")) !== "true") await menu.click();
-        await replay.page.getByRole("button", { name: "Open character", exact: true }).click();
+        await replay.page.keyboard.press("Control+o");
         await replay.page.waitForFunction(
           (name) => document.querySelector("#status")?.textContent?.includes(`from ${name}`),
           basename(entry.file),

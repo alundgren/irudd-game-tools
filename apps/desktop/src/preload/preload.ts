@@ -15,6 +15,12 @@ function listen<T>(channel: string, listener: (value: T) => void): () => void {
 }
 
 const api: PreloadApi = {
+  connectAgents: () => invoke(channels.connectAgents),
+  fileActionsReady: (ready) => invoke(channels.fileActionsReady, ready),
+  respondToLeave: (id, choice) => invoke(channels.respondToLeave, id, choice),
+  onLeaveProject: (listener) => listen(channels.leaveProject, listener),
+  onFileAction: (listener) => listen(channels.fileAction, listener),
+  onFileProblem: (listener) => listen(channels.fileProblem, listener),
   copyDirection: (code) => invoke(channels.copyDirection, code),
   app: () => invoke(channels.app),
   projectState: () => invoke(channels.projectState),

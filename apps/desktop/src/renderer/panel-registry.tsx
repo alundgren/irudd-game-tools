@@ -13,9 +13,10 @@ export type WorkshopSlot =
   | "draft"
   | "timeline"
   | "chat"
-  | "library"
+  | "checkFile"
+  | "exportResult"
   | "presenceMenu"
-  | "characterMenu";
+  | "startFiles";
 
 type PartKind = CharacterDocument["parts"][number]["shape"];
 

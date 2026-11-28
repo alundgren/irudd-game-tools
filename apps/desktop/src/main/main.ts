@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  Menu,
   clipboard,
   dialog,
   ipcMain,
@@ -26,6 +27,8 @@ import {
   type CharacterFileOutcome,
   type CharacterProblem,
   type ExportRequest,
+  type FileAction,
+  type LeaveChoice,
   type InspectionSave,
   type LibraryEntry,
   type ProjectState,
@@ -34,6 +37,7 @@ import {
   type ViewportCaptureResult,
   updateActions,
 } from "../shared/api.js";
+import { connectAgents } from "./agent-registration.js";
 import { humanHosting, humanPackPaths, type HumanHosting } from "./human.js";
 import { bitmapSize, captureRect, fitLongEdge } from "./capture-geometry.js";
 import { isGlb, Library, maxGlbBytes, safeName } from "./library.js";
@@ -95,17 +99,120 @@ let untitled = false;
 const unsaved = new Map<string, number>();
 let generation = 0;
 
-function canLeaveProject(): boolean {
-  if (!untitled || unsaved.size === 0) return true;
-  return (
-    dialog.showMessageBoxSync({
-      type: "question",
-      message: "Discard unsaved character changes?",
-      detail: "Use Save character to keep your work before leaving this untitled project.",
-      buttons: ["Keep editing", "Discard changes"],
+let fileActionsReady = false;
+let leaveRequest: { id: string; answer: (choice: LeaveChoice | null) => void } | undefined;
+let leaving: Promise<boolean> | undefined;
+let opening = false;
+
+async function askToLeave(): Promise<LeaveChoice | null> {
+  const active = window;
+  if (!fileActionsReady || !active || active.isDestroyed() || active.webContents.isCrashed())
+    return null;
+  const contents = active.webContents;
+  const id = randomUUID();
+  let resolve = (_choice: LeaveChoice | null): void => {};
+  const promise = new Promise<LeaveChoice | null>((answer) => {
+    resolve = answer;
+  });
+  const unavailable = () => resolve(null);
+  leaveRequest = { id, answer: resolve };
+  contents.once("render-process-gone", unavailable);
+  active.once("unresponsive", unavailable);
+  active.once("closed", unavailable);
+  try {
+    contents.send(channels.leaveProject, id);
+    const answer = await promise;
+    if (answer === null && !contents.isDestroyed() && !contents.isCrashed())
+      contents.send(channels.leaveProject, null);
+    return answer;
+  } finally {
+    leaveRequest = undefined;
+    contents.off("render-process-gone", unavailable);
+    active.off("unresponsive", unavailable);
+    active.off("closed", unavailable);
+  }
+}
+
+async function confirmLeave(closing: boolean): Promise<boolean> {
+  const active = window;
+  let answer = await askToLeave();
+  if (answer === null && closing) {
+    const options = {
+      type: "none" as const,
+      message: "Save changes before leaving?",
+      detail: "Save your work to character files before leaving this untitled project.",
+      buttons: ["Save character…", "Discard", "Keep editing"],
       defaultId: 0,
-      cancelId: 0,
-    }) === 1
+      cancelId: 2,
+    };
+    const { response } =
+      active && !active.isDestroyed()
+        ? await dialog.showMessageBox(active, options)
+        : await dialog.showMessageBox(options);
+    answer = response === 0 ? "save" : response === 1 ? "discard" : "keep";
+  }
+  if (answer === "discard") return true;
+  if (answer !== "save") return false;
+  const documents = Array.from(unsaved.keys());
+  for (const documentId of documents) {
+    const result = await saveCharacter(documentId);
+    if (!result.ok) {
+      if (!result.canceled) window?.webContents.send(channels.fileProblem, result.error.message);
+      return false;
+    }
+  }
+  return unsaved.size === 0;
+}
+
+function canLeaveProject(closing = false): Promise<boolean> {
+  if (!untitled || unsaved.size === 0) return Promise.resolve(true);
+  leaving ??= confirmLeave(closing)
+    .catch((error: unknown) => {
+      const message = error instanceof Error ? error.message : String(error);
+      window?.webContents.send(channels.fileProblem, message);
+      return false;
+    })
+    .finally(() => {
+      leaving = undefined;
+    });
+  return leaving;
+}
+
+function installMenu() {
+  const file = (
+    label: string,
+    action: FileAction,
+    accelerator?: string,
+  ): Electron.MenuItemConstructorOptions => ({
+    label,
+    ...(accelerator ? { accelerator } : {}),
+    click: () => {
+      if (fileActionsReady) window?.webContents.send(channels.fileAction, action);
+    },
+  });
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
+      {
+        label: "File",
+        submenu: [
+          file("New character", "new-character", "CommandOrControl+N"),
+          file("New untitled project", "untitled"),
+          file("New folder project…", "folder"),
+          file("Open project…", "open-project"),
+          file("Open character…", "open-character", "CommandOrControl+O"),
+          file("Save character…", "save-character", "CommandOrControl+S"),
+          { type: "separator" },
+          { role: process.platform === "darwin" ? "close" : "quit" },
+        ],
+      },
+      {
+        label: "Edit",
+        submenu: [{ role: "cut" }, { role: "copy" }, { role: "paste" }, { role: "selectAll" }],
+      },
+      { role: "viewMenu" },
+      { role: "windowMenu" },
+    ]),
   );
 }
 
@@ -179,8 +286,11 @@ async function openDirectory(
   inMemory = false,
 ): Promise<ProjectState> {
   const resolved = path.resolve(directory);
-  if (link?.directory === resolved || !canLeaveProject()) return state();
+  if (link?.directory === resolved || opening || closingProject) return state();
+  opening = true;
   try {
+    if (!(await canLeaveProject())) return state();
+    const confirmedGeneration = generation;
     hosting ??= humanHosting(assetsDir).catch((error: unknown) => {
       hosting = undefined;
       throw error;
@@ -201,6 +311,10 @@ async function openDirectory(
           }
         : {}),
     });
+    if (untitled && generation !== confirmedGeneration && !(await canLeaveProject())) {
+      await next.close();
+      return state();
+    }
     await closeProject();
     link = next;
     untitled = inMemory;
@@ -221,6 +335,8 @@ async function openDirectory(
     window?.setTitle(`${link.label} — Irudd Workshop`);
   } catch (error) {
     lastError = error instanceof Error ? error.message : String(error);
+  } finally {
+    opening = false;
   }
   return state();
 }
@@ -572,6 +688,19 @@ function registerBridge(build: string): void {
     return clipboard.writeText(code);
   });
   handle(channels.app, () => info);
+  handle(channels.connectAgents, () => connectAgents(dist));
+  handle(channels.fileActionsReady, (ready) => {
+    fileActionsReady = ready === true;
+    if (!fileActionsReady) leaveRequest?.answer(null);
+  });
+  handle(channels.respondToLeave, (id, choice) => {
+    if (
+      leaveRequest &&
+      id === leaveRequest.id &&
+      (choice === "save" || choice === "discard" || choice === "keep")
+    )
+      leaveRequest.answer(choice);
+  });
   handle(channels.projectState, () => state());
   handle(channels.openProject, async (directory) => {
     if (typeof directory === "string" && readRecent().includes(directory))
@@ -787,7 +916,9 @@ function createWindow(): BrowserWindow {
   if (args.compare === "3d") hash.set("compare", "3d");
   void win.loadFile(rendererPage, hash.size ? { hash: hash.toString() } : {});
   win.on("close", (event) => {
-    if (!quitting && !canLeaveProject()) event.preventDefault();
+    if (quitting) return;
+    event.preventDefault();
+    requestQuit();
   });
   return win;
 }
@@ -800,12 +931,31 @@ app.on("web-contents-created", (_event, contents) => {
 });
 
 let quitting = false;
+let closingProject = false;
+
+function requestQuit() {
+  if (closingProject || opening) return;
+  closingProject = true;
+  void canLeaveProject(true)
+    .then(async (leave) => {
+      if (!leave) return;
+      quitting = true;
+      await closeProject();
+      app.quit();
+    })
+    .catch((error: unknown) => {
+      console.warn(String(error));
+      if (quitting) app.quit();
+    })
+    .finally(() => {
+      closingProject = false;
+    });
+}
+
 app.on("before-quit", (event) => {
   if (quitting || !link) return;
   event.preventDefault();
-  if (window && !window.isDestroyed() && !canLeaveProject()) return;
-  quitting = true;
-  void closeProject().finally(() => app.quit());
+  requestQuit();
 });
 
 app.on("window-all-closed", () => app.quit());
@@ -842,6 +992,7 @@ async function start(): Promise<void> {
     quit: () => app.quit(),
   });
   registerBridge(build);
+  installMenu();
   for (const file of Array.isArray(args.open) ? args.open : [])
     if (typeof file === "string") library.open(file);
   const startup = typeof args.project === "string" ? args.project : readRecent()[0];
@@ -850,7 +1001,11 @@ async function start(): Promise<void> {
   else if (typeof args.project !== "string") await openUntitled();
   window = createWindow();
   window.webContents.on("did-start-navigation", (details) => {
-    if (details.isMainFrame && !details.isSameDocument) void closeWindowSession();
+    if (details.isMainFrame && !details.isSameDocument) {
+      fileActionsReady = false;
+      leaveRequest?.answer(null);
+      void closeWindowSession();
+    }
   });
   window.webContents.on("render-process-gone", () => void closeWindowSession());
   window.webContents.once("did-finish-load", () => {

@@ -204,7 +204,22 @@ interface SessionApi {
   onSessionRequest(listener: (request: SessionRequest) => void): () => void;
 }
 
+export type FileAction =
+  | "new-character"
+  | "untitled"
+  | "folder"
+  | "open-project"
+  | "open-character"
+  | "save-character";
+export type LeaveChoice = "save" | "discard" | "keep";
+
 export interface DesktopApi extends SessionApi {
+  connectAgents(): Promise<string>;
+  fileActionsReady(ready: boolean): Promise<void>;
+  respondToLeave(id: string, choice: LeaveChoice): Promise<void>;
+  onLeaveProject(listener: (id: string | null) => void): () => void;
+  onFileAction(listener: (action: FileAction) => void): () => void;
+  onFileProblem(listener: (message: string) => void): () => void;
   captureViewport(
     requestId: string,
     longEdge: number,
@@ -240,6 +255,9 @@ export type PreloadApi = {
   readonly [
     K in Exclude<
       keyof DesktopApi,
+      | "onLeaveProject"
+      | "onFileAction"
+      | "onFileProblem"
       | "onSessionEvent"
       | "onSessionRequest"
       | "onCommit"
@@ -249,7 +267,10 @@ export type PreloadApi = {
       | "onTorsoStudy"
     >
   ]: (...args: Parameters<DesktopApi[K]>) => Promise<unknown>;
-} & Pick<SessionApi, "onSessionEvent" | "onSessionRequest"> & {
+} & Pick<
+  DesktopApi,
+  "onLeaveProject" | "onFileAction" | "onFileProblem" | "onSessionEvent" | "onSessionRequest"
+> & {
     readonly onTorsoStudy: (listener: () => void) => () => void;
     readonly onCommit: (listener: (notice: unknown) => void) => () => void;
     readonly onArt: (listener: (notice: unknown) => void) => () => void;
@@ -258,6 +279,12 @@ export type PreloadApi = {
   };
 
 export const channels = {
+  connectAgents: "workshop:connect-agents",
+  fileActionsReady: "workshop:file-actions-ready",
+  leaveProject: "workshop:leave-project",
+  respondToLeave: "workshop:respond-to-leave",
+  fileAction: "workshop:file-action",
+  fileProblem: "workshop:file-problem",
   copyDirection: "workshop:copy-direction",
   app: "workshop:app",
   projectState: "workshop:project-state",

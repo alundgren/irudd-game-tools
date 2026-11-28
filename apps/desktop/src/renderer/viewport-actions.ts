@@ -45,7 +45,7 @@ export function performViewportAction(
     async ({ actor, signal, cue, setHighlight, captureViewportImage }) => {
       const state = store.read();
       const document = state.document;
-      if (!editor || !document || state.stage === "start" || state.libraryOpen)
+      if (!editor || !document || state.stage === "start" || state.checkFileOpen)
         throw new Error("Open the character viewport first.");
       const { viewport } = editor;
       const signature = `Viewport.${action}(${viewportArguments[action]})`;

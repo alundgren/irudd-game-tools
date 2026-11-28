@@ -308,6 +308,10 @@ export const privilegedAdapters: readonly { readonly path: string; readonly reas
   { path: "^verification/", reason: "Gates start local processes." },
   { path: "^apps/desktop/src/main/update/", reason: "Stage and activate managed source updates." },
   {
+    path: "^apps/desktop/src/main/agent-registration\\.ts$",
+    reason: "Run the fixed Irudd CLI agent-registration command from the desktop presence menu.",
+  },
+  {
     path: "^apps/cli/src/agents\\.ts$",
     reason: "Register the MCP server through the claude and codex command-line tools.",
   },

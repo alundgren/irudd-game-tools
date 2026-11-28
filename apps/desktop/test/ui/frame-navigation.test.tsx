@@ -1,0 +1,70 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, test, vi } from "vite-plus/test";
+import type { DesktopApi } from "../../src/shared/api.js";
+import { CommandPalette } from "../../src/renderer/command-palette.js";
+import { createWindowStore } from "../../src/renderer/window-state.js";
+import { ProjectConfirmation } from "../../src/renderer/project-confirmation.js";
+import { collaborationCommands } from "../../src/renderer/panels/collaboration-commands.js";
+import { createAgent } from "@ui-sdk/core/agent";
+import { sessionFixture } from "./session-fixture.js";
+
+afterEach(cleanup);
+
+test("the leave prompt focuses Save, keeps editing on Escape and forwards individual choices", async () => {
+  let open: (id: string | null) => void = () => {};
+  const respondToLeave = vi.fn<DesktopApi["respondToLeave"]>(async () => {});
+  const fileActionsReady = vi.fn<DesktopApi["fileActionsReady"]>(async () => {});
+  const api = {
+    fileActionsReady,
+    respondToLeave,
+    onLeaveProject(listener: (id: string | null) => void) {
+      open = listener;
+      return () => {};
+    },
+    onFileProblem: () => () => {},
+    onFileAction: () => () => {},
+  };
+  const store = createWindowStore();
+  render(<ProjectConfirmation api={api} editor={null} store={store} />);
+  expect(fileActionsReady).toHaveBeenCalledWith(true);
+  act(() => open("first"));
+  const alert = screen.getByRole("alertdialog", { name: "Save changes before leaving?" });
+  const save = screen.getByRole("button", { name: "Save character…" });
+  await waitFor(() => expect(document.activeElement).toBe(save));
+  fireEvent.keyDown(alert, { key: "Escape" });
+  expect(respondToLeave).toHaveBeenLastCalledWith("first", "keep");
+  act(() => open("second"));
+  fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+  expect(respondToLeave).toHaveBeenLastCalledWith("second", "discard");
+  act(() => open("third"));
+  fireEvent.click(screen.getByRole("button", { name: "Save character…" }));
+  expect(respondToLeave).toHaveBeenLastCalledWith("third", "save");
+});
+
+test("drawer filters file cards and hides person-only commands from the agent snapshot", async () => {
+  const { store, session } = await sessionFixture();
+  render(
+    <CommandPalette
+      open
+      onClose={() => {}}
+      context={{ state: store.read(), store, editor: null }}
+      commands={collaborationCommands}
+      session={session}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Files" }));
+  expect(screen.getByRole("option", { name: /Check file/ }).hasAttribute("data-navigation")).toBe(
+    true,
+  );
+  expect(screen.queryByRole("option", { name: /Open agent chat/ })).toBeNull();
+  fireEvent.change(screen.getByRole("combobox", { name: "Search workshop commands" }), {
+    target: { value: "check file" },
+  });
+  expect(screen.getAllByRole("option")).toHaveLength(1);
+  const agent = createAgent();
+  try {
+    expect(agent.snapshot().some((control) => control.label?.includes("Check file"))).toBe(false);
+  } finally {
+    session.disconnect();
+  }
+});

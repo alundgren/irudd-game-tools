@@ -34,7 +34,7 @@ import type { DesktopApi } from "../../src/shared/api.js";
 import type { SteeringMessage } from "@irudd/workshop/wire";
 import { Agents } from "../../src/renderer/panels/agent-controls.js";
 import { ExportPreset, ExportSettings } from "../../src/renderer/panels/export-settings.js";
-import { RecentGlbs } from "../../src/renderer/panels/glb-library.js";
+import { ExportResult } from "../../src/renderer/panels/check-file.js";
 import { personHistory } from "../../src/renderer/panels/person-history.js";
 import type { HistoryItem } from "@irudd/workshop/contract";
 
@@ -477,7 +477,7 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
         <Agents />
         <ExportPreset />
         <ExportSettings />
-        <RecentGlbs />
+        <ExportResult />
       </main>,
     );
     const first = await f.labels();
@@ -489,7 +489,6 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
         "Compose artwork brief",
         "Prepare updated brief",
         "Inspect game export",
-        "Open library",
       ]),
     );
     expect(first).not.toContain("Accept draft");
@@ -568,10 +567,6 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
     expect(f.store.read().exportOptions.preset).toBe("game");
     await f.press("Inspect game export");
     await screen.findByText(/128 triangles/);
-    await f.press("Open library");
-    expect(f.store.read().libraryOpen).toBe(true);
-    await f.press("Crest.glb");
-    expect(f.store.read().libraryFile?.entry.name).toBe("Crest.glb");
     expect(f.commit).not.toHaveBeenCalled();
     const { inspect, refinement } = f.store.read();
     if (!inspect || !refinement) throw new Error("Missing draft review state");

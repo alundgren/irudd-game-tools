@@ -399,7 +399,7 @@ html[data-workshop-theme] body {
   --pl-muted: var(--muted);
   --pl-border: var(--line);
   display: grid;
-  grid-template-rows: 56px minmax(0, 1fr) 60px;
+  grid-template-rows: 56px 30px minmax(0, 1fr) 60px;
   position: relative;
   overflow: hidden;
 }
@@ -431,29 +431,42 @@ html[data-workshop-theme] body {
 }
 
 .shell-header {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr);
   border-bottom: 1px solid var(--line);
   min-width: 0;
 }
 
-.shell-header-actions,
-.shell-characters {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.shell-character-title {
+  min-width: 0;
+  color: var(--text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .shell-header-actions {
-  margin-left: auto;
-  flex: 0 1 auto;
+  align-self: center;
+  justify-self: end;
+  padding-inline-start: 12px;
+  border-inline-start: 1px solid var(--line);
+  color: var(--text-2);
 }
 
-.shell-characters {
-  min-width: 0;
+.shell-header-actions:empty {
+  visibility: hidden;
 }
-.shell-characters [data-slot="select-trigger"] {
-  min-width: 64px;
-  max-width: clamp(92px, 12vw, 220px);
-  text-overflow: ellipsis;
+
+.shell-stage-purpose {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--s1);
+  color: var(--text-2);
+  font-size: 13px;
 }
 
 .shell-brand {
@@ -585,9 +598,11 @@ html[data-workshop-theme] body {
   display: flex;
   align-items: center;
   gap: 4px;
-  border: 0;
-  background: transparent;
-  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--s2);
+  padding: 0 8px;
+  color: var(--text-2);
   max-width: min(24vw, 380px);
   overflow: hidden;
 }
@@ -634,7 +649,16 @@ html[data-workshop-theme] body {
 }
 
 .shell-stage-view,
-.shell-library,
+.shell-workspace {
+  --inspector-width: attr(data-inspector-width px, 364px);
+  min-width: 0;
+  min-height: 0;
+}
+
+.shell-stage-view {
+  grid-area: 1 / 2;
+}
+
 .shell-workspace {
   --inspector-width: attr(data-inspector-width px, 364px);
   min-width: 0;
@@ -785,7 +809,7 @@ html[data-workshop-theme] body {
   position: absolute;
   inset: 0;
   display: grid;
-  place-content: center stretch;
+  align-content: safe center;
   justify-items: center;
   gap: 16px;
   overflow: auto;
@@ -1084,9 +1108,6 @@ html[data-workshop-theme] body {
 .core-selection-actions [data-protection-active] {
   background: var(--s3);
 }
-.core-selection-actions [data-protection-active] [data-workshop-lock] {
-  display: none;
-}
 
 .core-lock-icon {
   position: relative;
@@ -1313,10 +1334,6 @@ html[data-workshop-theme] body {
   transform: skewX(7deg);
 }
 
-.shell-moves [data-tier="1"] > [data-workshop-label]:has([data-workshop-lock]) {
-  gap: var(--space-2);
-}
-
 .shell-inspector {
   overflow: auto;
   background: var(--s1);
@@ -1448,6 +1465,145 @@ html[data-workshop-theme] body {
   grid-template-columns: minmax(180px, 1fr) auto minmax(100px, 1fr);
 }
 
+.shell-console-prompt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.shell-agent-result {
+  white-space: pre-line;
+}
+
+.shell-refine-hint {
+  position: absolute;
+  inset: 76px 16px auto;
+  z-index: 1;
+  justify-self: center;
+  max-width: 34ch;
+  padding: 8px 12px;
+  background: var(--s1);
+  color: var(--text-2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-control);
+  text-align: center;
+  pointer-events: none;
+}
+
+.shell-start-files {
+  width: min(1040px, 100%);
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.shell-start-files h2 {
+  margin-block: 10px 6px;
+  font: 700 15px/1.15 var(--f-cond);
+}
+
+.shell-recent-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shell-export-result {
+  position: absolute;
+  z-index: 2;
+  inset: auto 12px 92px;
+  margin-inline: auto;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  padding: 12px;
+  color: var(--text);
+  background: var(--s1);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-drawer);
+}
+
+.shell-export-result p {
+  max-width: 65ch;
+  overflow-wrap: anywhere;
+  margin-block: 6px 10px;
+  color: var(--text-2);
+}
+
+.shell-check-file {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(0, 2.6fr) minmax(236px, 1.2fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  background: var(--s1);
+  color: var(--text);
+}
+
+.shell-check-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.shell-check-heading :is(h2, p) {
+  margin: 0;
+}
+
+.shell-check-heading p {
+  margin-block-start: 4px;
+  color: var(--text-2);
+}
+
+.shell-check-file > .panel {
+  overflow: auto;
+  min-width: 0;
+  padding: 12px;
+}
+
+.shell-check-file .entries {
+  padding: 0;
+  list-style: none;
+}
+
+.shell-check-file .entries li {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+  padding-block: 5px;
+}
+
+.shell-file-preview {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  border-inline: 1px solid var(--line);
+  background: var(--void);
+}
+
+.shell-file-preview h3,
+.shell-file-preview p {
+  margin: 0;
+  padding: 10px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-file-preview #player {
+  position: relative;
+  min-height: 0;
+  height: 100%;
+}
+
 .shell-console > #status {
   font: 500 11px/1.35 var(--f-mono);
   color: var(--text-3);
@@ -1531,7 +1687,10 @@ html[data-workshop-theme] body {
   background: rgb(0 0 0 / 0.64);
 }
 
-:is(.shell-palette, .shell-confirm)[data-slot="dialog-content"] {
+:is(.shell-palette, .shell-confirm):is(
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"]
+) {
   width: min(580px, calc(100vw - 32px));
   max-width: none;
   border: 1px solid var(--edge);
@@ -1540,29 +1699,72 @@ html[data-workshop-theme] body {
   box-shadow: 6px 6px var(--ink);
 }
 
-.shell-palette
-  :is(
-    [data-slot="command"],
-    [data-slot="command-list"],
-    [data-slot="command-group"],
-    [data-slot="command-item"]
-  ) {
+.shell-palette[data-slot="dialog-content"] {
+  width: min(880px, calc(100vw - 48px));
+}
+
+.shell-palette [data-slot="command"] {
   width: 100%;
   max-width: none;
+  gap: 8px;
+}
+
+.shell-palette [data-slot="toggle-group"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .shell-palette [data-slot="command-list"] {
-  max-height: min(50vh, 460px);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-content: start;
+  gap: 6px;
+  max-height: min(55vh, 500px);
   overflow: auto;
+  padding: 3px;
 }
 
 .shell-palette [data-slot="command-item"] {
-  min-height: 38px;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px;
+  min-height: 58px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  padding: 8px;
 }
 
-.shell-palette [data-slot="command-item"] small {
+.shell-palette [data-slot="command-item"][data-navigation] {
+  border-style: dashed;
+}
+
+.shell-palette [data-highlighted] {
+  outline: 2px solid var(--you);
+  outline-offset: -2px;
+}
+
+.shell-command-icon {
+  color: var(--you);
+  font-size: 16px;
+  line-height: 1.1;
+}
+
+.shell-command-copy strong {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.15;
+}
+
+.shell-command-copy small {
   display: block;
   color: var(--text-3);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
   font-size: 12px;
 }
 
@@ -1670,8 +1872,7 @@ html[data-workshop-theme] body {
     padding-inline: 7px;
   }
 
-  .shell-stage-rail small,
-  .shell-presence [data-author="agent"] strong {
+  .shell-stage-rail small {
     display: none;
   }
   .shell-presence [data-workshop-presence] {
@@ -1750,8 +1951,4 @@ html[data-workshop-theme] body {
 [data-slot="combobox-item"][data-highlighted] {
   color: var(--phosphor);
   background: var(--s3);
-}
-
-.core-outliner-row [data-workshop-lock][data-locked="false"] {
-  opacity: 0.55;
 }

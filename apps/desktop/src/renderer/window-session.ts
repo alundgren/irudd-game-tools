@@ -166,7 +166,7 @@ export function createWindowSession(
   function view(camera = readCamera?.() ?? null): SessionView {
     const state = store.read();
     const selected = state.inspect;
-    const editing = state.stage !== "start" && !state.libraryOpen;
+    const editing = state.stage !== "start" && !state.checkFileOpen;
     return {
       ...(state.banner?.kind === "error"
         ? { error: [state.banner.message, ...state.banner.details].join("\n").slice(0, 2000) }
@@ -186,7 +186,7 @@ export function createWindowSession(
       highlight: editing ? state.viewportHighlight : null,
       tool: editing ? (state.shapeMode === "Select" ? state.tool : state.shapeMode) : null,
       camera: editing ? camera : null,
-      tab: state.libraryOpen ? "library" : editing && state.inspectorOpen ? state.tab : null,
+      tab: editing && state.inspectorOpen ? state.tab : null,
       control: state.control,
       pendingConfirm: state.session?.pendingConfirm ?? null,
       preview: editing ? sessionPreview(state) : null,
@@ -658,12 +658,12 @@ export function createWindowSession(
           await drive(job, controller.signal);
           break;
         case "read": {
-          const { stage, libraryOpen } = store.read();
+          const { stage, checkFileOpen } = store.read();
           let image: ViewportFrame | undefined;
           let imageError: string | undefined;
           if (job.capture) {
             if (stage === "start") imageError = "No viewport: Start stage";
-            else if (libraryOpen) imageError = "No viewport: library open";
+            else if (checkFileOpen) imageError = "No character viewport: file check open";
             else if (!capture) imageError = "No viewport: capture unavailable";
             else {
               try {
@@ -686,7 +686,7 @@ export function createWindowSession(
           }
           const current = store.read();
           const document =
-            current.stage !== "start" && !current.libraryOpen ? current.document : undefined;
+            current.stage !== "start" && !current.checkFileOpen ? current.document : undefined;
           await reply(job, {
             kind: "read",
             view: view(),

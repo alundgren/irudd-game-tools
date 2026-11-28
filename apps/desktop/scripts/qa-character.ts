@@ -3,7 +3,8 @@ import {
   partItems,
   choose,
   createHuman,
-  filesMenu,
+  openCharacter,
+  saveCharacter,
   openExample,
   press,
   redo,
@@ -244,8 +245,7 @@ try {
     const humanFile = join(files, "First human.irudd-character");
     assert.ok(app);
     await app.answerDialogs({ save: humanFile });
-    await filesMenu(page);
-    await press(page, "Save character");
+    await saveCharacter(page);
     await waitStatus(page, /Saved /);
     assert.ok(existsSync(humanFile));
   });
@@ -260,8 +260,7 @@ try {
       "document",
     );
     await app?.answerDialogs({ save: file });
-    await filesMenu(page);
-    await press(page, "Save character");
+    await saveCharacter(page);
     await waitStatus(page, new RegExp("as " + name));
     studies.push({ id, file, revision, document });
   }
@@ -417,8 +416,7 @@ try {
     });
     const savedText = await step("click Save character… and write the file", async () => {
       await app?.answerDialogs({ save: saved });
-      await filesMenu(page);
-      await press(page, "Save character");
+      await saveCharacter(page);
       const text = await waitStatus(page, /^Saved /);
       assert.ok(existsSync(saved));
       const f = entries(saved);
@@ -467,8 +465,7 @@ try {
         `Open character… refuses ${file.split(/[\\/]/).pop() ?? ""} and lists the problem`,
         async () => {
           await app?.answerDialogs({ open: file });
-          await filesMenu(page);
-          await press(page, "Open character");
+          await openCharacter(page);
           await page.waitForSelector("[data-workshop-banner]:not([hidden]) .problems li", {
             timeout: 20_000,
           });
@@ -483,8 +480,7 @@ try {
       );
     await step("Open character… opens the saved file with its history and pictures", async () => {
       await app?.answerDialogs({ open: saved });
-      await filesMenu(page);
-      await press(page, "Open character");
+      await openCharacter(page);
       const text = await waitStatus(page, /^Opened /);
       assert.equal(await currentCharacter(page), documentId);
       await waitRevision(page, 9);
@@ -541,8 +537,7 @@ try {
       async () => {
         for (const study of studies) {
           await app?.answerDialogs({ open: study.file });
-          await filesMenu(page);
-          await press(page, "Open character");
+          await openCharacter(page);
           await page.waitForFunction(
             (id) =>
               document
@@ -562,9 +557,11 @@ try {
             const exports = join(projectB, "exports");
             const previous = new Set(existsSync(exports) ? readdirSync(exports) : []);
             await press(page, "Export GLB");
-            await page
-              .getByRole("button", { name: "Return to Export", exact: true })
-              .waitFor({ timeout: 120000 });
+            await page.waitForFunction(
+              () => document.querySelector("#status")?.textContent?.startsWith("Exported "),
+              null,
+              { timeout: 120000 },
+            );
             const filename = readdirSync(exports).find(
               (name) => !previous.has(name) && name.endsWith(".glb"),
             );
@@ -589,7 +586,6 @@ try {
                 clip,
               );
             writeFileSync(join(out, "motion", humanPose ? "human.glb" : "creature.glb"), bytes);
-            await press(page, "Return to Export");
           }
           const restored: unknown = Reflect.get(
             Object(await call(page, "current", { documentId: study.id })),

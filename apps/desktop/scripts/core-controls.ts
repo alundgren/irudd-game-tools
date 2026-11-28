@@ -97,8 +97,6 @@ export const selectedPartItem = (page: Page) =>
   partsTree(page).locator('[role="treeitem"][aria-selected="true"]');
 export const partItem = (page: Page, id: string) =>
   partItems(page).and(page.locator(`[data-part-id=${JSON.stringify(id)}]`));
-export const characterPicker = (page: Page) =>
-  page.getByRole("combobox", { name: "Character", exact: true });
 
 export async function currentCharacter(page: Page) {
   return (
@@ -107,23 +105,21 @@ export async function currentCharacter(page: Page) {
 }
 
 export async function pickCharacter(page: Page, id: string) {
-  await characterPicker(page).click();
+  await tab(page, "Start");
   await page
-    .getByRole("option")
-    .and(page.locator(`[data-choice=${JSON.stringify(id)}]`))
+    .locator("[data-recent-character=" + JSON.stringify(id) + "]")
+    .getByRole("button")
     .click();
 }
 
 export async function characterChoices(page: Page) {
-  await characterPicker(page).click();
-  const choices = await page.getByRole("option").evaluateAll((options) =>
+  await tab(page, "Start");
+  return page.locator("[data-recent-character]").evaluateAll((options) =>
     options.map((option) => ({
-      id: option.getAttribute("data-choice") ?? "",
+      id: option.getAttribute("data-recent-character") ?? "",
       label: option.textContent?.trim() ?? "",
     })),
   );
-  await page.keyboard.press("Escape");
-  return choices;
 }
 
 async function currentDocument(page: Page) {
@@ -179,7 +175,5 @@ export async function createHuman(page: Page, seed: number) {
   await page.locator('[data-stage="draft"]').waitFor();
 }
 
-export async function filesMenu(page: Page) {
-  const trigger = page.getByRole("button", { name: "Character and file actions", exact: true });
-  if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
-}
+export const saveCharacter = (page: Page) => page.keyboard.press("Control+s");
+export const openCharacter = (page: Page) => page.keyboard.press("Control+o");

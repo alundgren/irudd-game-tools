@@ -155,7 +155,6 @@ const builtIn: WindowCommand[] = [
     stage: "start",
     group: "files",
     run: ({ store }) => {
-      store.set({ libraryOpen: false });
       store.switchStage("start");
     },
   },
@@ -377,7 +376,15 @@ const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCom
         case "58":
           return document.querySelector<HTMLElement>('[aria-label="Draft options"]')?.click();
         case "65":
-          return context.store.set({ characterMenuOpen: true });
+          context.store.switchStage("start");
+          requestAnimationFrame(() => {
+            const shelf = document.querySelector<HTMLDetailsElement>("#alternate-shelf");
+            if (shelf) {
+              shelf.open = true;
+              shelf.querySelector("summary")?.focus();
+            }
+          });
+          return;
         case "60":
         case "61":
           return context.store.switchStage("start");

@@ -415,8 +415,10 @@ try {
   await step("an agent may edit directly once the person allows it", async () => {
     assert.ok(agent);
     await page.getByRole("button", { name: "Workshop presence and access" }).click();
-    await page.getByRole("button", { name: "Allow direct agent edits" }).click();
-    await page.getByRole("button", { name: "Allow direct agent edits", pressed: true }).waitFor();
+    await page.getByRole("switch", { name: "Agent edits need your approval" }).click();
+    await page
+      .getByRole("switch", { name: "Agent edits need your approval", checked: false })
+      .waitFor();
     await page.keyboard.press("Escape");
     const now = await revision(page);
     const direct = await agent.call(
@@ -764,7 +766,8 @@ try {
   await step("export the head as a clay GLB and play it", async () => {
     await page.getByRole("tab", { name: "Export", exact: true }).click();
     await press(page, "Export GLB");
-    await page.getByRole("main", { name: "GLB library" }).waitFor();
+    await press(page, "Check in player");
+    await page.getByRole("region", { name: "Check file" }).waitFor();
     await page
       .getByRole("status")
       .filter({ hasText: /\d clips/ })
@@ -802,7 +805,7 @@ try {
   });
 
   const finalRevision = await step("use the selection keyboard commands", async () => {
-    await page.getByRole("button", { name: /^Return to / }).click();
+    await press(page, "Close file check");
     await tab(page, "Refine");
     const id = await namedPart(page, /\btail\b/i);
     await selectPart(page, id);
@@ -838,8 +841,7 @@ try {
       .waitFor({ state: "attached" });
   });
   await step("a GLB opened with --open has no recipe and still plays", async () => {
-    await page.getByRole("button", { name: "Character and file actions" }).click();
-    await page.getByRole("button", { name: "Open library", exact: true }).click();
+    await page.keyboard.press("Control+l");
     await page.getByRole("button", { name: /fen-crown\.glb/i }).click();
     await page.waitForSelector(".pl-status:has-text('fen-crown.glb')");
     await page.waitForSelector(".pl-origin:has-text('No workshop recipe')");

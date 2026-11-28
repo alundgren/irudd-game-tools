@@ -28,12 +28,7 @@ export function ActionButton({
   "aria-description": description,
   ...props
 }: ActionButtonProps) {
-  const label = (content: ReactNode) => (
-    <span data-workshop-label>
-      {yoursOnly && <span data-workshop-lock aria-hidden="true" />}
-      {content}
-    </span>
-  );
+  const label = (content: ReactNode) => <span data-workshop-label>{content}</span>;
   return (
     <Button
       {...props}

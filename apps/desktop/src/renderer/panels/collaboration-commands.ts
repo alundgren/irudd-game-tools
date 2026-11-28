@@ -7,14 +7,35 @@ const project = ({ state }: CommandContext) =>
   state.project ? undefined : "Open a project first.";
 
 export const collaborationCommands: readonly WindowCommand[] = [
+  ...(
+    [
+      ["project-untitled", "Create untitled project", "untitled"],
+      ["project-folder", "Create folder project", "folder"],
+      ["project-open", "Open project", "open"],
+    ] as const
+  ).map(([id, label, kind]): WindowCommand => ({
+    id,
+    label,
+    home: "File menu",
+    tier: 2,
+    exposure: "person",
+    group: "files",
+    run: ({ editor }) => editor?.changeProject(kind),
+  })),
+  {
+    id: "agent-access",
+    label: "Open agent access",
+    home: "Agent console",
+    tier: 2,
+    exposure: "person",
+    run: ({ store }) => store.set({ accessRequested: true }),
+  },
   {
     id: "character-save",
     label: "Save character",
-    home: "Character switcher › Save",
+    home: "File menu › Save character",
     exposure: "person",
     tier: 1,
-    stage: "export",
-    deck: { order: 2 },
     shortcut: "Mod+S",
     group: "files",
     unavailable: character,
@@ -23,7 +44,7 @@ export const collaborationCommands: readonly WindowCommand[] = [
   {
     id: "character-open",
     label: "Open character",
-    home: "Character switcher › Open",
+    home: "Start › Open character",
     exposure: "person",
     tier: 2,
     shortcut: "Mod+O",
@@ -43,18 +64,24 @@ export const collaborationCommands: readonly WindowCommand[] = [
     group: "files",
     unavailable: (context) =>
       context.state.exporting ? "Export in progress." : character(context),
-    run: ({ editor }) => editor?.exportGlb(),
+    run: ({ editor, store }) => {
+      store.switchStage("export");
+      return editor?.exportGlb();
+    },
   },
   {
-    id: "tab-library",
-    label: "Open library",
-    home: "Export › Library",
-    exposure: "look",
+    id: "check-file",
+    label: "Check file",
+    home: "Export › Check file",
+    exposure: "person",
     tier: 2,
     shortcut: "Mod+L",
     stage: "export",
     group: "files",
-    run: ({ store }) => store.set({ libraryOpen: true }),
+    run: ({ store }) => {
+      store.switchStage("export");
+      store.set({ checkFileOpen: true });
+    },
   },
   {
     id: "undo",

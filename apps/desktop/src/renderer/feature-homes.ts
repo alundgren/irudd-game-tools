@@ -307,7 +307,7 @@ export const featureHomes: readonly (readonly [string, string, string, Stage | n
     [
       "63",
       "Save and open form files; export options",
-      "Character switcher › Save/Open; Export inspector",
+      "Native File menu; Export settings",
       "export",
       3,
     ],
@@ -321,7 +321,7 @@ export const featureHomes: readonly (readonly [string, string, string, Stage | n
     [
       "65",
       "Save and revisit variations and alternates",
-      "Character switcher › Variations and alternates; draft bar ⋯ Keep (see 65a)",
+      "Start › Variations and alternates; draft bar ⋯ Keep (see 65a)",
       null,
       3,
     ],
@@ -608,7 +608,7 @@ export const featureHomes: readonly (readonly [string, string, string, Stage | n
     [
       "65a",
       "Compare a saved alternate with the open character, or remove it",
-      "Character switcher › Variations and alternates › Compare, Remove (Alert Dialog)",
+      "Start › Variations and alternates › Compare, Remove (Alert Dialog)",
       null,
       2,
     ],
