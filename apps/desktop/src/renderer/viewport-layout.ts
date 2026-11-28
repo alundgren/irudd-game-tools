@@ -1,11 +1,15 @@
 import type { ViewportArea } from "./viewport.js";
 
-export function observeViewportArea(host: HTMLElement, update: (area: ViewportArea) => void) {
+export function observeViewportArea(
+  host: HTMLElement,
+  update: (area: ViewportArea) => void,
+  jointRow = false,
+) {
   const viewport = host.closest(".shell-viewport");
   if (!viewport) return;
   const workspace = viewport.parentElement;
   const group = [
-    viewport.querySelector(".shell-view-controls"),
+    viewport.querySelector(".shell-hud"),
     viewport.querySelector(".shell-outliner"),
     viewport.querySelector(".shell-deck"),
     workspace?.querySelector(".shell-inspector"),
@@ -18,7 +22,7 @@ export function observeViewportArea(host: HTMLElement, update: (area: ViewportAr
     for (const [index, panel] of group.entries()) {
       const box = panel?.getBoundingClientRect();
       if (!box?.width || !box.height || box.right <= rect.left || box.left >= rect.right) continue;
-      if (index === 0) area.top = Math.max(area.top, box.bottom - rect.top);
+      if (index === 0) area.top = Math.max(area.top, box.bottom - rect.top + (jointRow ? 56 : 0));
       if (index === 1) area.left = Math.max(area.left, box.right - rect.left);
       if (index === 2) area.bottom = Math.min(area.bottom, box.top - rect.top);
       if (index === 3) area.right = Math.min(area.right, box.left - rect.left);

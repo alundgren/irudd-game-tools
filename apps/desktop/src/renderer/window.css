@@ -1401,11 +1401,13 @@ html[data-workshop-theme] body {
   z-index: 4;
   inset: 0 calc(var(--inspector-width) - 4px) 0 auto;
   width: 8px;
+  opacity: 0;
   cursor: ew-resize;
   touch-action: none;
 }
 
 .shell-inspector-resize:is(:hover, :focus-visible) {
+  opacity: 1;
   background: var(--you);
 }
 

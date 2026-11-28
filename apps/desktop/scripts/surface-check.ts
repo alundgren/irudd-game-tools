@@ -105,7 +105,7 @@ export async function verifySurface(
     if (hasSelection) await section(page, "Part construction");
     else await click("Add part");
     await choose(page, "New part shape", shape);
-    await edit(() => click(hasSelection ? "Add part" : "Create part"));
+    await edit(() => get(hasSelection ? "Add part" : "Create part").press("Enter"));
     return selected();
   }
   async function selected() {

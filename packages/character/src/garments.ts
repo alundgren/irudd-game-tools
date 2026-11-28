@@ -15,7 +15,7 @@ import {
 import type { BuiltCharacter, BuiltPart } from "./build.js";
 import { isMesh } from "./mesh.js";
 
-export function partBounds(object: T.Object3D): T.Box3 {
+export function partBounds(object: T.Object3D, frame?: T.Matrix4): T.Box3 {
   object.updateWorldMatrix(true, true);
   const box = new T.Box3();
   const visit = (node: T.Object3D): void => {
@@ -23,16 +23,22 @@ export function partBounds(object: T.Object3D): T.Box3 {
     if (isMesh(node)) {
       if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
       if (node.geometry.boundingBox)
-        box.union(node.geometry.boundingBox.clone().applyMatrix4(node.matrixWorld));
+        box.union(
+          node.geometry.boundingBox
+            .clone()
+            .applyMatrix4(frame ? frame.clone().multiply(node.matrixWorld) : node.matrixWorld),
+        );
     }
     node.children.forEach(visit);
   };
   visit(object);
-  if (box.isEmpty())
+  if (box.isEmpty()) {
     box.setFromCenterAndSize(
       object.getWorldPosition(new T.Vector3()),
       object.getWorldScale(new T.Vector3()),
     );
+    if (frame) box.applyMatrix4(frame);
+  }
   return box;
 }
 

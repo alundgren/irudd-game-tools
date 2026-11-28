@@ -81,7 +81,7 @@ Rules:
 | Always visible | Contextual (appears with its trigger) | On demand (only when asked) |
 | --- | --- | --- |
 | Stage rail, character switcher, presence chips, Undo and Redo | Selection chip: appears with any selection, positioned beside the part's screen bounds, and moves away from the agent's pins | Command palette (Ctrl+K) |
-| Tool rail | Handles: body hover or open Body plan in Draft, or H; joints: Test, or J; trails: Test; wrist and limb-tip targets: Test, while Guide wrist or Guide limb tip is on | Outliner drawer outside Refine (O) |
+| Tool rail | Handles: body hover or open Body plan in Draft, or H; joints: enable Joints (J) in Test; trails: Test; wrist and limb-tip targets: Test, while Guide wrist or Guide limb tip is on | Outliner drawer outside Refine (O) |
 | Viewport view toolbar: shading, camera (Front, Portrait, Side, Back, Three-quarter), focus, and scale in Draft | Draft bar and amber ghost: while a draft is pending. It replaces the action deck | Chat drawer (/ or a click on the prompt) |
 | Action deck, or transport bar in Test | Pins and agent pointer: while the agent is pointing | Portrait workbench, Fitting room, Trace workbench (dialogs) |
 | Inspector header and the stage tabs | Inspector sections that depend on the part kind (Hand, Plates, Spine plates, Cage, Garment) | Drill-ins: decks editor, garment cut, tailored layer, limb group, plate field, graft source |
@@ -89,6 +89,21 @@ Rules:
 | | Camera handoff banner: while the agent holds the camera | Proposal export review and earlier proposals (draft bar ⋯) |
 | | Body plan handle hint "Turn the view to see the body from its side": while handles face the camera edge-on | Comparison window for the measured torso and its rigged reference (a separate window) |
 | | Toasts: export done, takeover, errors | Brand menu: updates, version, settings, access |
+
+In Test the Joints (J) HUD control starts off. Turn it on to follow the rig and
+preview joints by moving across the character or the joint list. Pick a joint to
+show its name, pivot, affected surface and bone-sized rotation rings. The joint
+chip opens the list by limb. ▲ and ▼ or `[` and `]` step to a parent or child,
+and Shift with either bracket steps to a sibling. A hover preview leaves the
+selected surface tint in place. Playback hides the posing overlays and pause brings back the previous
+selection. The Camera menu and the HUD's `?` show how to orbit, pan and zoom.
+
+In Refine, Add part previews the chosen shape on the selected surface. The contact
+ring and tick show its origin and direction. Off the part, the preview snaps to
+its nearest camera-facing surface. Click to attach or press Escape to cancel.
+With the keyboard or an agent, Add part uses the selected surface point nearest
+the view centre. With no part selected, the shape picker uses the character's main
+part as the placement surface.
 
 ## 5. Inspector tabs by stage
 

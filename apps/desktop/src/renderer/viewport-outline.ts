@@ -27,6 +27,8 @@ export class ViewportOutline {
       mask: { value: this.mask.texture },
       pixel: { value: this.pixelSize },
       flash: this.flashing,
+      solid: { value: false },
+      solidColor: { value: new T.Color() },
     },
     depthTest: false,
     depthWrite: false,
@@ -41,6 +43,8 @@ export class ViewportOutline {
       uniform sampler2D mask;
       uniform vec2 pixel;
       uniform bool flash;
+      uniform bool solid;
+      uniform vec3 solidColor;
       varying vec2 uvMask;
       vec3 tagAt(vec2 shift) { return texture2D(mask, uvMask + shift * pixel).rgb; }
       vec3 spread(float radius) {
@@ -57,9 +61,9 @@ export class ViewportOutline {
         float glow = max(spread(3.0).g - here.g, 0.0);
         float horizontal = abs(tagAt(vec2(1, 0)).r - tagAt(vec2(-1, 0)).r);
         float axis = horizontal > 0.1 ? gl_FragCoord.y : gl_FragCoord.x;
-        float cyan = edge.r * step(1.8, mod(axis, 6.0));
+        float cyan = edge.r * (solid ? 1.0 : step(1.8, mod(axis, 6.0)));
         vec3 color = vec3(0.004, 0.006, 0.005);
-        if (cyan > 0.5) color = vec3(0.0395, 0.761, 1.0);
+        if (cyan > 0.5) color = solid ? solidColor : vec3(0.0395, 0.761, 1.0);
         if (edge.g > 0.5) color = vec3(1.0, 0.107, 0.708);
         float alpha = max(max(halo.r, halo.g), glow * 0.42);
         if (alpha > 0.0 && alpha < 0.5) color = vec3(1.0, 0.107, 0.708);
@@ -95,10 +99,14 @@ export class ViewportOutline {
     selection: ReadonlySet<string>,
     agent: boolean,
     highlight: string | null,
-    affected: ReadonlySet<string>,
-    flash: boolean,
+    overlay: {
+      affected?: ReadonlySet<string>;
+      flash?: boolean;
+      solidColor?: T.Color;
+    } = {},
   ) {
-    if ((!selection.size && !highlight && !affected.size) || !group.visible) return;
+    const { affected, flash = false, solidColor } = overlay;
+    if ((!selection.size && !highlight && !affected?.size) || !group.visible) return;
     this.flashing.value = flash;
     if (this.group !== group) {
       this.group = group;
@@ -112,6 +120,8 @@ export class ViewportOutline {
     const height = Math.max(1, Math.ceil(canvas.height / 2));
     if (this.mask.width !== width || this.mask.height !== height) this.mask.setSize(width, height);
     this.pixelSize.set(1 / width, 1 / height);
+    this.material.uniforms["solid"] = { value: !!solidColor };
+    if (solidColor) this.material.uniforms["solidColor"] = { value: solidColor };
     const target = renderer.getRenderTarget();
     const clear = renderer.getClearColor(this.clear);
     const alpha = renderer.getClearAlpha();
@@ -120,7 +130,7 @@ export class ViewportOutline {
     const originals = this.meshes.map(({ mesh, id }) => {
       const original = mesh.material;
       const selected = id && id === highlight ? 2 : id && selection.has(id) ? (agent ? 2 : 1) : 0;
-      const ink = id && affected.has(id) ? selected + 3 : selected;
+      const ink = id && affected?.has(id) ? selected + 3 : selected;
       mesh.material = this.tag[ink] ?? this.tag[0];
       return original;
     });

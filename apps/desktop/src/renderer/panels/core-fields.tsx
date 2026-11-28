@@ -28,6 +28,7 @@ export function ChoiceField<T extends string>({
   onChange,
   disabled,
   draft,
+  placeholder,
 }: {
   label: string;
   items: readonly Choice<T>[];
@@ -38,6 +39,7 @@ export function ChoiceField<T extends string>({
   ) => void;
   disabled?: boolean | undefined;
   draft?: "draft" | undefined;
+  placeholder?: string;
 }) {
   return (
     <div className="core-choice">
@@ -52,7 +54,7 @@ export function ChoiceField<T extends string>({
       >
         <SelectLabel>{label}</SelectLabel>
         <SelectTrigger data-state={draft}>
-          <SelectValue />
+          <SelectValue {...(placeholder ? { placeholder } : {})} />
         </SelectTrigger>
         <SelectContent />
       </Select>

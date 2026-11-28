@@ -116,6 +116,7 @@ export function mountEditor(
   }
 
   const viewport = new EditorViewport(viewportElement, {
+    onStatus: say,
     onPick: (part) => selectPart(part),
     onDragStart: (part) => {
       dragBase = view && documentId ? { documentId, revision: view.revision, part } : undefined;
