@@ -41,6 +41,7 @@ import { Art, ArtError, type ArtCut, type ArtTranslator } from "../art/service.j
 import { ArtRoutes } from "../art/dispatch.js";
 import { ArtStore } from "../art/store.js";
 import { Dispatcher, type Caller } from "./dispatch.js";
+import { LiveSession, type SessionWindow, type WindowRegistration } from "./session.js";
 import { serveConnection, type Subscriber } from "./server.js";
 import {
   startersView,
@@ -51,6 +52,7 @@ import {
 } from "./starters.js";
 
 export type { ReviewRenderer, RenderOutput } from "../review/service.js";
+export type { SessionWindow, WindowRegistration } from "./session.js";
 export {
   ArtError,
   artCommandId,
@@ -101,6 +103,7 @@ export interface WorkshopHost {
   onCommit(listener: (event: CommitEvent) => void): () => void;
   onSteer(listener: (event: SteerEvent) => void): () => void;
   registerRenderer(renderer: ReviewRenderer): () => void;
+  registerWindow(window: SessionWindow): WindowRegistration;
   registerArtTranslator(translator: ArtTranslator): () => void;
 }
 
@@ -178,6 +181,7 @@ export const hostProject = (
     const subscribers = new Set<Subscriber>();
     const listeners = new Set<(event: CommitEvent) => void>();
     const steerListeners = new Set<(event: SteerEvent) => void>();
+    const live = new LiveSession(instance);
     const broadcast = (event: HostEvent, roles: ReadonlyArray<"human" | "agent">) => {
       for (const subscriber of subscribers)
         if (roles.includes(subscriber.role)) subscriber.send(event);
@@ -199,6 +203,7 @@ export const hostProject = (
       emit: (event) => {
         broadcast(event, ["human"]);
         for (const listener of steerListeners) listener(event);
+        live.steer(event);
       },
       agentCommand: options.agentCommand ?? "irudd",
       credentialFile: (agent) => agentCredentialPath(files, agent),
@@ -268,6 +273,7 @@ export const hostProject = (
       steering,
       review: new ReviewRoutes(review),
       art: artRoutes,
+      live,
     });
     dispatchRef = dispatcher;
     const recovered = yield* Effect.tryPromise({
@@ -293,6 +299,7 @@ export const hostProject = (
         identity,
         human,
         subscribers,
+        live,
         log,
       });
     });
@@ -316,6 +323,7 @@ export const hostProject = (
       Effect.promise(
         () =>
           new Promise<void>((resolve) => {
+            live.stop();
             for (const socket of sockets) socket.destroy();
             server.close(() => resolve());
             try {
@@ -364,6 +372,9 @@ export const hostProject = (
       },
       registerRenderer(renderer) {
         return review.register(renderer, "in-process").unregister;
+      },
+      registerWindow(window) {
+        return live.register("desktop-window", human, window);
       },
       registerArtTranslator(translator) {
         return art?.register(translator) ?? (() => undefined);

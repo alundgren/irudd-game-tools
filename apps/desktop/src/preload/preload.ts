@@ -6,6 +6,14 @@ async function invoke(channel: string, ...args: unknown[]): Promise<unknown> {
   return reply;
 }
 
+function listen<T>(channel: string, listener: (value: T) => void): () => void {
+  const forward = (_event: unknown, value: T): void => listener(value);
+  ipcRenderer.on(channel, forward);
+  return () => {
+    ipcRenderer.removeListener(channel, forward);
+  };
+}
+
 const api: PreloadApi = {
   copyDirection: (code) => invoke(channels.copyDirection, code),
   app: () => invoke(channels.app),
@@ -13,6 +21,11 @@ const api: PreloadApi = {
   openProject: (directory) => invoke(channels.openProject, directory),
   createProject: (kind) => invoke(channels.createProject, kind),
   call: (method, params) => invoke(channels.call, method, params),
+  sessionReady: () => invoke(channels.sessionReady),
+  sessionPublish: (update) => invoke(channels.sessionPublish, update),
+  sessionRespond: (response) => invoke(channels.sessionRespond, response),
+  onSessionEvent: (listener) => listen(channels.sessionEvent, listener),
+  onSessionRequest: (listener) => listen(channels.sessionRequest, listener),
   onCommit(listener) {
     const forward = (_event: unknown, notice: unknown): void => listener(notice);
     ipcRenderer.on(channels.commit, forward);

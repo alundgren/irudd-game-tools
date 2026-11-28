@@ -164,7 +164,7 @@ export function registerReviewTools(server: McpServer, host: HostConnection): vo
     {
       title: "Inspect character",
       description: [
-        "Export a committed revision and render the actual GLB in the desktop's hidden review worker, never the person's window.",
+        "Export a committed revision and render the actual GLB in the desktop's hidden review worker.",
         `Sheets: ${reviewSheets.join(", ")}. Default body, portrait (only with a face) and silhouette; motion and expressions are opt-in.`,
         "Returns the manifest (revision, document digest, GLB SHA-256, metrics, model clips and expressions, readiness, notes, GPU) and the first images as PNG image content; fetch the rest with review_image by sha256.",
       ].join(" "),

@@ -1,6 +1,11 @@
 import { Schema } from "effect";
 import type { Registry } from "@irudd/document";
-import { attachOrHost, loadForms, type StarterDefinition } from "@irudd/workshop/host";
+import {
+  attachOrHost,
+  loadForms,
+  type SessionWindow,
+  type StarterDefinition,
+} from "@irudd/workshop/host";
 import { WorkshopError } from "@irudd/workshop/client";
 import {
   methodParams,
@@ -9,6 +14,9 @@ import {
   type MethodName,
   type MethodParams,
   type MethodResults,
+  type SessionResponse,
+  type SessionState,
+  type SessionUpdate,
 } from "@irudd/workshop/wire";
 import type { CallOutcome, CommitNotice, SteerNotice, WindowMethod } from "../shared/api.js";
 import { registerInProcess, serveAttached } from "./review-link.js";
@@ -19,6 +27,13 @@ interface Verbs {
   call<M extends MethodName>(method: M, params: MethodParams[M]): Promise<MethodResults[M]>;
 }
 
+export interface DesktopSession {
+  readonly state: SessionState;
+  publish(update: SessionUpdate): Promise<SessionState>;
+  respond(response: SessionResponse): Promise<boolean>;
+  close(): Promise<void>;
+}
+
 export interface WorkshopLink {
   readonly mode: "host" | "attached";
   readonly directory: string;
@@ -26,6 +41,7 @@ export interface WorkshopLink {
   call(method: WindowMethod, params: unknown): Promise<CallOutcome>;
   onCommit(listener: (notice: CommitNotice) => void): () => void;
   onSteer(listener: (notice: SteerNotice) => void): () => void;
+  registerWindow(window: SessionWindow): Promise<DesktopSession>;
   characterFile<M extends "document.save" | "document.open">(
     method: M,
     params: MethodParams[M],
@@ -240,6 +256,41 @@ export async function openWorkshop(options: LinkOptions): Promise<WorkshopLink> 
     onSteer(listener) {
       steerListeners.add(listener);
       return () => steerListeners.delete(listener);
+    },
+    async registerWindow(window) {
+      if (attached.mode === "host") {
+        const registration = attached.host.registerWindow(window);
+        return {
+          state: registration.state,
+          publish: async (update) => registration.publish(update),
+          respond: async (response) => registration.respond(response),
+          close: async () => registration.close(),
+        };
+      }
+      const client = attached.client;
+      let servingId: string | undefined;
+      const off = client.onEvent((event) => {
+        if (event.event === "session-request") {
+          if (servingId === undefined || event.job.windowId === servingId)
+            window.request(event.job);
+        } else if (event.event === "session") window.event(event);
+      });
+      try {
+        const { windowId, state } = await client.call("session.serve", {});
+        servingId = windowId;
+        return {
+          state,
+          publish: async (update) => (await client.call("session.publish", update)).state,
+          respond: async (response) => (await client.call("session.respond", response)).accepted,
+          close: async () => {
+            off();
+            if (!client.isClosed()) await client.call("session.unserve", { windowId });
+          },
+        };
+      } catch (error) {
+        off();
+        throw error;
+      }
     },
     close: stop,
   };

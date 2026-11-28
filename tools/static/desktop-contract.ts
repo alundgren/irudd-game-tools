@@ -10,6 +10,8 @@ const bridgeMethods = [
   "humanPack",
   "library",
   "onCommit",
+  "onSessionEvent",
+  "onSessionRequest",
   "onSteer",
   "onUpdate",
   "openCharacter",
@@ -21,6 +23,9 @@ const bridgeMethods = [
   "saveCharacter",
   "saveExport",
   "saveInspection",
+  "sessionPublish",
+  "sessionReady",
+  "sessionRespond",
   "update",
 ].sort();
 const windowPreferences = {

@@ -245,6 +245,7 @@ const makeProject = (
     const apply = (
       caller: Caller,
       request: unknown,
+      options?: Parameters<Session["apply"]>[1],
     ): Effect.Effect<ApplyResult, StorageFailed | JournalDamaged | ProjectClosed> =>
       Effect.gen(function* () {
         yield* open;
@@ -276,6 +277,18 @@ const makeProject = (
             Effect.gen(function* () {
               yield* open;
               const loaded = yield* loadHeld(id);
+              if (options && !options.isActive())
+                return rejection([
+                  diagnostic("forbidden", [], "The shared session action was canceled."),
+                ]);
+              if (options && fields["expectedRevision"] !== loaded.state.head)
+                return rejection([
+                  diagnostic(
+                    "stale-revision",
+                    ["expectedRevision"],
+                    `The document is now at revision ${loaded.state.head}.`,
+                  ),
+                ]);
               const step = reduce(loaded.state, envelope, env);
               const outcome = step.outcome;
               if (outcome.kind === "rejected") return rejection(outcome.diagnostics);
@@ -675,7 +688,7 @@ const makeProject = (
         const bound: Caller = { actor: actor.success };
         return Effect.succeed({
           caller: bound,
-          apply: (request) => apply(bound, request),
+          apply: (request, options) => apply(bound, request, options),
           putBlob,
           importArchive,
           openCharacter,

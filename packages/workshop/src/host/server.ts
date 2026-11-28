@@ -20,7 +20,7 @@ import { newNonce, proof, sameProof } from "../wire/local.js";
 import type { Credentials } from "./credentials.js";
 import type { Caller, Dispatcher } from "./dispatch.js";
 import type { AgentLink } from "../steering/service.js";
-import type { ReviewJobEvent } from "../wire/review.js";
+import type { LiveSession } from "./session.js";
 
 export interface Subscriber {
   readonly role: "human" | "agent";
@@ -34,6 +34,7 @@ export interface ConnectionContext {
   readonly identity: HostIdentity;
   readonly human: Actor;
   readonly subscribers: Set<Subscriber>;
+  readonly live: LiveSession;
   readonly log: (line: string) => void;
 }
 
@@ -74,7 +75,7 @@ export function serveConnection(socket: net.Socket, context: ConnectionContext):
   let link: AgentLink | undefined;
   const connection = {
     id: randomBytes(12).toString("hex"),
-    write: (event: ReviewJobEvent): boolean => {
+    write: (event: HostEvent): boolean => {
       if (socket.destroyed || !socket.writable) return false;
       socket.write(encodeFrame(event));
       return true;
@@ -190,6 +191,11 @@ export function serveConnection(socket: net.Socket, context: ConnectionContext):
               role === "human" ? methodNames : methodNames.filter((m) => agentMethods.has(m)),
           }),
         );
+        if (link)
+          context.live.connected(connection.id, {
+            actor,
+            send: (event) => subscriber !== undefined && connection.write(event),
+          });
         return;
       }
       case "ready": {

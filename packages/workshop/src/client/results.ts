@@ -21,6 +21,15 @@ const receiptOrNull = (value: unknown): value is MethodResults["receipt"] =>
   value === null || (isRecord(value) && "requestId" in value && "revision" in value);
 
 export const resultGuards: { readonly [M in MethodName]: Guard<MethodResults[M]> } = {
+  "session.read": has("state", "snapshot"),
+  "session.query": has("result"),
+  "session.act": has("status", "result", "requests", "applied"),
+  "session.wait": has("cursor", "event"),
+  "session.image": has("id", "mediaType", "byteLength", "offset", "base64", "done"),
+  "session.serve": has("windowId", "state"),
+  "session.unserve": has("removed"),
+  "session.publish": has("state"),
+  "session.respond": has("accepted"),
   "project.info": has("projectId", "host", "directory"),
   whoami: has("actor", "role"),
   starters: has("starters", "families"),

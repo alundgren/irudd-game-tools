@@ -12,9 +12,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { Schema } from "effect";
 import { bundledAssets } from "@irudd/character/assets";
 import { WorkshopError } from "@irudd/workshop/client";
 import { packageExtension } from "@irudd/workshop/contract";
+import { SessionResponse, SessionUpdate } from "@irudd/workshop/wire";
 import {
   channels,
   type AppInfo,
@@ -30,7 +32,12 @@ import {
 } from "../shared/api.js";
 import { humanHosting, humanPackPaths, type HumanHosting } from "./human.js";
 import { isGlb, Library, maxGlbBytes, safeName } from "./library.js";
-import { isWindowMethod, openWorkshop, type WorkshopLink } from "./workshop.js";
+import {
+  isWindowMethod,
+  openWorkshop,
+  type DesktopSession,
+  type WorkshopLink,
+} from "./workshop.js";
 import { registerReviewScheme, ReviewWorker } from "./review.js";
 import { readInstallation } from "./update/installation.js";
 import { Updater } from "./update/updates.js";
@@ -70,6 +77,7 @@ function readBuild(): string {
 
 let window: BrowserWindow | undefined;
 let link: WorkshopLink | undefined;
+let windowSession: Promise<DesktopSession> | undefined;
 let unsubscribe: (() => void) | undefined;
 let lastError: string | undefined;
 let untitled = false;
@@ -130,6 +138,17 @@ function state(): ProjectState {
   };
 }
 
+async function closeWindowSession(): Promise<void> {
+  const registration = windowSession;
+  windowSession = undefined;
+  if (!registration) return;
+  try {
+    await (await registration).close();
+  } catch (error) {
+    console.warn(`Workshop session could not close: ${String(error)}`);
+  }
+}
+
 async function closeProject(): Promise<void> {
   unsubscribe?.();
   unsubscribe = undefined;
@@ -138,6 +157,7 @@ async function closeProject(): Promise<void> {
   untitled = false;
   unsaved.clear();
   library.setProject(undefined);
+  await closeWindowSession();
   await current?.close();
 }
 
@@ -434,6 +454,35 @@ function registerBridge(build: string): void {
       return { ok: false, error: { _tag: "Forbidden", message: "This method is not available." } };
     return link.call(method, params);
   });
+  handle(channels.sessionReady, async () => {
+    const contents = window?.webContents;
+    if (!link || !contents) return null;
+    const registration = (windowSession ??= link.registerWindow({
+      request: (job) => {
+        if (contents.isDestroyed()) return false;
+        contents.send(channels.sessionRequest, job);
+        return true;
+      },
+      event: (event) => {
+        if (!contents.isDestroyed()) contents.send(channels.sessionEvent, event);
+      },
+    }));
+    try {
+      return (await registration).state;
+    } catch (error) {
+      if (windowSession === registration) windowSession = undefined;
+      throw error;
+    }
+  });
+  handle(channels.sessionPublish, async (update) => {
+    if (!windowSession || !Schema.is(SessionUpdate)(update))
+      throw new Error("A registered workshop window must publish session state.");
+    return (await windowSession).publish(update);
+  });
+  handle(channels.sessionRespond, async (response) => {
+    if (!windowSession || !Schema.is(SessionResponse)(response)) return false;
+    return (await windowSession).respond(response);
+  });
   handle(channels.library, (): LibraryEntry[] => library.list());
   handle(channels.bundledImage, async (digest) => {
     const asset = bundledAssets.find((item) => item.digest === digest);
@@ -585,6 +634,10 @@ async function start(): Promise<void> {
     await openDirectory(startup, args.create === true);
   else if (typeof args.project !== "string") await openUntitled();
   window = createWindow();
+  window.webContents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) void closeWindowSession();
+  });
+  window.webContents.on("render-process-gone", () => void closeWindowSession());
   window.webContents.once("did-finish-load", () => {
     personWindowLoaded();
     void updater?.prune();
@@ -592,6 +645,7 @@ async function start(): Promise<void> {
   });
   window.on("closed", () => {
     personWindowLoaded();
+    void closeWindowSession();
     window = undefined;
     reviewWorker?.close();
   });

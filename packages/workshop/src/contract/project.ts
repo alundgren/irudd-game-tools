@@ -324,6 +324,7 @@ export interface Session {
   readonly caller: Caller;
   readonly apply: (
     request: unknown,
+    options?: SessionApplyOptions,
   ) => Effect.Effect<ApplyResult, StorageFailed | JournalDamaged | ProjectClosed>;
   readonly putBlob: (
     input: PutBlobInput,
@@ -340,4 +341,8 @@ export interface Session {
     ImportReport,
     ArchiveRejected | DocumentExists | StorageFailed | ProjectClosed | InvalidArgument
   >;
+}
+
+export interface SessionApplyOptions {
+  readonly isActive: () => boolean;
 }

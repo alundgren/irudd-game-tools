@@ -88,6 +88,10 @@ test("a person and a paired agent share one owner; the host stamps both identiti
     });
     assert.deepEqual(agent.welcome.actor, { kind: "agent", id: "claude", name: "Claude" });
     assert.ok(!agent.welcome.methods.includes("pair.agent"));
+    assert.ok(agent.welcome.methods.includes("session.act"));
+    assert.ok(agent.welcome.methods.includes("session.wait"));
+    assert.ok(!agent.welcome.methods.includes("session.serve"));
+    assert.ok(!agent.welcome.methods.includes("session.respond"));
 
     const current = await human.call("current", { documentId: docId });
     const part = current.document?.parts[1]?.id;

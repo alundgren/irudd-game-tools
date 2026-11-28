@@ -1,4 +1,4 @@
-import type { MethodParams, MethodResults } from "@irudd/workshop/wire";
+import type { MethodParams, MethodResults, SessionState } from "@irudd/workshop/wire";
 import type {
   AppInfo,
   CallOutcome,
@@ -19,9 +19,20 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 function isPreload(value: unknown): value is PreloadApi {
   if (!isRecord(value)) return false;
-  return ["app", "projectState", "call", "onCommit", "onSteer", "library", "saveExport"].every(
-    (key) => typeof value[key] === "function",
-  );
+  return [
+    "app",
+    "projectState",
+    "call",
+    "onCommit",
+    "onSteer",
+    "library",
+    "saveExport",
+    "sessionReady",
+    "sessionPublish",
+    "sessionRespond",
+    "onSessionEvent",
+    "onSessionRequest",
+  ].every((key) => typeof value[key] === "function");
 }
 
 const isAppInfo = (v: unknown): v is AppInfo =>
@@ -52,6 +63,15 @@ const isSteer = (v: unknown): v is SteerNotice =>
   typeof v["agent"] === "string" &&
   typeof v["seq"] === "number" &&
   typeof v["status"] === "string";
+
+const isSessionState = (v: unknown): v is SessionState =>
+  isRecord(v) &&
+  typeof v["cursor"] === "string" &&
+  (v["windowId"] === null || typeof v["windowId"] === "string") &&
+  Array.isArray(v["participants"]) &&
+  Array.isArray(v["activity"]);
+
+const isBoolean = (v: unknown): v is boolean => typeof v === "boolean";
 
 const isCharacterOutcome = (v: unknown): v is CharacterFileOutcome =>
   isRecord(v) &&
@@ -90,6 +110,18 @@ export function bridge(): DesktopApi {
       check(await api.openProject(directory), isState, "project state"),
     createProject: async (kind) => check(await api.createProject(kind), isState, "project state"),
     call: async (method, params) => check(await api.call(method, params), isOutcome, "reply"),
+    sessionReady: async () =>
+      check(
+        await api.sessionReady(),
+        (v): v is SessionState | null => v === null || isSessionState(v),
+        "session state",
+      ),
+    sessionPublish: async (update) =>
+      check(await api.sessionPublish(update), isSessionState, "session state"),
+    sessionRespond: async (response) =>
+      check(await api.sessionRespond(response), isBoolean, "session response acknowledgment"),
+    onSessionEvent: (listener) => api.onSessionEvent(listener),
+    onSessionRequest: (listener) => api.onSessionRequest(listener),
     onCommit: (listener) =>
       api.onCommit((notice) => {
         if (isNotice(notice)) listener(notice);

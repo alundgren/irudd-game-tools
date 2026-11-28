@@ -1,4 +1,11 @@
-import type { MethodName } from "@irudd/workshop/wire";
+import type {
+  MethodName,
+  SessionEvent,
+  SessionRequest,
+  SessionResponse,
+  SessionState,
+  SessionUpdate,
+} from "@irudd/workshop/wire";
 
 export const windowMethods = [
   "project.info",
@@ -169,7 +176,15 @@ export type CharacterFileOutcome =
       readonly problems: ReadonlyArray<CharacterProblem>;
     };
 
-export interface DesktopApi {
+interface SessionApi {
+  sessionReady(): Promise<SessionState | null>;
+  sessionPublish(update: SessionUpdate): Promise<SessionState>;
+  sessionRespond(response: SessionResponse): Promise<boolean>;
+  onSessionEvent(listener: (event: SessionEvent) => void): () => void;
+  onSessionRequest(listener: (request: SessionRequest) => void): () => void;
+}
+
+export interface DesktopApi extends SessionApi {
   copyDirection(code: string): Promise<void>;
   app(): Promise<AppInfo>;
   projectState(): Promise<ProjectState>;
@@ -192,14 +207,17 @@ export interface DesktopApi {
 }
 
 export type PreloadApi = {
-  readonly [K in Exclude<keyof DesktopApi, "onCommit" | "onSteer" | "onUpdate">]: (
-    ...args: Parameters<DesktopApi[K]>
-  ) => Promise<unknown>;
-} & {
-  readonly onCommit: (listener: (notice: unknown) => void) => () => void;
-  readonly onSteer: (listener: (notice: unknown) => void) => () => void;
-  readonly onUpdate: (listener: (status: unknown) => void) => () => void;
-};
+  readonly [
+    K in Exclude<
+      keyof DesktopApi,
+      "onSessionEvent" | "onSessionRequest" | "onCommit" | "onSteer" | "onUpdate"
+    >
+  ]: (...args: Parameters<DesktopApi[K]>) => Promise<unknown>;
+} & Pick<SessionApi, "onSessionEvent" | "onSessionRequest"> & {
+    readonly onCommit: (listener: (notice: unknown) => void) => () => void;
+    readonly onSteer: (listener: (notice: unknown) => void) => () => void;
+    readonly onUpdate: (listener: (status: unknown) => void) => () => void;
+  };
 
 export const channels = {
   copyDirection: "workshop:copy-direction",
@@ -210,6 +228,11 @@ export const channels = {
   call: "workshop:call",
   commit: "workshop:commit",
   steer: "workshop:steer",
+  sessionReady: "workshop:session-ready",
+  sessionPublish: "workshop:session-publish",
+  sessionRespond: "workshop:session-respond",
+  sessionEvent: "workshop:session-event",
+  sessionRequest: "workshop:session-request",
   library: "workshop:library",
   bundledImage: "workshop:bundled-image",
   humanPack: "workshop:human-pack",
