@@ -270,7 +270,7 @@ export function DraftChanges({
         </p>
       ))}
       <Collapsible>
-        <CollapsibleTrigger>Change details</CollapsibleTrigger>
+        <CollapsibleTrigger>Draft changes</CollapsibleTrigger>
         <CollapsiblePanel>{details}</CollapsiblePanel>
       </Collapsible>
     </section>

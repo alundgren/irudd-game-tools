@@ -10,7 +10,8 @@ import { randomSeed } from "./panels/core-fields.js";
 import { type CommandContext, type WindowCommand, revealInspector } from "./commands.js";
 import { featureHomes } from "./feature-homes.js";
 import type { ShapeMode } from "./shape-mode.js";
-import { stageTabs, type InspectorTab } from "./window-state.js";
+import { stages, stageTabs, type InspectorTab } from "./window-state.js";
+import { visibleInspectorPanels, workshopPanels } from "./panel-registry.js";
 import { cameraPresets, type Tool } from "./viewport.js";
 
 export const transformTools = [
@@ -28,10 +29,28 @@ export const sculptTools = [
   { id: "cage", label: "Cage", shortcut: "K" },
 ] as const satisfies readonly { id: string; label: ShapeMode; shortcut: string }[];
 
-function reveal(context: CommandContext, tab: InspectorTab = "all", target?: string) {
-  const available: readonly InspectorTab[] = stageTabs[context.store.read().stage];
-  revealInspector(context.store, available.includes(tab) ? tab : "all");
-  if (target) context.store.set({ inspectorSection: { id: target, focus: true } });
+export function reveal(context: CommandContext, tab: InspectorTab, target?: string, item?: string) {
+  const { store } = context;
+  const state = store.read();
+  if (!target) {
+    const available: readonly InspectorTab[] = stageTabs[state.stage];
+    if (available.includes(tab)) revealInspector(store, tab);
+    else store.set({ inspectorOpen: true });
+    return;
+  }
+  const panels = (context.panels ?? workshopPanels).read();
+  const request = { id: target, ...(item ? { item } : {}), focus: true };
+  for (const stage of [state.stage, ...stages.filter((entry) => entry !== state.stage)]) {
+    const panel = visibleInspectorPanels(
+      { ...state, stage, inspectorSection: request },
+      panels,
+    ).find(({ id }) => id === target);
+    if (!panel) continue;
+    store.switchStage(stage);
+    store.set({ inspectorOpen: true, tab: panel.tab, inspectorSection: request });
+    return;
+  }
+  store.set({ status: "Select a compatible part or character to open these controls." });
 }
 
 export { fillSteering } from "./steering.js";
@@ -140,9 +159,7 @@ const builtIn: WindowCommand[] = [
     tier: 2,
     exposure: "look",
     run: ({ state, store }) => {
-      const compact = globalThis.matchMedia?.("(width < 1280px)").matches;
-      const open = !state.inspectorOpen || (compact && state.outlinerOpen);
-      store.set({ inspectorOpen: open, ...(open && compact ? { outlinerOpen: false } : {}) });
+      store.set({ inspectorOpen: !state.inspectorOpen });
     },
   },
   {
@@ -278,7 +295,7 @@ const builtIn: WindowCommand[] = [
   },
 ];
 
-const inspectorHomes: Record<string, readonly [InspectorTab, string]> = {
+export const inspectorHomes: Record<string, readonly [InspectorTab, string, string?]> = {
   "1": ["part", "part-transform"],
   "3": ["part", "part-nudge-fields"],
   "4": ["body", "family-anatomy"],
@@ -294,19 +311,19 @@ const inspectorHomes: Record<string, readonly [InspectorTab, string]> = {
   "17": ["wear", "family-tailoring"],
   "18": ["face", "family-appearance"],
   "19": ["refs", "family-portraits"],
-  "20": ["body", "family-limbs"],
-  "21": ["body", "family-head-tail"],
+  "20": ["body", "family-wings"],
+  "21": ["body", "family-body-plan"],
   "22": ["body", "family-back"],
   "23": ["surface", "family-coat"],
   "24": ["refs", "family-portraits"],
   "25": ["part", "part-fit"],
   "26": ["refs", "family-portraits"],
   "27": ["refs", "family-portraits"],
-  "28": ["face", "core-face-detail"],
-  "29": ["hair", "core-groom"],
-  "30": ["hair", "core-groom"],
-  "31": ["surface", "core-surface"],
-  "32": ["surface", "core-surface"],
+  "28": ["part", "part-fit", "Movable eyes"],
+  "29": ["part", "part-fit", "Hair groom"],
+  "30": ["part", "part-fit", "Guide strands"],
+  "31": ["surface", "core-surface", "Shared skin"],
+  "32": ["surface", "part-surface", "Surface markings"],
   "33": ["part", "part-build"],
   "38": ["part", "part-plates"],
   "39": ["part", "part-plates"],
@@ -314,7 +331,7 @@ const inspectorHomes: Record<string, readonly [InspectorTab, string]> = {
   "35": ["pose", "core-arms"],
   "36": ["part", "part-fit"],
   "37": ["part", "part-fit"],
-  "40": ["surface", "core-surface"],
+  "40": ["surface", "part-surface", "Material and roles"],
   "41": ["wear", "family-base-outfit"],
   "42": ["wear", "family-garments"],
   "43": ["wear", "family-layers"],
@@ -331,12 +348,11 @@ const inspectorHomes: Record<string, readonly [InspectorTab, string]> = {
   "59": ["export", "export-settings"],
   "62": ["refs", "core-trace"],
   "63": ["export", "export-settings"],
-  "66": ["all", "study-shelf"],
 };
 
 const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCommand => {
   const key = number.replace(/[a-z]$/, "");
-  const [tab, target] = inspectorHomes[key] ?? ["part", "part-shape"];
+  const [tab, target, item] = inspectorHomes[key] ?? ["part", "part-shape"];
   return {
     id: `feature-${number}`,
     label,
@@ -361,12 +377,25 @@ const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCom
           return direct(number === "8b" ? "place" : "draw");
         case "21":
           context.editor?.toggleHandles();
-          return;
+          return reveal(context, "body", "family-body-plan");
+        case "5":
+          return reveal(
+            context,
+            "body",
+            stores.read().document?.generation?.generator === humanAdultId
+              ? "family-anatomy"
+              : target,
+          );
+        case "20":
+          return stores.read().document?.generation?.generator === humanAdultId
+            ? reveal(context, "wear", "family-adult-wings")
+            : reveal(context, tab, target);
+        case "33":
+          return reveal(context, "part", stores.read().selection ? target : "part-start");
         case "34":
           return direct("cage");
         case "64":
-          reveal(context, "part", "part-build");
-          return stores.set({ inspectorSection: { id: "part-build", item: "graft", focus: true } });
+          return reveal(context, "part", "part-build", "graft");
         case "10":
           return context.editor?.viewport.focusSelection();
         case "49":
@@ -391,7 +420,7 @@ const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCom
           requestAnimationFrame(() => document.getElementById("start-studies")?.focus());
           return;
         default:
-          return reveal(context, tab, target);
+          return reveal(context, tab, target, item);
       }
     },
   };

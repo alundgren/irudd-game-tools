@@ -37,11 +37,11 @@ import {
 } from "@irudd/document";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { useActInput } from "../act-field.js";
-import { useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ActionButton } from "../ui/controls.js";
 import { useCoreForm } from "./core-form.js";
 import { CoreSection, seed } from "./core-form-model.js";
-import { limbFields } from "./creature-limbs.js";
+import { limbFields, wingFields } from "./creature-limbs.js";
 
 export type CreatureSection =
   | "plan"
@@ -53,23 +53,40 @@ export type CreatureSection =
   | "wings"
   | "coat";
 
-export function CreatureFields({ region }: { region: CreatureSection }) {
-  const { state, editor, session, store } = useWorkshopWindow();
+const groupLabel = (kind: string, number: number) =>
+  kind.charAt(0).toUpperCase() + kind.slice(1) + " group " + number;
+
+export function CreatureFields({
+  region,
+  partRegion,
+  groupIndex,
+}: {
+  region: CreatureSection;
+  partRegion?: "plan" | "head" | "tail" | "back" | "limbs" | "wings";
+  groupIndex?: number;
+}) {
+  const { state, editor, session } = useWorkshopWindow();
   const doc = state.document;
   const p = doc && currentCreature(doc);
   const landing =
     state.inspectorSection?.id === `family-${region}` ? state.inspectorSection.item : undefined;
   const [group, selectGroup] = useActInput(session, landing ?? "0");
   const [detail, setDetail] = useState("Colours");
-  const groups =
-    p?.limbs.flatMap((limb, index) =>
-      region !== "wings" || limb.kind === "wing" ? [{ limb, index }] : [],
-    ) ?? [];
-  const selected = groups.find(({ index }) => index === Number(group)) ?? groups[0];
+  const ordinals = new Map<string, number>();
+  const groups = (p?.limbs ?? []).flatMap((limb, index) => {
+    const number = (ordinals.get(limb.kind) ?? 0) + 1;
+    ordinals.set(limb.kind, number);
+    return region !== "wings" || limb.kind === "wing" ? [{ limb, index, number }] : [];
+  });
+  const selected = groups.find(({ index }) => index === (groupIndex ?? Number(group))) ?? groups[0];
   const { section, edit, refresh } = useCoreForm(
     (part) => editor?.selectPart(part),
-    [doc?.id, state.inspect?.revision, region, selected?.index ?? ""].join(":"),
+    [doc?.id, state.inspect?.revision, region, partRegion, selected?.index ?? ""].join(":"),
     true,
+  );
+  const wingPreview = useWingPreview(
+    p,
+    region === "limbs" || region === "wings" ? selected?.index : undefined,
   );
   if (!doc || !p || (region !== "coat" && !generatedCreature(doc))) return null;
   const direction = () => editor?.variationDirection();
@@ -79,15 +96,17 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
   switch (region) {
     case "plan": {
       const form = fields;
-      const family = form.choose("Family", creatureFamilies, p.family ?? "wild"),
-        colours = form.choose("Colour range", colourRanges, "Mixed"),
-        biome = form.choose("Biome", ["Any", ...creatureBiomes], "Any");
-      form.action("Draw family", () =>
-        apply(
-          randomCreature(seed(), family(), colours(), biome() === "Any" ? undefined : biome()),
-          "Draw " + family(),
-        ),
-      );
+      if (!partRegion) {
+        const family = form.choose("Family", creatureFamilies, p.family ?? "wild"),
+          colours = form.choose("Colour range", colourRanges, "Mixed"),
+          biome = form.choose("Biome", ["Any", ...creatureBiomes], "Any");
+        form.action("Draw family", () =>
+          apply(
+            randomCreature(seed(), family(), colours(), biome() === "Any" ? undefined : biome()),
+            "Draw " + family(),
+          ),
+        );
+      }
       const profile = form.choose("Spine outline", creatureProfiles, p.spine.profile),
         len = form.numeric("Body length", p.spine.length, 0.2, 3),
         girth = form.numeric("Thickness", p.spine.girth, 0.04, 0.8),
@@ -122,7 +141,8 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
       break;
     }
     case "head": {
-      const face = fields,
+      const tailFields = section("Tail"),
+        face = fields,
         shape = face.choose("Skull", headShapes, p.head.shape),
         snout = face.choose("Mouth parts", snouts, p.head.snout),
         crest = face.choose("Crest", crests, p.head.crest),
@@ -147,57 +167,79 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
         bill = face.choose("Bill profile", billProfiles, p.head.billProfile ?? "spear"),
         muzzle = face.choose("Muzzle profile", muzzleProfiles, p.head.muzzleProfile ?? "canine"),
         turn = face.numeric("Head turn", p.head.turn ?? 0, -50, 50, 1),
-        girthTail = face.numeric("Tail thickness", p.tail.girth, 0.3, 2.5),
-        lift = face.numeric("Tail lift", p.tail.lift, -60, 120),
-        sway = face.numeric("Tail sway", p.tail.sway ?? 0, -90, 90),
-        tail = face.choose("Tail", tailKinds, p.tail.kind),
-        length = face.numeric("Tail length", p.tail.length, 0.05, 3);
-      face.commit("Apply head and tail", () => {
-        const angle = turn(),
-          swing = sway(),
-          mouthKind = snout();
-        apply(
-          {
-            ...p,
-            head: {
-              mouth: p.head.mouth,
-              neckGirth: neckGirth(),
-              eyeSize: eyeSize(),
-              eyePlace: eyePlace(),
-              stalks: stalks(),
-              lids: lids(),
-              brow: brow(),
-              jaw: jaw(),
-              teeth: teeth(),
-              nostrils: nostrils(),
-              whiskers: whiskers(),
-              ...(angle ? { turn: angle } : {}),
-              ...(crest() === "ears" ? { ear: ear() } : {}),
-              ...(mouthKind === "bill" || mouthKind === "beak" ? { billProfile: bill() } : {}),
-              ...(mouthKind === "muzzle" ? { muzzleProfile: muzzle() } : {}),
-              count: heads(),
-              neck: neck(),
-              neckPitch: pitch(),
-              snoutLength: mouth(),
-              crestSize: crestSize(),
-              shape: shape(),
-              size: hsize(),
-              snout: snout(),
-              crest: crest(),
-              eyes: eyes(),
+        girthTail = tailFields.numeric("Tail thickness", p.tail.girth, 0.3, 2.5),
+        lift = tailFields.numeric("Tail lift", p.tail.lift, -60, 120),
+        sway = tailFields.numeric("Tail sway", p.tail.sway ?? 0, -90, 90),
+        tail = tailFields.choose("Tail", tailKinds, p.tail.kind),
+        length = tailFields.numeric("Tail length", p.tail.length, 0.05, 3);
+      const title =
+        partRegion === "head" ? "head" : partRegion === "tail" ? "tail" : "head and tail";
+      const actions = section("Head and tail actions");
+      actions.commit(
+        "Apply " + title,
+        () => {
+          const angle = turn(),
+            swing = sway(),
+            mouthKind = snout();
+          apply(
+            {
+              ...p,
+              head:
+                partRegion === "tail"
+                  ? p.head
+                  : {
+                      mouth: p.head.mouth,
+                      neckGirth: neckGirth(),
+                      eyeSize: eyeSize(),
+                      eyePlace: eyePlace(),
+                      stalks: stalks(),
+                      lids: lids(),
+                      brow: brow(),
+                      jaw: jaw(),
+                      teeth: teeth(),
+                      nostrils: nostrils(),
+                      whiskers: whiskers(),
+                      ...(angle ? { turn: angle } : {}),
+                      ...(crest() === "ears" ? { ear: ear() } : {}),
+                      ...(mouthKind === "bill" || mouthKind === "beak"
+                        ? { billProfile: bill() }
+                        : {}),
+                      ...(mouthKind === "muzzle" ? { muzzleProfile: muzzle() } : {}),
+                      count: heads(),
+                      neck: neck(),
+                      neckPitch: pitch(),
+                      snoutLength: mouth(),
+                      crestSize: crestSize(),
+                      shape: shape(),
+                      size: hsize(),
+                      snout: snout(),
+                      crest: crest(),
+                      eyes: eyes(),
+                    },
+              tail:
+                partRegion === "head"
+                  ? p.tail
+                  : {
+                      kind: tail(),
+                      length: length(),
+                      girth: girthTail(),
+                      lift: lift(),
+                      ...(swing ? { sway: swing } : {}),
+                    },
             },
-            tail: {
-              kind: tail(),
-              length: length(),
-              girth: girthTail(),
-              lift: lift(),
-              ...(swing ? { sway: swing } : {}),
-            },
-          },
-          "Edit creature head and tail",
-        );
-      });
-      break;
+            "Edit creature " + title,
+          );
+        },
+        true,
+        [...(partRegion !== "tail" ? [face] : []), ...(partRegion !== "head" ? [tailFields] : [])],
+      );
+      return (
+        <div className="core-fields" data-creature-section={region}>
+          {partRegion !== "tail" && face.rows}
+          {partRegion !== "head" && tailFields.rows}
+          {actions.rows}
+        </div>
+      );
     }
     case "back": {
       const dorsal = fields,
@@ -205,7 +247,7 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
         spread = dorsal.numeric("Growth spread", p.back.spread ?? 0.6, 0, 1),
         backCount = dorsal.numeric("Growth count", p.back.count, 1, 12, 1),
         backHeight = dorsal.numeric("Growth height", p.back.height, 0.02, 1);
-      const detailFields = creatureDetails.map((name) => ({
+      const detailFields = (partRegion ? [] : creatureDetails).map((name) => ({
         name,
         read: dorsal.check(name, p.details.includes(name)),
       }));
@@ -213,7 +255,9 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
         apply(
           {
             ...p,
-            details: detailFields.filter((f) => f.read()).map((f) => f.name),
+            details: partRegion
+              ? p.details
+              : detailFields.filter((f) => f.read()).map((f) => f.name),
             back: {
               kind: backKind(),
               count: Math.max(backKind() === "shingles" ? 2 : 1, backCount()),
@@ -426,102 +470,120 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
     case "limbs":
     case "wings": {
       const kinds = ["leg", "arm", "wing", "fin", "tentacle"] as const;
-      if (selected) {
+      if (!partRegion && selected) {
         fields.choose(
           region === "wings" ? "Wing group" : "Limb group",
-          groups.map(({ limb, index }) => ({
+          groups.map(({ limb, index, number }) => ({
             value: String(index),
-            label: limb.kind.charAt(0).toUpperCase() + limb.kind.slice(1) + " group " + (index + 1),
+            label: groupLabel(limb.kind, number),
           })),
           String(selected.index),
           selectGroup,
         );
       }
-      const newKind =
-        region === "wings" ? () => "wing" as const : fields.choose("New limb kind", kinds, "leg");
-      fields.action(
-        region === "wings" ? "Add wing group" : "Add limb group",
-        () => {
-          const kind = newKind();
-          selectGroup(String(p.limbs.length));
-          apply({ ...p, limbs: [...p.limbs, limbGroup(kind, seed())] }, "Add " + kind + " group");
-        },
-        p.limbs.length < 8,
-      );
-      if (!selected) break;
-      const { limb, index } = selected;
-      const groupFields = section("Selected group");
-      const withLength = (length: number) => ({
-        ...p,
-        limbs: p.limbs.map((item, i) =>
-          i === index && item.kind === "wing" ? { ...item, length } : item,
-        ),
-      });
-      const read = limbFields(
-        groupFields,
-        limb,
-        limb.kind === "wing" && editor
-          ? {
-              preview: (value) => editor.viewport.previewPlan(withLength(value)),
-              commit: (value, event) => {
-                editor.viewport.previewPlan();
-                if (value !== limb.length) {
-                  const summary = "Change wing length";
-                  void session
-                    .runEdit(
-                      (commit) =>
-                        commit(
-                          { type: "edit", ops: creatureEdits(doc, p, withLength(value)) },
-                          summary,
-                        ),
-                      { event },
-                    )
-                    .catch((error: unknown) =>
-                      store.set({ banner: { kind: "error", message: String(error), details: [] } }),
-                    );
-                }
-              },
-            }
-          : undefined,
-      );
-      const base =
-        limb.kind === "wing" && groupFields.color("Wing base colour (shared)", p.skin.base);
-      const accent =
-        limb.kind === "wing" && groupFields.color("Wing accent colour (shared)", p.skin.accent);
-      const pale =
-        limb.kind === "wing" && groupFields.color("Wing pale colour (shared)", p.skin.pale);
-      groupFields.commit(region === "wings" ? "Apply wing details" : "Apply limbs", () =>
-        apply(
-          {
-            ...p,
-            limbs: p.limbs.map((item, i) => (i === index ? read() : item)),
-            skin:
-              base && accent && pale
-                ? { ...p.skin, base: base(), accent: accent(), pale: pale() }
-                : p.skin,
+      const groupActions = section("Group actions");
+      if (!partRegion) {
+        const newKind =
+          region === "wings"
+            ? () => "wing" as const
+            : groupActions.choose("New limb kind", kinds, "leg");
+        groupActions.action(
+          region === "wings" ? "Add wing group" : "Add limb group",
+          () => {
+            const kind = newKind();
+            selectGroup(String(p.limbs.length));
+            apply({ ...p, limbs: [...p.limbs, limbGroup(kind, seed())] }, "Add " + kind + " group");
           },
-          "Edit " + limb.kind + " group",
-        ),
+          p.limbs.length < 8,
+        );
+      }
+      if (!selected) return <div className="core-fields">{groupActions.rows}</div>;
+      const { limb, index, number } = selected;
+      const groupFields = section("Group shape");
+      const attachment = section("Attachment");
+      const layout =
+        state.stage === "refine" && partRegion === "wings" ? undefined : section("Layout");
+      const read =
+        limb.kind === "wing"
+          ? wingFields(groupFields, attachment, layout, limb, wingPreview)
+          : limbFields(groupFields, limb);
+      const base =
+        !partRegion &&
+        limb.kind === "wing" &&
+        groupFields.color("Wing base colour (shared)", p.skin.base);
+      const accent =
+        !partRegion &&
+        limb.kind === "wing" &&
+        groupFields.color("Wing accent colour (shared)", p.skin.accent);
+      const pale =
+        !partRegion &&
+        limb.kind === "wing" &&
+        groupFields.color("Wing pale colour (shared)", p.skin.pale);
+      const applyGroup = section("Group changes");
+      applyGroup.commit(
+        region === "wings" ? "Apply wing details" : "Apply limbs",
+        () =>
+          apply(
+            {
+              ...p,
+              limbs: p.limbs.map((item, i) => (i === index ? read() : item)),
+              skin:
+                base && accent && pale
+                  ? { ...p.skin, base: base(), accent: accent(), pale: pale() }
+                  : p.skin,
+            },
+            "Edit " + limb.kind + " group",
+          ),
+        true,
+        [groupFields, attachment, ...(layout ? [layout] : [])],
       );
-      groupFields.action(region === "wings" ? "Remove wing group" : "Remove limb group", () =>
-        apply(
-          { ...p, limbs: p.limbs.filter((_, i) => i !== index) },
-          "Remove " + limb.kind + " group",
-        ),
-      );
+      if (!partRegion)
+        groupActions.action(region === "wings" ? "Remove wing group" : "Remove limb group", () =>
+          apply(
+            { ...p, limbs: p.limbs.filter((_, i) => i !== index) },
+            "Remove " + limb.kind + " group",
+          ),
+        );
       return (
         <div className="core-fields" data-creature-section={region}>
           {fields.rows}
-          <CoreSection title="Edit selected group" defaultOpen={!!landing}>
-            {region === "wings" ? (
-              <>
-                {groupFields.rows.slice(0, -2)}
-                <div className="core-wing-actions">{groupFields.rows.slice(-2)}</div>
-              </>
-            ) : (
-              groupFields.rows
-            )}
-          </CoreSection>
+          {partRegion ? (
+            <p className="core-group-scope">
+              {limb.kind === "wing" ? (
+                <>
+                  <strong>Applies to</strong>
+                  {": "}
+                  {limb.pairs > 1
+                    ? `all ${limb.pairs * (limb.side === "both" ? 2 : 1)} wings`
+                    : limb.side === "both"
+                      ? "both wings"
+                      : `${limb.side} wing`}
+                  {" ("}
+                  {groupLabel(limb.kind, number).toLowerCase()}
+                  {")"}
+                </>
+              ) : (
+                groupLabel(limb.kind, number)
+              )}
+            </p>
+          ) : (
+            <h4>{limb.kind === "wing" ? "Wing shape" : "Limb shape"}</h4>
+          )}
+          {groupFields.rows}
+          {limb.kind === "wing" && (
+            <>
+              <h4>Attachment</h4>
+              {attachment.rows}
+            </>
+          )}
+          {limb.kind === "wing" && layout && (
+            <>
+              <h4>Layout</h4>
+              {layout.rows}
+            </>
+          )}
+          {applyGroup.rows}
+          {groupActions.rows}
         </div>
       );
     }
@@ -531,6 +593,89 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
       {fields.rows}
     </div>
   );
+}
+
+function useWingPreview(plan: CreaturePlan | undefined, index: number | undefined) {
+  const { state, editor, session, store } = useWorkshopWindow();
+  const { document: doc, selection, inspectorOpen } = state;
+  const active = useRef(false);
+  const keyboard = useRef<number | undefined>(undefined);
+  useLayoutEffect(
+    () => () => {
+      window.clearTimeout(keyboard.current);
+      if (!active.current) return;
+      active.current = false;
+      editor?.viewport.previewPlan();
+    },
+    [doc, editor, index, selection, inspectorOpen],
+  );
+
+  const change = useCallback(
+    (length: number) => {
+      const current = store.read();
+      if (
+        !doc ||
+        !plan ||
+        current.document !== doc ||
+        current.selection !== selection ||
+        index === undefined
+      )
+        return undefined;
+      const limb = plan.limbs[index];
+      if (limb?.kind !== "wing") return undefined;
+      return {
+        doc,
+        plan,
+        limb,
+        next: {
+          ...plan,
+          limbs: plan.limbs.map((part, i) => (i === index ? { ...limb, length } : part)),
+        },
+      };
+    },
+    [doc, index, plan, selection, store],
+  );
+
+  const preview = useCallback(
+    (length: number) => {
+      const edit = change(length);
+      if (!edit || !editor) return;
+      window.clearTimeout(keyboard.current);
+      active.current = true;
+      editor.viewport.previewPlan(edit.next);
+    },
+    [change, editor],
+  );
+
+  const commit = useCallback(
+    (length: number, event: Event) => {
+      const finish = () => {
+        const edit = change(length);
+        if (!active.current || !edit || !editor) return;
+        active.current = false;
+        editor.viewport.previewPlan();
+        if (length === edit.limb.length) return;
+        const summary = "Change wing length";
+        void session
+          .runEdit(
+            (save) =>
+              save({ type: "edit", ops: creatureEdits(edit.doc, edit.plan, edit.next) }, summary),
+            { event },
+          )
+          .catch((error: unknown) =>
+            store.set({ banner: { kind: "error", message: String(error), details: [] } }),
+          );
+      };
+      window.clearTimeout(keyboard.current);
+      if (event instanceof KeyboardEvent) keyboard.current = window.setTimeout(finish, 300);
+      else finish();
+    },
+    [change, editor, session, store],
+  );
+
+  return editor && doc && index !== undefined
+    ? { key: [doc.id, index, selection].join(":"), preview, commit }
+    : undefined;
 }
 
 export function AdultWings() {

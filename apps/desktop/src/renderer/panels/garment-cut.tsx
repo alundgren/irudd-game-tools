@@ -73,7 +73,7 @@ export function GarmentCutFields({
     <div className="core-fields">
       {f.rows}
       {cut.kind === "Skirt" && (
-        <CoreSection title="Trace waist to hem">
+        <CoreSection title="Waist-to-hem tracing">
           <SkirtOutline apply={(outline) => apply({ ...cut, outline }, color, surface)} />
         </CoreSection>
       )}

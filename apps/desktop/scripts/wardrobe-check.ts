@@ -60,7 +60,7 @@ export async function verifyWardrobe(page: Page, directory: string) {
   await edit(click("Add piece"));
   await edit(click("Wear earlier"));
   assert.match(await page.getByRole("combobox", { name: "Tailored layer" }).innerText(), /Boots/);
-  await section(page, "Edit selected layer");
+  await section(page, "Layer details");
   await edit(setColour("Colour", "#972738"));
   await after("17-after-tailoring", initial);
   const tailored = await shot("41-before-base");
@@ -82,10 +82,10 @@ export async function verifyWardrobe(page: Page, directory: string) {
   }
   await after("42-after-four-cuts", beforeCut);
   const beforeAdjust = await shot("44-before-fit");
-  await section(page, "Adjust garment cut");
+  await section(page, "Garment shape");
   const drop = Number(await get("Drop (m)").inputValue());
   assert.ok(drop > 0.2 && drop < 0.65, "the adult skirt falls from waist to knee");
-  await section(page, "Trace waist to hem");
+  await section(page, "Waist-to-hem tracing");
   const canvas = get("Pattern reference image");
   for (const [x, y] of [
     [30, 18],
@@ -102,7 +102,7 @@ export async function verifyWardrobe(page: Page, directory: string) {
   assert.equal(await get("Pleats").inputValue(), "12");
   await after("44-after-skirt-fit", beforeAdjust);
   await select("Garment layer", "Cape");
-  await section(page, "Adjust garment cut");
+  await section(page, "Garment shape");
   await select("Arm access", "Open sides");
   await get("Front opening (degrees)").fill("48");
   await edit(click("Adjust cut"));

@@ -185,7 +185,7 @@ try {
   });
   await step("pair an agent and connect it", async () => {
     await press(page, "Workshop presence and access");
-    await press(page, "Pair an agent");
+    await press(page, "Agent pairing");
     await page.getByRole("textbox", { name: "Agent ID" }).fill("qa-agent");
     await press(page, "Pair");
     await page.getByRole("status").filter({ hasText: "Paired qa-agent" }).waitFor();

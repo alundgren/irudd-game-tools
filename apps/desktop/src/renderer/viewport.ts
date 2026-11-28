@@ -34,6 +34,7 @@ import { currentCreature, creatureEdits } from "@irudd/character/creature";
 import type { HumanBody } from "@irudd/character/human";
 import { buildDraftGhost, draftLayer } from "./viewport-ghost.js";
 import { ViewportOutline } from "./viewport-outline.js";
+import { selectionOutline, wingRoot } from "./panels/creature-selection.js";
 import {
   applyOperations,
   decodeOperations,
@@ -180,6 +181,7 @@ export class EditorViewport {
   private readonly gizmo: TransformControls;
   private readonly outline = new ViewportOutline();
   private agentSelected = false;
+  private outlinedParts = new Set<string>();
   private agentPart: string | null = null;
   private actionPreviews = new Map<symbol, ReadonlySet<string>>();
   private actionParts: ReadonlySet<string> = new Set();
@@ -626,6 +628,7 @@ export class EditorViewport {
 
   select(partId: string | null): void {
     this.selected = partId;
+    this.outlinedParts = new Set(selectionOutline(this.doc, partId));
     this.attachGizmo();
     this.request();
   }
@@ -965,16 +968,19 @@ export class EditorViewport {
       this.camera.position.distanceToSquared(new T.Vector3(...pose.position)) > 1e-8 ||
       this.orbit.target.distanceToSquared(new T.Vector3(...pose.target)) > 1e-8
     )
-      return;
+      return false;
     this.frame();
+    return true;
   }
 
   setVisibleArea(area: ViewportArea) {
     const prior = this.visibleArea;
     this.visibleArea = area;
-    if (prior?.right !== area.right || prior.left !== area.left || prior.bottom !== area.bottom) {
+    const widthChanged = prior?.right !== area.right || prior.left !== area.left;
+    if (widthChanged || prior?.bottom !== area.bottom) {
       this.frameDraftInVisibleArea();
-      if (!this.draftGhost && this.selection) {
+      const framed = widthChanged && !this.draftGhost && !this.motion && this.reframeUnmoved();
+      if (!framed && !this.draftGhost && this.selection) {
         const part = this.built?.parts.get(this.selection);
         const bounds = part && partBounds(part.object);
         if (bounds) {
@@ -1006,8 +1012,8 @@ export class EditorViewport {
     if (box.isEmpty()) box.set(new T.Vector3(-0.5, 0, -0.5), new T.Vector3(0.5, 1.4, 0.5));
     const centre = box.getCenter(new T.Vector3());
     const size = Math.max(0.001, box.getSize(new T.Vector3()).length());
-    const width = Math.max(1, this.cssWidth || this.host.clientWidth);
-    const height = Math.max(1, this.cssHeight || this.host.clientHeight);
+    const width = Math.max(1, this.host.clientWidth || this.cssWidth);
+    const height = Math.max(1, this.host.clientHeight || this.cssHeight);
     const area = this.visibleArea ?? { left: 0, top: 0, right: width, bottom: height };
     const right = new T.Vector3(0, 1, 0).cross(along);
     if (right.lengthSq() < 0.00001) right.set(1, 0, 0);
@@ -1113,7 +1119,7 @@ export class EditorViewport {
   }
 
   private pick(x: number, y: number) {
-    return this.surfaceHit(x, y, true, true)?.id ?? null;
+    return wingRoot(this.doc, this.surfaceHit(x, y, true, true)?.id ?? null);
   }
 
   planePoint(x: number, y: number, anchor: Vec3): Vec3 {
@@ -1724,6 +1730,17 @@ export class EditorViewport {
     ] as const;
   }
 
+  projectSelectionBounds(id: string) {
+    const group = this.outlinedParts;
+    if (!group || group.size <= 1 || id !== this.selected) return this.projectPartBounds(id);
+    const bounds = new T.Box2();
+    for (const part of group) {
+      const projected = this.projectPartBounds(part);
+      if (projected) bounds.union(projected);
+    }
+    return bounds.isEmpty() ? undefined : bounds;
+  }
+
   projectPartBounds(id: string) {
     const part = this.built?.parts.get(id);
     if (!part) return undefined;
@@ -1882,8 +1899,8 @@ export class EditorViewport {
         this.renderer,
         camera,
         this.built.group,
-        this.agentSelected ? null : this.selected,
-        this.agentSelected ? this.selected : null,
+        this.outlinedParts,
+        this.agentSelected,
         this.agentPart,
         this.flashedParts.size ? this.flashedParts : this.actionParts,
         this.flashedParts.size > 0,
