@@ -50,10 +50,12 @@ function desktop(nonce: string): Plugin {
         ],
         { cwd: appDir },
       );
-      server.middlewares.use("/studies.json", (_request, response) => {
-        response.setHeader("Content-Type", "application/json");
-        response.end(readFileSync(join(devDist, "renderer", "studies.json")));
-      });
+      for (const file of ["studies.json", "rig-available.json"]) {
+        server.middlewares.use(`/${file}`, (_request, response) => {
+          response.setHeader("Content-Type", "application/json");
+          response.end(readFileSync(join(devDist, "renderer", file)));
+        });
+      }
 
       const nativeSources = ["main", "preload", "shared"].map((name) => join(appDir, "src", name));
       const start = () => {

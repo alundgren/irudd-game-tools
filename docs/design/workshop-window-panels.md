@@ -60,7 +60,7 @@ The Viewport owns the canvas, view HUD, selection chip, anchor layer, camera ban
 
 ## Local verification
 
-Run `vp run @irudd/desktop#test:ui` for edit attribution, takeover, concurrent acts, confirmation timing, and draft field isolation. Package and run the visible Electron gate after changing shell layout, startup or the session bridge.
+Run `vp test --project desktop-ui` for edit attribution, takeover, concurrent acts, confirmation timing, and draft field isolation. Package and run the visible Electron gate after changing shell layout, startup or the session bridge.
 
 ```powershell
 vp run @irudd/desktop#package --out $packageDirectory
@@ -99,7 +99,7 @@ Trace listens to `ctx.api.onArt` and refreshes when `notice.artId` matches the r
 Run these gates after changing the core panels, viewport tool settings or edit attribution.
 
 ```powershell
-vp run @irudd/desktop#test:ui
+vp test --project desktop-ui
 vp run @irudd/desktop#qa --executable $packagedExecutable
 vp run @irudd/desktop#qa:character --executable $packagedExecutable --only shape,surface,display,motion
 ```
@@ -150,7 +150,7 @@ On Windows x64 with an RTX 5070 Ti, the guardrails phase took 86.8 seconds with 
 
 ## Collaboration coverage
 
-Run `vp run @irudd/desktop#test:ui` after changing a collaboration control or its keyboard path. The fixture runs named actions against the window session bridge with a revision history, paired agents, a draft and an artwork request. It checks that state changes reach the same handlers as a person and that Accept, restore, pairing, refinement files and other reserved controls stay out of the snapshot. The packaged shell gate also drives Open agent chat and Draw variation through `session.act` and checks the file and access menus while open.
+Run `vp test --project desktop-ui` after changing a collaboration control or its keyboard path. The fixture runs named actions against the window session bridge with a revision history, paired agents, a draft and an artwork request. It checks that state changes reach the same handlers as a person and that Accept, restore, pairing, refinement files and other reserved controls stay out of the snapshot. The packaged shell gate also drives Open agent chat and Draw variation through `session.act` and checks the file and access menus while open.
 
 The UI suite uses the real artwork and proposal controllers with IPC fixtures and substitutes canvas rendering, capture and camera placement. It exercises the typed refinement through `ArtBrief`, person undo and field restoration during an in-flight agent act, stale steering receipts, recipient permissions and Library selection. On Windows, passing default-worker review runs took 44.3 seconds alongside several packaged checks and 23.0 seconds on rerun.
 

@@ -444,7 +444,7 @@ The renderer CSP is `style-src 'self'`, so markup carries no `style` attributes.
 
 ### Design-system checks
 
-Run `vp run @irudd/desktop#test:ui` during control edits. It checks accessible names, agent actions and cancellation, and loads the theme through Vite. Before merging changes to shared styles, fonts or the renderer CSP, run `vp run @irudd/desktop#build` and `vp run @irudd/desktop#qa:design-system`. The Electron gate uses the built window's CSP to verify local fonts, keyboard interaction, reduced motion and a rendered frame. `vp run check:bundles` also checks the built CSP. [Font sources and notices](../licenses/workshop-fonts.md).
+Run `vp test --project desktop-ui` during control edits. It checks accessible names, agent actions and cancellation, and loads the theme through Vite. Before merging changes to shared styles, fonts or the renderer CSP, run `vp run @irudd/desktop#build` and `vp run @irudd/desktop#qa:design-system`. The Electron gate uses the built window's CSP to verify local fonts, keyboard interaction, reduced motion and a rendered frame. `vp run check:bundles` also checks the built CSP. [Font sources and notices](../licenses/workshop-fonts.md).
 
 ## 10. Integration decisions
 

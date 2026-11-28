@@ -1090,7 +1090,8 @@ async function main(): Promise<number> {
     const dir = join(args.root, project.dir);
     const built = project.dir === "apps/desktop" || project.dir === "apps/player";
     const buildOutputs = built ? [join(dir, "dist")] : [];
-    if (project.dir === "apps/desktop") buildOutputs.push(join(dir, "qa", "dist"));
+    if (project.dir === "apps/desktop")
+      buildOutputs.push(join(dir, "qa", "dist"), join(dir, "dist-dev"));
     walk(dir, files, buildOutputs);
   }
   const [formatted, linted, covered, typed, graphed] = await Promise.all([
