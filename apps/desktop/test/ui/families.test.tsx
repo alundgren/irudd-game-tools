@@ -211,8 +211,8 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
     const placement = [
       ["Pairs", 2],
       ["Sides", "both"],
-      ["First station", 0.15],
-      ["Last station", 0.84],
+      ["Front attachment", 0.15],
+      ["Rear attachment", 0.84],
       ["Limb thickness", 1.3],
       ["Muscle", 0.53],
     ] as const;
@@ -267,7 +267,7 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
       [
         ["Wing group", "2"],
         ["Wing structure", "bat"],
-        ["Limb length", 1.2],
+        ["Wing length", 1.2],
         ["Wing rise", 25],
         ["Wing sweep", 35],
         ["Wing chord", 0.44],
@@ -277,7 +277,7 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
         ["Wing accent colour (shared)", "#334456"],
         ["Wing pale colour (shared)", "#8c7b6d"],
       ],
-      "Apply wings",
+      "Apply wing details",
     );
     await core.drive("Remove wing group", "press", undefined, 1);
     view.unmount();
@@ -360,6 +360,17 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
       1,
     );
     await core.drive("Redraw creature coat", "press", undefined, 1);
+    for (const family of ["scutes", "plumage", "wet skin"]) {
+      const requests = await core.driveAct(
+        [
+          ...visibleRefs([open("Pattern")]),
+          field(["Coat family", family]),
+          press("Apply coat and colours"),
+        ],
+        1,
+      );
+      expect(JSON.stringify(requests)).toContain(JSON.stringify({ family }).slice(1, -1));
+    }
   } finally {
     core.session.dispose();
     cleanup();

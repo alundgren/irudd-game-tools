@@ -6,7 +6,7 @@ Use the workshop tools and generated instructions supplied by the Irudd Workshop
 
 For a shell-based agent, run `irudd guide` for the generated workshop instructions. In this checkout, use `apps\cli\bin\irudd.cmd guide` on Windows or `apps/cli/bin/irudd guide` on macOS and Linux. Use `irudd <command> --help` for flags. Pairing and examples are in [the client guide](docs/workshop-clients.md).
 
-Use `session_read` first to see the live stage, selection, camera and controls. Request a viewport capture when you need to check the shape. Use the revision stamp and control refs from that read with `session_act`, then wait with `session_wait` and the latest cursor. Read again after the person takes control or changes the document. A draft replaces the agent's pending draft when requested. The person owns acceptance, policy, pairing, files and undo. Codex receives a message while it is waiting in a tool call. Claude Code can also listen between turns through the CLI. See [steering](docs/workshop-steering.md).
+Use `session_read` first to see the live stage, selection, camera and controls. Request a viewport capture when you need to check the shape. Use the revision stamp and control refs from that read with `session_act`, then wait with `session_wait` and the latest cursor. Read again after the person takes control or changes the document. Pass `newDraft: true` to replace that agent's pending draft. The person owns acceptance, policy, pairing, files and undo. Codex receives a message while it is waiting in a tool call. Claude Code can also listen between turns through the CLI. See [steering](docs/workshop-steering.md).
 
 ## Developing the software
 

@@ -32,7 +32,7 @@ import { workshop } from "../../src/renderer/bridge.js";
 import type { DesktopApi } from "../../src/shared/api.js";
 import type { SteeringMessage } from "@irudd/workshop/wire";
 import { Agents } from "../../src/renderer/panels/agent-controls.js";
-import { ExportSettings } from "../../src/renderer/panels/export-settings.js";
+import { ExportPreset, ExportSettings } from "../../src/renderer/panels/export-settings.js";
 import { RecentGlbs } from "../../src/renderer/panels/glb-library.js";
 import { personHistory } from "../../src/renderer/panels/person-history.js";
 import type { HistoryItem } from "@irudd/workshop/contract";
@@ -204,7 +204,13 @@ async function fixture() {
     return response;
   }
 
-  const press = async (ref: string, action = "press", args?: Json[], expected = 1) => {
+  const press = async (
+    ref: string,
+    action = "press",
+    args?: Json[],
+    expected = 1,
+    requestCount = 0,
+  ) => {
     const result = await call({
       kind: "act",
       act: {
@@ -216,9 +222,11 @@ async function fixture() {
       kind: "act",
       status: "completed",
       completedSteps: expected,
-      requests: [],
     });
+    if (result.kind !== "act") throw new Error("Missing action result.");
+    expect(result.requests).toHaveLength(requestCount);
     await waitFor(() => expect(store.read().control).toBe("idle"));
+    return result.requests;
   };
 
   const labels = async () => {
@@ -435,6 +443,7 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
         <SteeringChat />
         <Artwork />
         <Agents />
+        <ExportPreset />
         <ExportSettings />
         <RecentGlbs />
       </main>,
@@ -499,6 +508,12 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
     await f.press("Draft options", "setOpen", [true]);
     await f.press("Show previous proposal");
     expect(f.store.read().draftGhost?.version).toBe(1);
+    await f.press("Draft options", "setOpen", [true]);
+    const [restored] = await f.press("Restore this proposal", "press", undefined, 1, 1);
+    expect(restored?.command).toMatchObject({
+      type: "proposal.refine",
+      content: { kind: "replace" },
+    });
     await f.press("Draft options", "setOpen", [true]);
     await f.press("Show latest proposal");
     expect(f.store.read().draftGhost?.version).toBe(2);

@@ -115,6 +115,7 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
     onArt: unused,
     library: unused,
     saveExport: unused,
+    revealExport: unused,
     sessionReady: unused,
     sessionPublish: unused,
     sessionRespond: unused,

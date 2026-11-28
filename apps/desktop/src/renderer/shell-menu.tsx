@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { ToolbarButton } from "@ui-sdk/react/toolbar";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 
 export function ShellMenu({
@@ -9,6 +10,7 @@ export function ShellMenu({
   id,
   className,
   hint,
+  inToolbar,
 }: {
   label: string;
   text: ReactNode;
@@ -17,11 +19,13 @@ export function ShellMenu({
   id?: string;
   className?: string;
   hint?: string;
+  inToolbar?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
+        {...(inToolbar ? { render: <ToolbarButton /> } : {})}
         aria-label={label}
         title={hint ?? label}
         id={id}

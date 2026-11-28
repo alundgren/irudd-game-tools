@@ -114,6 +114,12 @@ export class Library {
     return this.read(this.openedId(resolved));
   }
 
+  exportedPath(id: string): string | undefined {
+    const found = this.resolve(id);
+    if (found?.origin === "export" && this.entry(found.file, id, found.origin)) return found.file;
+    return undefined;
+  }
+
   saveExport(name: string, bytes: Uint8Array): LibraryEntry {
     const dir = this.exportsDir;
     if (!dir) throw new Error("Open a project before exporting.");
@@ -123,6 +129,6 @@ export class Library {
     fs.writeFileSync(file, bytes, { flag: "wx" });
     const entry = this.entry(file, "export:" + path.basename(file), "export");
     if (!entry) throw new Error("The export could not be read back.");
-    return entry;
+    return { ...entry, path: file };
   }
 }

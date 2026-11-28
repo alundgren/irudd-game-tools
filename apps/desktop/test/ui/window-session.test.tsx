@@ -156,13 +156,22 @@ test("capture reads report a scene fallback and stop on cancellation", async () 
   const compose = vi.fn(async () => null);
   const scene = vi.fn(async () => new Uint8Array([1, 2, 3]));
   try {
+    store.set({
+      banner: { kind: "error", message: "Move cancelled.", details: ["The revision changed."] },
+    });
     read();
     await waitFor(() =>
       expect(responses.at(-1)).toMatchObject({
-        outcome: { ok: true, value: { imageError: "No viewport: Start stage" } },
+        outcome: {
+          ok: true,
+          value: {
+            imageError: "No viewport: Start stage",
+            view: { error: "Move cancelled.\nThe revision changed." },
+          },
+        },
       }),
     );
-    store.set({ stage: "refine", libraryOpen: true });
+    store.set({ stage: "refine", libraryOpen: true, banner: null });
     read();
     await waitFor(() =>
       expect(responses.at(-1)).toMatchObject({

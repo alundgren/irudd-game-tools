@@ -690,6 +690,12 @@ function registerBridge(build: string): void {
       request.bytes,
     );
   });
+  handle(channels.revealExport, (id) => {
+    if (typeof id !== "string") throw new Error("Invalid export.");
+    const file = library.exportedPath(id);
+    if (!file) throw new Error("Export is unavailable.");
+    shell.showItemInFolder(file);
+  });
   handle(channels.saveCharacter, (documentId) => {
     if (typeof documentId !== "string" || !/^doc-[a-z0-9-]{1,64}$/.test(documentId))
       throw new Error("Invalid document.");

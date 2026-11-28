@@ -29,7 +29,7 @@ export const sculptTools = [
 ] as const satisfies readonly { id: string; label: ShapeMode; shortcut: string }[];
 
 function reveal(context: CommandContext, tab: InspectorTab = "all", target?: string) {
-  const available: readonly InspectorTab[] = stageTabs[context.state.stage];
+  const available: readonly InspectorTab[] = stageTabs[context.store.read().stage];
   revealInspector(context.store, available.includes(tab) ? tab : "all");
   if (target) context.store.set({ inspectorSection: { id: target, focus: true } });
 }
@@ -139,7 +139,11 @@ const builtIn: WindowCommand[] = [
     home: "Inspector",
     tier: 2,
     exposure: "look",
-    run: ({ state, store }) => store.set({ inspectorOpen: !state.inspectorOpen }),
+    run: ({ state, store }) => {
+      const compact = globalThis.matchMedia?.("(width < 1280px)").matches;
+      const open = !state.inspectorOpen || (compact && state.outlinerOpen);
+      store.set({ inspectorOpen: open, ...(open && compact ? { outlinerOpen: false } : {}) });
+    },
   },
   {
     id: "start-new",
@@ -275,7 +279,7 @@ const inspectorHomes: Record<string, readonly [InspectorTab, string]> = {
   "4": ["body", "family-anatomy"],
   "5": ["body", "family-body-plan"],
   "6": ["refs", "family-reference-fit"],
-  "9": ["part", "core-identity"],
+  "9": ["part", "part-build"],
   "11": ["wear", "family-base-outfit"],
   "12": ["wear", "family-adult-style"],
   "13": ["face", "family-appearance"],
@@ -301,7 +305,7 @@ const inspectorHomes: Record<string, readonly [InspectorTab, string]> = {
   "33": ["part", "part-build"],
   "38": ["part", "part-plates"],
   "39": ["part", "part-plates"],
-  "64": ["part", "part-graft"],
+  "64": ["part", "part-build"],
   "35": ["pose", "core-arms"],
   "36": ["part", "part-fit"],
   "37": ["part", "part-fit"],
@@ -342,7 +346,22 @@ const catalog = featureHomes.map(([number, label, home, stage, tier]): WindowCom
       ? { unavailable: noCharacter }
       : {}),
     run(context) {
+      const stores = context.store;
+      if (stage && stage !== context.state.stage) stores.switchStage(stage);
+      const direct = (id: string) => builtIn.find((command) => command.id === id)?.run(context);
       switch (key) {
+        case "7":
+          return direct(number === "7" ? "pull" : "sculpt-skin");
+        case "8":
+          return direct(number === "8b" ? "place" : "draw");
+        case "21":
+          context.editor?.toggleHandles();
+          return;
+        case "34":
+          return direct("cage");
+        case "64":
+          reveal(context, "part", "part-build");
+          return stores.set({ inspectorSection: { id: "part-build", item: "graft", focus: true } });
         case "10":
           return context.editor?.viewport.focusSelection();
         case "49":

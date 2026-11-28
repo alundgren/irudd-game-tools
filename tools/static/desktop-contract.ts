@@ -27,6 +27,7 @@ const bridgeMethods = [
   "readLibrary",
   "saveCharacter",
   "saveExport",
+  "revealExport",
   "saveInspection",
   "sessionPublish",
   "sessionReady",

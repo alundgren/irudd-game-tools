@@ -28,7 +28,6 @@ import {
 import type { ApplyResult, InspectView } from "@irudd/workshop/contract";
 import type { AppInfo, DesktopApi, ProjectState } from "../shared/api.js";
 import { workshop } from "./bridge.js";
-import { byId, button } from "./dom.js";
 import { createArtwork } from "./art.js";
 import { readImageChunks, type BriefDraft } from "./art-files.js";
 import { ViewportPaint } from "./viewport-paint.js";
@@ -94,22 +93,16 @@ export function mountEditor(
   let dragBase: { documentId: string; revision: number; part: string } | undefined;
   let busy = false;
 
-  const statusRight = byId("status-right", HTMLSpanElement);
-  const banner = byId("banner", HTMLDivElement);
-
   function say(text: string): void {
     store.set({ status: text });
   }
 
-  function showBanner(kind: "info" | "error", ...content: (Node | string)[]): void {
-    banner.className = kind === "error" ? "banner error" : "banner";
-    banner.replaceChildren(...content, button("Dismiss", hideBanner));
-    banner.hidden = false;
+  function showBanner(kind: "info" | "error", message: string, ...details: string[]): void {
+    store.set({ banner: { kind, message, details } });
   }
 
   function hideBanner(): void {
-    banner.hidden = true;
-    banner.replaceChildren();
+    store.set({ banner: null });
   }
 
   const viewport = new EditorViewport(viewportElement, {
@@ -366,6 +359,7 @@ export function mountEditor(
   const editHistory = personHistory(panels);
   const shape = mountShape(
     panels,
+    viewportElement,
     viewport,
     async (id) => {
       const view = await host.call("inspect", { documentId: id });
@@ -393,18 +387,20 @@ export function mountEditor(
     say,
     session.isTrusted,
   );
-  let showHandles = store.read().stage === "draft";
+  let showHandles = false;
+  let hoveringBody = false;
   let handleStage = store.read().stage;
   let handleDocument: CharacterDocument | undefined;
   let handleRevision: number | undefined;
   function refreshHandles() {
-    const { stage, libraryOpen, shapeMode, tool } = store.read();
+    const { stage, libraryOpen, shapeMode, tool, bodyPlanOpen } = store.read();
     if (stage !== handleStage) {
       handleStage = stage;
-      showHandles = stage === "draft";
+      showHandles = false;
+      hoveringBody = false;
     }
     const current =
-      showHandles &&
+      (showHandles || (stage === "draft" && (hoveringBody || bodyPlanOpen))) &&
       stage !== "start" &&
       !libraryOpen &&
       shapeMode === "Select" &&
@@ -443,6 +439,22 @@ export function mountEditor(
         : undefined,
     );
   }
+  const hoverHandles = (event: PointerEvent) => {
+    if (store.read().stage !== "draft" || event.buttons || !doc || !currentCreature(doc)) return;
+    const over =
+      event.type !== "pointerleave" &&
+      ((event.target instanceof Element && event.target.matches(".creature-handle")) ||
+        !!viewport.surfaceHit(event.clientX, event.clientY));
+    if (over === hoveringBody) return;
+    hoveringBody = over;
+    refreshHandles();
+  };
+  viewportElement.addEventListener("pointermove", hoverHandles);
+  viewportElement.addEventListener("pointerleave", hoverHandles);
+  listeners.add(() => {
+    viewportElement.removeEventListener("pointermove", hoverHandles);
+    viewportElement.removeEventListener("pointerleave", hoverHandles);
+  });
   function toggleHandles() {
     showHandles = !showHandles;
     refreshHandles();
@@ -581,7 +593,7 @@ export function mountEditor(
     store.set({ documentId, document: doc, inspect: view, selection: viewport.selection });
     shape.render();
     const res = viewport.resolution;
-    statusRight.textContent = [
+    const revisionStatus = [
       view ? `revision ${view.revision}` : "",
       view ? `access ${view.access.mode}` : "",
       project
@@ -594,6 +606,7 @@ export function mountEditor(
     ]
       .filter(Boolean)
       .join(" · ");
+    store.set({ revisionStatus });
   }
 
   let adultPaint: Promise<HumanPaintSources> | undefined;
@@ -876,24 +889,19 @@ export function mountEditor(
           `Opened ${opened.label} from ${opened.name} at revision ${opened.revision}, with ${opened.entries} history entries and ${opened.assets} picture(s).`,
         );
       } else if (!opened.canceled) {
-        const list = document.createElement("ul");
-        list.className = "problems";
-        for (const problem of opened.problems.slice(0, 8)) {
-          const item = document.createElement("li");
-          item.textContent = `${problem.path.length ? `${where(problem.path)}: ` : ""}${problem.message} (${problem.code})`;
-          list.append(item);
-        }
-        if (opened.problems.length > 8) {
-          const item = document.createElement("li");
-          item.textContent = `${opened.problems.length - 8} more.`;
-          list.append(item);
-        }
+        const details = opened.problems
+          .slice(0, 8)
+          .map(
+            (problem) =>
+              `${problem.path.length ? `${where(problem.path)}: ` : ""}${problem.message} (${problem.code})`,
+          );
+        if (opened.problems.length > 8) details.push(`${opened.problems.length - 8} more.`);
         showBanner(
           "error",
           opened.error._tag === "ArchiveRejected"
             ? "The character was not opened and nothing was written:"
             : `The character was not opened: ${opened.error.message}`,
-          ...(opened.problems.length ? [list] : []),
+          ...details,
         );
       }
     } catch (error) {

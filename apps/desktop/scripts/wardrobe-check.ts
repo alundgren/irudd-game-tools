@@ -41,7 +41,7 @@ export async function verifyWardrobe(page: Page, directory: string) {
       ++rev,
       { timeout: 60000 },
     );
-    assert.equal(await page.locator("#banner.error:not([hidden])").count(), 0);
+    assert.equal(await page.locator("[data-workshop-banner=error]:not([hidden])").count(), 0);
   }
   async function shot(name: string) {
     const png = await viewportScreenshot(page);

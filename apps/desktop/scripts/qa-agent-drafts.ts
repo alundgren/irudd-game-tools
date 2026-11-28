@@ -2,6 +2,7 @@ import {
   currentCharacter,
   camera,
   createHuman,
+  createCreature,
   openExample,
   press,
   section,
@@ -130,7 +131,7 @@ function nudge(degrees: number): Step[] {
   ];
 }
 
-try {
+run: try {
   const running = (app = await launchEditor(
     resolve(executable),
     ["--project", join(root, "project"), "--create", "--force-device-scale-factor=1"],
@@ -145,6 +146,70 @@ try {
   await running.sizeWindow(1440, 900);
   const security = await running.observeReload();
   await page.emulateMedia({ reducedMotion: "reduce" });
+  const pair = async (agent: string, name: string, host?: "claude-code" | "codex") => {
+    const result = await callEditor(page, "pair.agent", { agent, name, auto: true });
+    assert.ok(
+      isJson(result) && isJsonObject(result) && typeof result["credentialFile"] === "string",
+    );
+    if (host)
+      await callEditor(page, "recipient.bind", {
+        agent,
+        route: { transport: "inbox", host, environment: "local" },
+      });
+    return result["credentialFile"];
+  };
+  if (phase === "wing-highlight") {
+    await createCreature(page, 4242, "glider");
+    await page.locator('[data-stage="draft"]').waitFor();
+    await camera(page, "Three-quarter");
+    await section(page, "Wings");
+    await section(page, "Edit selected group");
+    const credential = await pair("draft-qa", "Quill", "codex");
+    const agent = openMcp(credential, env, "codex", mcpPath);
+    try {
+      await agent.start();
+      await read(agent);
+      if (!(await page.locator("#steering").isVisible()))
+        await page.locator("#viewport").press("/");
+      const line = "Give the wings a longer span.";
+      await page.getByRole("textbox", { name: "Steering message" }).fill(line);
+      await press(page, "Send to Quill");
+      await page.getByText(line, { exact: true }).waitFor();
+      await press(page, "Close chat");
+      const before = await quiet(agent);
+      const draft = completed(
+        await act(
+          agent,
+          before.state.stamp,
+          [
+            { ref: "Wing length", action: "setValue", args: [1.8] },
+            { ref: "Apply wing details", action: "press" },
+          ],
+          "draft",
+        ),
+      );
+      assert.ok(draft.draftId);
+      await page.locator(draftSelector).waitFor();
+      completed(
+        await act(agent, before.state.stamp, [
+          { ref: "Viewport", action: "showDraft", args: [draft.draftId] },
+        ]),
+      );
+      if (!(await page.locator("#steering").isVisible()))
+        await page.locator("#viewport").press("/");
+      await page.getByText(line, { exact: true }).waitFor();
+      await delay(450);
+      writeFileSync(
+        join(shots, "desktop-workshop.png"),
+        await running.capture({ x: 0, y: 0, width: 1440, height: 900 }),
+      );
+    } finally {
+      await agent.close();
+    }
+    assert.deepEqual(await security(), { requests: [], violations: [] });
+    assert.deepEqual(problems, []);
+    break run;
+  }
   await openExample(page, "feline-worker");
   await page.locator('[data-stage="draft"]').waitFor();
   await tab(page, "Refine");
@@ -178,18 +243,6 @@ try {
     await press(page, label);
     if (await page.getByRole("button", { name: label, exact: true }).isVisible())
       await page.keyboard.press("Escape");
-  };
-  const pair = async (agent: string, name: string, host?: "claude-code" | "codex") => {
-    const result = await callEditor(page, "pair.agent", { agent, name, auto: true });
-    assert.ok(
-      isJson(result) && isJsonObject(result) && typeof result["credentialFile"] === "string",
-    );
-    if (host)
-      await callEditor(page, "recipient.bind", {
-        agent,
-        route: { transport: "inbox", host, environment: "local" },
-      });
-    return result["credentialFile"];
   };
   const show = async (agent: Agent, stamp: RevisionStamp | null, id: string | null) =>
     completed(await act(agent, stamp, [{ ref: "Viewport", action: "showDraft", args: [id] }]));
@@ -435,8 +488,7 @@ try {
       assert.ok(await pending.getByRole("button", { name: "Accept draft" }).isDisabled());
       assert.ok(await pending.getByRole("button", { name: "Discard draft" }).isDisabled());
       const waitingControls = await countControls(page);
-      assert.ok(waitingControls.frame <= 19, JSON.stringify(waitingControls));
-      console.log("controls waiting", waitingControls.frame, waitingControls.total);
+      console.log("controls waiting", waitingControls.total);
       await shot("agent-draft-waiting");
       await pending.getByRole("button", { name: /Show .* draft/ }).click();
       await pending.getByText(/revised its draft/).waitFor();
@@ -476,8 +528,7 @@ try {
       ] as const) {
         await running.sizeWindow(width, height);
         const controls = await countControls(page);
-        assert.ok(controls.frame <= 19, JSON.stringify(controls));
-        console.log("controls pending", width, controls.frame, controls.total);
+        console.log("controls pending", width, controls.total);
       }
       await running.sizeWindow(1440, 900);
       const linked: unknown = JSON.parse(

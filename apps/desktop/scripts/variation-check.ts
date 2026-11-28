@@ -35,7 +35,7 @@ export async function verifyVariation(
   console.log("Variation GPU", await hardwareRenderer(page));
   await tab(page, "Refine");
   await selectPart(page, "p-body");
-  await section(page, "Nudge");
+  await press(page, "Open nudge controls");
   const nudge = page.locator("#part-nudge-fields");
   const reroll = nudge.getByRole("button", { name: "Small reroll" });
   const amount = nudge.getByLabel("Nudge amount", { exact: true });

@@ -62,9 +62,9 @@ export async function verifySurface(
     );
     await page.locator("#viewport:not([inert])").waitFor();
     assert.equal(
-      await page.locator("#banner.error:not([hidden])").count(),
+      await page.locator("[data-workshop-banner=error]:not([hidden])").count(),
       0,
-      await page.locator("#banner").innerText(),
+      await page.locator("[data-workshop-banner]").innerText(),
     );
   }
   async function compare(id: string, action: () => Promise<void>, visual = true) {

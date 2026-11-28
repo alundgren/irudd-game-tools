@@ -584,7 +584,7 @@ async function revisionShown(page: Page, at: number): Promise<void> {
   await page.waitForFunction(
     (n) =>
       new RegExp(`revision ${n}\\b`).test(
-        document.querySelector("#status-right")?.textContent ?? "",
+        document.querySelector("[data-workshop-revision]")?.textContent ?? "",
       ),
     at,
     { timeout: 20_000 },
@@ -896,8 +896,8 @@ try {
       assert.ok(looks.length >= 2, `field-wardrobe has saved outfits (${looks.join(", ")})`);
       await page.keyboard.press("Alt+5");
       await section(page, "Game export");
-      await page.getByRole("combobox", { name: "Export preset" }).click();
-      await page.getByRole("option", { name: "Game", exact: true }).click();
+      const preset = page.locator('[aria-label="Export preset"]');
+      await preset.getByText("Game", { exact: true }).click();
       await page.getByRole("switch", { name: "All saved outfits as scenes" }).click();
       await page.getByRole("button", { name: "Export GLB", exact: true }).click();
       await page.waitForSelector("#status:has-text('with outfits')", {

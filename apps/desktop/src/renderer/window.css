@@ -226,19 +226,15 @@
     font-size: 0.85em;
     background: #39433f;
   }
-  .badge.state-ready,
   .badge.status-applied,
   .badge.status-acknowledged,
   .badge.status-host-accepted {
     background: #2f5a40;
   }
-  .badge.state-offline,
-  .badge.state-gone,
   .badge.status-failed,
   .badge.status-delivery-unknown {
     background: #6a3a2c;
   }
-  .badge.state-inbox-only,
   .badge.status-inbox-only,
   .badge.status-queued {
     background: #5a5230;
@@ -776,16 +772,12 @@ html[data-workshop-theme] body {
   gap: 4px;
 }
 
-.shell-view-controls :is(h2, .display-controls) {
+.shell-view-controls h2 {
   margin: 0;
 }
 
 .shell-view-controls h2 {
   display: none;
-}
-
-.shell-view-controls .display-controls select {
-  height: 30px;
 }
 
 .shell-launchpad {
@@ -1585,7 +1577,75 @@ html[data-workshop-theme] body {
   align-items: center;
 }
 
+[data-section-tier="3"] > .core-section {
+  border: 0;
+  border-bottom: 1px solid var(--edge);
+  border-radius: 0;
+  background: transparent;
+}
+
+[data-section-tier="2"] h3 {
+  color: var(--phosphor);
+  font-size: 1rem;
+  letter-spacing: 0.04em;
+}
+
+.shell-inspector header h2 button {
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  border: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.shell-handle-help {
+  position: absolute;
+  left: 1rem;
+  bottom: 1rem;
+  color: var(--text);
+  background: var(--s1);
+  padding: 0.25rem 0.5rem;
+  pointer-events: none;
+}
+
+.shell-inspector-fold > summary {
+  padding: 0.6rem;
+  color: var(--phosphor);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.shell-split-move,
+.shell-history-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.core-wing-actions {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.35rem;
+  background: var(--s1);
+  border-top: 1px solid var(--edge);
+  z-index: 2;
+}
+
 @media (width < 1280px) {
+  .shell-workspace[data-show-outliner] :is(.shell-inspector, .shell-inspector-resize) {
+    display: none;
+  }
+
+  .shell-characters [data-slot="select-value"] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .shell-workspace[data-inspector="open"] {
     grid-template-columns: minmax(0, 1fr);
   }

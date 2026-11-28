@@ -276,9 +276,12 @@ try {
   });
 
   await step("rename with one commit", async () => {
+    await page.getByRole("button", { name: "Rename selected part" }).click();
     await page.getByRole("textbox", { name: "Selected part name" }).fill("snout");
     await press(page, "Apply name");
     await waitRevision(page, 2);
+    await page.keyboard.press("Escape");
+    await selectPart(page, "p-head");
     await partItem(page, "p-head")
       .and(page.getByRole("treeitem", { name: "snout", includeHidden: true }))
       .waitFor({ state: "attached" });
@@ -399,7 +402,7 @@ try {
     });
     const before = await revision(page);
     await press(page, "Accept draft");
-    await page.locator("#banner.error").waitFor();
+    await page.locator("[data-workshop-banner=error]").waitFor();
     assert.equal(await revision(page), before, "a conflicting accept commits nothing");
     await press(page, "Discard draft");
     await page.getByRole("button", { name: "Accept draft" }).waitFor({ state: "hidden" });
@@ -590,7 +593,6 @@ try {
       ms: 0,
       detail: `${arrow.red} red px at DPR ${arrow.dpr.toFixed(2)}; delta ${delta.map((d) => d.toFixed(4)).join(", ")}; ${latest.slice(0, 120)}`,
     });
-    await page.getByRole("button", { name: "Workshop menu" }).click();
     await page.getByRole("button", { name: "Undo", exact: true }).click();
     await waitRevision(page, at + 2);
     await page.keyboard.press("Escape");
@@ -637,7 +639,9 @@ try {
       },
     });
     assert.equal(remote.kind, "committed", JSON.stringify(remote));
-    await page.waitForSelector("#banner.error:not([hidden]):has-text('Move cancelled')");
+    await page.waitForSelector(
+      "[data-workshop-banner=error]:not([hidden]):has-text('Move cancelled')",
+    );
     await page.mouse.move(arrow.x + arrow.ux * 80, arrow.y + arrow.uy * 80, { steps: 4 });
     await page.mouse.up();
     await waitRevision(page, at + 1);
@@ -650,9 +654,9 @@ try {
     results.push({
       step: "drag conflict banner",
       ms: 0,
-      detail: ((await page.textContent("#banner")) ?? "").slice(0, 200),
+      detail: ((await page.textContent("[data-workshop-banner]")) ?? "").slice(0, 200),
     });
-    await page.click("#banner button:has-text('Dismiss')");
+    await page.click("[data-workshop-banner] button:has-text('Dismiss')");
   });
 
   await step("steer the paired agent: bind, send, acknowledge, apply, cancel", async () => {

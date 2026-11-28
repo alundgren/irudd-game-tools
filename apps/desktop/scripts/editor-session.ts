@@ -162,7 +162,7 @@ export async function launchEditor(
         const result = await evaluateInMain(
           inspector,
           `(() => {
-          const target = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith("/renderer/index.html"));
+          const target = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().split("#")[0].endsWith("/renderer/index.html"));
           if (!target) return false;
           target.webContents.send(${JSON.stringify(channels.updateStatus)}, ${JSON.stringify(status)});
           return true;
@@ -174,7 +174,7 @@ export async function launchEditor(
         const size = await evaluateInMain(
           inspector,
           `(() => {
-          const win = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().endsWith("/renderer/index.html"));
+          const win = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().split("#")[0].endsWith("/renderer/index.html"));
           win.setContentSize(${width}, ${height});
           win.center();
           return win.getContentSize();

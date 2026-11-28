@@ -130,5 +130,9 @@ export function runCommand(
 }
 
 export function revealInspector(store: WindowStore, tab: InspectorTab) {
-  store.set({ inspectorOpen: true, tab });
+  store.set({
+    inspectorOpen: true,
+    tab,
+    ...(globalThis.matchMedia?.("(width < 1280px)").matches ? { outlinerOpen: false } : {}),
+  });
 }

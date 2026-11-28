@@ -54,7 +54,7 @@ export type CreatureSection =
   | "coat";
 
 export function CreatureFields({ region }: { region: CreatureSection }) {
-  const { state, editor, session } = useWorkshopWindow();
+  const { state, editor, session, store } = useWorkshopWindow();
   const doc = state.document;
   const p = doc && currentCreature(doc);
   const landing =
@@ -430,7 +430,7 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
           region === "wings" ? "Wing group" : "Limb group",
           groups.map(({ limb, index }) => ({
             value: String(index),
-            label: `${index + 1}. ${limb.kind.charAt(0).toUpperCase()}${limb.kind.slice(1)}`,
+            label: limb.kind.charAt(0).toUpperCase() + limb.kind.slice(1) + " group " + (index + 1),
           })),
           String(selected.index),
           selectGroup,
@@ -450,14 +450,46 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
       if (!selected) break;
       const { limb, index } = selected;
       const groupFields = section("Selected group");
-      const read = limbFields(groupFields, limb);
+      const withLength = (length: number) => ({
+        ...p,
+        limbs: p.limbs.map((item, i) =>
+          i === index && item.kind === "wing" ? { ...item, length } : item,
+        ),
+      });
+      const read = limbFields(
+        groupFields,
+        limb,
+        limb.kind === "wing" && editor
+          ? {
+              preview: (value) => editor.viewport.previewPlan(withLength(value)),
+              commit: (value, event) => {
+                editor.viewport.previewPlan();
+                if (value !== limb.length) {
+                  const summary = "Change wing length";
+                  void session
+                    .runEdit(
+                      (commit) =>
+                        commit(
+                          { type: "edit", ops: creatureEdits(doc, p, withLength(value)) },
+                          summary,
+                        ),
+                      { event },
+                    )
+                    .catch((error: unknown) =>
+                      store.set({ banner: { kind: "error", message: String(error), details: [] } }),
+                    );
+                }
+              },
+            }
+          : undefined,
+      );
       const base =
         limb.kind === "wing" && groupFields.color("Wing base colour (shared)", p.skin.base);
       const accent =
         limb.kind === "wing" && groupFields.color("Wing accent colour (shared)", p.skin.accent);
       const pale =
         limb.kind === "wing" && groupFields.color("Wing pale colour (shared)", p.skin.pale);
-      groupFields.action(region === "wings" ? "Apply wings" : "Apply limbs", () =>
+      groupFields.action(region === "wings" ? "Apply wing details" : "Apply limbs", () =>
         apply(
           {
             ...p,
@@ -480,7 +512,14 @@ export function CreatureFields({ region }: { region: CreatureSection }) {
         <div className="core-fields" data-creature-section={region}>
           {fields.rows}
           <CoreSection title="Edit selected group" defaultOpen={!!landing}>
-            {groupFields.rows}
+            {region === "wings" ? (
+              <>
+                {groupFields.rows.slice(0, -2)}
+                <div className="core-wing-actions">{groupFields.rows.slice(-2)}</div>
+              </>
+            ) : (
+              groupFields.rows
+            )}
           </CoreSection>
         </div>
       );

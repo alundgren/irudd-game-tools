@@ -64,9 +64,9 @@ export async function verifyShapes(
     revision++;
     await ready();
     assert.equal(
-      await page.locator("#banner.error:not([hidden])").count(),
+      await page.locator("[data-workshop-banner=error]:not([hidden])").count(),
       0,
-      await page.locator("#banner").innerText(),
+      await page.locator("[data-workshop-banner]").innerText(),
     );
   }
   async function fresh(value: string) {
@@ -107,8 +107,9 @@ export async function verifyShapes(
     await page.mouse.up();
   }
   async function handle(kind: string) {
-    const node = page.getByRole("button", { name: kind + " point 2", exact: true }),
-      b = await node.boundingBox();
+    const node = page.getByRole("button", { name: kind + " point 2", exact: true });
+    await node.hover();
+    const b = await node.boundingBox();
     assert.ok(b);
     await edit(() => drag(b.x + b.width / 2, b.y + b.height / 2, 17, -12));
   }
@@ -238,6 +239,7 @@ export async function verifyShapes(
   await fresh("figure-42");
   await selectPart("p-head");
   await press(page, "Focus view");
+  await section(page, "Build parts");
   await section(page, "Graft");
   const sourceName = (await characterChoices(page)).find(({ id }) => id === source)?.label;
   assert.ok(sourceName);

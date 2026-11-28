@@ -1,10 +1,32 @@
-# Command line and MCP agents
+# Connect agents to the workshop
+
+## Connect an agent
+
+1. Open a character in the desktop workshop.
+2. Start Claude Code or Codex and ask it to read the workshop.
+3. Open **Agent chat**, choose its name and send a message. Review any changes
+   in the draft bar.
+
+The installer registers the workshop MCP server with Claude Code and Codex, at user
+scope. Every new session of either agent can then use the project open in the desktop
+app, with no pairing step:
+
+```
+irudd agents connect      # what the installer runs; repeat it after installing an agent
+irudd agents status
+irudd agents disconnect
+```
 
 Run `irudd guide` for the workshop's agent instructions and command usage.
 
-One process owns a workshop project at a time. That owner is either the desktop app or `irudd host`. The `irudd` command line and MCP agents connect to that owner, so a person and an agent always work on the same open project. Neither ever opens the project file itself. The interface is specified in the [workshop contract](../packages/workshop/CONTRACT.md#hosting-and-clients).
+One process owns a workshop project at a time. That owner is either the desktop app or
+`irudd host`. The `irudd` command line and MCP agents connect to that owner, so a person
+and an agent always work on the same open project. Neither ever opens the project file
+itself. The interface is specified in the [workshop
+contract](../packages/workshop/CONTRACT.md#hosting-and-clients).
 
-In a source checkout, run `apps\cli\bin\irudd.cmd` on Windows or `apps/cli/bin/irudd` elsewhere. Put that `bin` directory on `PATH` to type `irudd`.
+In a source checkout, run `apps\cli\bin\irudd.cmd` on Windows or `apps/cli/bin/irudd`
+elsewhere. Put that `bin` directory on `PATH` to type `irudd`.
 
 ## Serve a project
 
@@ -12,7 +34,10 @@ In a source checkout, run `apps\cli\bin\irudd.cmd` on Windows or `apps/cli/bin/i
 irudd host "D:\Characters\Marsh" --create --label "Marsh"
 ```
 
-The host runs until Ctrl+C. The installed host offers the same seeded adult, frame creature and prepared forms as the desktop window. Use `--forms <dir>` to choose your own directory of `irudd.character` starters, including when running from source. If the desktop app already has the project open, it owns the project.
+The host runs until Ctrl+C. The installed host offers the same seeded adult, frame
+creature and prepared forms as the desktop window. Use `--forms <dir>` to choose your
+own directory of `irudd.character` starters, including when running from source. If the
+desktop app already has the project open, it owns the project.
 
 ## Work as a person
 
@@ -59,19 +84,19 @@ ZIP with `manifest.json`, `document.json`, `history.jsonl` and `assets/`;
 the [service contract](../packages/workshop/CONTRACT.md#portable-characters)
 describes it. JSON document archives from earlier builds open the same way.
 
-## Connect an agent
+## Pairing and credentials
 
-The installer registers the workshop MCP server with Claude Code and Codex, at user scope. Every new session of either agent can then use the project open in the desktop app, with no pairing step:
+The registered server is `irudd mcp`, without a credential. It starts with the session
+and stays quiet. On each tool call it looks for the running workshop. When the app is
+closed, the call answers that Irudd Workshop isn't running; the first call after it
+opens works. The first call against a project pairs the agent as `claude` or `codex`,
+taken from the MCP client's name, and binds its inbox, so it appears in the presence
+menu, chat and Artwork. Further sessions of the same agent reuse that pairing.
+`--project <dir>` pins a project, and `--agent <id>` picks another agent ID.
 
-```
-irudd agents connect      # what the installer runs; repeat it after installing an agent
-irudd agents status
-irudd agents disconnect
-```
-
-The registered server is `irudd mcp`, without a credential. It starts with the session and stays quiet. On each tool call it looks for the running workshop. When the app is closed, the call answers that Irudd Workshop isn't running; the first call after it opens works. The first call against a project pairs the agent as `claude` or `codex`, taken from the MCP client's name, and binds its inbox, so it appears in the presence menu, chat and Artwork. Further sessions of the same agent reuse that pairing. `--project <dir>` pins a project, and `--agent <id>` picks another agent ID.
-
-**Disconnect** in the desktop, or `irudd unpair claude`, revokes the pairing. Its next connection is refused, and the agent no longer pairs itself with this project until a person pairs it again in the desktop or with `irudd pair`.
+**Disconnect** in the desktop, or `irudd unpair claude`, revokes the pairing. Its next
+connection is refused, and the agent no longer pairs itself with this project until a
+person pairs it again in the desktop or with `irudd pair`.
 
 To pair an agent that is not registered, for example a shell-based one:
 
@@ -178,8 +203,7 @@ agent guidance, tool discovery or MCP session responses. It needs signed-in
 `claude` and `codex` executables on PATH and uses three fresh Haiku sessions
 plus one Codex session. The fixture publishes a 64 × 64 PNG and sends real
 steering messages. The rehearsal ends each client once its expected wait
-behavior is observed. On Windows with Node 26.13.1, the first passing run
-took 52.0 seconds and the warm rerun took 48.9 seconds.
+behavior is observed. [Local gate timings](parity.md#local-timing-samples)
 
 The clients gate caps the serialized `tools/list` result at 64 KiB to bound
 schema overhead at client startup. It also checks that generated instructions
@@ -187,7 +211,9 @@ fit under 2,000 bytes.
 
 ## Inspect an exported character
 
-With the desktop open on your project, this example creates an editable reef cartographer and inspects its first revision. For an existing character, use its document ID and revision in the inspection command.
+With the desktop open on your project, this example creates an editable reef
+cartographer and inspects its first revision. For an existing character, use its
+document ID and revision in the inspection command.
 
 ```
 irudd review
@@ -195,23 +221,33 @@ irudd new doc-reef01 --starter reef-cartographer
 irudd inspect doc-reef01 --revision 1 --preset game --sheet body --sheet motion --size 600x450 --pixel-ratio 2 --out review-reef
 ```
 
-The output directory contains the GLB, 1200 × 900 PNGs, and a manifest with camera settings, the renderer, document revision, file hashes, triangle count, texture inventory, joints and clips. Each image comes from the exported model. You can orbit or edit the character in the desktop window while the inspection runs.
+The output directory contains the GLB, 1200 × 900 PNGs, and a manifest with camera
+settings, the renderer, document revision, file hashes, triangle count, texture
+inventory, joints and clips. Each image comes from the exported model. You can orbit or
+edit the character in the desktop window while the inspection runs.
 
-In a paired MCP session, use `inspect_character` for the manifest and the first images. Use `review_image` with a remaining image's SHA-256 to see it in the same conversation.
+In a paired MCP session, use `inspect_character` for the manifest and the first images.
+Use `review_image` with a remaining image's SHA-256 to see it in the same conversation.
 
 ## Steer an agent
 
-Send an instruction to a connected agent. A waiting agent receives it through the live session.
+Send an instruction to a connected agent. A waiting agent receives it through the live
+session.
 
 ```
 irudd send claude "Build on my jaw edit" --doc doc-marsh01
 ```
 
-For an agent paired by hand, bind its inbox first with `irudd route claude --inbox agent`. The agent acknowledges each message with its own credential and links the edit or proposal it made. A proposal counts as applied only when you accept it. Routes, delivery states and per-host limits are in [workshop-steering.md](workshop-steering.md).
+For an agent paired by hand, bind its inbox first with `irudd route claude --inbox
+agent`. The agent acknowledges each message with its own credential and links the edit
+or proposal it made. A proposal counts as applied only when you accept it. Routes,
+delivery states and per-host limits are in [workshop-steering.md](workshop-steering.md).
 
 ## Ask for artwork
 
-The person sends a typed brief to the paired agent's conversation. The workshop never generates artwork or starts a model: the agent makes the picture, trace or operations with its own tools and answers in the same conversation.
+The person sends a typed brief to the paired agent's conversation. The workshop never
+generates artwork or starts a model: the agent makes the picture, trace or operations
+with its own tools and answers in the same conversation.
 
 ```
 irudd art request doc-marsh01 --agent claude --kind turnaround --part p-body --attach whole=view.png --attach source-sheet=sheet.png --direction "Weathered oilskin, same cut"

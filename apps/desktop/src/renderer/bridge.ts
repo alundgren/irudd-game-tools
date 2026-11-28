@@ -30,6 +30,7 @@ function isPreload(value: unknown): value is PreloadApi {
     "onArt",
     "library",
     "saveExport",
+    "revealExport",
     "sessionReady",
     "sessionPublish",
     "sessionRespond",
@@ -192,6 +193,9 @@ export function bridge(): DesktopApi {
     openGlb: async () =>
       check(await api.openGlb(), (v): v is LibraryFile | null => v === null || isFile(v), "file"),
     saveExport: async (request) => check(await api.saveExport(request), isEntry, "export"),
+    revealExport: async (id) => {
+      await api.revealExport(id);
+    },
     saveInspection: async (request) =>
       check(await api.saveInspection(request), (v): v is string => typeof v === "string", "path"),
     saveCharacter: async (documentId) =>

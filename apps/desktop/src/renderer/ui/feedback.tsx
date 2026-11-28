@@ -11,6 +11,57 @@ import {
   type ToastRegionProps,
 } from "@ui-sdk/react/toast";
 import { ActionButton, type ActionButtonProps } from "./controls.js";
+import type { WindowState } from "../window-state.js";
+
+export function WorkshopBanner({
+  banner,
+  dismiss,
+}: {
+  banner: WindowState["banner"];
+  dismiss: () => void;
+}) {
+  return (
+    <div
+      className={`banner${banner?.kind === "error" ? " error" : ""}`}
+      data-workshop-banner={banner?.kind ?? ""}
+      hidden={!banner}
+    >
+      {banner && (
+        <>
+          <div role={banner.kind === "error" ? "alert" : "status"}>
+            {banner.message}
+            {banner.details.length > 0 && (
+              <ul className="problems">
+                {banner.details.map((detail, index) => (
+                  <li key={index}>{detail}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <ActionButton data-agent-hidden onClick={dismiss}>
+            Dismiss
+          </ActionButton>
+        </>
+      )}
+    </div>
+  );
+}
+
+export function WorkshopStatus({
+  status,
+  revisionStatus,
+}: Pick<WindowState, "status" | "revisionStatus">) {
+  return (
+    <>
+      <span id="status" role="status">
+        {status}
+      </span>
+      <span data-workshop-revision aria-label="Character revision" hidden>
+        {revisionStatus}
+      </span>
+    </>
+  );
+}
 
 export type DraftBarProps = {
   title: string;

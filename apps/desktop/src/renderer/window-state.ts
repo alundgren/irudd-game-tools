@@ -55,6 +55,8 @@ export interface WindowState {
     allOutfits: boolean;
   };
   exporting: boolean;
+  savedExport: { id: string; path: string } | null;
+  bodyPlanOpen: boolean;
   outlinerOpen: boolean;
   inspectorOpen: boolean;
   inspectorSection: { id: string; item?: string; focus?: boolean } | null;
@@ -81,6 +83,8 @@ export interface WindowState {
   agentStage: Stage | null;
   control: SessionView["control"];
   status: string;
+  revisionStatus: string;
+  banner: { kind: "info" | "error"; message: string; details: readonly string[] } | null;
 }
 
 export function createWindowStore() {
@@ -103,8 +107,10 @@ export function createWindowStore() {
     comparingCurrent: false,
     draftComparison: null,
     libraryFile: null,
-    exportOptions: { preset: "clay", includeMotion: true, allOutfits: false },
+    exportOptions: { preset: "full", includeMotion: true, allOutfits: false },
     exporting: false,
+    savedExport: null,
+    bodyPlanOpen: false,
     outlinerOpen: false,
     inspectorOpen: true,
     inspectorSection: null,
@@ -128,6 +134,8 @@ export function createWindowStore() {
     proposalReviewOwner: null,
     agentStage: null,
     control: "idle",
+    revisionStatus: "",
+    banner: null,
     status: "Starting workshop…",
   };
   const listeners = new Set<() => void>();
@@ -138,10 +146,17 @@ export function createWindowStore() {
       return;
     if (next.project !== state.project) {
       next.libraryFile = null;
+      next.savedExport = null;
       next.libraryOpen = false;
     }
     if (next.stage !== state.stage || next.libraryOpen !== state.libraryOpen)
       next.characterMenuOpen = false;
+    if (
+      next.stage === "refine" &&
+      next.selection !== state.selection &&
+      update.outlinerOpen === undefined
+    )
+      next.outlinerOpen = !next.selection;
     if (next.libraryOpen) next.libraryVisited = true;
     if (next.documentId !== state.documentId) {
       next.studyComparison = null;
@@ -234,7 +249,7 @@ export function createWindowStore() {
     set({
       stage,
       tab: stageTabs[stage][0] ?? "all",
-      outlinerOpen: stage === "refine",
+      outlinerOpen: stage === "refine" && !state.selection,
       inspectorSection: null,
     });
     if (remember && state.documentId && state.inspect?.documentId === state.documentId)

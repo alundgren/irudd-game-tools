@@ -64,6 +64,7 @@ const api: PreloadApi = {
   readLibrary: (id) => invoke(channels.readLibrary, id),
   openGlb: () => invoke(channels.openGlb),
   saveExport: (request) => invoke(channels.saveExport, request),
+  revealExport: (id) => invoke(channels.revealExport, id),
   saveInspection: (request) => invoke(channels.saveInspection, request),
   saveCharacter: (documentId) => invoke(channels.saveCharacter, documentId),
   openCharacter: (donor) => invoke(channels.openCharacter, donor),

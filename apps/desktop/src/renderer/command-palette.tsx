@@ -17,6 +17,7 @@ interface Entry {
   id: string;
   label: string;
   home: string;
+  feature?: boolean;
   shortcut?: string;
   keywords?: readonly string[];
   unavailable?: string;
@@ -107,6 +108,7 @@ export function CommandPalette({
         id: command.id,
         label: cleanHome(command.label),
         home: cleanHome(command.home),
+        ...(command.featureHome ? { feature: true } : {}),
         ...(command.shortcut ? { shortcut: shortcutText(command.shortcut) } : {}),
         ...(command.synonyms ? { keywords: command.synonyms } : {}),
         ...(unavailable ? { unavailable } : {}),
@@ -226,7 +228,7 @@ export function CommandPalette({
                             {entry.yoursOnly && <span data-workshop-lock aria-hidden="true" />}
                             {entry.label}
                           </span>
-                          <small>{entry.home}</small>
+                          {!entry.feature && <small>{entry.home}</small>}
                           {entry.unavailable && <small>{entry.unavailable}</small>}
                         </span>
                         {entry.shortcut && <kbd>{entry.shortcut}</kbd>}

@@ -23,6 +23,7 @@ import {
   type Vec3,
 } from "@irudd/document";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from "@ui-sdk/react/tree";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { useActInput } from "../act-field.js";
@@ -216,7 +217,10 @@ export const partCommands: readonly SelectionCommand[] = [
     exposure: "look",
     chip: "menu",
     unavailable: noSelection,
-    run: (context) => openPart(context, "part-graft"),
+    run: (context) => {
+      openPart(context, "part-build");
+      context.store.set({ inspectorSection: { id: "part-build", item: "graft", focus: true } });
+    },
   }),
   chip({
     id: "part-pin",
@@ -281,7 +285,7 @@ export function PartCommandButton({
   const reason = command.unavailable?.(context);
   return (
     <ActionButton
-      {...(small ? { size: "hud" as const } : {})}
+      {...(small ? { size: "hud" as const, render: <ToolbarButton /> } : {})}
       {...(command.id === "part-remove" ? { tone: "danger" as const } : {})}
       yoursOnly={command.exposure === "person" || !!protectedPart}
       data-protection-active={protectedPart || undefined}
@@ -340,7 +344,11 @@ export function SelectionActions({
   }, [outliner, part, session]);
   if (!part || !available.length) return null;
   return (
-    <div className="core-selection-actions" data-panel-interior>
+    <Toolbar
+      className="core-selection-actions"
+      aria-label={outliner ? "Outliner part controls" : "Selected part controls"}
+      data-panel-interior
+    >
       {!outliner &&
         state.stage === "refine" &&
         quick.map((entry) => (
@@ -356,6 +364,7 @@ export function SelectionActions({
         ))}
       <Menu modal={false} open={open} onOpenChange={onMenuOpenChange ?? setOpen}>
         <MenuTrigger
+          render={<ToolbarButton />}
           aria-label={outliner ? "Outliner branch actions" : "Selected part actions"}
           aria-keyshortcuts={outliner ? undefined : "Shift+F10"}
           className="core-part-menu-trigger"
@@ -385,7 +394,7 @@ export function SelectionActions({
             ))}
         </MenuContent>
       </Menu>
-    </div>
+    </Toolbar>
   );
 }
 
@@ -398,12 +407,26 @@ export function Outliner() {
     expanded: string[];
   }>({ documentId: state.documentId, selection: null, expanded: [] });
   const branches = useMemo(() => {
+    const anatomy = (part: Part) => {
+      if (/\b(body|torso|trunk|pelvis)\b/i.test(part.label)) return 0;
+      if (/\b(head|neck)\b/i.test(part.label)) return 1;
+      if (/\b(arm|hand|shoulder)\b/i.test(part.label)) return 2;
+      if (/\bwing\b/i.test(part.label)) return 3;
+      if (/\b(leg|thigh|foot)\b/i.test(part.label)) return 4;
+      if (/\btail\b/i.test(part.label)) return 5;
+      return 6;
+    };
     const children = new Map<string | null, Part[]>();
     for (const part of state.document?.parts ?? []) {
       const group = children.get(part.parent) ?? [];
       group.push(part);
       children.set(part.parent, group);
     }
+    for (const group of children.values())
+      group.sort(
+        (a, b) =>
+          anatomy(a) - anatomy(b) || a.label.localeCompare(b.label, undefined, { numeric: true }),
+      );
     return children;
   }, [state.document]);
   const parts = state.document?.parts;
@@ -415,11 +438,10 @@ export function Outliner() {
       const parent = ancestor;
       ancestor = parts?.find(({ id }) => id === parent)?.parent;
     }
-    const previous = tree.documentId === state.documentId ? tree.expanded : [];
     setTree({
       documentId: state.documentId,
       selection: state.selection,
-      expanded: [...new Set([...previous, ...ancestors])],
+      expanded: ancestors,
     });
   }
   function openMenu(part: Part, event: Event) {

@@ -77,7 +77,7 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
       rev,
       { timeout: 60_000 },
     );
-    assert.equal(await page.locator("#banner.error:not([hidden])").count(), 0);
+    assert.equal(await page.locator("[data-workshop-banner=error]:not([hidden])").count(), 0);
     return shot(name);
   };
   const click = (name: string) => press(page, name);

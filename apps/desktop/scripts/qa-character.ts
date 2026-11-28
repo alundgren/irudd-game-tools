@@ -469,13 +469,15 @@ try {
           await app?.answerDialogs({ open: file });
           await filesMenu(page);
           await press(page, "Open character");
-          await page.waitForSelector("#banner:not([hidden]) .problems li", { timeout: 20_000 });
-          const banner = (await page.textContent("#banner")) ?? "";
+          await page.waitForSelector("[data-workshop-banner]:not([hidden]) .problems li", {
+            timeout: 20_000,
+          });
+          const banner = (await page.textContent("[data-workshop-banner]")) ?? "";
           assert.match(banner, /nothing was written/);
           assert.match(banner, expected);
           const docs: unknown = await call(page, "documents", {});
           assert.ok(Array.isArray(docs) && docs.length === 0, "no document written");
-          await page.click("#banner button");
+          await page.click("[data-workshop-banner] button");
           return banner.replace(/\s+/g, " ").slice(0, 200);
         },
       );

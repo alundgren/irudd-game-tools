@@ -24,7 +24,7 @@ Open **Irudd Workshop** in your home Applications folder. [Updates and installat
 
 ## Make a character
 
-![Feline Worker in Refine with an agent's amber ear draft and its before-and-after values.](docs/media/desktop-workshop.webp)
+![Gorse Wold in Draft with Quill’s hatched amber wing extension and the request in workshop chat.](docs/media/desktop-workshop.webp)
 
 Start with **Creature**, **Human** or **Figure**, or open **Starters and studies** for an example. Draft shapes the form, Refine edits parts and surfaces, and Test plays its motion. Choose **Export GLB** in Export to inspect the result in the Library. To keep the editable character and its history, choose **Save character**.
 

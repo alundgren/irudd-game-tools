@@ -389,7 +389,7 @@ function windowCall(page: Page, method: string, params: unknown): Promise<unknow
 }
 
 async function revision(page: Page): Promise<number> {
-  const match = /revision (\d+)/.exec((await page.textContent("#status-right")) ?? "");
+  const match = /revision (\d+)/.exec((await page.textContent("[data-workshop-revision]")) ?? "");
   return match ? Number(match[1]) : 0;
 }
 
@@ -397,7 +397,7 @@ async function waitRevision(page: Page, at: number): Promise<void> {
   await page.waitForFunction(
     (n) =>
       new RegExp(`revision ${n}\\b`).test(
-        document.querySelector("#status-right")?.textContent ?? "",
+        document.querySelector("[data-workshop-revision]")?.textContent ?? "",
       ),
     at,
     { timeout: 20_000 },

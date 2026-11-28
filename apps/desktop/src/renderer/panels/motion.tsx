@@ -36,11 +36,24 @@ function useMotion() {
 
 export function MotionTransport() {
   const context = useMotion();
-  const { registry, session, playback, motion } = context;
+  const { state, registry, session, playback, motion } = context;
   const command = registry.read().find(({ id }) => id === "play");
   const preview = playback?.preview;
+  const adult = state.document?.generation?.generator === humanAdultId;
+  const items = [
+    { value: "Rest", label: adult ? "Standing" : "Rest" },
+    ...(preview?.clips.map(({ name }) => ({ value: name, label: name })) ?? []),
+  ];
   return (
-    <div className="shell-moves core-transport" aria-label="Transport">
+    <div className="shell-moves core-transport" role="toolbar" aria-label="Transport">
+      {motion && playback && (
+        <ChoiceField
+          label="Pose or clip"
+          items={items}
+          value={playback.clip}
+          onChange={(value) => motion.changeClip(value)}
+        />
+      )}
       <ActionButton
         tier={1}
         tone="primary"
@@ -67,23 +80,12 @@ export function MotionTransport() {
 
 export function MotionClips() {
   const context = useMotion();
-  const { motion, playback, state, registry, session } = context;
+  const { motion, playback, registry, session } = context;
   const player = registry.read().find(({ id }) => id === "tab-library");
   const preview = playback?.preview;
   if (!motion || !playback?.preview) return null;
-  const adult = state.document?.generation?.generator === humanAdultId;
-  const items = [
-    { value: "Rest", label: adult ? "Standing" : "Rest" },
-    ...playback.preview.clips.map(({ name }) => ({ value: name, label: name })),
-  ];
   return (
     <div className="core-fields">
-      <ChoiceField
-        label="Pose or clip"
-        items={items}
-        value={playback.clip}
-        onChange={(value) => motion.changeClip(value)}
-      />
       <SwitchField
         label="Show joints"
         aria-label="Show joints"

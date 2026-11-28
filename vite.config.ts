@@ -19,8 +19,20 @@ export default defineConfig({
         root: "apps/desktop",
         test: {
           name: "desktop-ui",
+          testNamePattern: /^(?!agent alignment, views and staged fit|an agent can stage transfer)/,
           environment: "jsdom",
           include: ["test/ui/**/*.test.{ts,tsx}"],
+          setupFiles: ["test/ui/setup.ts"],
+          css: { include: [/workshop\.css$/] },
+        },
+      },
+      {
+        root: "apps/desktop",
+        test: {
+          name: "desktop-fitting-ui",
+          testNamePattern: /^(agent alignment, views and staged fit|an agent can stage transfer)/,
+          environment: "jsdom",
+          include: ["test/ui/fitting-room.test.tsx"],
           setupFiles: ["test/ui/setup.ts"],
           css: { include: [/workshop\.css$/] },
         },

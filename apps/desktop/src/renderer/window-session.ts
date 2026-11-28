@@ -168,6 +168,9 @@ export function createWindowSession(
     const selected = state.inspect;
     const editing = state.stage !== "start" && !state.libraryOpen;
     return {
+      ...(state.banner?.kind === "error"
+        ? { error: [state.banner.message, ...state.banner.details].join("\n").slice(0, 2000) }
+        : {}),
       stamp:
         selected?.document && selected.documentId === state.documentId
           ? { documentId: selected.documentId, revision: selected.revision }

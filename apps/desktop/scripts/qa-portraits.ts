@@ -481,7 +481,7 @@ try {
       " seconds.",
   );
 } catch (error) {
-  console.error(await page.locator("#status,#banner,#hfit-note").allTextContents());
+  console.error(await page.locator("#status,[data-workshop-banner],#hfit-note").allTextContents());
   throw error;
 } finally {
   await running.close().catch(() => undefined);

@@ -64,6 +64,7 @@ export interface LibraryEntry {
   readonly id: string;
   readonly name: string;
   readonly origin: "export" | "opened";
+  readonly path?: string;
   readonly byteLength: number;
   readonly modifiedAt: number;
 }
@@ -227,6 +228,7 @@ export interface DesktopApi extends SessionApi {
   readLibrary(id: string): Promise<LibraryFile | null>;
   openGlb(): Promise<LibraryFile | null>;
   saveExport(request: ExportRequest): Promise<LibraryEntry>;
+  revealExport(id: string): Promise<void>;
   saveInspection(request: InspectionSave): Promise<string>;
   saveCharacter(documentId: string): Promise<CharacterFileOutcome>;
   openCharacter(donor?: boolean): Promise<CharacterFileOutcome>;
@@ -280,6 +282,7 @@ export const channels = {
   readLibrary: "workshop:read-library",
   openGlb: "workshop:open-glb",
   saveExport: "workshop:save-export",
+  revealExport: "workshop:reveal-export",
   saveInspection: "workshop:save-inspection",
   saveCharacter: "workshop:save-character",
   openCharacter: "workshop:open-character",

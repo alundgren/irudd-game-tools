@@ -103,12 +103,13 @@ async function exportAt(page: Page, preset: string): Promise<string> {
   await page.waitForFunction(
     () =>
       /Exported|Export failed/.test(document.querySelector("#status")?.textContent ?? "") ||
-      !!document.querySelector("#banner.error:not([hidden])"),
+      !!document.querySelector("[data-workshop-banner=error]:not([hidden])"),
     undefined,
     { timeout: 180_000 },
   );
-  const banner = await page.locator("#banner.error:not([hidden])").count();
-  if (banner) throw new Error((await page.textContent("#banner")) ?? "Export failed.");
+  const banner = await page.locator("[data-workshop-banner=error]:not([hidden])").count();
+  if (banner)
+    throw new Error((await page.textContent("[data-workshop-banner]")) ?? "Export failed.");
   const added = readdirSync(exportsDir).filter((f) => !before.has(f));
   assert.equal(added.length, 1, `one new ${preset} export`);
   return join(exportsDir, added[0] ?? "");
@@ -176,7 +177,11 @@ try {
     await tab(page, "Refine");
     await partItems(page).first().waitFor({ state: "attached" });
     assert.equal(await partItems(page).count(), 52, "52 editable body regions");
-    assert.equal(await page.locator("#banner.error:not([hidden])").count(), 0, "no error banner");
+    assert.equal(
+      await page.locator("[data-workshop-banner=error]:not([hidden])").count(),
+      0,
+      "no error banner",
+    );
   });
   await step("pair an agent and connect it", async () => {
     await press(page, "Workshop presence and access");

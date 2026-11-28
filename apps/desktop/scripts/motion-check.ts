@@ -67,7 +67,7 @@ export async function verifyMotion(
     await action();
     await page.waitForFunction(
       (n) =>
-        !!document.querySelector("#banner.error:not([hidden])") ||
+        !!document.querySelector("[data-workshop-banner=error]:not([hidden])") ||
         (new RegExp("revision " + n + "\\b").test(
           document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
         ) &&
@@ -76,9 +76,9 @@ export async function verifyMotion(
       { timeout: 90000 },
     );
     assert.equal(
-      await page.locator("#banner.error:not([hidden])").count(),
+      await page.locator("[data-workshop-banner=error]:not([hidden])").count(),
       0,
-      await page.locator("#banner").innerText(),
+      await page.locator("[data-workshop-banner]").innerText(),
     );
   }
   async function start(match: string) {
@@ -170,6 +170,7 @@ export async function verifyMotion(
   await clip("Idle");
   await play();
   await pause();
+  await section(page, "Clips and playback");
   await page.getByRole("switch", { name: "Show joints" }).click();
   await page.getByRole("switch", { name: "Show joints" }).click();
   await shot("46-joints");

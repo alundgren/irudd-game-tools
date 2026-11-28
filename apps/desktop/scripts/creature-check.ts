@@ -30,9 +30,9 @@ export async function verifyCreatures(
   async function ready() {
     await page.waitForFunction(() => !document.querySelector("#viewport")?.hasAttribute("inert"));
     assert.equal(
-      await page.locator("#banner.error:not([hidden])").count(),
+      await page.locator("[data-workshop-banner=error]:not([hidden])").count(),
       0,
-      await page.locator("#banner").innerText(),
+      await page.locator("[data-workshop-banner]").innerText(),
     );
   }
   async function fresh(action: () => Promise<unknown>) {
@@ -149,7 +149,7 @@ export async function verifyCreatures(
     .getByRole("button", { name: "Draw variation", exact: true })
     .click();
   await tab(page, "Body plan");
-  await section(page, "Shuffle");
+  await click("Shuffle options");
   await choose(page, "Shuffle scope", "Head");
   await compare("22-shuffle-head", () => edit(() => click("Shuffle region")));
   for (const scope of ["Equipment", "Worn layers"]) {
