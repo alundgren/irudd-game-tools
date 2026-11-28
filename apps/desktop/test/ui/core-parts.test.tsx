@@ -87,8 +87,13 @@ test("the agent Add part control attaches at the viewport's default contact", as
     core.store.switchStage("refine");
     core.store.set({ selection: parent.id });
     core.render(<PartBuild />);
-    await core.drive("New part shape", "setValue", ["sweep"]);
-    await core.drive("Add part", "press", undefined, 1);
+    await core.driveAct(
+      [
+        { ref: "New part shape", action: "setValue", args: ["sweep"] },
+        { ref: "Add part", action: "press" },
+      ],
+      1,
+    );
     expect(detailAtViewCentre).toHaveBeenCalledOnce();
     expect(detailAtViewCentre).toHaveBeenCalledWith(parent, "sweep");
   } finally {
