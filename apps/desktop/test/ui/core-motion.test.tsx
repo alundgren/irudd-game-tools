@@ -7,6 +7,8 @@ import {
   type PoseChoice,
 } from "@irudd/character";
 import { humanAdultGenerator, postureStyleNames, seededHumanAdult } from "@irudd/character/human";
+import { Bone, PerspectiveCamera, SkeletonHelper } from "three";
+import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { cameraPresets, type CameraAngle, type DisplayMode } from "../../src/renderer/viewport.js";
 import { PartCommandButton } from "../../src/renderer/panels/core-parts.js";
 import {
@@ -30,6 +32,43 @@ import {
   viewportFixture,
   coreFixture,
 } from "./core-fixture.js";
+
+test("visibility detaches the gizmo and only an explicit joint choice can restore it", () => {
+  const viewport = viewportFixture();
+  const root = new Bone();
+  const child = new Bone();
+  root.add(child);
+  const gizmo = new TransformControls(new PerspectiveCamera(), document.createElement("canvas"));
+  const guides = new SkeletonHelper(root);
+  Object.assign(viewport, {
+    joints: guides,
+    gizmo,
+    request: vi.fn(),
+    motion: { playing: false, rig: { bindings: new Map([["child", { bone: child }]]) } },
+  });
+  try {
+    viewport.showJoints(true);
+    expect(gizmo.object).toBeUndefined();
+    viewport.poseJoint("child", "rotate");
+    expect(gizmo.object).toBe(child);
+    viewport.showJoints(false);
+    expect(guides.visible).toBe(false);
+    expect(gizmo.object).toBeUndefined();
+    viewport.showJoints(true);
+    expect(gizmo.object).toBe(child);
+    assert.ok(viewport.motion);
+    viewport.motion.playing = true;
+    viewport.showJoints(true);
+    expect(guides.visible).toBe(false);
+    expect(gizmo.object).toBeUndefined();
+    viewport.motion.playing = false;
+    viewport.showJoints(true);
+    expect(gizmo.object).toBe(child);
+  } finally {
+    gizmo.dispose();
+    guides.dispose();
+  }
+});
 
 test("segmented arms commit carry and sleeve changes through named controls", async () => {
   const doc = character("jointed-conductor");
@@ -253,7 +292,9 @@ test("Test transport operates through the session without committing a person ed
       </>,
     );
     await core.drive("Pose or clip", "setValue", ["Walk"]);
-    await core.drive("Show joints", "setChecked", [false]);
+    expect(core.editor.motion.get().joint).toBe("");
+    expect(core.editor.motion.get().bones).toBe(false);
+    await core.drive("Show joints", "setChecked", [true]);
     await core.drive("Play motion", "press");
     expect(preview.playing).toBe(true);
     expect(frameMotion).toHaveBeenCalledOnce();

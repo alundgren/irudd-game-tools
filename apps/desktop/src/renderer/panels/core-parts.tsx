@@ -699,9 +699,16 @@ function NudgeFields({ part }: { part: Part }) {
 }
 
 export function PartBuild() {
-  const { editor, state, session } = useWorkshopWindow();
-  const { ops } = useCoreEdit();
+  const { editor, state, session, store } = useWorkshopWindow();
+  const { ops, report } = useCoreEdit();
   const [shape, setShape, draft] = useActInput<(typeof detailShapes)[number]>(session, "ellipsoid");
+  const viewport = editor?.viewport;
+  useEffect(
+    () => () => {
+      viewport?.cancelDetailPlacement();
+    },
+    [viewport, state.stage, shape],
+  );
   return (
     <div className="core-fields">
       <ChoiceField
@@ -716,18 +723,38 @@ export function PartBuild() {
         tone="primary"
         size="compact"
         disabled={!state.document}
+        aria-description="Place the shape on the selected part. Keyboard and agent activation attach it at the selected surface nearest the view centre."
         onClick={(event) => {
-          let id: string;
-          void ops(
-            event.nativeEvent,
-            `Add ${shape}`,
-            () => {
-              const part = addDetail(selection(state), shape);
-              id = part.id;
-              return [{ op: "part.add", part }];
-            },
-            () => editor?.selectPart(id),
-          );
+          const parent = selection(store.read());
+          const source = event.nativeEvent;
+          const attach = (part: Part, input: Event) =>
+            void ops(
+              input,
+              `Add ${shape}`,
+              () => [{ op: "part.add", part }],
+              () => editor?.selectPart(part.id),
+            );
+          try {
+            if (parent && viewport && source.detail > 0 && session.isTrusted(source)) {
+              viewport.cancelDetailPlacement();
+              const name = parent.label.charAt(0).toUpperCase() + parent.label.slice(1);
+              const status = `Click on ${name} to place the ${shape}`;
+              const previous = store.read().status;
+              viewport.beginDetailPlacement(parent, shape, attach, () => {
+                if (store.read().status === status) store.set({ status: previous });
+              });
+              store.set({ status });
+            } else {
+              attach(
+                parent && viewport
+                  ? viewport.detailAtViewCentre(parent, shape)
+                  : addDetail(parent, shape),
+                source,
+              );
+            }
+          } catch (error) {
+            report(error);
+          }
         }}
       >
         Add part

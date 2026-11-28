@@ -1,16 +1,10 @@
 "use client";
 
 import { generatedCreature } from "@irudd/character/creature";
-import {
-  useLayoutEffect,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-  type KeyboardEvent,
-} from "react";
+import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
 import { createParts } from "@ui-sdk/react/primitive";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@ui-sdk/react/tooltip";
 import { markLocation } from "@irudd/character";
 import type { SessionView } from "@irudd/workshop/wire";
 import type { DesktopApi } from "../shared/api.js";
@@ -31,6 +25,7 @@ import { fillSteering } from "./workshop-commands.js";
 import { runCommand, type CommandContext, type CommandRegistry } from "./commands.js";
 import type { WindowSession } from "./window-session.js";
 import { observeViewportArea } from "./viewport-layout.js";
+import { JointHud, useViewportMotion } from "./joint-hud.js";
 import "./workshop-viewport.css";
 
 const { Root: ViewportRoot } = createParts(viewportPrimitive, { root: "div" });
@@ -38,6 +33,7 @@ type Pin = SessionView["pins"][number];
 type Runtime = CommandContext & { registry: CommandRegistry; session: WindowSession };
 
 const shadingNames = { studio: "Colour", clay: "Clay", silhouette: "Silhouette" };
+const cameraHelp = "Drag to orbit · Shift + drag to pan · Scroll to zoom";
 const viewPaths = {
   studio: "M6 14a4 4 0 1 1 4-7 4 4 0 0 1 5 0 4 4 0 1 1 3 7 4 4 0 1 1-12 0Z",
   clay: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm0 0v16",
@@ -84,12 +80,12 @@ export function WorkshopViewport({
   const host = useRef<HTMLDivElement>(null);
   const anchors = useRef<HTMLDivElement>(null);
   const availableArea = useRef<ViewportArea | undefined>(undefined);
-  const shading = useRef<DisplayMode | null>(null);
   const showing = state.stage !== "start" && !state.libraryOpen;
   const pending = state.inspect?.proposals.find(({ status }) => status === "draft");
   const part = state.document?.parts.find(({ id }) => state.selection === id);
   const pins = state.viewportPins;
   const viewport = editor?.viewport;
+  const playback = useViewportMotion(state.stage === "test" ? editor : undefined);
   const cue = state.agentCue;
   const author = state.selectionAuthor;
   const agentSelected = author?.kind === "agent";
@@ -212,29 +208,6 @@ export function WorkshopViewport({
     };
   }, [viewport, showing, part?.id, pins, cue]);
 
-  function restoreShading() {
-    if (shading.current) viewport?.setDisplay(shading.current);
-    shading.current = null;
-  }
-
-  function peek(event: KeyboardEvent) {
-    if (
-      !viewport ||
-      !session.isTrusted(event.nativeEvent) ||
-      event.repeat ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.altKey
-    )
-      return;
-    const key = event.key.toLowerCase();
-    if (key === "v" && event.shiftKey) {
-      event.preventDefault();
-      shading.current = viewport.sessionCamera().shading;
-      viewport.setDisplay("silhouette");
-    }
-  }
-
   return (
     <>
       <ViewportRoot
@@ -249,19 +222,6 @@ export function WorkshopViewport({
         onPointerDown={(event) => {
           if (session.isTrusted(event.nativeEvent) && event.target instanceof HTMLCanvasElement)
             host.current?.focus({ preventScroll: true });
-        }}
-        onKeyDown={peek}
-        onKeyUp={({ key, nativeEvent }) => {
-          if (!session.isTrusted(nativeEvent)) return;
-          if (key.toLowerCase() === "v") restoreShading();
-        }}
-        onBlur={(event) => {
-          if (
-            !session.isTrusted(event.nativeEvent) ||
-            event.currentTarget.contains(event.relatedTarget)
-          )
-            return;
-          restoreShading();
         }}
       />
       {showing &&
@@ -320,6 +280,7 @@ export function WorkshopViewport({
               </>
             }
           >
+            <p className="viewport-camera-help">{cameraHelp}</p>
             {cameraPresets.map(({ angle, label, key }) =>
               commandButton(
                 `camera-${angle}`,
@@ -345,6 +306,34 @@ export function WorkshopViewport({
                 Focus <kbd>F</kbd>
               </>,
             )}
+          {state.stage === "test" && playback?.preview && (
+            <ActionButton
+              size="hud"
+              className="viewport-hud-button"
+              aria-label="Joints (J)"
+              aria-keyshortcuts="J"
+              aria-pressed={playback.bones && !playback.preview.playing}
+              disabled={playback.preview.playing}
+              onClick={(event) => {
+                const command = runtime.registry.read().find(({ id }) => id === "show-joints");
+                if (command)
+                  void runCommand(command, runtime, session, { event: event.nativeEvent });
+              }}
+            >
+              Joints <kbd>J</kbd>
+            </ActionButton>
+          )}
+          <Tooltip>
+            <TooltipTrigger
+              className="shell-menu-trigger viewport-hud-button"
+              aria-label="Camera help"
+            >
+              ?
+            </TooltipTrigger>
+            <TooltipContent className="viewport-camera-tooltip" side="bottom">
+              {cameraHelp}
+            </TooltipContent>
+          </Tooltip>
           {toolbar}
         </div>
       </div>
@@ -353,7 +342,8 @@ export function WorkshopViewport({
           {pins.map((pin, index) => (
             <PinMarker key={pin.id} pin={pin} number={index + 1} runtime={runtime} />
           ))}
-          {part && (
+          {editor && state.stage === "test" && <JointHud editor={editor} area={availableArea} />}
+          {part && !(playback?.bones && !playback.preview?.playing && playback.joint) && (
             <div
               className="viewport-part-chip"
               data-part-chip={part.id}

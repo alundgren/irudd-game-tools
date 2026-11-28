@@ -90,6 +90,17 @@ Rules:
 | | Body plan handle hint "Turn the view to see the body from its side": while handles face the camera edge-on | Comparison window for the measured torso and its rigged reference (a separate window) |
 | | Toasts: export done, takeover, errors | Brand menu: updates, version, settings, access |
 
+In Test the Joints (J) HUD control starts off. Turn it on to follow the rig and
+preview joints by moving across the character or the joint list. Pick a joint to
+show its name, pivot, affected surface and bone-sized rotation rings. The joint
+chip opens the full list and steps to a parent or child with ▲ and ▼ or `[` and
+`]`. Playback hides the posing overlays and pause brings back the previous
+selection. The Camera menu and the HUD's `?` show how to orbit, pan and zoom.
+
+In Refine, Add part previews the chosen shape on the selected surface. Click to
+attach it at the cursor or press Escape to cancel. With the keyboard or an agent,
+Add part attaches at the selected surface point nearest the view centre.
+
 ## 5. Inspector tabs by stage
 
 The inspector header always names what you are editing. A cyan "Your selection" label shows the selection; with nothing selected, it shows the character. The tab set changes with the stage. Selecting a part switches to the tab that owns it. An **All** entry at the end of each tab list shows every section for the selection in one scroll, so no capability depends on the stage.

@@ -35,6 +35,7 @@ import { VisibleDraftChanges, NameEdit } from "./draft-fields.js";
 import { CommandPalette } from "./command-palette.js";
 import { runCommand, type CommandRegistry } from "./commands.js";
 import type { Editor } from "./editor.js";
+import type { DisplayMode } from "./viewport.js";
 import { ShellMenu } from "./shell-menu.js";
 import { WorkshopViewport } from "./workshop-viewport.js";
 import { useWorkshopWindow, WorkshopPanelContext } from "./workshop-context.js";
@@ -224,6 +225,21 @@ export function WorkshopWindow({
   }, [paletteOpen]);
 
   useEffect(() => {
+    let viewportHovered = false;
+    let shading: { viewport: Editor["viewport"]; mode: DisplayMode } | undefined;
+    function restoreShading() {
+      shading?.viewport.setDisplay(shading.mode);
+      shading = undefined;
+    }
+    const overViewport = (target: EventTarget | null) =>
+      target instanceof Element &&
+      !!target.closest("#viewport, .shell-view-controls, .viewport-joint-chip");
+    const pointerover = (event: PointerEvent) => {
+      viewportHovered = overViewport(event.target);
+    };
+    const pointerout = (event: PointerEvent) => {
+      viewportHovered = overViewport(event.relatedTarget);
+    };
     function keydown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || !session.isTrusted(event)) return;
       const state = store.read();
@@ -279,6 +295,10 @@ export function WorkshopWindow({
         return;
       }
       if (event.key === "Escape") {
+        if (currentEditor?.viewport.cancelDetailPlacement()) {
+          event.preventDefault();
+          return;
+        }
         if (
           paletteRef.current ||
           state.session?.pendingConfirm ||
@@ -305,8 +325,40 @@ export function WorkshopWindow({
       if (paletteRef.current || state.session?.pendingConfirm) return;
       const viewportFocused =
         target instanceof HTMLElement && target.closest("[data-shell-keymap='viewport']");
-      if (active && viewportFocused && key === "?" && !mod && !event.altKey) {
+      const viewportKeys = active && (viewportFocused || viewportHovered);
+      if (
+        viewportKeys &&
+        key === "v" &&
+        event.shiftKey &&
+        !mod &&
+        !event.altKey &&
+        currentEditor &&
+        state.stage !== "start" &&
+        !state.libraryOpen
+      ) {
+        event.preventDefault();
+        if (!event.repeat && !shading) {
+          const viewport = currentEditor.viewport;
+          shading = { viewport, mode: viewport.sessionCamera().shading };
+          viewport.setDisplay("silhouette");
+        }
+        return;
+      }
+      if (viewportKeys && key === "?" && !mod && !event.altKey) {
         setPaletteOpen(true);
+        return;
+      }
+      if (
+        viewportKeys &&
+        state.stage === "test" &&
+        !state.libraryOpen &&
+        !mod &&
+        !event.altKey &&
+        (key === "[" || key === "]") &&
+        currentEditor?.viewport.jointsVisible()
+      ) {
+        event.preventDefault();
+        currentEditor.motion.stepJoint(key === "[" ? "parent" : "child");
         return;
       }
       const chord = `${mod ? "mod+" : ""}${event.altKey ? "alt+" : ""}${event.shiftKey ? "shift+" : ""}${key === " " ? "space" : key}`;
@@ -316,7 +368,7 @@ export function WorkshopWindow({
           ({ shortcut, shortcutStage, viewportShortcut, group }) =>
             shortcut?.toLowerCase() === chord &&
             (!shortcutStage || (!state.libraryOpen && state.stage === shortcutStage)) &&
-            (!viewportShortcut || (active && viewportFocused)) &&
+            (!viewportShortcut || viewportKeys) &&
             (group !== "selection" ||
               (active && !!state.selection && !state.libraryOpen && state.stage !== "start")),
         );
@@ -334,14 +386,25 @@ export function WorkshopWindow({
     }
     function keyup(event: KeyboardEvent) {
       if (event.isTrusted && event.key.toLowerCase() === "b") stopComparison();
+      if (session.isTrusted(event) && event.key.toLowerCase() === "v") restoreShading();
     }
     document.addEventListener("keydown", keydown);
     document.addEventListener("keyup", keyup);
-    window.addEventListener("blur", stopComparison);
+    document.addEventListener("pointerover", pointerover);
+    document.addEventListener("pointerout", pointerout);
+    function blur() {
+      viewportHovered = false;
+      restoreShading();
+      stopComparison();
+    }
+    window.addEventListener("blur", blur);
     return () => {
+      restoreShading();
       document.removeEventListener("keydown", keydown);
       document.removeEventListener("keyup", keyup);
-      window.removeEventListener("blur", stopComparison);
+      document.removeEventListener("pointerover", pointerover);
+      document.removeEventListener("pointerout", pointerout);
+      window.removeEventListener("blur", blur);
     };
   }, [offerStage, registry, session, store]);
 

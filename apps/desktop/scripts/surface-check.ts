@@ -92,7 +92,7 @@ export async function verifySurface(
   async function add(shape: string) {
     await expand("Build parts");
     await choose(page, "New part shape", shape);
-    await edit(() => click("Add part"));
+    await edit(() => get("Add part").press("Enter"));
     return selected();
   }
   async function selected() {

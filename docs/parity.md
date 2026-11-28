@@ -340,6 +340,16 @@ agent was doing?” and “How did this compare with your usual workflow?”
 
 ### First run
 
+- In Test, turn on Joints (J) and select a joint from the chip or the character.
+  Check its affected surface, pivot, label and rotation rings. Move over a
+  different joint to preview it and press `[` or `]` to change the selection.
+  Play Fly and check that the overlays disappear. Pause and check that the same
+  joint returns. With a stage button focused and the pointer over the viewport,
+  press J to hide the guides and their handle.
+- In Refine, select Body and click Add part. Move across Body to see the shape
+  follow its surface, then cancel with Escape. Repeat and click to commit.
+  Activate the button with Enter to place the shape nearest the view centre.
+
 Launch a packaged app with fresh app state for someone who has never used the
 workshop. Give only this task sentence. “Make a winged creature, give it longer
 wings, watch it fly and export a GLB.” Watch quietly and record any hesitation

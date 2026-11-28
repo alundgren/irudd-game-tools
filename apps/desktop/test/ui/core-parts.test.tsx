@@ -1,5 +1,6 @@
 import { figureEyes, figureHand, figureGroom, figurePiece, outfitWear } from "@irudd/document";
-import { addDetail } from "@irudd/character";
+import { addDetail, buildCharacter, clayMaterials } from "@irudd/character";
+import { Mesh, PerspectiveCamera, Raycaster, Triangle, Vector3, type Object3D } from "three";
 import { creatureGenerator, randomCreature } from "@irudd/character/creature";
 import {
   Outliner,
@@ -16,9 +17,74 @@ import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { expect, test } from "vite-plus/test";
 import { character, generatedCharacter, viewportFixture, coreFixture } from "./core-fixture.js";
 
+function isMesh(object: Object3D | undefined): object is Mesh {
+  return object instanceof Mesh;
+}
+
+test("the default detail origin lies on the rendered parent surface", () => {
+  const parent = { ...addDetail(undefined, "ellipsoid"), position: [0, 0, 0] as const };
+  const doc = { ...character("figure-42"), parts: [parent], features: {} };
+  const built = buildCharacter(doc, { materials: clayMaterials() });
+  const host = built.parts.get(parent.id);
+  assert.ok(host && isMesh(host.object));
+  const camera = new PerspectiveCamera(48, 1, 0.01, 10);
+  camera.position.set(0, 0, 2);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld(true);
+  const canvas = document.createElement("canvas");
+  canvas.getBoundingClientRect = () => new DOMRect(0, 0, 400, 400);
+  built.group.updateMatrixWorld(true);
+  const viewport = viewportFixture();
+  Object.assign(viewport, { built, camera, renderer: { domElement: canvas } });
+  try {
+    const hit = new Raycaster(camera.position, new Vector3(0, 0, -1)).intersectObject(
+      host.object,
+      false,
+    )[0];
+    assert.ok(hit?.face);
+    const detail = viewport.detailAtViewCentre(parent, "ellipsoid");
+    expect(
+      host.mount.localToWorld(new Vector3(...detail.position)).distanceTo(hit.point),
+    ).toBeLessThan(1e-6);
+    expect(detail.parent).toBe(parent.id);
+    expect(detail.size[1]).toBeCloseTo(0.24 * Math.max(...parent.size));
+    camera.lookAt(0.8, 0, 0);
+    camera.updateMatrixWorld(true);
+    const edge = viewport.detailAtViewCentre(parent, "ellipsoid");
+    const point = host.mount.localToWorld(new Vector3(...edge.position));
+    const triangles = host.object.geometry.index;
+    assert.ok(triangles);
+    const triangle = new Triangle();
+    const closest = new Vector3();
+    let distance = Infinity;
+    for (let i = 0; i < triangles.count; i += 3) {
+      host.object
+        .getVertexPosition(triangles.getX(i), triangle.a)
+        .applyMatrix4(host.object.matrixWorld);
+      host.object
+        .getVertexPosition(triangles.getX(i + 1), triangle.b)
+        .applyMatrix4(host.object.matrixWorld);
+      host.object
+        .getVertexPosition(triangles.getX(i + 2), triangle.c)
+        .applyMatrix4(host.object.matrixWorld);
+      distance = Math.min(distance, triangle.closestPointToPoint(point, closest).distanceTo(point));
+    }
+    expect(distance).toBeLessThan(1e-6);
+  } finally {
+    built.dispose();
+  }
+});
+
 test("Part controls and the Tree route selection and edits through the session", async () => {
   const doc = character("arched-glider");
-  const core = await coreFixture(doc);
+  const viewport = viewportFixture();
+  Object.assign(viewport, {
+    detailAtViewCentre: (
+      part: Parameters<typeof addDetail>[0],
+      shape: Parameters<typeof addDetail>[1],
+    ) => addDetail(part, shape),
+  });
+  const core = await coreFixture(doc, viewport);
   try {
     const part = doc.parts.find(({ parent }) => parent !== null);
     assert.ok(part);

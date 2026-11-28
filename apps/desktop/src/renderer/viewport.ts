@@ -1,11 +1,17 @@
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { TransformControls } from "three/addons/controls/TransformControls.js";
+import {
+  TransformControls,
+  TransformControlsGizmo,
+} from "three/addons/controls/TransformControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import type { DesktopApi } from "../shared/api.js";
 import { captureViewportFrame, watchViewportObstructions } from "./viewport-capture.js";
 import {
   buildCharacter,
+  addDetail,
+  type DetailShape,
+  type DetailAttachment,
   clayMaterials,
   graftComponent,
   previewPull,
@@ -33,6 +39,8 @@ import { currentCreature, creatureEdits } from "@irudd/character/creature";
 import type { HumanBody } from "@irudd/character/human";
 import { buildDraftGhost, draftLayer } from "./viewport-ghost.js";
 import { ViewportOutline } from "./viewport-outline.js";
+import { JointHighlight } from "./viewport-joints.js";
+import { nearestPartContact } from "./placement-surface.js";
 import {
   applyOperations,
   decodeOperations,
@@ -213,6 +221,17 @@ export class EditorViewport {
   private registry: Registry | undefined;
   private selected: string | null = null;
   private tool: Tool = "select";
+  private placement:
+    | {
+        parent: Part;
+        part: Part;
+        span: number;
+        ghost: BuiltCharacter;
+        commit: (part: Part, event: PointerEvent) => void;
+        finish: () => void;
+        pointer?: readonly [number, number];
+      }
+    | undefined;
   private pending: number | null = null;
   private dragStart:
     | { position: T.Vector3; quaternion: T.Quaternion; scale: T.Vector3; part: string }
@@ -286,6 +305,22 @@ export class EditorViewport {
 
     this.gizmo = new TransformControls(this.camera, canvas);
     this.gizmo.setSize(0.9);
+    const gizmo = this.gizmo
+      .getHelper()
+      .children.find((node) => node instanceof TransformControlsGizmo);
+    for (const ring of gizmo?.gizmo.rotate.children ?? []) {
+      if (!(ring instanceof T.Mesh) || !(ring.geometry instanceof T.TorusGeometry)) continue;
+      const position = ring.geometry.getAttribute("position");
+      const normal = ring.geometry.getAttribute("normal");
+      const point = new T.Vector3(),
+        direction = new T.Vector3();
+      for (let i = 0; i < position.count; i++) {
+        point
+          .fromBufferAttribute(position, i)
+          .addScaledVector(direction.fromBufferAttribute(normal, i), -0.0025);
+        position.setXYZ(i, point.x, point.y, point.z);
+      }
+    }
     this.gizmo.addEventListener("change", () => this.request());
     this.gizmo.addEventListener("objectChange", () => {
       this.localCorners.clear();
@@ -323,14 +358,49 @@ export class EditorViewport {
 
     let pressed: [number, number] | undefined;
     canvas.addEventListener("pointerdown", (e) => {
-      pressed = [e.clientX, e.clientY];
+      pressed =
+        e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey
+          ? [e.clientX, e.clientY]
+          : undefined;
+    });
+    canvas.addEventListener("pointermove", (event) => {
+      if (this.placement) {
+        if (event.buttons) delete this.placement.pointer;
+        else this.placement.pointer = [event.clientX, event.clientY];
+        this.request();
+      }
+      if (this.jointsVisible() && !this.pickingSurface) {
+        this.jointPointer =
+          event.buttons || this.gizmo.axis ? undefined : [event.clientX, event.clientY];
+        this.jointHoverPending = true;
+        this.request();
+      }
+    });
+    canvas.addEventListener("pointerleave", () => {
+      if (this.placement) {
+        delete this.placement.pointer;
+        this.request();
+      }
+      this.jointHoverPending = false;
+      this.previewJoint();
     });
     canvas.addEventListener("pointerup", (e) => {
       const start = pressed;
       pressed = undefined;
       if (!start || e.defaultPrevented || this.gizmo.dragging) return;
       if (Math.hypot(e.clientX - start[0], e.clientY - start[1]) > 4) return;
+      if (this.placement) {
+        const { parent, part, span, commit } = this.placement;
+        const hit = this.surfaceHit(e.clientX, e.clientY);
+        if (hit?.id !== parent.id || !e.isTrusted) return;
+        const contact = this.detailContact(parent.id, hit.world, hit.normal, span);
+        const placed = this.placeDetail(part, contact);
+        this.cancelDetailPlacement();
+        commit(placed, e);
+        return;
+      }
       if (this.motion) {
+        if (this.motion.playing) return;
         if (this.pickingSurface && this.posing) {
           const rect = canvas.getBoundingClientRect();
           const ray = new T.Raycaster();
@@ -345,7 +415,10 @@ export class EditorViewport {
           this.attachGizmo();
           this.onPoseChange?.();
           this.request();
-        } else if (this.joints?.visible && !this.gizmo.axis) this.pickJoint(e.clientX, e.clientY);
+        } else if (this.jointsVisible() && !this.gizmo.axis) {
+          const key = this.jointAt(e.clientX, e.clientY);
+          if (key) this.onJointPick?.(key);
+        }
         return;
       }
       this.events.onPick(this.pick(e.clientX, e.clientY));
@@ -404,6 +477,11 @@ export class EditorViewport {
 
   motion: MotionPreview | undefined;
   private joints: T.SkeletonHelper | undefined;
+  private jointsEnabled = false;
+  private jointHighlight: JointHighlight | undefined;
+  private hoveredJoint: string | undefined;
+  private jointPointer: readonly [number, number] | undefined;
+  private jointHoverPending = false;
   private lastFrame = 0;
   onMotionFrame: ((time: number) => void) | undefined;
 
@@ -441,6 +519,7 @@ export class EditorViewport {
 
   poseJoint(key: string, mode: "rotate" | "translate", session?: PoseSession) {
     this.pickedBone = this.motion?.rig.bindings.get(key)?.bone;
+    this.hoveredJoint = undefined;
     this.jointMode = mode;
     if (session !== this.posing) {
       this.posing?.target.removeFromParent();
@@ -451,13 +530,14 @@ export class EditorViewport {
     this.request();
   }
 
-  private pickJoint(x: number, y: number) {
+  private jointAt(x: number, y: number) {
     const rect = this.renderer.domElement.getBoundingClientRect();
     let distance = 12;
     let key: string | undefined;
     const at = new T.Vector3();
     for (const [id, b] of this.motion?.rig.bindings ?? []) {
       b.bone.getWorldPosition(at).project(this.camera);
+      if (at.z < -1 || at.z > 1) continue;
       const d = Math.hypot(
         rect.left + ((1 + at.x) * rect.width) / 2 - x,
         rect.top + ((1 - at.y) * rect.height) / 2 - y,
@@ -467,16 +547,101 @@ export class EditorViewport {
         distance = d;
       }
     }
-    if (key) this.onJointPick?.(key);
+    return key ?? this.jointHighlight?.pick(this.pointerRay(x, y));
   }
 
   showJoints(visible: boolean) {
+    this.jointsEnabled = visible;
+    this.syncJointGuides();
+    this.attachGizmo();
+    this.request();
+  }
+
+  jointsVisible() {
+    return !!this.motion && this.jointsEnabled && !this.motion.playing;
+  }
+
+  previewJoint(key?: string) {
+    if (this.hoveredJoint === key) return;
+    this.hoveredJoint = key;
+    this.request();
+  }
+
+  jointAnchors() {
+    if (!this.jointsVisible()) return {};
+    const hovered = this.hoveredJoint && this.motion?.rig.bindings.get(this.hoveredJoint)?.bone;
+    const anchor = (bone: T.Bone | undefined) => {
+      if (!bone) return;
+      const position = bone.getWorldPosition(new T.Vector3()).toArray();
+      return this.project(position);
+    };
+    return {
+      selected: anchor(this.pickedBone),
+      hovered: hovered ? anchor(hovered) : undefined,
+      key: this.hoveredJoint,
+    };
+  }
+
+  private syncJointGuides() {
+    const visible = this.jointsVisible();
     if (visible && this.motion && !this.joints) {
       this.joints = new T.SkeletonHelper(this.motion.rig.actor);
+      if (this.joints.material instanceof T.Material) {
+        this.joints.material.depthTest = false;
+        this.joints.material.depthWrite = false;
+      }
+      this.joints.renderOrder = 1;
+      this.jointHighlight = new JointHighlight(this.motion.rig);
       this.scene.add(this.joints);
     }
-    if (this.joints) this.joints.visible = visible;
-    this.request();
+    if (!this.joints || this.joints.visible === visible) return;
+    this.joints.visible = visible;
+    if (!visible) {
+      this.hoveredJoint = undefined;
+      this.jointHoverPending = false;
+      this.jointHighlight?.restore();
+    }
+    this.attachGizmo();
+  }
+
+  private drawJointGuides() {
+    if (!this.joints?.visible || !this.motion) return;
+    if (this.jointHoverPending) {
+      this.jointHoverPending = false;
+      this.hoveredJoint = this.jointPointer ? this.jointAt(...this.jointPointer) : undefined;
+    }
+    const hovered = this.hoveredJoint
+      ? this.motion.rig.bindings.get(this.hoveredJoint)?.bone
+      : undefined;
+    const active = hovered ?? this.pickedBone;
+    this.jointHighlight?.show(active);
+    const color = this.joints.geometry.getAttribute("color");
+    let index = 0;
+    for (const bone of this.joints.bones) {
+      if (!(bone.parent instanceof T.Bone)) continue;
+      const bright = active && (bone === active || bone.parent === active);
+      const level = bright ? 0.75 : active ? 0.15 : 0.47;
+      color.setXYZ(index++, level * 0.6, level, level * 0.84);
+      color.setXYZ(index++, level * 0.6, level, level * 0.84);
+    }
+    color.needsUpdate = true;
+    this.sizeJointGizmo();
+  }
+
+  private sizeJointGizmo() {
+    const bone = this.pickedBone;
+    if (!bone || !this.gizmo.object) return;
+    const neighbour = bone.children.find((node) => node instanceof T.Bone) ?? bone.parent;
+    const pivot = bone.getWorldPosition(new T.Vector3());
+    const length =
+      neighbour instanceof T.Bone
+        ? pivot.distanceTo(neighbour.getWorldPosition(new T.Vector3()))
+        : 0;
+    this.gizmo.size = T.MathUtils.clamp(
+      (length * 5) / Math.max(0.01, this.camera.position.distanceTo(pivot)),
+      0.27,
+      0.7,
+    );
   }
 
   closeMotion() {
@@ -484,6 +649,10 @@ export class EditorViewport {
     this.joints?.removeFromParent();
     this.joints?.dispose();
     this.joints = undefined;
+    this.jointHighlight?.dispose();
+    this.jointHighlight = undefined;
+    this.hoveredJoint = undefined;
+    this.jointHoverPending = false;
     const actor = this.motion.rig.actor;
     actor.removeFromParent();
     actor.traverse((node) => {
@@ -557,6 +726,7 @@ export class EditorViewport {
     studio?: { readonly kit: SurfaceKit; readonly finish: NonNullable<BuildOptions["finish"]> },
     humanPaint?: BuildOptions["humanPaint"],
   ): void {
+    this.cancelDetailPlacement();
     this.previewPlan();
     this.closeMotion();
     this.dragStart = undefined;
@@ -605,6 +775,7 @@ export class EditorViewport {
   }
 
   select(partId: string | null): void {
+    if (this.placement && this.placement.parent.id !== partId) this.cancelDetailPlacement();
     this.selected = partId;
     this.attachGizmo();
     this.request();
@@ -676,7 +847,7 @@ export class EditorViewport {
 
   private attachGizmo(): void {
     const part = this.selected === null ? undefined : this.built?.parts.get(this.selected);
-    if (this.motion && this.joints?.visible && this.posing?.guiding && !this.pickingSurface) {
+    if (this.jointsVisible() && this.pickedBone && this.posing?.guiding && !this.pickingSurface) {
       this.gizmo.setSpace("world");
       this.gizmo.setMode("translate");
       this.gizmo.attach(this.posing.target);
@@ -686,22 +857,28 @@ export class EditorViewport {
       this.gizmo.detach();
       return;
     }
-    if (this.motion && this.joints?.visible && this.pickedBone) {
+    if (this.jointsVisible() && this.pickedBone) {
+      this.gizmo.showE = false;
+      this.gizmo.showXYZE = false;
       this.gizmo.setSpace("local");
       this.gizmo.setMode(this.jointMode);
       this.gizmo.attach(this.pickedBone);
       return;
     }
-    if (this.motion || !part || this.tool === "select") {
+    this.gizmo.setSize(0.9);
+    if (this.motion || this.placement || !part || this.tool === "select") {
       this.gizmo.detach();
       return;
     }
+    this.gizmo.showE = true;
+    this.gizmo.showXYZE = true;
     this.gizmo.setMode(this.tool);
     this.gizmo.setSpace(this.tool === "translate" ? "world" : "local");
     this.gizmo.attach(part.object);
   }
 
   setDisplay(mode: DisplayMode): void {
+    this.jointHighlight?.restore();
     const changed = this.mode !== mode;
     this.mode = mode;
     const material = mode === "clay" ? this.clay : this.silhouette;
@@ -996,12 +1173,41 @@ export class EditorViewport {
     return ray;
   }
 
-  surfaceHit(x: number, y: number, blendedOwner = true, preferClothing = false) {
-    if (!this.built || this.motion) return;
+  private surfaceMeshes() {
     const meshes: T.Mesh[] = [];
-    this.built.group.traverseVisible((n) => {
+    this.built?.group.traverseVisible((n) => {
       if (isMesh(n)) meshes.push(n);
     });
+    return meshes;
+  }
+
+  private surfaceOwner(mesh: T.Object3D, a: number, b: number, c: number, blended: boolean) {
+    const owners = blended && isMesh(mesh) && this.built?.blendOwners.get(mesh);
+    if (owners) {
+      const scores = new Map<string, number>();
+      for (const vertex of [a, b, c]) {
+        const w = owners.weight[vertex] ?? 1;
+        for (const [idx, weight] of [
+          [owners.first[vertex], w],
+          [owners.second[vertex], 1 - w],
+        ] as const) {
+          const id = idx === undefined ? undefined : owners.ids[idx];
+          if (id) scores.set(id, (scores.get(id) ?? 0) + weight);
+        }
+      }
+      const id = [...scores].sort((left, right) => right[1] - left[1])[0]?.[0];
+      if (id) return id;
+    }
+    for (let node: T.Object3D | null = mesh; node; node = node.parent) {
+      const id: unknown = node.userData["partId"];
+      if (typeof id === "string") return id;
+    }
+    return;
+  }
+
+  surfaceHit(x: number, y: number, blendedOwner = true, preferClothing = false, partId?: string) {
+    if (!this.built || this.motion) return;
+    const meshes = this.surfaceMeshes();
     const hits = this.pointerRay(x, y).intersectObjects(meshes, false);
     const front = hits[0];
     if (preferClothing && front) {
@@ -1019,7 +1225,10 @@ export class EditorViewport {
     }
     for (const hit of hits) {
       if (!hit.face) continue;
-      const contact = {
+      const id = this.surfaceOwner(hit.object, hit.face.a, hit.face.b, hit.face.c, blendedOwner);
+      if (!id || (partId && id !== partId)) continue;
+      return {
+        id,
         world: hit.point.toArray(),
         normal: hit.face.normal
           .clone()
@@ -1029,28 +1238,135 @@ export class EditorViewport {
         face: hit.faceIndex ?? 0,
         skin: skinMeshData.has(hit.object),
       };
-      const owners = blendedOwner && isMesh(hit.object) && this.built.blendOwners.get(hit.object);
-      if (owners && hit.face) {
-        const scores = new Map<string, number>();
-        for (const vertex of [hit.face.a, hit.face.b, hit.face.c]) {
-          const w = owners.weight[vertex] ?? 1;
-          for (const [idx, weight] of [
-            [owners.first[vertex], w],
-            [owners.second[vertex], 1 - w],
-          ] as const) {
-            const id = idx === undefined ? undefined : owners.ids[idx];
-            if (id) scores.set(id, (scores.get(id) ?? 0) + weight);
-          }
-        }
-        const id = [...scores].sort((a, b) => b[1] - a[1])[0]?.[0];
-        if (id) return { id, ...contact };
-      }
-      for (let n: T.Object3D | null = hit.object; n; n = n.parent) {
-        const id: unknown = n.userData["partId"];
-        if (typeof id === "string") return { id, ...contact };
-      }
     }
     return;
+  }
+
+  private detailSpan(parent: Part) {
+    const host = this.built?.parts.get(parent.id);
+    if (!host) throw new Error("Select a visible part.");
+    const bounds = partBounds(host.object).getSize(new T.Vector3());
+    const scale = host.mount.getWorldScale(new T.Vector3());
+    return Math.max(0.025, ...bounds.divide(scale).toArray());
+  }
+
+  private detailContact(id: string, world: Vec3, normal: Vec3, span: number): DetailAttachment {
+    const inverse = this.branchMatrix(id, "mount").invert();
+    return {
+      point: new T.Vector3(...world).applyMatrix4(inverse).toArray(),
+      normal: new T.Vector3(...normal)
+        .applyNormalMatrix(new T.Matrix3().getNormalMatrix(inverse))
+        .toArray(),
+      span,
+    };
+  }
+
+  detailAtViewCentre(parent: Part, shape: DetailShape) {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    const area = this.visibleArea;
+    const x = area ? (area.left + area.right) / 2 : rect.width / 2;
+    const y = area ? (area.top + area.bottom) / 2 : rect.height / 2;
+    const span = this.detailSpan(parent);
+    const hit = this.surfaceHit(rect.left + x, rect.top + y, true, false, parent.id);
+    if (hit)
+      return addDetail(parent, shape, this.detailContact(parent.id, hit.world, hit.normal, span));
+    const nearest = nearestPartContact(
+      this.camera,
+      this.surfaceMeshes(),
+      new T.Vector2((2 * x) / rect.width - 1, 1 - (2 * y) / rect.height),
+      (mesh, a, b, c) => this.surfaceOwner(mesh, a, b, c, true) === parent.id,
+    );
+    if (!nearest) throw new Error("Bring the selected part into view.");
+    return addDetail(
+      parent,
+      shape,
+      this.detailContact(parent.id, nearest.world.toArray(), nearest.normal.toArray(), span),
+    );
+  }
+
+  beginDetailPlacement(
+    parent: Part,
+    shape: DetailShape,
+    commit: (part: Part, event: PointerEvent) => void,
+    finish: () => void,
+  ) {
+    const doc = this.doc;
+    if (!doc) throw new Error("Wait for the character to load.");
+    const span = this.detailSpan(parent);
+    const part = addDetail(parent, shape, { point: [0, 0, 0], normal: [0, 1, 0], span });
+    const ghost = buildCharacter(
+      {
+        format: doc.format,
+        version: doc.version,
+        id: doc.id,
+        label: doc.label,
+        requires: [],
+        catalog: [],
+        assets: [],
+        poses: [],
+        extensions: {},
+        features: {},
+        parts: [{ ...part, parent: null }],
+      },
+      { materials: clayMaterials() },
+    );
+    ghost.group.traverse((node) => {
+      if (!isMesh(node)) return;
+      node.castShadow = false;
+      for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
+        material.transparent = true;
+        material.opacity = 0.5;
+        material.depthWrite = false;
+      }
+    });
+    ghost.group.visible = false;
+    ghost.group.matrixAutoUpdate = false;
+    this.cancelDetailPlacement();
+    this.placement = { parent, part, span, ghost, commit, finish };
+    this.scene.add(ghost.group);
+    this.renderer.domElement.dataset["detailPlacement"] = "";
+    this.attachGizmo();
+    this.request();
+  }
+
+  cancelDetailPlacement() {
+    const current = this.placement;
+    if (!current) return false;
+    this.placement = undefined;
+    current.ghost.group.removeFromParent();
+    current.ghost.dispose();
+    delete this.renderer.domElement.dataset["detailPlacement"];
+    current.finish();
+    this.attachGizmo();
+    this.request();
+    return true;
+  }
+
+  private placeDetail(part: Part, { point, normal }: DetailAttachment): Part {
+    const rotation = new T.Quaternion()
+      .setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(...normal))
+      .toArray();
+    return { ...part, position: point, rotation };
+  }
+
+  private drawDetailPlacement() {
+    const current = this.placement;
+    if (!current) return;
+    const hit = current.pointer && this.surfaceHit(...current.pointer);
+    current.ghost.group.visible = hit?.id === current.parent.id;
+    if (hit?.id !== current.parent.id) return;
+    const contact = this.detailContact(current.parent.id, hit.world, hit.normal, current.span);
+    const { position, rotation } = this.placeDetail(current.part, contact);
+    const frame = new T.Matrix4().compose(
+      new T.Vector3(...position),
+      new T.Quaternion(...rotation),
+      new T.Vector3(1, 1, 1),
+    );
+    current.ghost.group.matrix.multiplyMatrices(
+      this.branchMatrix(current.parent.id, "mount"),
+      frame,
+    );
+    current.ghost.group.matrixWorldNeedsUpdate = true;
   }
 
   private pick(x: number, y: number) {
@@ -1800,6 +2116,9 @@ export class EditorViewport {
     }
     this.lastFrame = now;
     const moved = this.orbit.update();
+    this.syncJointGuides();
+    this.drawJointGuides();
+    this.drawDetailPlacement();
     this.fitShadow(this.camera, this.orbit.target);
     this.renderScene(this.camera, true);
     for (const listener of [this.onFrame, ...this.frameListeners]) {

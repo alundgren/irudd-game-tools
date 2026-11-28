@@ -6,7 +6,7 @@ import type { EditorViewport } from "../viewport.js";
 export function createMotionControls(viewport: EditorViewport) {
   let docId: string | undefined;
   let clip = "";
-  let bones = true;
+  let bones = false;
   let joint = "";
   let tool: PoseTool = "rotate";
   let scope: PoseScope = "one";
@@ -25,15 +25,42 @@ export function createMotionControls(viewport: EditorViewport) {
     !saved().some(({ name }) => poseClipName(name) === clip);
   const posing = () => viewport.motion?.posing(!!document && !!currentCreature(document));
   const attach = () => {
-    const session = posing();
+    const session = joint ? posing() : undefined;
     const current = session?.choose(joint, tool, scope, plant);
     choice = current;
-    if (!current) return;
+    if (!current) {
+      viewport.poseJoint("", "rotate");
+      return;
+    }
     tool = current.tool;
     scope = current.scope;
     plant = current.plant;
     if (tool !== "reach") viewport.pickingSurface = false;
     viewport.poseJoint(joint, tool === "rotate" ? "rotate" : "translate", session);
+  };
+  const selectJoint = (value: string) => {
+    const preview = viewport.motion;
+    if (!preview?.rig.bindings.has(value) || preview.playing) return;
+    joint = value;
+    bones = true;
+    viewport.showJoints(true);
+    attach();
+    update();
+  };
+  const adjacentJoint = (direction: "parent" | "child") => {
+    const bindings = viewport.motion?.rig.bindings;
+    const bone = bindings?.get(joint)?.bone;
+    if (!bone || !bindings) return;
+    let parent = bone.parent;
+    if (direction === "parent") {
+      while (parent) {
+        const match = [...bindings].find(([, binding]) => binding.bone === parent);
+        if (match) return match[0];
+        parent = parent.parent;
+      }
+      return;
+    }
+    return [...bindings].find(([, binding]) => binding.bone.parent === bone)?.[0];
   };
   return {
     sync(doc: CharacterDocument | undefined, test: boolean) {
@@ -42,6 +69,7 @@ export function createMotionControls(viewport: EditorViewport) {
         docId = doc?.id;
         clip = "";
         joint = "";
+        bones = false;
         tool = "rotate";
         scope = "one";
         plant = undefined;
@@ -59,21 +87,19 @@ export function createMotionControls(viewport: EditorViewport) {
           preview.clips.find(
             ({ name }) => !saved().some((pose) => poseClipName(pose.name) === name),
           )?.name ?? "Rest";
-      if (!preview.rig.bindings.has(joint)) joint = preview.rig.bindings.keys().next().value ?? "";
+      if (!preview.rig.bindings.has(joint)) joint = "";
       preview.select(clip);
       viewport.showJoints(bones);
       viewport.onMotionFrame = update;
       viewport.onPoseChange = update;
-      viewport.onJointPick = (value) => {
-        joint = value;
-        attach();
-        update();
-      };
+      viewport.onJointPick = selectJoint;
       attach();
       viewport.request();
       update();
     },
     read: () => version,
+    guidesRead: () =>
+      JSON.stringify([bones, joint, tool, viewport.motion?.playing, !!viewport.motion]),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => {
@@ -106,6 +132,7 @@ export function createMotionControls(viewport: EditorViewport) {
       if (!preview || !moving()) return;
       if (!preview.playing && preview.time >= 1) preview.seek(0);
       preview.playing = !preview.playing;
+      viewport.showJoints(bones);
       if (preview.playing) viewport.frameMotion();
       viewport.request();
       update();
@@ -125,6 +152,7 @@ export function createMotionControls(viewport: EditorViewport) {
       if (!preview || !moving()) return;
       preview.playing = false;
       preview.seek(value);
+      viewport.showJoints(bones);
       viewport.request();
       update();
     },
@@ -133,10 +161,15 @@ export function createMotionControls(viewport: EditorViewport) {
       viewport.showJoints(value);
       update();
     },
-    selectJoint(value: string) {
-      joint = value;
-      attach();
-      update();
+    selectJoint,
+    adjacentJoint,
+    stepJoint(direction: "parent" | "child") {
+      if (!viewport.jointsVisible()) return;
+      const next = adjacentJoint(direction);
+      if (next) selectJoint(next);
+    },
+    previewJoint(key?: string) {
+      viewport.previewJoint(key);
     },
     tool(value: PoseTool) {
       tool = value;
@@ -155,6 +188,7 @@ export function createMotionControls(viewport: EditorViewport) {
     },
     pick() {
       viewport.pickingSurface = !viewport.pickingSurface;
+      viewport.showJoints(bones);
       update();
     },
     face(expression: string, strength: number, x: number, y: number) {
@@ -174,8 +208,7 @@ export function createMotionControls(viewport: EditorViewport) {
     adjust(axis: "x" | "y" | "z", amount: number) {
       const session = posing(),
         preview = viewport.motion;
-      if (!session || !preview) return;
-      preview.playing = false;
+      if (!session || !preview || preview.playing) return;
       if (amount) session.nudge(axis, amount);
       else session.relax();
       viewport.request();

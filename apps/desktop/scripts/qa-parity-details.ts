@@ -287,6 +287,24 @@ try {
     assert.ok(await page.getByRole("button", { name: "Undo pose edit", exact: true }).isEnabled());
   }
   await selectJoint(/^left forearm · joint 1$/i);
+  const jointToggle = page.getByRole("button", { name: "Joints (J)", exact: true });
+  const view = await canvas.boundingBox();
+  assert.ok(view);
+  const testTab = page.getByRole("tab", { name: "Test", exact: true });
+  await testTab.focus();
+  await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2);
+  assert.equal(await jointToggle.getAttribute("aria-pressed"), "true");
+  await page.keyboard.press("j");
+  assert.equal(await jointToggle.getAttribute("aria-pressed"), "false");
+  await page.getByRole("spinbutton", { name: "Joint step (degrees or metres)" }).focus();
+  await page.keyboard.press("j");
+  assert.equal(await jointToggle.getAttribute("aria-pressed"), "false");
+  await testTab.focus();
+  await page.keyboard.press("j");
+  assert.equal(await jointToggle.getAttribute("aria-pressed"), "true");
+  console.log(
+    "PASS J toggles joints over the viewport with button focus and leaves text fields alone",
+  );
   await choose(page, "Joint adjustment", "Guide wrist");
   await dragTarget(-14);
   await page
