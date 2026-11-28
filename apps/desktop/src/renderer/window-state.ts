@@ -28,22 +28,9 @@ export const stageTabs = {
 
 export type InspectorTab = (typeof stageTabs)[Stage][number] | "all";
 
-export const inspectorScopes = {
-  body: "character",
-  variation: "character",
-  scale: "character",
-  part: "part",
-  surface: "character",
-  face: "character",
-  hair: "character",
-  wear: "character",
-  refs: "character",
-  motion: "character",
-  pose: "character",
-  review: "character",
-  export: "character",
-  library: "character",
-} as const satisfies Record<Exclude<InspectorTab, "all">, "character" | "part">;
+export function inspectorScope(tab: InspectorTab | undefined): "character" | "part" {
+  return tab === "part" ? "part" : "character";
+}
 
 export type DraftChoice = { proposalId: string; version: number };
 

@@ -13,22 +13,8 @@ import { seed } from "./core-form-model.js";
 
 export function limbFields(
   f: Fields,
-  l: CreatureLimb,
-  wingLength?: { preview: (value: number) => void; commit: (value: number, event: Event) => void },
-  selectedWing = false,
+  l: Exclude<CreatureLimb, { kind: "wing" }>,
 ): () => CreatureLimb {
-  const length =
-    l.kind === "wing"
-      ? f.numeric(
-          selectedWing ? "Length" : "Wing length",
-          l.length,
-          0.1,
-          4,
-          0.01,
-          undefined,
-          wingLength,
-        )
-      : undefined;
   const pairs = f.numeric("Pairs", l.pairs, 1, 6, 1),
     side = f.choose("Sides", limbSides, l.side),
     from = f.numeric(
@@ -92,45 +78,6 @@ export function limbFields(
         elbow: elbow(),
       });
     }
-    case "wing": {
-      const struct = f.choose(
-          "Wing structure",
-          ["plain", ...wingSurfaceStructures] as const,
-          l.structure,
-        ),
-        rise = f.numeric("Wing rise", l.rise, -30, 85),
-        sweep = f.numeric("Wing sweep", l.sweep, -40, 70),
-        chord = f.numeric("Wing chord", l.chord, 0.03, 1.5),
-        pattern = f.choose(
-          "Wing pattern",
-          wingPatterns,
-          l.structure === "plain" ? "none" : l.pattern,
-        ),
-        ribs = f.numeric("Ribs or feathers", l.structure === "plain" ? 5 : l.ribs, 2, 12, 1);
-      return () => {
-        const base = {
-            ...placement(),
-            kind: l.kind,
-            length: length?.() ?? l.length,
-            rise: rise(),
-            sweep: sweep(),
-            chord: chord(),
-          },
-          structure = struct();
-        if (structure === "plain") return { ...base, structure };
-        const [min, max] = wingRibCounts[structure];
-        return {
-          ...base,
-          structure,
-          ribs: Math.max(min, Math.min(max, ribs())),
-          bend: l.structure === "plain" ? 0.4 : l.bend,
-          notch: l.structure === "plain" ? 0.42 : l.notch,
-          point: l.structure === "plain" ? 0.6 : l.point,
-          pattern: pattern(),
-          seed: l.structure === "plain" ? seed() : l.seed,
-        };
-      };
-    }
     case "fin": {
       const length = f.numeric("Limb length", l.length, 0.05, 2),
         chord = f.numeric("Fin chord", l.chord, 0.03, 1),
@@ -154,4 +101,78 @@ export function limbFields(
       });
     }
   }
+}
+
+type Wing = Extract<CreatureLimb, { kind: "wing" }>;
+
+export function wingFields(
+  shape: Fields,
+  attachment: Fields,
+  layout: Fields | undefined,
+  wing: Wing,
+  gesture?: Parameters<Fields["numeric"]>[6],
+): () => Wing {
+  const length = shape.numeric("Wing length", wing.length, 0.1, 4, 0.01, undefined, gesture),
+    rise = shape.numeric("Wing rise", wing.rise, -30, 85),
+    sweep = shape.numeric("Wing sweep", wing.sweep, -40, 70),
+    chord = shape.numeric("Wing chord", wing.chord, 0.03, 1.5);
+  const from = attachment.numeric(
+      "Front attachment",
+      wing.from,
+      0,
+      1,
+      0.01,
+      "First attachment along the spine from head to tail",
+    ),
+    to = attachment.numeric(
+      "Rear attachment",
+      wing.to,
+      0,
+      1,
+      0.01,
+      "Last attachment along the spine from head to tail",
+    ),
+    girth = attachment.numeric("Limb thickness", wing.girth, 0.3, 3),
+    muscle = attachment.numeric("Muscle", wing.muscle, 0, 1.6);
+  const geometry = () => ({
+    kind: wing.kind,
+    length: length(),
+    rise: rise(),
+    sweep: sweep(),
+    chord: chord(),
+    from: from(),
+    to: to(),
+    girth: girth(),
+    muscle: muscle(),
+  });
+  if (!layout) return () => ({ ...wing, ...geometry() });
+  const pairs = layout.numeric("Pairs", wing.pairs, 1, 6, 1),
+    side = layout.choose("Sides", limbSides, wing.side),
+    structure = layout.choose(
+      "Wing structure",
+      ["plain", ...wingSurfaceStructures] as const,
+      wing.structure,
+    ),
+    pattern = layout.choose(
+      "Wing pattern",
+      wingPatterns,
+      wing.structure === "plain" ? "none" : wing.pattern,
+    ),
+    ribs = layout.numeric("Ribs or feathers", wing.structure === "plain" ? 5 : wing.ribs, 2, 12, 1);
+  return () => {
+    const base = { ...geometry(), pairs: pairs(), side: side() };
+    const kind = structure();
+    if (kind === "plain") return { ...base, structure: kind };
+    const [min, max] = wingRibCounts[kind];
+    return {
+      ...base,
+      structure: kind,
+      ribs: Math.max(min, Math.min(max, ribs())),
+      bend: wing.structure === "plain" ? 0.4 : wing.bend,
+      notch: wing.structure === "plain" ? 0.42 : wing.notch,
+      point: wing.structure === "plain" ? 0.6 : wing.point,
+      pattern: pattern(),
+      seed: wing.structure === "plain" ? seed() : wing.seed,
+    };
+  };
 }

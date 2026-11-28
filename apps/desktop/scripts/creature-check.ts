@@ -117,7 +117,7 @@ export async function verifyCreatures(
   }
   await compare("60-family-colouring", () => startCreature(8, "glider", "Fantasy"));
   await tab(page, "Body plan");
-  await section(page, "Body plan");
+  await section(page, "Spine and family");
   await compare("21-spine-handle", async () => {
     if (await page.getByRole("button", { name: "Show drag handles", exact: true }).count())
       await click("Show drag handles");
@@ -146,10 +146,7 @@ export async function verifyCreatures(
     .getByRole("textbox", { name: "Random choices" })
     .fill("family = swimmer | mantis\ncoat = scutes | wet skin\nskin = #347999 | #ab785d");
   await choose(page, "Variation range", "Subtle");
-  await page
-    .getByRole("complementary", { name: "Inspector" })
-    .getByRole("button", { name: "Draw variation", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Draw variation", exact: true }).click();
   await tab(page, "Body plan");
   await click("Shuffle options");
   await choose(page, "Shuffle scope", "Head");

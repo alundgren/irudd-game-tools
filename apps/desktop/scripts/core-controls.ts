@@ -10,9 +10,9 @@ export const press = (page: Page, name: string) =>
 
 export async function pinInspectorWidth(page: Page) {
   const workspace = page.locator(".shell-workspace");
-  if ((await workspace.getAttribute("data-inspector-width")) === "448") return;
   const grip = page.getByRole("separator", { name: "Inspector width" });
   if (!(await grip.isVisible())) await page.locator("#viewport").press("i");
+  if ((await grip.getAttribute("aria-valuenow")) === "448") return;
   const bounds = await grip.boundingBox();
   const stage = await workspace.boundingBox();
   assert.ok(bounds && stage);

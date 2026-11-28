@@ -97,7 +97,7 @@ export async function verifyShapes(
       await press(page, "Transform tools");
       await press(page, "Select");
     } else {
-      await section(page, "Shape");
+      await section(page, "Sculpt");
       await shape.getByRole("radio", { name, exact: true }).click();
     }
   };
@@ -164,8 +164,8 @@ export async function verifyShapes(
   });
   await save("Armoured traveller", revision);
   await fresh("jointed-conductor");
-  await section(page, "Shape");
   await selectPart("p-head-and-neck");
+  await section(page, "Sculpt");
   await press(page, "Focus view");
   await mode("Face");
   await pair("02-face", async () => {

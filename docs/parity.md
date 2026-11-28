@@ -6,6 +6,8 @@ launchpad. Fixtures are public examples. The [design specification](design/works
 also maps the desktop's common surfaces, including history, pairing, policy and
 the GLB Library.
 
+Every capability is reachable from its tab or the palette.
+
 The shared-session checks use `state.stamp` and `state.parts` from
 `session_read`, the advertised positional Viewport actions and labelled
 results from `session_act`. The MCP clients gate covers document summaries,
@@ -18,10 +20,10 @@ absent.
 | # | Feature | Home | Coverage |
 | --- | --- | --- | --- |
 | 1 | Resize, move or turn a part and apply the change | Tool rail Move/Rotate/Scale; exact values in Inspector › Part › Transform | `qa` |
-| 2 | Switch between Face, Build, Cloth and Spine modes and edit spine points | Inspector › Part › Shape segmented control; points drag in the viewport | `qa:character` |
+| 2 | Switch between Face, Build, Cloth and Spine modes and edit spine points | Inspector › Part › Sculpt segmented control; points drag in the viewport | `qa:character` |
 | 3 | Make a small reroll or reset the shape | Selection chip › Nudge opens the controls (Apply / Reset) | `qa` |
-| 4 | Adjust an adult body measurement by region | Draft › Inspector › Body › Anatomy (region, measurement, reroll region) | `qa:adult` |
-| 5 | Reroll the body, face, limbs or portrait | Creature deck › Shuffle body › Scope; Adult › Body › Anatomy › Reroll region; Portrait › Variations | `qa:character`, `qa:adult`, `qa:portraits` |
+| 4 | Adjust an adult body measurement by region | Draft › Inspector › Body plan › Anatomy (region, measurement, reroll region) | `qa:adult` |
+| 5 | Reroll the body, face, limbs or portrait | Creature deck › Shuffle body › Scope; Adult › Body plan › Anatomy › Reroll region; Portrait › Variations | `qa:character`, `qa:adult`, `qa:portraits` |
 | 6 | Fit a character to a 3D reference | Refine › Refs › Fit to reference: Quick fit, or the Fitting room dialog (see 6a–6c) | `qa:reference-parity` |
 | 7 | Sculpt on the model by pulling its surface | Tool rail › Pull (P); Sculpt skin (Shift+P) for connected adult regions (see 7a–7b) | `qa:character` |
 | 8 | Draw an appendage or place a branch | Tool rail › Draw (D) and Place (A), options in the Tool section (see 8a–8b) | `qa:character` |
@@ -47,8 +49,8 @@ absent.
 | 28 | Fit movable eyes | Refine › Part › Fitted details › Movable eyes | `qa:character` |
 | 29 | Style hair with the groom tools | Refine › Part › Fitted details › Hair groom | `qa:character` |
 | 30 | Grow strands along guide curves | Refine › Part › Fitted details › Guide strands (on a selected sweep) | `qa:character` |
-| 31 | Join organic surfaces | Refine › Surface › Shared skin | `qa:character` |
-| 32 | Paint markings on a surface | Refine › Part › Part surface › Surface markings | `qa:character` |
+| 31 | Join organic surfaces | Refine › Surface › Shared skin. Joining the selected part applies the pending tint, softness and texture in the same edit. | `qa:character` |
+| 32 | Paint markings on a surface | Refine › Surface › Surface markings | `qa:character` |
 | 33 | Add, duplicate, mirror or remove parts | Selection chip; outliner context menu; Part › Part construction | `qa` |
 | 34 | Reshape a part with a control cage | Tool rail › Cage (K); face operations in the chip | `qa:character` |
 | 35 | Bend an elbow, recut sleeves or set a carry pose | Test › Pose › Arms | `qa:character` |
@@ -56,7 +58,7 @@ absent.
 | 37 | Seat a surface on its parent or release it | Selection chip › Seat / Release | `qa:character` |
 | 38 | Grow a field of plates | Inspector › Part › Spine plates › Plate field (drill-in) (see 38a–38b) | `qa:character` |
 | 39 | Repeat plates along a spine | Inspector › Part › Spine plates › Repeat plates (see 39a) | `qa:character` |
-| 40 | Set a part's clothing region, movement role, finish and colour | Refine › Part › Part surface › Material and roles | `qa:character` |
+| 40 | Set a part's clothing region, movement role, finish and colour | Refine › Surface › Material and roles | `qa:character` |
 | 41 | Choose an outfit in the wardrobe | Refine › Wear › Outfit | `qa:adult` |
 | 42 | Cut a cape, poncho, tabard or skirt | Selection chip › Cut garment here; Wear › Garments | `qa:adult`, `qa:window-shell` |
 | 43 | Show, hide, overdye or reorder garment layers | Refine › Wear › Layers (reorderable list) | `qa:adult`, `qa:window-shell` |
@@ -95,7 +97,7 @@ absent.
 | 15a | Transfer a head from a mesh family's neutral and member as measurements, a fine layer, or both; remove the fine layer | Fitting room › Head from a mesh family, reached from Face › Face family | `qa:reference-parity` |
 | 17a | Start tailoring from the current clothing colour or one of four armour sets; order up to twelve pieces, such as boots before trousers | Wear › Tailored pieces drill-in: armour set Select, reorderable piece list | `qa:character` |
 | 17b | Cuirass device, heavier plates on one shoulder, mantle shoulder and clasp, knee-length layered skirt cuts | Tailored layer drill-in | `test:ui` (families) |
-| 20a | Creature wings with plan membrane, ribs and colours; adult wings follow both shoulder blades | Draft › select a creature wing › Part › Wing shape › Length; Body plan › Wings for all groups; Wear › Adult wings | `qa:character`, `qa:parity-details` (live preview and release) |
+| 20a | Creature wings with plan membrane, ribs and colours; adult wings follow both shoulder blades | Draft › select a creature wing › Part › Wing shape › Wing length; Body plan › Wings for all groups; Wear › Adult wings | `qa:character`, `qa:parity-details` (live preview and release) |
 | 21a | Handles on the spine frame and limb sockets: diamonds for girth, rounds to slide a limb group, a live preview while held, Escape cancels, arrow keys nudge | Viewport handles and edge-on hint. H toggles visibility while the Viewport has focus | `qa:character`, `qa:parity-details` |
 | 23a | Coat patterns from the plan builder: shell whorls, nostril and ear cartilage, contour feathers, dress livery | Refine › Surface › Coat; Body plan › Head, Back growth and Worn layers | `test:ui` (families), `qa:character` |
 | 38a | Plate field layout: rows, columns, face, colour, crest height, overlap, relief, start and end along the spine, wrap, tip direction; reroll layout or tips; update the field | Spine plates › Plate field drill-in | `test:ui` (core-shape), `qa:character` |
@@ -186,14 +188,16 @@ a disclosure count whenever the default tab shows them.
 | View | Feline Worker | Adult, seed 4242 | Creature, seed 4242 |
 | --- | ---: | ---: | ---: |
 | Start | 40 → 16 | 38 → 16 | 40 → 16 |
-| Draft | 40 → 23 | 38 → 19 | 40 → 23 |
-| Refine | 40 → 22 | 38 → 20 | 40 → 20 |
+| Draft | 40 → 22 | 38 → 19 | 40 → 23 |
+| Refine | 40 → 21 | 38 → 20 | 40 → 22 |
 | Test | 40 → 18 | 38 → 18 | 40 → 18 |
 | Export | 40 → 18 | 38 → 18 | 40 → 18 |
 
-The caps are 20, 19 and 20. Four fixture and stage combinations exceed their
-cap after removing the Body controls and Part tools wrappers. Feline Worker
-exceeds it in Draft and Refine, the adult in Refine, and the creature in Draft.
+The caps are 20, 19 and 20. Five fixture and stage combinations exceed their
+cap after the inspector changes. Feline Worker and the creature exceed their
+caps in Draft and Refine, and the adult exceeds its cap in Refine. The separate
+header change removes two controls in each stage. With that change, Creature
+Draft is projected at 21, one above its cap.
 Draft shows body-plan handles on hover, while Body plan is open, or with **H**.
 Clip selection sits in the transport. Export keeps its preset beside Export
 GLB and puts advanced settings in Game export.

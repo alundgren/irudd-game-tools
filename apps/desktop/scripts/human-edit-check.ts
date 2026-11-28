@@ -212,10 +212,7 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
     .getByRole("textbox", { name: "Random choices" })
     .fill("skin = #9d735b | #745241\noutfit = Smart | Festive");
   await choose(page, "Variation range", "Subtle");
-  await page
-    .getByRole("complementary", { name: "Inspector" })
-    .getByRole("button", { name: "Draw variation", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Draw variation", exact: true }).click();
   const chosen = await page
     .getByRole("region", { name: "Drawn direction" })
     .locator("[data-workshop-switch-label]")

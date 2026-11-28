@@ -124,7 +124,10 @@ function BuildParts() {
   return (
     <>
       <PartBuild />
-      <details open={state.inspectorSection?.item === "graft" || undefined}>
+      <details
+        data-inspector-subsection="graft"
+        open={state.inspectorSection?.item === "graft" || undefined}
+      >
         <summary>Graft</summary>
         <ShapeSection name="Graft a saved part" />
       </details>
@@ -169,19 +172,35 @@ export const corePanels: readonly PanelRegistration[] = [
     component: PartNudge,
   },
   {
+    id: "part-start",
+    tab: "part",
+    title: "New part",
+    hideTitle: true,
+    tier: 2,
+    visible: (state) =>
+      refine(state) && !hasSelection(state) && state.inspectorSection?.item !== "graft",
+    component: () => (
+      <div className="core-fields">
+        <p>Click a part to shape it</p>
+        <PartBuild empty />
+      </div>
+    ),
+  },
+  {
     id: "part-build",
     tab: "part",
     title: "Part construction",
     tier: 3,
-    visible: refine,
+    visible: (state) =>
+      refine(state) && (hasSelection(state) || state.inspectorSection?.item === "graft"),
     component: BuildParts,
   },
   {
     id: "part-shape",
     tab: "part",
-    title: "Shape",
+    title: "Sculpt",
     tier: 3,
-    visible: refine,
+    visible: (state) => refine(state) && hasSelection(state),
     component: () => <ShapeSection name="Shape" />,
   },
   {
@@ -204,7 +223,13 @@ export const corePanels: readonly PanelRegistration[] = [
     id: "part-fit",
     visible: (state) => {
       const part = selectedPart(state);
-      if (!refine(state) || !part || /\bwing\b/i.test(part.label)) return false;
+      if (
+        !refine(state) ||
+        !part ||
+        /\bwing\b/i.test(part.label) ||
+        (part.slot && state.document && adultWardrobeParams(state.document))
+      )
+        return false;
       const built = viewPart(part);
       return !!(
         built.hand ||
@@ -227,9 +252,10 @@ export const corePanels: readonly PanelRegistration[] = [
   },
   {
     id: "part-surface",
-    tab: "part",
+    tab: "surface",
     title: "Part surface",
-    tier: 3,
+    tier: 2,
+    hideTitle: true,
     visible: (state) => {
       const part = selectedPart(state);
       return (
@@ -238,7 +264,18 @@ export const corePanels: readonly PanelRegistration[] = [
         !(part.slot && state.document && adultWardrobeParams(state.document))
       );
     },
-    component: () => <SurfacePanel group="partSurface" />,
+    component: function SelectedSurface() {
+      const { state } = useWorkshopWindow();
+      const part = selectedPart(state);
+      return (
+        part && (
+          <div className="inspector-selected-surface">
+            <h3>Your selection · {part.label}</h3>
+            <SurfacePanel group="partSurface" />
+          </div>
+        )
+      );
+    },
   },
   {
     id: "core-surface",

@@ -32,10 +32,13 @@ export async function verifySurface(
   const get = (name: string) => page.getByLabel(name, { exact: true });
   const click = (name: string) => press(page, name);
   async function expand(title: string) {
-    const lens = title === "Face marks" ? "Face" : title === "Shared skin" ? "Surface" : "Part";
+    const lens =
+      title === "Face marks"
+        ? "Face"
+        : ["Shared skin", "Material and roles", "Surface markings"].includes(title)
+          ? "Surface"
+          : "Part";
     await tab(page, lens);
-    if (["Material and roles", "Surface markings", "Skin membership"].includes(title))
-      await section(page, "Part surface");
     if (
       [
         "Rigid accessories",
@@ -96,9 +99,13 @@ export async function verifySurface(
     await edit(() => click("Apply nudge"));
   }
   async function add(shape: string) {
-    await expand("Part construction");
+    await tab(page, "Part");
+    const construction = page.getByRole("button", { name: "Part construction", exact: true });
+    const hasSelection = await construction.isVisible();
+    if (hasSelection) await section(page, "Part construction");
+    else await click("Add part");
     await choose(page, "New part shape", shape);
-    await edit(() => click("Add part"));
+    await edit(() => click(hasSelection ? "Add part" : "Create part"));
     return selected();
   }
   async function selected() {
@@ -107,8 +114,8 @@ export async function verifySurface(
     return id;
   }
   const select = (id: string) => selectPart(page, id);
-  await pinInspectorWidth(page);
   await tab(page, "Refine");
+  await pinInspectorWidth(page);
   await select(await namedPart(page, /^head$/i));
   await focus();
   await expand("Face marks");
@@ -198,7 +205,7 @@ export async function verifySurface(
   await choose(page, "Nudge axis", "Y");
   await get("Nudge amount").fill("-9");
   await edit(() => click("Apply nudge"));
-  await expand("Skin membership");
+  await expand("Shared skin");
   await edit(() => click("Join shared skin"));
   await select(accessory);
   await focus();
@@ -206,8 +213,6 @@ export async function verifySurface(
   await compare("31-joined-skin", async () => {
     await choose(page, "Skin texture", "scales");
     await tint(page, "Skin tint", "#317f79");
-    await edit(() => click("Apply skin appearance"));
-    await expand("Skin membership");
     await edit(() => click("Join shared skin"));
   });
   await select(lobe);

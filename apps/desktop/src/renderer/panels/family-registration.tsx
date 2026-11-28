@@ -36,6 +36,9 @@ const generated = (state: WindowState) => !!(state.document && generatedCreature
 const hasDoc = (state: WindowState) => !!state.document;
 const hybrid = (state: WindowState) => creature(state) && !generated(state);
 const part = (state: WindowState) => state.document?.parts.find(({ id }) => id === state.selection);
+const plan = (state: WindowState) => state.document && currentCreature(state.document);
+const titleCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+const groups = (count: number) => `${count} ${count === 1 ? "group" : "groups"}`;
 
 export const familyPanels: readonly PanelRegistration[] = [
   ...(
@@ -53,7 +56,9 @@ export const familyPanels: readonly PanelRegistration[] = [
     title,
     tier: 2,
     order: -1,
-    visible: (state) => creatureSelection(state)?.region === region,
+    visible: (state) =>
+      (state.stage === "draft" || (state.stage === "refine" && region === "wings")) &&
+      creatureSelection(state)?.region === region,
     component: function SelectedCreatureFields() {
       const { state } = useWorkshopWindow();
       const selected = creatureSelection(state);
@@ -69,9 +74,16 @@ export const familyPanels: readonly PanelRegistration[] = [
   {
     id: "family-body-plan",
     tab: "body",
-    title: "Body plan",
+    title: "Spine and family",
     tier: 3,
     visible: generated,
+    summary: (state) => {
+      const body = plan(state);
+      return (
+        body &&
+        [titleCase(body.family ?? "wild"), `${body.spine.length.toFixed(2)} m spine`].join(" · ")
+      );
+    },
     component: () => <CreatureFields region="plan" />,
   },
   {
@@ -80,6 +92,15 @@ export const familyPanels: readonly PanelRegistration[] = [
     title: "Limb groups",
     tier: 3,
     visible: generated,
+    summary: (state) => {
+      const limbs = plan(state)?.limbs;
+      return (
+        limbs &&
+        [groups(limbs.length), [...new Set(limbs.map(({ kind }) => kind))].join(", ")]
+          .filter(Boolean)
+          .join(" · ")
+      );
+    },
     component: () => <CreatureFields region="limbs" />,
   },
   {
@@ -88,6 +109,20 @@ export const familyPanels: readonly PanelRegistration[] = [
     title: "Wings",
     tier: 3,
     visible: generated,
+    summary: (state) => {
+      const wings = plan(state)?.limbs.filter((limb) => limb.kind === "wing") ?? [];
+      const first = wings[0];
+      if (!first) return "No wing groups";
+      const structures = [...new Set(wings.map(({ structure }) => structure))];
+      const lengths = wings.map(({ length }) => length);
+      const min = Math.min(...lengths),
+        max = Math.max(...lengths);
+      return [
+        groups(wings.length),
+        structures.length === 1 ? titleCase(first.structure) : "Mixed structures",
+        (min === max ? min.toFixed(2) : `${min.toFixed(2)}–${max.toFixed(2)}`) + " m",
+      ].join(" · ");
+    },
     component: () => <CreatureFields region="wings" />,
   },
   {
@@ -96,6 +131,18 @@ export const familyPanels: readonly PanelRegistration[] = [
     title: "Head and tail",
     tier: 3,
     visible: generated,
+    summary: (state) => {
+      const body = plan(state);
+      return (
+        body &&
+        [
+          body.head.count
+            ? `${body.head.count} ${body.head.count === 1 ? "head" : "heads"}`
+            : "No heads",
+          body.tail.kind === "none" ? "No tail" : `${body.tail.kind} tail`,
+        ].join(" · ")
+      );
+    },
     component: () => <CreatureFields region="head" />,
   },
   {
@@ -104,6 +151,10 @@ export const familyPanels: readonly PanelRegistration[] = [
     title: "Back growth",
     tier: 3,
     visible: generated,
+    summary: (state) => {
+      const back = plan(state)?.back;
+      return back?.kind && back.kind !== "none" ? titleCase(back.kind) : "No back growth";
+    },
     component: () => <CreatureFields region="back" />,
   },
   {
@@ -112,6 +163,10 @@ export const familyPanels: readonly PanelRegistration[] = [
     title: "Equipment",
     tier: 3,
     visible: generated,
+    summary: (state) => {
+      const kind = plan(state)?.equipment?.kind;
+      return kind && kind !== "none" ? titleCase(kind) : "No carried equipment";
+    },
     component: () => <CreatureFields region="equipment" />,
   },
   {
@@ -136,6 +191,7 @@ export const familyPanels: readonly PanelRegistration[] = [
     title: "Anatomy",
     tier: 3,
     visible: adult,
+    summary: () => "Body and face measurements",
     component: AdultAnatomy,
   },
   {
@@ -144,6 +200,10 @@ export const familyPanels: readonly PanelRegistration[] = [
     title: "Archetype and stature",
     tier: 3,
     visible: adult,
+    summary: (state) => {
+      const height = state.document && adultWardrobeParams(state.document)?.human["height"];
+      return height === undefined ? "Adult body proportions" : height.toFixed(2) + " m tall";
+    },
     component: AdultArchetype,
   },
   {
@@ -304,7 +364,6 @@ const reveal = (
     inspectorOpen: true,
     tab,
     inspectorSection: { id, focus: true },
-    ...(globalThis.matchMedia?.("(width < 1280px)").matches ? { outlinerOpen: false } : {}),
   });
 };
 

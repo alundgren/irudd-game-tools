@@ -91,7 +91,11 @@ export function makeFields(
     max: number,
     step = 0.01,
     description?: string,
-    gesture?: { preview: (value: number) => void; commit: (value: number, event: Event) => void },
+    gesture?: {
+      key?: string;
+      preview: (value: number) => void;
+      commit: (value: number, event: Event) => void;
+    },
   ) {
     const read = () => {
       const value = readValue(name);
@@ -117,7 +121,7 @@ export function makeFields(
     rows.push(
       creature ? (
         <ValueSlider
-          key={name}
+          key={gesture?.key ?? name}
           label={name}
           data-state={draft(name)}
           title={description}
@@ -251,6 +255,7 @@ export function CoreSection({
       {...(open === undefined ? { defaultOpen: defaultOpen ?? false } : { open })}
       onOpenChange={(value) => onOpenChange?.(value)}
       className="core-section"
+      data-inspector-subsection={title}
     >
       <CollapsibleTrigger>{title}</CollapsibleTrigger>
       <CollapsiblePanel>

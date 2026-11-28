@@ -159,7 +159,6 @@ test("surface materials and markings on a figure draft through the bridge", asyn
     await core.drive("Blend softness (mm)", "setValue", [22]);
     await core.drive("Skin texture", "setValue", ["scales"]);
     await core.drive("Join body surfaces", "press", undefined, 1);
-    await core.drive("Skin membership", "setOpen", [true]);
     await core.drive("Join shared skin", "press", undefined, 1);
     view.unmount();
   } finally {

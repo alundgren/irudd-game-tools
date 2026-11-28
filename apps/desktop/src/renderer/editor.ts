@@ -136,12 +136,10 @@ export function mountEditor(
       selection,
       selectionAuthor: part ? author : null,
       ...(author ? {} : { viewportHighlight: null }),
-      ...(editPart && (selection !== state.selection || state.tab !== "part")
+      ...(!author && editPart && (selection !== state.selection || state.tab !== "part")
         ? {
             tab: "part" as const,
             inspectorSection: null,
-            ...(planRegion ? { inspectorOpen: true } : {}),
-            ...(globalThis.matchMedia?.("(width < 1280px)").matches ? { outlinerOpen: false } : {}),
           }
         : {}),
     });

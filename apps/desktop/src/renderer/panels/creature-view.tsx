@@ -37,11 +37,11 @@ import {
 } from "@irudd/document";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { useActInput } from "../act-field.js";
-import { useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { ActionButton } from "../ui/controls.js";
 import { useCoreForm } from "./core-form.js";
 import { CoreSection, seed } from "./core-form-model.js";
-import { limbFields } from "./creature-limbs.js";
+import { limbFields, wingFields } from "./creature-limbs.js";
 
 export type CreatureSection =
   | "plan"
@@ -65,7 +65,7 @@ export function CreatureFields({
   partRegion?: "plan" | "head" | "tail" | "back" | "limbs" | "wings";
   groupIndex?: number;
 }) {
-  const { state, editor, session, store } = useWorkshopWindow();
+  const { state, editor, session } = useWorkshopWindow();
   const doc = state.document;
   const p = doc && currentCreature(doc);
   const landing =
@@ -83,6 +83,10 @@ export function CreatureFields({
     (part) => editor?.selectPart(part),
     [doc?.id, state.inspect?.revision, region, partRegion, selected?.index ?? ""].join(":"),
     true,
+  );
+  const wingPreview = useWingPreview(
+    p,
+    region === "limbs" || region === "wings" ? selected?.index : undefined,
   );
   if (!doc || !p || (region !== "coat" && !generatedCreature(doc))) return null;
   const direction = () => editor?.variationDirection();
@@ -471,10 +475,13 @@ export function CreatureFields({
           selectGroup,
         );
       }
+      const groupActions = section("Group actions");
       if (!partRegion) {
         const newKind =
-          region === "wings" ? () => "wing" as const : fields.choose("New limb kind", kinds, "leg");
-        fields.action(
+          region === "wings"
+            ? () => "wing" as const
+            : groupActions.choose("New limb kind", kinds, "leg");
+        groupActions.action(
           region === "wings" ? "Add wing group" : "Add limb group",
           () => {
             const kind = newKind();
@@ -484,43 +491,16 @@ export function CreatureFields({
           p.limbs.length < 8,
         );
       }
-      if (!selected) break;
-      const { limb, index } = selected;
+      if (!selected) return <div className="core-fields">{groupActions.rows}</div>;
+      const { limb, index, number } = selected;
       const groupFields = section("Group shape");
-      const withLength = (length: number) => ({
-        ...p,
-        limbs: p.limbs.map((item, i) =>
-          i === index && item.kind === "wing" ? { ...item, length } : item,
-        ),
-      });
-      const read = limbFields(
-        groupFields,
-        limb,
-        limb.kind === "wing" && editor
-          ? {
-              preview: (value) => editor.viewport.previewPlan(withLength(value)),
-              commit: (value, event) => {
-                editor.viewport.previewPlan();
-                if (value !== limb.length) {
-                  const summary = "Change wing length";
-                  void session
-                    .runEdit(
-                      (commit) =>
-                        commit(
-                          { type: "edit", ops: creatureEdits(doc, p, withLength(value)) },
-                          summary,
-                        ),
-                      { event },
-                    )
-                    .catch((error: unknown) =>
-                      store.set({ banner: { kind: "error", message: String(error), details: [] } }),
-                    );
-                }
-              },
-            }
-          : undefined,
-        partRegion === "wings",
-      );
+      const attachment = section("Attachment");
+      const layout =
+        state.stage === "refine" && partRegion === "wings" ? undefined : section("Layout");
+      const read =
+        limb.kind === "wing"
+          ? wingFields(groupFields, attachment, layout, limb, wingPreview)
+          : limbFields(groupFields, limb);
       const base =
         !partRegion &&
         limb.kind === "wing" &&
@@ -533,7 +513,8 @@ export function CreatureFields({
         !partRegion &&
         limb.kind === "wing" &&
         groupFields.color("Wing pale colour (shared)", p.skin.pale);
-      groupFields.action(region === "wings" ? "Apply wing details" : "Apply limbs", () =>
+      const applyGroup = section("Group changes");
+      applyGroup.action(region === "wings" ? "Apply wing details" : "Apply limbs", () =>
         apply(
           {
             ...p,
@@ -546,7 +527,6 @@ export function CreatureFields({
           "Edit " + limb.kind + " group",
         ),
       );
-      const groupActions = section("Group actions");
       if (!partRegion)
         groupActions.action(region === "wings" ? "Remove wing group" : "Remove limb group", () =>
           apply(
@@ -559,12 +539,40 @@ export function CreatureFields({
           {fields.rows}
           {partRegion ? (
             <p className="core-group-scope">
-              {groupLabel(limb.kind, selected.number)} · edits apply to the group
+              {limb.kind === "wing" ? (
+                <>
+                  <strong>Applies to</strong>
+                  {": "}
+                  {limb.pairs > 1
+                    ? `all ${limb.pairs * (limb.side === "both" ? 2 : 1)} wings`
+                    : limb.side === "both"
+                      ? "both wings"
+                      : `${limb.side} wing`}
+                  {" ("}
+                  {groupLabel(limb.kind, number).toLowerCase()}
+                  {")"}
+                </>
+              ) : (
+                groupLabel(limb.kind, number)
+              )}
             </p>
           ) : (
             <h4>{limb.kind === "wing" ? "Wing shape" : "Limb shape"}</h4>
           )}
           {groupFields.rows}
+          {limb.kind === "wing" && (
+            <>
+              <h4>Attachment</h4>
+              {attachment.rows}
+            </>
+          )}
+          {limb.kind === "wing" && layout && (
+            <>
+              <h4>Layout</h4>
+              {layout.rows}
+            </>
+          )}
+          {applyGroup.rows}
           {groupActions.rows}
         </div>
       );
@@ -575,6 +583,89 @@ export function CreatureFields({
       {fields.rows}
     </div>
   );
+}
+
+function useWingPreview(plan: CreaturePlan | undefined, index: number | undefined) {
+  const { state, editor, session, store } = useWorkshopWindow();
+  const { document: doc, selection, inspectorOpen } = state;
+  const active = useRef(false);
+  const keyboard = useRef<number | undefined>(undefined);
+  useLayoutEffect(
+    () => () => {
+      window.clearTimeout(keyboard.current);
+      if (!active.current) return;
+      active.current = false;
+      editor?.viewport.previewPlan();
+    },
+    [doc, editor, index, selection, inspectorOpen],
+  );
+
+  const change = useCallback(
+    (length: number) => {
+      const current = store.read();
+      if (
+        !doc ||
+        !plan ||
+        current.document !== doc ||
+        current.selection !== selection ||
+        index === undefined
+      )
+        return undefined;
+      const limb = plan.limbs[index];
+      if (limb?.kind !== "wing") return undefined;
+      return {
+        doc,
+        plan,
+        limb,
+        next: {
+          ...plan,
+          limbs: plan.limbs.map((part, i) => (i === index ? { ...limb, length } : part)),
+        },
+      };
+    },
+    [doc, index, plan, selection, store],
+  );
+
+  const preview = useCallback(
+    (length: number) => {
+      const edit = change(length);
+      if (!edit || !editor) return;
+      window.clearTimeout(keyboard.current);
+      active.current = true;
+      editor.viewport.previewPlan(edit.next);
+    },
+    [change, editor],
+  );
+
+  const commit = useCallback(
+    (length: number, event: Event) => {
+      const finish = () => {
+        const edit = change(length);
+        if (!active.current || !edit || !editor) return;
+        active.current = false;
+        editor.viewport.previewPlan();
+        if (length === edit.limb.length) return;
+        const summary = "Change wing length";
+        void session
+          .runEdit(
+            (save) =>
+              save({ type: "edit", ops: creatureEdits(edit.doc, edit.plan, edit.next) }, summary),
+            { event },
+          )
+          .catch((error: unknown) =>
+            store.set({ banner: { kind: "error", message: String(error), details: [] } }),
+          );
+      };
+      window.clearTimeout(keyboard.current);
+      if (event instanceof KeyboardEvent) keyboard.current = window.setTimeout(finish, 300);
+      else finish();
+    },
+    [change, editor, session, store],
+  );
+
+  return editor && doc && index !== undefined
+    ? { key: [doc.id, index, selection].join(":"), preview, commit }
+    : undefined;
 }
 
 export function AdultWings() {
