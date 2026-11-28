@@ -18,7 +18,7 @@ export interface Running {
   pauseAfterActStep(
     step: number,
   ): Promise<{ wait: () => Promise<void>; resume: () => Promise<void> }>;
-  close(): Promise<void>;
+  close(options?: { discardUntitled?: boolean }): Promise<void>;
 }
 
 export async function waitForEditor(page: Page): Promise<void> {
@@ -290,11 +290,31 @@ export async function launchEditor(
           return { visibilityEmulated };
         }, minimized);
       },
-      async close() {
-        await page.evaluate(() => window.close()).catch(() => undefined);
+      async close(options) {
         const timeout = setTimeout(() => child.kill(), 20_000);
-        await exited;
-        clearTimeout(timeout);
+        try {
+          if (options?.discardUntitled) {
+            await evaluateInMain(
+              inspector,
+              `(() => {
+                const win = require("electron").BrowserWindow.getAllWindows().find(w => w.webContents.getURL().split("#")[0].endsWith("/renderer/index.html"));
+                if (win) setImmediate(() => win.close());
+              })()`,
+            );
+            await page
+              .getByRole("alertdialog", { name: "Save changes before leaving?" })
+              .getByRole("button", { name: "Discard", exact: true })
+              .click()
+              .catch((error: unknown) => {
+                if (!page.isClosed()) throw error;
+              });
+          } else {
+            await page.evaluate(() => window.close()).catch(() => undefined);
+          }
+        } finally {
+          await exited;
+          clearTimeout(timeout);
+        }
         assert.equal(child.exitCode, 0, "the app quit cleanly");
       },
     };

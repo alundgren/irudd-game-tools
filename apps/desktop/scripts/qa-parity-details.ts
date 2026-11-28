@@ -180,6 +180,7 @@ try {
   await createHuman(page, 491);
   await page.locator('[data-stage="draft"]').waitFor();
   await tab(page, "Refine");
+  await page.getByRole("button", { name: "Shading", exact: true }).waitFor();
   if (adultWardrobeParams(await loadedDocument())?.outfit !== "Anatomy")
     await afterEdit(() => page.locator("#viewport").press("Shift+b"));
   await camera(page, "Front");
