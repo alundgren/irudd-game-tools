@@ -226,12 +226,13 @@ const saved = join(files, "Portable walker.irudd-character");
 try {
   app = await step("launch without a project file or folder", () => launch([]));
   let page = app.page;
-  await page.waitForFunction(
-    () => document.querySelector("#character-open")?.hasAttribute("disabled") === false,
-  );
+  await page
+    .getByRole("button", { name: "Open character…", exact: true })
+    .and(page.locator(":enabled"))
+    .waitFor();
   await step("create a random human in memory and save it only on request", async () => {
-    assert.equal(await page.locator(".shell-project > span").textContent(), "Untitled project");
     const info = await call(page, "project.info", {});
+    assert.equal(Reflect.get(Object(info), "label"), "Untitled project");
     const directory: unknown = Reflect.get(Object(info), "directory");
     assert.equal(Reflect.get(Object(info), "file"), ":memory:");
     assert.ok(typeof directory === "string");
