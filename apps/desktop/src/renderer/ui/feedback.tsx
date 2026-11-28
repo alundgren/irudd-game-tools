@@ -14,6 +14,8 @@ import { ActionButton, type ActionButtonProps } from "./controls.js";
 
 export type DraftBarProps = {
   title: string;
+  personPreview?: boolean;
+  actionInsteadOfAdjust?: ReactNode;
   author: string;
   summary: ReactNode;
   acceptDisabled?: boolean;
@@ -32,6 +34,8 @@ export type DraftBarProps = {
 export function DraftBar({
   title,
   author,
+  personPreview,
+  actionInsteadOfAdjust,
   summary,
   acceptDisabled,
   onAccept,
@@ -56,9 +60,15 @@ export function DraftBar({
       <div data-workshop-draft-copy>
         <h2 id={titleId}>
           {title}{" "}
-          <span data-author="agent">
-            <span data-workshop-diamond aria-hidden="true" /> from {author}
-          </span>
+          {personPreview ? (
+            <span data-author="person" aria-hidden="true" className="collab-person-marker">
+              ●
+            </span>
+          ) : (
+            <span data-author="agent">
+              <span data-workshop-diamond aria-hidden="true" /> from {author}
+            </span>
+          )}
         </h2>
         <div>{summary}</div>
         {conflict && <div data-workshop-conflict>{conflict}</div>}
@@ -75,7 +85,7 @@ export function DraftBar({
         >
           Accept draft
         </ActionButton>
-        <ActionButton onClick={onAdjust}>Adjust draft</ActionButton>
+        {actionInsteadOfAdjust || <ActionButton onClick={onAdjust}>Adjust draft</ActionButton>}
         {onDiscard && (
           <ActionButton
             tier={3}

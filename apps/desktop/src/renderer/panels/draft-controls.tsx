@@ -14,7 +14,7 @@ import { ActionButton, SwitchField } from "../ui/controls.js";
 import { DraftBar } from "../ui/feedback.js";
 import { failure } from "./context.js";
 
-import { activeDraft } from "../window-state.js";
+import { activeDraft, latestDraft, personPreviewOpen } from "../window-state.js";
 
 type Review = { current: GameInspection; earlier?: GameInspection };
 
@@ -37,8 +37,45 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
       ? state.draftGhost.version
       : (draft?.version ?? 0);
   const earlier = !!draft && version < draft.version;
-  const details = preview?.version === version ? preview.details : undefined;
+  const details =
+    preview?.version === version && preview.details.proposal.id === draft?.id
+      ? preview.details
+      : undefined;
   const actions = editor?.proposals;
+  const waiting = state.inspect?.proposals.find(({ id }) => id === state.waitingDraft?.proposalId);
+  const pending = latestDraft(state);
+  const yours = personPreviewOpen(state);
+  const reviewingOlder =
+    earlier || !!state.waitingDraft || draft?.id !== state.draftGhost?.proposalId;
+  const latest = useRef(pending);
+  const [replacement, setReplacement] = useState("");
+  useEffect(() => {
+    const prior = latest.current;
+    latest.current = pending;
+    if (prior?.id !== pending?.id) {
+      setReplacement("");
+      return;
+    }
+    if (!pending || !prior || pending.author.kind !== "agent" || pending.version <= prior.version)
+      return;
+    setReplacement(
+      `${pending.author.name ?? pending.author.id} revised its draft (v${prior.version} → v${pending.version})`,
+    );
+  }, [pending]);
+  useEffect(() => {
+    if (!replacement || waiting) return;
+    const timer = setTimeout(() => setReplacement(""), 5200);
+    return () => clearTimeout(timer);
+  }, [replacement, waiting]);
+  const decisionAvailable = (proposal: Proposal) => {
+    const current = store.read();
+    return (
+      !current.waitingDraft &&
+      current.draftGhost?.proposalId === proposal.id &&
+      current.draftGhost.version === proposal.version &&
+      activeDraft(current)?.version === proposal.version
+    );
+  };
   useEffect(() => {
     let active = true;
     if (draft)
@@ -54,29 +91,37 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
   }, [actions, draft, version, state.inspect?.revision, state.artVersion]);
 
   function run(event: Event, work: () => void | Promise<unknown>) {
-    return session
-      .runEdit(work, { event }, false)
-      .catch((error: unknown) => actions?.showError(error));
+    return session.runEdit(work, { event }, false).catch((error: unknown) => {
+      if (session.isTrusted(event)) actions?.showError(error);
+    });
   }
 
   function adjust(draft: Proposal, offline: boolean) {
     store.set({ chatOpen: true, refinement: { id: draft.id, version: draft.version, offline } });
   }
 
-  async function compare(draft: Proposal) {
-    const images = await editor?.compareDraft(draft.id, version);
+  async function compare(draft: Proposal, event: Event) {
+    const owner = session.actionActor(event);
+    if (!owner) return;
+    if (owner.kind === "agent" && personPreviewOpen(store.read()))
+      throw new Error("The person is already previewing a draft.");
+    const images = await editor?.compareDraft(draft.id, version, owner);
     if (!images) return;
     if (store.read().documentId === state.documentId && store.read().project === state.project)
-      store.set({ draftComparison: images });
+      store.set({ draftComparison: images, draftComparisonOwner: owner });
   }
 
-  async function inspect(draft: Proposal) {
+  async function inspect(draft: Proposal, event: Event) {
+    const owner = session.actionActor(event);
+    if (!owner) return;
+    if (owner.kind === "agent" && personPreviewOpen(store.read()))
+      throw new Error("The person is already previewing a draft.");
     setReview(undefined);
-    store.set({ proposalReviewOpen: true });
+    store.set({ proposalReviewOwner: owner });
     try {
       setReview(await actions?.inspect(draft.id, version));
     } catch (error) {
-      store.set({ proposalReviewOpen: false });
+      store.set({ proposalReviewOwner: null });
       throw error;
     }
   }
@@ -84,16 +129,37 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
   return (
     draft && (
       <div id="pending-draft" className="collab-draft" data-proposal-id={draft.id}>
-        {state.proposalReviewOpen && (
+        {state.proposalReviewOwner && (
           <ProposalExportReview
             report={review}
-            close={() => store.set({ proposalReviewOpen: false })}
+            close={() => store.set({ proposalReviewOwner: null })}
           />
         )}
         <DraftBar
-          title={earlier ? `Draft · version ${version}` : "Draft"}
+          title={
+            yours
+              ? `Your preview · version ${version} of ${draft.version}`
+              : version > 1
+                ? `Draft · version ${version}`
+                : "Draft"
+          }
+          personPreview={yours}
           author={draft.author.name ?? draft.author.id}
-          summary={draft.summary}
+          summary={
+            <>
+              {details?.proposal.summary ?? (earlier ? "" : draft.summary)}
+              {replacement && !waiting && (
+                <div
+                  key={replacement}
+                  role="status"
+                  className="collab-draft-waiting"
+                  data-workshop-motion="glitch"
+                >
+                  {replacement}
+                </div>
+              )}
+            </>
+          }
           conflict={
             <>
               {details?.stale && <div>{details.stale}</div>}
@@ -106,23 +172,49 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
             </>
           }
           reveal
-          acceptDisabled={earlier}
+          acceptDisabled={reviewingOlder}
           onAccept={(event) => {
-            if (session.isTrusted(event.nativeEvent))
+            if (session.isTrusted(event.nativeEvent) && decisionAvailable(draft))
               void actions?.accept(draft.id, draft.version, event.nativeEvent);
           }}
+          actionInsteadOfAdjust={
+            waiting && (
+              <ActionButton
+                yoursOnly
+                onClick={(event) => {
+                  if (!session.isTrusted(event.nativeEvent)) return;
+                  if (state.comparingCurrent) {
+                    editor?.peekDraft("keyboard", false);
+                    store.set({ comparingCurrent: false });
+                  }
+                  store.closePersonDraftPreview();
+                }}
+              >
+                Show {waiting.author.name ?? waiting.author.id}’s draft
+              </ActionButton>
+            )
+          }
           onAdjust={(event) => {
             void run(event.nativeEvent, () => adjust(draft, false));
           }}
           onDiscard={(event) => {
-            if (!earlier && session.isTrusted(event.nativeEvent))
+            if (session.isTrusted(event.nativeEvent) && decisionAvailable(draft))
               void actions?.discard(draft.id, draft.version, event.nativeEvent);
           }}
-          discardDisabled={earlier}
+          discardDisabled={reviewingOlder}
           discardYoursOnly
           compareHint={
-            state.comparingCurrent ? (
+            waiting ? (
+              <span role="status" className="collab-draft-waiting">
+                {state.comparingCurrent
+                  ? `Release B to see ${waiting.author.name ?? waiting.author.id}’s new version`
+                  : `${waiting.author.name ?? waiting.author.id}’s draft is waiting`}
+                {" · Accept and Discard apply to the latest draft"}
+              </span>
+            ) : state.comparingCurrent ? (
               <span role="status">Showing current</span>
+            ) : reviewingOlder ? (
+              <span>Previewing v{version} · Accept and Discard apply to the latest draft</span>
             ) : (
               <span>
                 <kbd>B</kbd> compare
@@ -133,13 +225,28 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
             <ShellMenu label="Draft options" text="⋯">
               <ActionButton
                 tier={3}
-                onClick={(event) => void run(event.nativeEvent, () => compare(draft))}
+                yoursOnly
+                onClick={(event) => {
+                  if (!session.isTrusted(event.nativeEvent)) return;
+                  if (state.draftPreviewOwner?.kind === "human") store.closePersonDraftPreview();
+                  else void run(event.nativeEvent, () => editor?.showDraftGhost(draft.id, version));
+                }}
+              >
+                {state.draftPreviewOwner?.kind === "human" ? "Close preview" : "Preview draft"}
+              </ActionButton>
+              <ActionButton
+                tier={3}
+                onClick={(event) =>
+                  void run(event.nativeEvent, () => compare(draft, event.nativeEvent))
+                }
               >
                 Compare side by side
               </ActionButton>
               <ActionButton
                 tier={3}
-                onClick={(event) => void run(event.nativeEvent, () => inspect(draft))}
+                onClick={(event) =>
+                  void run(event.nativeEvent, () => inspect(draft, event.nativeEvent))
+                }
               >
                 Inspect game export
               </ActionButton>
@@ -148,7 +255,14 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
                 <ActionButton
                   tier={3}
                   onClick={(event) =>
-                    void run(event.nativeEvent, () => editor?.showDraftGhost(draft.id, version - 1))
+                    void run(event.nativeEvent, () =>
+                      editor?.showDraftGhost(
+                        draft.id,
+                        version - 1,
+                        undefined,
+                        session.actionActor(event.nativeEvent),
+                      ),
+                    )
                   }
                 >
                   Show previous proposal
@@ -160,7 +274,12 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
                     tier={3}
                     onClick={(event) =>
                       void run(event.nativeEvent, () =>
-                        editor?.showDraftGhost(draft.id, draft.version),
+                        editor?.showDraftGhost(
+                          draft.id,
+                          draft.version,
+                          undefined,
+                          session.actionActor(event.nativeEvent),
+                        ),
                       )
                     }
                   >
@@ -253,15 +372,18 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
 export function DraftComparison() {
   const { state, store } = useWorkshopWindow();
   const comparison = state.draftComparison;
-  const close = () => store.set({ draftComparison: null });
+  const close = () => store.set({ draftComparison: null, draftComparisonOwner: null });
   return (
     <Dialog
       open={!!state.draftComparison}
+      modal={state.draftComparisonOwner?.kind !== "agent"}
       onOpenChange={(open) => {
         if (!open) close();
       }}
     >
-      <DialogBackdrop className="shell-backdrop" />
+      {state.draftComparisonOwner?.kind !== "agent" && (
+        <DialogBackdrop className="shell-backdrop" />
+      )}
       <DialogContent className="shell-comparison">
         <DialogTitle>Compare draft</DialogTitle>
         {comparison && (

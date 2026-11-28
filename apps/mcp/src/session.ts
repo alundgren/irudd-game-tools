@@ -70,9 +70,14 @@ export function sessionTools(host: HostConnection) {
         result.status === "waiting-for-person"
           ? " for the confirmation event"
           : " for the person's next instruction";
+      const applied = result.applied.findLast(({ kind }) => kind !== "rejected");
+      const requestId = applied && applied.kind !== "rejected" ? applied.receipt.requestId : null;
       return withImage(client, {
         ...result,
-        next: `Call ${nextWait(result.cursor)} now to wait${event}. Stay in the workshop instead of ending your turn with a summary or asking in chat.`,
+        next:
+          result.draftId && requestId
+            ? `Show ${result.draftId} with Viewport.showDraft. For a steering reply, acknowledge its messageId once, then call report_applied once with requestId ${requestId} from this act. Wait again using the latest cursor.`
+            : `Call ${nextWait(result.cursor)} to wait${event} after completing the current steering request.`,
       });
     }),
     actionTool(actions.sessionWait, async (args, signal) => {
@@ -87,7 +92,7 @@ export function sessionTools(host: HostConnection) {
         event.kind === "steer" && "delivered" in event && event.delivered
           ? {
               ...result,
-              next: `Message delivered. ${liveEditInstructions("mcp")} After acting, call ${actions.sessionWait.name} again.`,
+              next: `Message delivered. Read with capture: true before editing a pin or selection. ${liveEditInstructions("mcp")} After replying, call ${actions.sessionWait.name} again.`,
             }
           : result,
       );

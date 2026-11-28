@@ -49,7 +49,7 @@ import { mountStart } from "./panels/start.js";
 import { exportGlb } from "./panels/export-files.js";
 import { describe, failure, type PanelContext } from "./panels/context.js";
 import type { WindowSession } from "./window-session.js";
-import type { WindowStore } from "./window-state.js";
+import { draftPreviewVersion, latestDraft, personActor, type WindowStore } from "./window-state.js";
 
 export function mountEditor(
   sourceApi: DesktopApi,
@@ -220,7 +220,20 @@ export function mountEditor(
       await loadDocument();
       return false;
     }
-    say(`${what} · revision ${result.receipt.revision}`);
+    const proposal =
+      result.receipt.proposal &&
+      view?.proposals.find(({ id }) => id === result.receipt.proposal?.id);
+    const decision =
+      command["type"] === "proposal.accept"
+        ? "accepted"
+        : command["type"] === "proposal.discard"
+          ? "discarded"
+          : null;
+    say(
+      decision && proposal
+        ? `You ${decision} ${proposal.author.kind === "human" ? "your" : `${proposal.author.name ?? proposal.author.id}’s`} draft · r${result.receipt.revision}`
+        : `${what} · revision ${result.receipt.revision}`,
+    );
     await loadDocument(command["type"] === "edit");
     if (what === "Shuffle whole creature") viewport.reframeUnmoved();
     return true;
@@ -343,6 +356,7 @@ export function mountEditor(
     registry: () => registry,
     displayDocument,
     showHead,
+    onPreview: (draftBuildOwner: Actor | null) => store.set({ draftBuildOwner }),
   });
   async function createCopy(source: CharacterDocument, label: string, resumeOriginal = false) {
     const original = documentId;
@@ -645,16 +659,34 @@ export function mountEditor(
     return { document: character, studio, humanPaint };
   }
 
-  function showDraftGhost(proposalId?: string, version?: number, signal?: AbortSignal) {
+  async function showDraftGhost(
+    proposalId?: string | null,
+    version?: number,
+    signal?: AbortSignal,
+    owner = personActor(store.read()),
+  ) {
     signal?.throwIfAborted();
-    const proposal = view?.proposals.find(({ id }) => id === proposalId);
-    if (proposalId && !proposal) return Promise.reject(new Error("There is no matching draft."));
-    store.set({
-      draftGhost: proposal
-        ? { proposalId: proposal.id, version: version ?? proposal.version }
+    if (signal && proposalId !== null) {
+      let request: number;
+      do {
+        request = headRequest + 1;
+        await loadDocument();
+        signal.throwIfAborted();
+      } while (request !== headRequest);
+    }
+    const id = signal && proposalId === undefined ? latestDraft(store.read())?.id : proposalId;
+    const proposal = view?.proposals.find((item) => item.id === id && item.status === "draft");
+    if ((id || (signal && proposalId !== null)) && !proposal)
+      throw new Error("There is no matching draft to show.");
+    const shown = store.showDraft(
+      proposal
+        ? { proposalId: proposal.id, version: draftPreviewVersion(proposal.version, version) }
         : null,
-    });
-    return refreshDraftGhost();
+      owner,
+    );
+    if (shown) await refreshDraftGhost();
+    signal?.throwIfAborted();
+    return shown;
   }
 
   function refreshDraftGhost(): Promise<void> {
@@ -936,10 +968,17 @@ export function mountEditor(
       );
     }
     if (notice.documentId === documentId) {
-      if (notice.actor.kind === "agent")
-        say(
-          `${notice.actor.name ?? notice.actor.id}: ${notice.command} (revision ${notice.revision})`,
-        );
+      if (notice.actor.kind === "agent") {
+        const action =
+          notice.command === "proposal.create"
+            ? "drafted a change"
+            : notice.command === "proposal.refine"
+              ? "revised its draft"
+              : notice.command === "proposal.discard"
+                ? "withdrew its draft"
+                : "edited the character";
+        say(`${notice.actor.name ?? notice.actor.id} ${action} · r${notice.revision}`);
+      }
       if (!busy) void loadDocument(notice.command === "edit");
     }
     if (notice.command === "document.create" || notice.command === "document.open")
@@ -968,6 +1007,7 @@ export function mountEditor(
   async function compareDraft(
     id: string,
     version: number,
+    owner = personActor(store.read()),
   ): Promise<readonly [Uint8Array, Uint8Array] | undefined> {
     const original = doc;
     if (!original || !documentId || busy) return;
@@ -985,6 +1025,7 @@ export function mountEditor(
       return await proposals.withPreview(
         draft.preview,
         async () => [before, await viewport.capture("current", false)] as const,
+        owner,
       );
     } catch (error) {
       proposals.showError(error);

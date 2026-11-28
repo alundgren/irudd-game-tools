@@ -10,6 +10,7 @@ import { openWorkshop } from "../src/main/workshop.js";
 import { callEditor, launchEditor, type Running } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
 import type { Page } from "@playwright/test";
+import { countControls } from "./window-controls.js";
 
 const args = process.argv.slice(2);
 const visible = !args.includes("--hidden");
@@ -24,44 +25,6 @@ const env = appEnvironment();
 const shots = captureDirectory ? resolve(captureDirectory) : join(root, "screenshots");
 mkdirSync(shots, { recursive: true });
 const stages = ["Start", "Draft", "Refine", "Test", "Export"];
-
-function countControls(page: Page) {
-  return page.evaluate(() => {
-    const selector =
-      "button,input,select,textarea,[role=tab],[role=button],[role=switch],[role=slider],[role=combobox],[role=menuitem],[role=checkbox],[role=radio],[data-slot=tree-label],a[href],summary";
-    const visible = [...document.querySelectorAll<HTMLElement>(selector)].filter((element) => {
-      const bounds = element.getBoundingClientRect();
-      if (bounds.width < 2 || bounds.height < 2) return false;
-      if (
-        !element.checkVisibility({
-          checkOpacity: true,
-          checkVisibilityCSS: true,
-          contentVisibilityAuto: true,
-        })
-      )
-        return false;
-      const x = bounds.x + bounds.width / 2;
-      const y = bounds.y + bounds.height / 2;
-      const hit = document.elementFromPoint(x, y);
-      return (
-        !!hit &&
-        (element.contains(hit) ||
-          hit.contains(element) ||
-          !!element.closest("label")?.contains(hit))
-      );
-    });
-    const frame = visible.filter(
-      (element) => !element.closest("[data-panel-interior], [data-workshop-toasts]"),
-    );
-    return {
-      total: visible.length,
-      frame: frame.length,
-      controls: frame.map((element) =>
-        (element.getAttribute("aria-label") ?? element.textContent ?? "").trim(),
-      ),
-    };
-  });
-}
 
 async function picture(running: Running, name: string, width: number, height: number) {
   const bytes = await running.capture({ x: 0, y: 0, width, height });

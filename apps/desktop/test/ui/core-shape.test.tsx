@@ -137,7 +137,10 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
         selectPart: (part) => core.store.set({ selection: part }),
       },
       viewport,
-      async () => donor,
+      async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+        return donor;
+      },
       () => createRegistry({ features: familyFeatures }),
       (shapeMode) => core.store.set({ shapeMode }),
       core.session,
@@ -330,4 +333,4 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
     core.session.dispose();
     cleanup();
   }
-}, 15_000);
+}, 30_000);

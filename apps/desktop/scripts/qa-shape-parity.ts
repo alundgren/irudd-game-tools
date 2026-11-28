@@ -1,3 +1,4 @@
+import { createHuman, openExample } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
@@ -135,14 +136,8 @@ if (stylePhase)
   );
 async function fresh(adult: boolean, dressed = false) {
   const old = await desk.inputValue("#document");
-  await desk.selectOption(
-    "#start",
-    dressed
-      ? "human-adult/preset/look-8973"
-      : adult
-        ? "human-adult/preset/seed-491"
-        : "jointed-conductor",
-  );
+  if (adult || dressed) await createHuman(desk, dressed ? 8973 : 491);
+  else await openExample(desk, "jointed-conductor");
   await desk.waitForFunction(
     (v) =>
       document.querySelector<HTMLSelectElement>("#document")?.value !== v &&

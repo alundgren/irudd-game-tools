@@ -50,6 +50,17 @@
   min-width: 0;
 }
 
+.collab-draft-waiting {
+  color: var(--draft);
+}
+
+.collab-draft [data-workshop-draft-actions] [data-tier="1"]:disabled {
+  border-color: var(--edge);
+  background: var(--s2);
+  color: var(--text-3);
+  box-shadow: none;
+}
+
 .collab-proposal-review {
   position: absolute;
   inset: auto 0 calc(100% + 12px);
@@ -191,4 +202,8 @@
   border: 1px solid var(--edge);
   border-radius: var(--r-control);
   padding: 5px 8px;
+}
+
+.collab-draft .collab-person-marker {
+  color: var(--you);
 }

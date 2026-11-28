@@ -22,6 +22,8 @@ export const stageTabs = {
 
 export type InspectorTab = (typeof stageTabs)[Stage][number] | "all";
 
+export type DraftChoice = { proposalId: string; version: number };
+
 export interface WindowState {
   stage: Stage;
   tab: InspectorTab;
@@ -56,13 +58,17 @@ export interface WindowState {
   session: SessionState | null;
   viewportPins: SessionView["pins"];
   viewportHighlight: SessionView["highlight"];
-  draftGhost: { proposalId: string; version: number } | null;
+  draftGhost: DraftChoice | null;
+  draftPreviewOwner: Actor | null;
+  draftBuildOwner: Actor | null;
+  draftComparisonOwner: Actor | null;
+  waitingDraft: DraftChoice | null;
   agentCue: { actor: Actor; text: string; partId?: string } | null;
   steer: SteerNotice | null;
   artVersion: number;
   refinement: { id: string; version: number; offline: boolean } | null;
   refinementJob: { pending: boolean; error?: string } | null;
-  proposalReviewOpen: boolean;
+  proposalReviewOwner: Actor | null;
   agentStage: Stage | null;
   control: SessionView["control"];
   status: string;
@@ -100,12 +106,16 @@ export function createWindowStore() {
     viewportPins: [],
     viewportHighlight: null,
     draftGhost: null,
+    draftPreviewOwner: null,
+    draftBuildOwner: null,
+    draftComparisonOwner: null,
+    waitingDraft: null,
     agentCue: null,
     steer: null,
     artVersion: 0,
     refinement: null,
     refinementJob: null,
-    proposalReviewOpen: false,
+    proposalReviewOwner: null,
     agentStage: null,
     control: "idle",
     status: "Starting workshop…",
@@ -131,6 +141,41 @@ export function createWindowStore() {
       next.viewportPins = [];
       next.viewportHighlight = null;
       next.selectionAuthor = null;
+      next.draftPreviewOwner = null;
+      next.draftBuildOwner = null;
+      next.draftComparisonOwner = null;
+      next.waitingDraft = null;
+      next.proposalReviewOwner = null;
+      next.comparingCurrent = false;
+    }
+    if (next.session !== state.session && state.session && next.waitingDraft) {
+      const owner = state.inspect?.proposals.find(
+        ({ id }) => id === next.waitingDraft?.proposalId,
+      )?.author;
+      const present = (session: SessionState | null) =>
+        session?.participants.some(
+          ({ actor, status }) =>
+            actor.kind === owner?.kind && actor.id === owner.id && status !== "offline",
+        );
+      if (present(state.session) && !present(next.session)) next.waitingDraft = null;
+    }
+    if (
+      next.inspect !== state.inspect &&
+      next.draftGhost &&
+      !next.inspect?.proposals.some(
+        ({ id, status }) => id === next.draftGhost?.proposalId && status === "draft",
+      )
+    ) {
+      next.draftPreviewOwner = null;
+      next.draftBuildOwner = null;
+      next.draftComparison = null;
+      next.draftComparisonOwner = null;
+      next.proposalReviewOwner = null;
+      next.comparingCurrent = false;
+      if (!next.waitingDraft) {
+        const draft = latestDraft(next);
+        next.draftGhost = draft ? { proposalId: draft.id, version: draft.version } : null;
+      }
     }
     if (next.inspect !== state.inspect || next.documentId !== state.documentId) {
       const previous = latestDraft(state);
@@ -140,11 +185,30 @@ export function createWindowStore() {
         pending?.id !== previous?.id ||
         pending?.version !== previous?.version
       ) {
-        next.draftGhost = pending ? { proposalId: pending.id, version: pending.version } : null;
+        const choice = pending ? { proposalId: pending.id, version: pending.version } : null;
+        const previewOpen = personPreviewOpen(next);
+        if (
+          previewOpen &&
+          choice &&
+          next.draftGhost?.proposalId === choice.proposalId &&
+          next.draftGhost.version === choice.version
+        ) {
+          next.waitingDraft = null;
+        } else if (previewOpen && pending?.author.kind === "agent") {
+          next.waitingDraft = choice;
+        } else {
+          next.draftGhost = choice;
+          next.waitingDraft = null;
+          next.draftPreviewOwner = null;
+          next.proposalReviewOwner = null;
+        }
         next.characterMenuOpen = false;
-        next.proposalReviewOpen = false;
       }
       if (!pending && previous) next.viewportHighlight = null;
+    }
+    if (next.waitingDraft && !personPreviewOpen(next)) {
+      next.draftGhost = next.waitingDraft;
+      next.waitingDraft = null;
     }
     state = next;
     listeners.forEach((listener) => listener());
@@ -169,6 +233,36 @@ export function createWindowStore() {
   return {
     read: () => state,
     set,
+    showDraft(choice: DraftChoice | null, owner: Actor) {
+      const agent = owner.kind === "agent";
+      if (agent && personPreviewOpen(state)) {
+        set({ waitingDraft: choice });
+        return false;
+      }
+      set({
+        draftGhost: choice,
+        draftPreviewOwner: choice ? owner : null,
+        ...(agent
+          ? {
+              waitingDraft: null,
+              draftComparison: null,
+              draftComparisonOwner: null,
+              proposalReviewOwner: null,
+            }
+          : {}),
+      });
+      return true;
+    },
+    closePersonDraftPreview() {
+      const draft = latestDraft(state);
+      set({
+        draftPreviewOwner: null,
+        draftComparison: null,
+        draftComparisonOwner: null,
+        proposalReviewOwner: null,
+        draftGhost: draft ? { proposalId: draft.id, version: draft.version } : null,
+      });
+    },
     switchStage,
     restoreStage(documentId: string | undefined) {
       const saved = documentId && localStorage.getItem(preference(documentId));
@@ -194,6 +288,48 @@ export function createWindowStore() {
 
 export type WindowStore = ReturnType<typeof createWindowStore>;
 
+export function personActor(state: WindowState): Actor {
+  return (
+    state.session?.participants.find(({ actor }) => actor.kind === "human")?.actor ?? {
+      kind: "human",
+      id: "person",
+      name: "You",
+    }
+  );
+}
+
+export function draftPreviewOwner(state: WindowState): Actor | null {
+  const owners = [
+    state.proposalReviewOwner,
+    state.draftComparisonOwner,
+    state.draftBuildOwner,
+    state.draftPreviewOwner,
+  ];
+  return state.comparingCurrent
+    ? personActor(state)
+    : (owners.find((actor) => actor?.kind === "human") ?? owners.find((actor) => actor) ?? null);
+}
+
+export function personPreviewOpen(state: WindowState) {
+  return draftPreviewOwner(state)?.kind === "human";
+}
+
+export function sessionPreview(state: WindowState): SessionView["preview"] {
+  const shown = state.comparingCurrent ? null : state.draftGhost;
+  const author = (id: string) => state.inspect?.proposals.find((draft) => draft.id === id)?.author;
+  const owner = draftPreviewOwner(state) ?? (shown && author(shown.proposalId));
+  if (!owner) return null;
+  const queued = state.waitingDraft;
+  const waitingOwner = queued && author(queued.proposalId);
+  return {
+    owner,
+    proposalId: shown?.proposalId ?? null,
+    ...(shown ? { version: shown.version } : {}),
+    awaiting: owner.kind === "human" ? null : "person",
+    ...(queued && waitingOwner ? { waiting: { ...queued, owner: waitingOwner } } : {}),
+  };
+}
+
 export function activeDraft(state: WindowState) {
   return (
     state.inspect?.proposals.find(
@@ -202,6 +338,12 @@ export function activeDraft(state: WindowState) {
   );
 }
 
-function latestDraft(state: WindowState) {
+export function latestDraft(state: WindowState) {
   return [...(state.inspect?.proposals ?? [])].reverse().find(({ status }) => status === "draft");
+}
+
+export function draftPreviewVersion(latest: number, requested = latest): number {
+  if (!Number.isSafeInteger(requested) || requested > latest || requested < Math.max(1, latest - 8))
+    throw new Error("That draft version is unavailable.");
+  return requested;
 }

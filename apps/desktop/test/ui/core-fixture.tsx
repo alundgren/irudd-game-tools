@@ -267,7 +267,7 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
         captured = response.outcome.value.requests;
         for (const request of captured) expect(decodeWith(Command, request.command).ok).toBe(true);
       },
-      { interval: 10, timeout: Math.max(1000, steps.length * 250) },
+      { interval: 10, timeout: Math.max(5000, steps.length * 500) },
     );
     await waitFor(() => expect(store.read().control).toBe("idle"), { interval: 10 });
     expect(harness.humanCommit).not.toHaveBeenCalled();

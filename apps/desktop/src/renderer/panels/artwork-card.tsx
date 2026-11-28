@@ -261,7 +261,13 @@ function Reply({
           tier={3}
           onClick={(event) =>
             void session.runEdit(
-              () => editor?.showDraftGhost(proposal.id, proposal.version),
+              () =>
+                editor?.showDraftGhost(
+                  proposal.id,
+                  proposal.version,
+                  undefined,
+                  session.actionActor(event.nativeEvent),
+                ),
               { event: event.nativeEvent },
               false,
             )

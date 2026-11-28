@@ -1,3 +1,4 @@
+import { openExample } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +26,7 @@ export async function checkLibrary(executable: string, output?: string): Promise
     );
     await app.sizeWindow(1440, 900);
     const { page } = app;
-    await page.locator("#start").selectOption("marsh-draw-3");
+    await openExample(page, "marsh-draw-3");
     await page.locator('[data-stage="draft"]').waitFor();
     await page.keyboard.press("Alt+5");
     await page.getByRole("button", { name: "Export GLB", exact: true }).click();
