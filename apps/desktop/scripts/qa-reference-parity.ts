@@ -987,6 +987,7 @@ async function studio() {
   await web.click("#human-apply");
   await tab(desk, "Draft");
   await tab(desk, "Body");
+  await section(desk, "Anatomy");
   await chooseControl(desk, "Region", "Face");
   await chooseControl(desk, "Measurement", "Jaw");
   await desk.getByRole("slider", { name: "Jaw", exact: true }).press("End");

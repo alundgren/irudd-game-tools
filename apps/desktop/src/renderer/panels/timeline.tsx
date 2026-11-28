@@ -86,22 +86,31 @@ export function Timeline() {
     <div className="shell-timeline" aria-label="Workshop timeline" data-panel-interior>
       <div className="shell-lane">
         <span className="shell-lane-name">Edits</span>
-        {history.map((item) => (
-          <ActionButton
-            tier={3}
-            className="timeline-mark"
-            key={item.revision}
-            data-author={item.author.kind === "agent" ? "agent" : "person"}
-            aria-label={`Show edit ${item.revision} for ${labelFor(item)}`}
-            onClick={(event) =>
-              void session.runEdit(
-                () => store.set({ historyFocus: { revision: item.revision } }),
-                { event: event.nativeEvent },
-                false,
-              )
-            }
-          />
-        ))}
+        {history.map((item) =>
+          item.kind === "create" ? (
+            <span
+              className="timeline-mark"
+              key={item.revision}
+              data-author={item.author.kind === "agent" ? "agent" : "person"}
+              title={`Revision ${item.revision} · ${labelFor(item)}`}
+            />
+          ) : (
+            <ActionButton
+              tier={3}
+              className="timeline-mark"
+              key={item.revision}
+              data-author={item.author.kind === "agent" ? "agent" : "person"}
+              aria-label={`Show edit ${item.revision} for ${labelFor(item)}`}
+              onClick={(event) =>
+                void session.runEdit(
+                  () => store.set({ historyFocus: { revision: item.revision } }),
+                  { event: event.nativeEvent },
+                  false,
+                )
+              }
+            />
+          ),
+        )}
         {draft && <span data-state="draft" title={draft.summary} />}
       </div>
       <div className="shell-lane">

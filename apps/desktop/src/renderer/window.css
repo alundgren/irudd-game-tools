@@ -440,7 +440,6 @@ html[data-workshop-theme] body {
 }
 
 .shell-header-actions,
-.shell-history-buttons,
 .shell-characters {
   display: flex;
   align-items: center;

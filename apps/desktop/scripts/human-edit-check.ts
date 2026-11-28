@@ -93,6 +93,7 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
   await press(page, "Focus view");
   await tab(page, "Draft");
   const originalFace = await shot("02-original-face");
+  await section(page, "Anatomy");
   await choose(page, "Region", "Face");
   const faceShot = await change(click("Reroll Face"), "03-face-reroll");
   assert.ok((await changedPixels(page, originalFace, faceShot)) > 200);
@@ -129,6 +130,7 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
   assert.notEqual(look.style.hair, start.style.hair);
   assert.deepEqual(look.human, face.human);
   await tab(page, "Draft");
+  await section(page, "Anatomy");
   await choose(page, "Region", "Body");
   await choose(page, "Measurement", "Stature");
   const before = await shot("09-before-measurement");
