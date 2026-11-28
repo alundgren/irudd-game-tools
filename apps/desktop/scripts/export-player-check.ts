@@ -36,7 +36,10 @@ export async function checkExportPlayer(executable: string, output?: string): Pr
     assert.match(await resultCard.innerText(), /Exported .+\.glb[\s\S]+KiB/);
     assert.equal(await page.getByRole("region", { name: "Check file", exact: true }).count(), 0);
     assert.equal(
-      await page.getByRole("tab", { name: "Export", exact: true }).getAttribute("aria-selected"),
+      await page
+        .getByRole("tablist", { name: "Workshop stages" })
+        .getByRole("tab", { name: "Export", exact: true })
+        .getAttribute("aria-selected"),
       "true",
     );
     await resultCard.getByRole("button", { name: "Check in player" }).click();
