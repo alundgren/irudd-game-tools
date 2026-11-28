@@ -18,7 +18,7 @@ import { bundledAsset, bundledAssetNamed } from "@irudd/character";
 import { connect } from "@irudd/workshop/client";
 import { artParams } from "@irudd/workshop/wire";
 import { windowMethods } from "../../src/shared/api.js";
-import { workshop, type Workshop } from "../../src/renderer/bridge.js";
+import { workshop, type Workshop } from "../../src/renderer/desktop-client.js";
 import { isWindowMethod, openWorkshop, type WorkshopLink } from "../../src/main/workshop.js";
 import {
   briefNeeds,

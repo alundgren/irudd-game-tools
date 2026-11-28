@@ -22,7 +22,7 @@ import {
   type FigureEyes,
   type Vec3,
 } from "@irudd/document";
-import { byId, el } from "../dom.js";
+import { byId, el } from "../elements.js";
 import { failure, type PanelContext } from "./context.js";
 import { fittedDetails } from "./detail-fit.js";
 import { markControls } from "./face-marks.js";

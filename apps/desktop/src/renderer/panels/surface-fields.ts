@@ -1,4 +1,4 @@
-import { button, el } from "../dom.js";
+import { button, el } from "../elements.js";
 import { choices, colour, field } from "./garment-fields.js";
 
 export const seed = () => crypto.getRandomValues(new Uint32Array(1))[0] ?? 0;

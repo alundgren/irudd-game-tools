@@ -1,5 +1,5 @@
 import type { SheetPanels } from "@irudd/character/trace-build";
-import { button, el } from "../dom.js";
+import { button, el } from "../elements.js";
 import { pictureMarks } from "./picture-marks.js";
 
 export function traceGuides(getPanels: () => SheetPanels | undefined, method: () => string) {

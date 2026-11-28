@@ -235,8 +235,9 @@ try {
 
   await step("start the marsh-draw-3 form", async () => {
     await page.selectOption("#start", "marsh-draw-3");
-    await page.waitForSelector("#outliner [data-part]");
     await waitRevision(page, 1);
+    await page.getByRole("tab", { name: "Refine", exact: true }).click();
+    await page.waitForSelector("#outliner [data-part]");
   });
 
   await step("select a part in the outliner", async () => {
@@ -273,6 +274,7 @@ try {
   const documentId = await page.inputValue("#document");
 
   await step("pair an agent and connect it", async () => {
+    await page.getByRole("button", { name: "Workshop presence and access" }).click();
     await page.click("#agents details:not([open]) > summary");
     await page.fill("#agents input", "qa-agent");
     await page.click("#agents button:has-text('Pair')");
@@ -287,6 +289,7 @@ try {
       client: { name: "desktop-qa", version: "1" },
       stateDir,
     });
+    await page.keyboard.press("Escape");
   });
 
   const at = await revision(page);
@@ -324,6 +327,7 @@ try {
       }),
     );
     assert.equal(created.kind, "committed", JSON.stringify(created));
+    await page.getByRole("tab", { name: "All", exact: true }).click();
     await page.waitForSelector("#proposals .proposal:has-text('Call the body torso')");
     await page.click("#proposals .proposal button:has-text('Preview')");
     await page.waitForSelector("#banner:has-text('Previewing')");
@@ -402,17 +406,23 @@ try {
     assert.ok(Array.isArray(value), `${part} has a position`);
     return value.map(Number);
   };
-  const xArrow = () =>
-    page.evaluate(async () => {
+  const xArrow = async () => {
+    await page.click("#tool-select");
+    await page.evaluate(async () => {
       const canvas = document.querySelector("#viewport canvas");
       if (!(canvas instanceof HTMLCanvasElement)) throw new Error("No viewport canvas.");
-      const frame = (tool: string) =>
-        new Promise<ImageBitmap>((resolve, reject) => {
-          const b = document.getElementById(tool);
-          if (!(b instanceof HTMLButtonElement)) throw new Error(`No #${tool}.`);
-          b.click();
-          requestAnimationFrame(() => createImageBitmap(canvas).then(resolve, reject));
-        });
+      const bitmap = await new Promise<ImageBitmap>((resolve, reject) => {
+        requestAnimationFrame(() => createImageBitmap(canvas).then(resolve, reject));
+      });
+      Reflect.set(window, "qaSelectFrame", bitmap);
+    });
+    await page.click("#tool-move");
+    return page.evaluate(async () => {
+      const canvas = document.querySelector("#viewport canvas");
+      const selectFrame: unknown = Reflect.get(window, "qaSelectFrame");
+      if (!(canvas instanceof HTMLCanvasElement) || !(selectFrame instanceof ImageBitmap))
+        throw new Error("The viewport comparison frame is missing.");
+      Reflect.deleteProperty(window, "qaSelectFrame");
       const pixels = (bitmap: ImageBitmap) => {
         const c = new OffscreenCanvas(bitmap.width, bitmap.height);
         const g = c.getContext("2d");
@@ -420,8 +430,11 @@ try {
         g.drawImage(bitmap, 0, 0);
         return g.getImageData(0, 0, bitmap.width, bitmap.height).data;
       };
-      const plain = pixels(await frame("tool-select"));
-      const moving = await frame("tool-move");
+      const plain = pixels(selectFrame);
+      selectFrame.close();
+      const moving = await new Promise<ImageBitmap>((resolve, reject) => {
+        requestAnimationFrame(() => createImageBitmap(canvas).then(resolve, reject));
+      });
       const lit = pixels(moving);
       const points: [number, number][] = [];
       for (let i = 0; i < lit.length; i += 4) {
@@ -453,15 +466,18 @@ try {
       const pick = along[Math.floor(along.length * 0.85)]?.p ?? [mx, my];
       const rect = canvas.getBoundingClientRect();
       const scale = rect.width / canvas.width;
+      const dpr = moving.width / rect.width;
+      moving.close();
       return {
         x: rect.left + (pick[0] + 0.5) * scale,
         y: rect.top + (pick[1] + 0.5) * scale,
         ux,
         uy,
         red: points.length,
-        dpr: canvas.width / rect.width,
+        dpr,
       };
     });
+  };
 
   await step("move a part along one gizmo axis with one commit, then undo", async () => {
     await page.click('#outliner [data-part="p-body"]');
@@ -557,6 +573,7 @@ try {
 
   await step("steer the paired agent: bind, send, acknowledge, apply, cancel", async () => {
     assert.ok(agent);
+    await page.locator("#console-prompt").click();
     await page.waitForSelector("#steering .steer-identity:has-text('qa-agent')");
     const unbound = (await page.textContent("#steering .steer-identity")) ?? "";
     assert.match(unbound, /pairing pair-[0-9a-f]{16}/, "the identity names the current pairing");
@@ -643,11 +660,14 @@ try {
       "a pending proposal is not shown as applied",
     );
     const card = "#proposals .proposal:has-text('Longer tail')";
+    await page.getByRole("button", { name: "Close chat" }).click();
+    await page.getByRole("tab", { name: "All", exact: true }).click();
     await page.click(`${card} button:has-text('Preview')`);
     await page.waitForSelector("#banner:has-text('Previewing')");
     const reviewed = await revision(page);
     await page.click("#banner button:has-text('Accept')");
     await waitRevision(page, reviewed + 1);
+    await page.locator("#console-prompt").click();
     await page.waitForSelector(`${drafted}[data-status='applied']`);
     await page.waitForSelector(
       `${drafted} .step.on:has-text('Accepted in revision ${reviewed + 1}')`,
@@ -669,6 +689,7 @@ try {
     "replay personal choices, send visual directions and review protected geometry",
     async () => {
       assert.ok(agent);
+      await page.getByRole("button", { name: "Close chat" }).click();
       await verifyVariation(
         page,
         agent,
@@ -679,6 +700,7 @@ try {
   );
 
   await step("export the head as a clay GLB and play it", async () => {
+    await page.getByRole("tab", { name: "Export", exact: true }).click();
     await page.click("#export");
     await page.waitForSelector("#library:not([hidden])");
     await page.waitForSelector(".pl-status:has-text('m tall')");
@@ -722,12 +744,14 @@ try {
   await step("reopen the project and find the same head", async () => {
     app = await launch(["--open", join(repository, "examples", "fen-crown.glb")]);
     page = app.page;
+    await page.getByRole("tab", { name: "Refine", exact: true }).click();
     await page.waitForSelector("#outliner [data-part]");
     assert.equal(await revision(page), finalRevision);
     await page.waitForSelector('#outliner [data-part="p-head"] >> text=snout');
     await page.waitForSelector('#outliner [data-part="p-body"] >> text=torso');
   });
   await step("a GLB opened with --open has no recipe and still plays", async () => {
+    await page.locator(".shell-character-menu > summary").click();
     await page.click("#tab-library");
     await page.click("#library-list li:has-text('fen-crown.glb')");
     await page.waitForSelector(".pl-status:has-text('fen-crown.glb')");

@@ -10,7 +10,12 @@ export interface Running {
     page?: string,
   ): Promise<Buffer>;
   answerDialogs(answers: { save?: string; open?: string }): Promise<void>;
+  observeReload(): Promise<() => Promise<{ requests: string[]; violations: string[] }>>;
   close(): Promise<void>;
+}
+
+export async function waitForEditor(page: Page): Promise<void> {
+  await page.locator("body[data-ready=true]").waitFor({ timeout: 60_000 });
 }
 
 async function editorPage(context: BrowserContext): Promise<Page> {
@@ -114,7 +119,7 @@ export async function launchEditor(
     page.on("console", (message) => {
       if (message.type() === "error") problems.push(`console: ${message.text()}`);
     });
-    await page.waitForSelector("body[data-ready=true]", { timeout: 60_000 });
+    await waitForEditor(page);
     return {
       page,
       browser,
@@ -134,6 +139,29 @@ export async function launchEditor(
         return Buffer.from(png, "base64");
       },
       answerDialogs: (answers) => answerFileDialogs(inspector, answers),
+      async observeReload() {
+        const requests: string[] = [];
+        page.on("request", (request) => {
+          if (/^(?:https?|wss?):/i.test(request.url())) requests.push(request.url());
+        });
+        await page.addInitScript(() => {
+          const violations: string[] = [];
+          Reflect.set(window, "workshopCspViolations", violations);
+          document.addEventListener("securitypolicyviolation", (event) =>
+            violations.push(`${event.effectiveDirective}: ${event.blockedURI}`),
+          );
+        });
+        await page.reload({ waitUntil: "domcontentloaded" });
+        await waitForEditor(page);
+        return async () => ({
+          requests: [...requests],
+          violations: await page.evaluate(() => {
+            const violations: unknown = Reflect.get(window, "workshopCspViolations");
+            if (!Array.isArray(violations)) throw new Error("The CSP listener did not start.");
+            return violations.map(String);
+          }),
+        });
+      },
       async close() {
         await page.evaluate(() => window.close()).catch(() => undefined);
         const timeout = setTimeout(() => child.kill(), 20_000);

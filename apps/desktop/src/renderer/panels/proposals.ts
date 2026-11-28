@@ -6,7 +6,7 @@ import { alternateShelf } from "./alternate-shelf.js";
 import { proposalReviews } from "./export-review.js";
 import { protectedChanges } from "../protected-shape.js";
 import { describe, failure } from "./context.js";
-import { byId, button, el } from "../dom.js";
+import { byId, button, el } from "../elements.js";
 import type { PanelContext } from "./context.js";
 
 export function mountProposals(
@@ -449,5 +449,7 @@ export function mountProposals(
       preview = false;
     },
     endPreview,
+    accept,
+    discard,
   };
 }

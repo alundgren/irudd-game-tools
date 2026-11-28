@@ -1,5 +1,5 @@
 import type { Part } from "@irudd/document";
-import { byId, el } from "../dom.js";
+import { byId, el } from "../elements.js";
 import type { PanelContext } from "./context.js";
 
 export function mountOutliner(ctx: PanelContext) {

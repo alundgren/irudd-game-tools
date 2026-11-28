@@ -6,7 +6,7 @@ import {
   type MantleCut,
 } from "@irudd/document";
 import { traceSkirt } from "@irudd/character";
-import { button, el } from "../dom.js";
+import { button, el } from "../elements.js";
 
 export function field(name: string, control: HTMLElement) {
   control.setAttribute("aria-label", name);

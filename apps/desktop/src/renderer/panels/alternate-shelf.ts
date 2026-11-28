@@ -1,5 +1,5 @@
 import { readDocument, type Registry, type CharacterDocument } from "@irudd/document";
-import { byId, button, el } from "../dom.js";
+import { byId, button, el } from "../elements.js";
 import { failure, type PanelContext } from "./context.js";
 
 interface Cover {

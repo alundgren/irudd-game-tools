@@ -1,5 +1,5 @@
 import type { DesktopApi, UpdateAction, UpdateStatus } from "../shared/api.js";
-import { button, byId, el } from "./dom.js";
+import { button, byId, el } from "./elements.js";
 
 export function mountUpdates(api: DesktopApi): void {
   const root = byId("update", HTMLElement);

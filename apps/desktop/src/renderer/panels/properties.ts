@@ -1,4 +1,4 @@
-import { button, byId, el, numberInput } from "../dom.js";
+import { button, byId, el, numberInput } from "../elements.js";
 import type { PanelContext } from "./context.js";
 
 export function mountProperties(ctx: PanelContext) {

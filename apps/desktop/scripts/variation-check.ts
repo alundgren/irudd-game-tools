@@ -121,6 +121,7 @@ export async function verifyVariation(
     assert.deepEqual(Buffer.from(read.base64, "base64"), picture);
     return request;
   }
+  await page.locator("#console-prompt").click();
   await page.locator("#art select[aria-label='Kind of artwork']").selectOption("variation");
   await page.locator("#art textarea").fill("Try the artwork direction");
   await page.locator("#art").getByRole("button", { name: "Send brief" }).click();
@@ -128,6 +129,7 @@ export async function verifyVariation(
   await page.fill("#steering textarea", "Try the steering direction");
   await page.click("#steering button:has-text('Send to qa-agent')");
   const request = await briefFor("Try the steering direction");
+  await page.getByRole("button", { name: "Close chat" }).click();
   await page.uncheck("#variation-protect");
   await agent.call("inbox.ack", { messageId: request.messageId });
   const requestId = "qa-steering-protected-part";

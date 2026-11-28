@@ -1,5 +1,5 @@
 import { failure } from "./context.js";
-import { byId, button, el } from "../dom.js";
+import { byId, button, el } from "../elements.js";
 import type { PanelContext } from "./context.js";
 
 export function mountAgents(ctx: PanelContext, refreshRecipients: () => Promise<unknown>) {

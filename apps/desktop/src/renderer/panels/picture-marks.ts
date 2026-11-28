@@ -1,4 +1,4 @@
-import { button, el } from "../dom.js";
+import { button, el } from "../elements.js";
 import { field } from "./garment-fields.js";
 import type { Mark } from "@irudd/character";
 

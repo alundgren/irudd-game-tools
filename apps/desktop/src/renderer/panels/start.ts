@@ -15,7 +15,7 @@ import {
 } from "@irudd/document";
 import { adultColourRanges, randomDressedAdult } from "@irudd/character/human";
 import { describe, failure } from "./context.js";
-import { byId } from "../dom.js";
+import { byId } from "../elements.js";
 import type { PanelContext } from "./context.js";
 
 export function mountStart(ctx: PanelContext, onStarted: (id: string) => Promise<void>) {
@@ -280,10 +280,8 @@ export function mountStart(ctx: PanelContext, onStarted: (id: string) => Promise
   }
 
   function render(): void {
-    randomBeast.hidden =
-      !!ctx.documentId || !startSelect.querySelector('option[value="creature-plan/seed"]');
-    randomHuman.hidden =
-      !!ctx.documentId || !startSelect.querySelector('option[value="human-adult/seed"]');
+    randomBeast.hidden = !startSelect.querySelector('option[value="creature-plan/seed"]');
+    randomHuman.hidden = !startSelect.querySelector('option[value="human-adult/seed"]');
   }
   return {
     render,

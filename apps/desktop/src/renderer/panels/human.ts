@@ -29,7 +29,7 @@ import {
   type MeasurementRegion,
 } from "@irudd/character/human";
 import type { Direction } from "../direction.js";
-import { button, byId, el } from "../dom.js";
+import { button, byId, el } from "../elements.js";
 import type { PanelContext } from "./context.js";
 
 const styleLabels = {

@@ -1114,7 +1114,19 @@ export class EditorViewport {
     return { bytes: new Uint8Array(await blob.arrayBuffer()), height: size.y };
   }
 
-  capture(view: "current" | "front" | "side" | "back", frameHead: boolean): Promise<Uint8Array> {
+  sessionCamera() {
+    return {
+      position: this.camera.position.toArray(),
+      target: this.orbit.target.toArray(),
+      shading: this.mode,
+    };
+  }
+
+  capture(
+    view: "current" | "front" | "side" | "back",
+    frameHead: boolean,
+    includeOverlays = false,
+  ): Promise<Uint8Array> {
     let camera: T.Camera = this.camera;
     const target = this.orbit.target.clone();
     if (view !== "current") {
@@ -1159,8 +1171,10 @@ export class EditorViewport {
     }
     const helper = this.gizmo.getHelper();
     const shown = [this.highlight.visible, helper.visible] as const;
-    this.highlight.visible = false;
-    helper.visible = false;
+    if (!includeOverlays) {
+      this.highlight.visible = false;
+      helper.visible = false;
+    }
     this.fitShadow(camera, target);
     this.renderer.render(this.scene, camera);
     const canvas = this.renderer.domElement;

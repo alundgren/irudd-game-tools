@@ -1,6 +1,6 @@
 import { compareExportViews, type GameInspection } from "@irudd/character/proposal-export";
 import type { CharacterDocument } from "@irudd/document";
-import { byId, button, el } from "../dom.js";
+import { byId, button, el } from "../elements.js";
 import { stagePicture, fromBase64, type BriefDraft } from "../art-files.js";
 import { failure, type PanelContext } from "./context.js";
 

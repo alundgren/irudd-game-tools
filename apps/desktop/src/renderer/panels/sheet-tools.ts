@@ -21,7 +21,7 @@ import {
   type CharacterDocument,
 } from "@irudd/document";
 import { stagePicture } from "../art-files.js";
-import { button, el } from "../dom.js";
+import { button, el } from "../elements.js";
 import type { PanelContext } from "./context.js";
 import { field } from "./garment-fields.js";
 import { agentTraceMap } from "./trace-agent.js";

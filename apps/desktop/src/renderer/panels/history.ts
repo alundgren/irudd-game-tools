@@ -1,6 +1,6 @@
 import type { HistoryItem } from "@irudd/workshop/contract";
 import { failure } from "./context.js";
-import { byId, button, el } from "../dom.js";
+import { byId, button, el } from "../elements.js";
 import type { PanelContext } from "./context.js";
 
 export function mountHistory(ctx: PanelContext) {
@@ -107,8 +107,6 @@ export function mountHistory(ctx: PanelContext) {
     else say("Nothing to redo.");
   }
 
-  byId("undo", HTMLButtonElement).onclick = () => void undoLast();
-  byId("redo", HTMLButtonElement).onclick = () => void redoLast();
   return {
     render() {
       renderHistory();
