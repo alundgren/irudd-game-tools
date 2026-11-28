@@ -72,6 +72,7 @@ export {
 } from "./starters.js";
 
 export interface HostOptions extends LocationOptions {
+  readonly sessionTiming?: { readonly requestMs?: number; readonly now?: () => number };
   readonly path: string;
   readonly create?: { readonly label: string; readonly inMemory?: boolean };
   readonly registry?: Registry;
@@ -181,7 +182,7 @@ export const hostProject = (
     const subscribers = new Set<Subscriber>();
     const listeners = new Set<(event: CommitEvent) => void>();
     const steerListeners = new Set<(event: SteerEvent) => void>();
-    const live = new LiveSession(instance);
+    const live = new LiveSession(instance, options.sessionTiming);
     const broadcast = (event: HostEvent, roles: ReadonlyArray<"human" | "agent">) => {
       for (const subscriber of subscribers)
         if (roles.includes(subscriber.role)) subscriber.send(event);
@@ -374,7 +375,7 @@ export const hostProject = (
         return review.register(renderer, "in-process").unregister;
       },
       registerWindow(window) {
-        return live.register("desktop-window", human, window);
+        return live.register("desktop-window", human, window, true);
       },
       registerArtTranslator(translator) {
         return art?.register(translator) ?? (() => undefined);

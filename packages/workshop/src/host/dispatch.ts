@@ -37,7 +37,9 @@ import { isReviewMethod, type ReviewRoutes } from "../review/dispatch.js";
 import type { ConnectionLink } from "../review/remote.js";
 import { isArtMethod, type ArtRoutes } from "../art/dispatch.js";
 import { resultGuards } from "../client/results.js";
-import { LiveSession, SessionError } from "./session.js";
+import type { LiveSession } from "./session.js";
+import { SessionError } from "./session-error.js";
+import { SessionWaitRequest } from "../wire/session.js";
 import { applySessionDocuments } from "./session-documents.js";
 
 export interface Caller {
@@ -125,7 +127,7 @@ export class Dispatcher {
     )
       return error(
         "CredentialRejected",
-        "This agent is no longer paired with the workshop session.",
+        "This connection is unavailable for the workshop session. Reconnect to the project and try again.",
       );
     const decoded = decodeParams(method, params);
     if (!decoded.ok)
@@ -167,7 +169,14 @@ export class Dispatcher {
     const { live } = this.context;
     switch (method) {
       case "session.read":
-        return { ok: true, value: await live.read(connectionId, caller.actor) };
+        return {
+          ok: true,
+          value: await live.read(
+            connectionId,
+            caller.actor,
+            typeof params["capture"] === "boolean" ? { capture: params["capture"] } : {},
+          ),
+        };
       case "session.query":
         if ("query" in p)
           return { ok: true, value: await live.query(connectionId, caller.actor, p) };
@@ -181,12 +190,13 @@ export class Dispatcher {
         if (!("steps" in p && "stamp" in p)) break;
         return {
           ok: true,
-          value: await live.act(connectionId, caller.actor, p, (requests, isActive) =>
+          value: await live.act(connectionId, caller.actor, p, (stamp, requests, isActive) =>
             applySessionDocuments(
               project,
               caller.actor,
-              p.stamp,
+              stamp,
               requests,
+              p.newDraft ?? false,
               isActive,
               async (request, options) => {
                 const outcome = await this.apply(caller, request, options);
@@ -202,16 +212,12 @@ export class Dispatcher {
           ),
         };
       }
-      case "session.wait":
-        return {
-          ok: true,
-          value: await live.wait(
-            connectionId,
-            caller.actor,
-            text("after"),
-            params["timeoutMs"] === undefined ? undefined : number("timeoutMs"),
-          ),
-        };
+      case "session.wait": {
+        const wait = decodeWith(SessionWaitRequest, p);
+        if (wait.ok)
+          return { ok: true, value: await live.wait(connectionId, caller.actor, wait.value) };
+        break;
+      }
       case "session.image":
         return { ok: true, value: live.image(connectionId, text("id"), number("offset")) };
       case "session.serve": {
@@ -231,7 +237,7 @@ export class Dispatcher {
           return { ok: true, value: { state: live.publish(connectionId, p) } };
         break;
       case "session.respond":
-        if ("outcome" in p && "windowId" in p)
+        if ("windowId" in p && ("outcome" in p || "actId" in p))
           return { ok: true, value: { accepted: live.respond(connectionId, p) } };
         break;
       case "project.info":

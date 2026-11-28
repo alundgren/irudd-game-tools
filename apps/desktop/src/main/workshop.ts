@@ -271,8 +271,17 @@ export async function openWorkshop(options: LinkOptions): Promise<WorkshopLink> 
       let servingId: string | undefined;
       const off = client.onEvent((event) => {
         if (event.event === "session-request") {
-          if (servingId === undefined || event.job.windowId === servingId)
-            window.request(event.job);
+          const job = event.job;
+          if (servingId !== undefined && job.windowId !== servingId) return;
+          if (!window.request(job) && job.kind !== "cancel") {
+            void client
+              .call("session.respond", {
+                requestId: job.requestId,
+                windowId: job.windowId,
+                outcome: { ok: false, message: "The workshop renderer is unavailable." },
+              })
+              .catch((error: unknown) => (options.log ?? console.warn)(String(error)));
+          }
         } else if (event.event === "session") window.event(event);
       });
       try {

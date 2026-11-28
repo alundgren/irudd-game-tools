@@ -11,6 +11,7 @@ import {
   documentJson,
   emptyState,
   isJson,
+  isJsonObject,
   isUndone,
   journalJson,
   openJournal,
@@ -287,6 +288,24 @@ const makeProject = (
                     "stale-revision",
                     ["expectedRevision"],
                     `The document is now at revision ${loaded.state.head}.`,
+                  ),
+                ]);
+              const command = fields["command"];
+              if (
+                options &&
+                isJson(command) &&
+                isJsonObject(command) &&
+                command["type"] === "proposal.create" &&
+                [...loaded.state.proposals.values()].some(
+                  (proposal) =>
+                    proposal.status === "draft" && sameActor(proposal.author, caller.actor),
+                )
+              )
+                return rejection([
+                  diagnostic(
+                    "conflict",
+                    ["command", "proposal"],
+                    "An open draft already exists for this agent and character.",
                   ),
                 ]);
               const step = reduce(loaded.state, envelope, env);

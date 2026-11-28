@@ -7,26 +7,49 @@ import {
   decodeWith,
   type Actor,
   type CommandEnvelopeInput,
-  type Operation,
   type Proposal,
 } from "@irudd/document";
 import type { ApplyResult, Project, SessionApplyOptions } from "../contract/project.js";
-import type { RevisionStamp, SessionDocumentRequest } from "../wire/session.js";
-import { SessionError } from "./session.js";
+import type { ActRequest, RevisionStamp, SessionDocumentRequest } from "../wire/session.js";
+import { SessionError } from "./session-error.js";
+
+export interface SessionDocumentResult {
+  readonly applied: ReadonlyArray<ApplyResult>;
+  readonly stamp: RevisionStamp | null;
+  readonly draftId: string | null;
+  readonly replaced: boolean;
+}
 
 export async function applySessionDocuments(
   project: Project,
   actor: Actor,
-  stamp: RevisionStamp | null,
+  stamp: ActRequest["stamp"],
   requests: ReadonlyArray<SessionDocumentRequest>,
+  newDraft: boolean,
   isActive: () => boolean,
   apply: (
     request: Omit<CommandEnvelopeInput, "actor">,
     options: SessionApplyOptions,
   ) => Promise<ApplyResult>,
-): Promise<ReadonlyArray<ApplyResult>> {
-  if (!stamp)
-    throw new SessionError("SessionStale", "A document revision is required for an edit.");
+): Promise<SessionDocumentResult> {
+  if (requests.length === 0) {
+    const current = stamp && (await Effect.runPromise(project.current(stamp.documentId)));
+    return {
+      applied: [],
+      stamp: current?.document
+        ? { documentId: current.documentId, revision: current.revision }
+        : null,
+      draftId: null,
+      replaced: false,
+    };
+  }
+  const stale = (current: RevisionStamp | null) =>
+    new SessionError(
+      "SessionStale",
+      "The document revision changed. Read the workshop again.",
+      current,
+    );
+  if (!stamp) throw stale(null);
   const ids = new Set<string>();
   const commands = requests.map(({ requestId, command }) => {
     if (ids.has(requestId))
@@ -55,11 +78,8 @@ export async function applySessionDocuments(
   });
   const { documentId, revision } = stamp;
   const current = await Effect.runPromise(project.inspect(documentId));
-  if (!current.document || current.revision !== revision)
-    throw new SessionError(
-      "SessionStale",
-      "The document revision changed before the edit. Read the workshop again.",
-    );
+  if (revision === undefined || !current.document || current.revision !== revision)
+    throw stale(current.document ? { documentId, revision: current.revision } : null);
 
   const ownDrafts = current.proposals.filter(
     (proposal) =>
@@ -67,32 +87,60 @@ export async function applySessionDocuments(
       proposal.author.kind === "agent" &&
       proposal.author.id === actor.id,
   );
-  for (const { command } of commands)
-    if (
-      command.type === "proposal.refine" &&
-      !ownDrafts.some((draft) => draft.id === command.proposal)
-    )
+  const direct = current.policy.agentDirectEdit && !newDraft;
+  const needsDraft = commands.some(({ command }) => command.type !== "edit" || !direct);
+  if (needsDraft && ownDrafts.length > 1)
+    throw new SessionError(
+      "SessionDraftConflict",
+      "This agent already has several open drafts on this character. Ask the person to keep one before continuing.",
+    );
+  for (const { command } of commands) {
+    if (command.type !== "proposal.refine") continue;
+    const own = ownDrafts.find((draft) => draft.id === command.proposal);
+    if (!own)
       throw new SessionError(
         "Forbidden",
         "An agent can refine only its own draft through the session.",
       );
+    if (own.version !== command.version)
+      throw new SessionError(
+        "SessionDraftConflict",
+        "The draft changed. Read the workshop again before refining it.",
+      );
+  }
 
-  let draft: Pick<Proposal, "id" | "version"> | undefined = ownDrafts.find((proposal) =>
-    proposal.id.startsWith("prop-session-"),
-  );
-  let ops: Operation[] = [];
+  let draft: Pick<Proposal, "id" | "version"> | undefined = ownDrafts[0];
+  let draftId: string | null = null;
+  let replaced = false;
   let expectedRevision = revision;
   const applied: ApplyResult[] = [];
   for (const { requestId, command } of commands) {
+    if (!isActive()) break;
     let next: CommandEnvelopeInput["command"] = command;
-    const draftEdit = command.type === "edit" && !current.policy.agentDirectEdit;
-    if (draftEdit) {
-      ops = [...ops, ...command.ops];
-      const content = { kind: "ops", ops } as const;
+    const proposing = command.type !== "edit" || !direct;
+    const replace = proposing && draft !== undefined && newDraft && draftId === null;
+    if (proposing) {
+      const content =
+        command.type === "edit" ? ({ kind: "ops", ops: command.ops } as const) : command.content;
       const summary = command.summary ?? "Workshop edit";
       next = draft
-        ? { type: "proposal.refine", proposal: draft.id, version: draft.version, content, summary }
-        : { type: "proposal.create", proposal: `prop-session-${randomUUID()}`, content, summary };
+        ? {
+            type: "proposal.refine",
+            proposal: draft.id,
+            version: draft.version,
+            content,
+            summary,
+            ...(replace ? {} : { accumulate: true }),
+          }
+        : {
+            type: "proposal.create",
+            proposal:
+              command.type === "proposal.create"
+                ? command.proposal
+                : `prop-session-${randomUUID()}`,
+            content,
+            summary,
+          };
     }
     const result = await apply(
       {
@@ -105,10 +153,24 @@ export async function applySessionDocuments(
       },
       { isActive },
     );
+    if (result.kind === "rejected") {
+      if (!isActive()) break;
+      if (result.diagnostics.some(({ code }) => code === "stale-revision")) {
+        const latest = await Effect.runPromise(project.current(documentId));
+        expectedRevision = latest.revision;
+        if (applied.length === 0)
+          throw stale(latest.document ? { documentId, revision: expectedRevision } : null);
+      }
+      applied.push(result);
+      break;
+    }
     applied.push(result);
-    if (result.kind === "rejected") break;
     expectedRevision = result.receipt.revision;
-    if (draftEdit && result.receipt.proposal) draft = result.receipt.proposal;
+    if (proposing && result.receipt.proposal) {
+      draft = result.receipt.proposal;
+      draftId = draft.id;
+      replaced ||= replace;
+    }
   }
-  return applied;
+  return { applied, stamp: { documentId, revision: expectedRevision }, draftId, replaced };
 }

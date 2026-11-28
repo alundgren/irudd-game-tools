@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { decodeWith, type Actor } from "@irudd/document";
+import { canonicalJson, decodeWith, type Actor } from "@irudd/document";
 import {
   SessionResponse,
   SessionUpdate,
+  sessionAgentIdleMs,
+  sessionPersonQuietMs,
   sessionRequestMs,
   sessionStepsBytes,
   sessionWaitMs,
@@ -11,21 +13,32 @@ import type {
   ActRequest,
   ActResult,
   QueryRequest,
+  ReadSessionRequest,
+  SessionActivity,
+  SessionActSettled,
+  SessionConfirm,
   SessionEvent,
   SessionImage,
   SessionJob,
   SessionMethodResults,
+  SessionPresence,
   SessionRequest,
   SessionState,
   SessionView,
+  SessionWaitKind,
+  SessionWaitRequest,
+  SessionWindowReply,
   SessionWindowResult,
 } from "../wire/session.js";
 import type { HostEvent } from "../wire/protocol.js";
 import type { SteerEvent } from "../wire/steering.js";
-import type { ApplyResult } from "../contract/project.js";
+import type { SessionDocumentResult } from "./session-documents.js";
+import { SessionError } from "./session-error.js";
 
 const historyLimit = 64;
 const activityLimit = 24;
+const agentActivityLimit = 8;
+const defaultWaitEvents: ReadonlyArray<SessionWaitKind> = ["steer", "takeover", "confirm", "act"];
 const maxImageBytes = 16 * 1024 * 1024;
 const imageChunkBytes = 1024 * 1024;
 const imageLifetimeMs = 60_000;
@@ -40,16 +53,9 @@ const emptyView: SessionView = {
   tab: null,
   control: "idle",
   preview: null,
+  pendingConfirm: null,
   pins: [],
 };
-
-export class SessionError extends Error {
-  readonly _tag: string;
-  constructor(tag: string, message: string) {
-    super(message);
-    this._tag = tag;
-  }
-}
 
 export interface SessionWindow {
   request(request: SessionRequest): boolean;
@@ -69,24 +75,31 @@ interface Registration {
   readonly owner: string;
   readonly actor: Actor;
   readonly window: SessionWindow;
+  readonly inProcess: boolean;
+  readonly registeredAt: number;
 }
 
 interface Participant {
   readonly actor: Actor;
   readonly send: (event: HostEvent) => boolean;
+  status: SessionPresence["status"];
+  lastActiveAt: number;
+  focusPartId: string | null;
+  idleTimer?: ReturnType<typeof setTimeout>;
 }
 
 interface Pending {
   readonly window: Registration;
   readonly owner: string;
   readonly job: SessionJob;
-  finish(result: SessionResponse["outcome"] | SessionError): void;
+  finish(result: SessionWindowReply["outcome"] | SessionError): void;
 }
 
 interface Waiter {
   readonly owner: string;
   readonly actor: Actor;
   readonly after: number;
+  readonly kinds: ReadonlyArray<SessionWaitKind>;
   finish(result: SessionEvent | SessionError | null): void;
 }
 
@@ -98,9 +111,31 @@ interface Image {
 }
 
 type Job =
-  | { readonly kind: "read" }
+  | { readonly kind: "read"; readonly capture: boolean }
   | { readonly kind: "query"; readonly query: QueryRequest }
-  | { readonly kind: "act"; readonly act: ActRequest };
+  | { readonly kind: "act"; readonly actId: string; readonly act: ActRequest };
+
+type ApplyDocuments = (
+  stamp: ActRequest["stamp"],
+  requests: ActResult["requests"],
+  isActive: () => boolean,
+) => Promise<SessionDocumentResult>;
+
+interface ActiveAct {
+  readonly id: string;
+  readonly owner: string;
+  readonly actor: Actor;
+  readonly window: Registration;
+  readonly request: ActRequest;
+  readonly apply: ApplyDocuments;
+  canceled?: SessionError;
+  confirmation?: SessionConfirm;
+  phase: "driving" | "confirming" | "settling";
+  result: ActResult["result"];
+  requests: ActResult["requests"];
+  completedSteps: number;
+  targetPartId: string | null;
+}
 
 const byteLength = (value: unknown): number => Buffer.byteLength(JSON.stringify(value));
 const changedWindow = () =>
@@ -109,25 +144,53 @@ const lostConnection = () => new SessionError("ConnectionLost", "The session con
 
 export class LiveSession {
   private readonly instance: string;
+  private readonly requestMs: number;
+  private readonly now: () => number;
   private sequence = 0;
   private currentWindow: Registration | undefined;
   private view = emptyView;
   private activity: SessionState["activity"] = [];
   private readonly agents = new Map<string, Participant>();
-  private readonly history: SessionEvent[] = [];
+  private readonly history = new Map<SessionWaitKind, SessionEvent[]>();
+  private readonly evicted = new Map<SessionWaitKind, Map<string, number>>();
   private readonly waiters = new Set<Waiter>();
   private readonly pending = new Map<string, Pending>();
   private readonly images = new Map<string, Image>();
-  private activeAct: { readonly owner: string; canceled?: SessionError } | undefined;
+  private activeAct: ActiveAct | undefined;
+  private lastPersonInput: number | null = null;
+  private controlSince: number | null = null;
+  private lastDriver: Actor | null = null;
   private stopped = false;
 
-  constructor(instance: string) {
+  constructor(
+    instance: string,
+    timing: { readonly requestMs?: number; readonly now?: () => number } = {},
+  ) {
     this.instance = instance;
+    this.requestMs = timing.requestMs ?? sessionRequestMs;
+    this.now = timing.now ?? Date.now;
   }
 
-  register(owner: string, actor: Actor, window: SessionWindow): WindowRegistration {
+  register(
+    owner: string,
+    actor: Actor,
+    window: SessionWindow,
+    inProcess = false,
+  ): WindowRegistration {
     if (this.stopped) throw lostConnection();
-    const registration: Registration = { id: randomUUID(), owner, actor, window };
+    if (this.currentWindow?.inProcess && !inProcess)
+      throw new SessionError(
+        "WindowAlreadyRegistered",
+        "The workshop's local window is already registered.",
+      );
+    const registration: Registration = {
+      id: randomUUID(),
+      owner,
+      actor,
+      window,
+      inProcess,
+      registeredAt: this.now(),
+    };
     this.resetWindow();
     this.currentWindow = registration;
     const state = this.changed();
@@ -147,9 +210,15 @@ export class LiveSession {
     return true;
   }
 
-  connected(owner: string, participant: Participant): void {
+  connected(owner: string, participant: Pick<Participant, "actor" | "send">): void {
     if (this.stopped) return;
-    this.agents.set(owner, participant);
+    this.agents.set(owner, {
+      ...participant,
+      status: "ready",
+      focusPartId: null,
+      lastActiveAt: this.now(),
+    });
+    this.touch(owner, "ready");
     this.changed();
   }
 
@@ -170,6 +239,8 @@ export class LiveSession {
     for (const [id, image] of this.images) if (image.owner === owner) this.images.delete(id);
 
     if (this.currentWindow?.owner === owner) this.unregister(owner, this.currentWindow.id);
+    const agent = this.agents.get(owner);
+    clearTimeout(agent?.idleTimer);
     if (this.agents.delete(owner)) this.changed();
   }
 
@@ -177,19 +248,15 @@ export class LiveSession {
     this.stopped = true;
     this.resetWindow();
     for (const waiter of this.waiters) waiter.finish(lostConnection());
+    for (const agent of this.agents.values()) clearTimeout(agent.idleTimer);
     this.agents.clear();
-    this.history.length = 0;
+    this.history.clear();
+    this.evicted.clear();
   }
 
   steer(steer: SteerEvent): void {
     if (this.stopped) return;
-    this.emit({
-      t: "event",
-      event: "session",
-      cursor: this.nextCursor(),
-      change: { kind: "steer", steer },
-    });
-    for (const agent of this.agents.values()) if (agent.actor.id === steer.agent) agent.send(steer);
+    this.emit({ kind: "steer", steer });
   }
 
   publish(owner: string, raw: SessionUpdate): SessionState {
@@ -199,22 +266,35 @@ export class LiveSession {
     const window = this.currentWindow;
     if (window?.owner !== owner || window.id !== windowId)
       throw new SessionError("Forbidden", "Only the registered window may publish session state.");
-    this.checkViewSize(view);
-    if (takeover || (view.control === "person" && this.view.control !== "person"))
-      this.cancelAct(
-        new SessionError("PersonTookControl", "The person took control of the workshop."),
-      );
-    const same = JSON.stringify(this.view) === JSON.stringify(view);
-    this.view = view;
-    if (activity !== undefined) this.record(window.actor, activity);
-    return same && activity === undefined && !takeover ? this.state() : this.changed();
+    return this.updateView(window, view, takeover ?? false, activity);
   }
 
   respond(owner: string, raw: SessionResponse): boolean {
     const response = decodeWith(SessionResponse, raw);
     if (!response.ok)
       throw new SessionError("InvalidArgument", "Invalid workshop session response.");
-    const { windowId, requestId, outcome } = response.value;
+    const { windowId } = response.value;
+    if ("kind" in response.value) {
+      const active = this.activeAct;
+      if (
+        !active ||
+        active.id !== response.value.actId ||
+        this.currentWindow?.owner !== owner ||
+        this.currentWindow.id !== windowId ||
+        active.window !== this.currentWindow ||
+        active.canceled
+      )
+        return false;
+      if (response.value.kind === "act-progress") {
+        if (active.phase !== "driving") return false;
+        this.progress(active, response.value.completedSteps, response.value.result);
+        return true;
+      }
+      if (active.phase !== "confirming" || !active.confirmation) return false;
+      void this.settle(active, active.confirmation, response.value);
+      return true;
+    }
+    const { requestId, outcome } = response.value;
     const pending = this.pending.get(requestId);
     if (!pending || pending.window.owner !== owner || pending.window.id !== windowId) return false;
     if (outcome.ok && outcome.value.kind !== pending.job.kind)
@@ -226,12 +306,40 @@ export class LiveSession {
     return true;
   }
 
-  async read(owner: string, actor: Actor): Promise<SessionMethodResults["session.read"]> {
+  async read(
+    owner: string,
+    actor: Actor,
+    input: ReadSessionRequest,
+  ): Promise<SessionMethodResults["session.read"]> {
     const window = this.currentWindow;
-    if (!window) return { state: this.state(), snapshot: null };
-    const response = await this.request(window, owner, actor, { kind: "read" });
-    this.checkViewSize(response.view);
-    return { state: this.state(response.view), snapshot: response.snapshot };
+    if (!window) {
+      if (input.capture) this.requireWindow();
+      this.touch(owner, "ready");
+      return { state: this.forActor(this.state(), actor), snapshot: null };
+    }
+    const previous = this.view;
+    this.mark(owner, "looking");
+    try {
+      const response = await this.request(window, owner, actor, {
+        kind: "read",
+        capture: input.capture ?? false,
+      });
+      if (window !== this.currentWindow) throw changedWindow();
+      this.checkViewSize(response.view);
+      if (previous === this.view) this.updateView(window, response.view, false);
+      if (this.activeAct?.owner !== owner) this.touch(owner, "ready", focusPart(response.view));
+      const image =
+        input.capture && response.imagePng
+          ? this.keepImage(owner, this.imageBytes(response.imagePng))
+          : undefined;
+      return {
+        state: this.forActor(this.changed(), actor),
+        snapshot: response.snapshot,
+        ...(image ? { image } : {}),
+      };
+    } finally {
+      if (this.agents.get(owner)?.status === "looking") this.mark(owner, "ready");
+    }
   }
 
   async query(
@@ -240,80 +348,150 @@ export class LiveSession {
     query: QueryRequest,
   ): Promise<SessionMethodResults["session.query"]> {
     if (byteLength(query.query) > sessionStepsBytes) throw this.tooLarge();
-    const response = await this.request(this.requireWindow(), owner, actor, {
-      kind: "query",
-      query,
-    });
-    return { result: response.result };
+    this.mark(owner, "looking");
+    try {
+      const response = await this.request(this.requireWindow(), owner, actor, {
+        kind: "query",
+        query,
+      });
+      return { result: response.result };
+    } finally {
+      if (this.agents.get(owner)?.status === "looking") this.mark(owner, "ready");
+    }
   }
 
   async act(
     owner: string,
     actor: Actor,
     act: ActRequest,
-    apply: (
-      requests: ActResult["requests"],
-      isActive: () => boolean,
-    ) => Promise<ReadonlyArray<ApplyResult>>,
+    apply: ApplyDocuments,
   ): Promise<ActResult> {
-    if (byteLength(act.steps) > sessionStepsBytes) throw this.tooLarge();
     const window = this.requireWindow();
+    if (this.view.control === "person" || this.personCoolingDown())
+      throw new SessionError(
+        "PersonDriving",
+        "The person is driving the workshop. Wait until they stop interacting, then read the workshop before trying again.",
+      );
     if (this.activeAct)
-      throw new SessionError("SessionBusy", "Another action is in progress in the workshop.");
-    if (this.view !== emptyView && !sameStamp(this.view.stamp, act.stamp))
+      throw new SessionError(
+        "SessionBusy",
+        `${this.activeAct.actor.name ?? this.activeAct.actor.id} has an action in progress in the workshop.`,
+      );
+    if (this.view !== emptyView && !this.sameDocument(act.stamp))
       throw new SessionError(
         "SessionStale",
-        "The active document or revision changed. Read the workshop again.",
+        "The active document changed. Read the workshop again.",
+        this.view.stamp,
       );
-    const active: NonNullable<LiveSession["activeAct"]> = { owner };
-    this.activeAct = active;
-    const assertActive = () => {
-      if (active.canceled) throw active.canceled;
+    const active: ActiveAct = {
+      id: randomUUID(),
+      owner,
+      actor,
+      window,
+      request: act,
+      apply,
+      phase: "driving",
+      result: null,
+      requests: [],
+      completedSteps: 0,
+      targetPartId: focusPart(this.view),
     };
+    this.activeAct = active;
+    this.touch(
+      owner,
+      act.intent === "draft" ? "drafting" : act.intent === "look" ? "looking" : "pointing",
+      active.targetPartId,
+    );
+    this.changed();
     try {
-      const response = await this.request(window, owner, actor, { kind: "act", act });
-      assertActive();
-      const { status, result } = response;
-      const requests = status === "completed" ? response.requests : [];
+      const response = await this.request(window, owner, actor, {
+        kind: "act",
+        actId: active.id,
+        act,
+      });
+      this.progress(
+        active,
+        response.completedSteps ?? (response.status === "completed" ? act.steps.length : 0),
+        response.result,
+      );
+      active.requests = response.requests;
+      active.targetPartId = response.targetPartId ?? active.targetPartId;
+      if (active.canceled) return this.endAct(active, "canceled", undefined, active.canceled);
       const bytes =
         response.imagePng === undefined ? undefined : this.imageBytes(response.imagePng);
-      const applied = requests.length === 0 ? [] : await apply(requests, () => !active.canceled);
-      assertActive();
-      const image = bytes ? this.keepImage(owner, bytes) : undefined;
-      this.record(
-        actor,
-        response.activity ??
-          (status === "completed" ? "Acted in the workshop" : "Waiting for the person"),
+      if (response.status === "waiting-for-person") {
+        const confirm = {
+          id: active.id,
+          actor,
+          label: response.confirmLabel ?? "Confirm the workshop action",
+        };
+        active.phase = "confirming";
+        active.confirmation = confirm;
+        this.touch(owner, "waiting", active.targetPartId);
+        this.changed();
+        this.emit({ kind: "confirm", confirm, status: "pending" });
+        return {
+          ...this.outcome(active, "waiting-for-person"),
+          confirmId: confirm.id,
+          ...(bytes ? { image: this.keepImage(owner, bytes) } : {}),
+        };
+      }
+      const applied = await this.applyAct(active);
+      const image = bytes && !active.canceled ? this.keepImage(owner, bytes) : undefined;
+      return this.endAct(
+        active,
+        active.canceled ? "canceled" : "completed",
+        applied,
+        active.canceled,
+        response.activity,
+        image,
       );
-      this.changed();
-      return { status, result, requests, applied, ...(image ? { image } : {}) };
-    } finally {
-      if (this.activeAct === active) this.activeAct = undefined;
+    } catch (error) {
+      const failure = active.canceled ?? (error instanceof SessionError ? error : undefined);
+      if (
+        failure &&
+        (active.canceled || failure._tag === "WindowLost" || failure._tag === "SessionTimeout")
+      )
+        return this.endAct(active, "canceled", undefined, failure);
+      this.endAct(
+        active,
+        "failed",
+        undefined,
+        failure ?? new SessionError("HostFailed", String(error)),
+      );
+      throw error;
     }
   }
 
   wait(
     owner: string,
     actor: Actor,
-    after: string,
-    timeoutMs = sessionWaitMs,
+    input: SessionWaitRequest,
   ): Promise<SessionMethodResults["session.wait"]> {
-    const sequence = Number(after.slice(this.instance.length + 1));
-    const first = this.history[0];
+    const { after, for: kinds = defaultWaitEvents, timeoutMs = sessionWaitMs } = input;
+    const sequence = eventSequence(after);
     if (
       !after.startsWith(this.instance + ":") ||
       sequence > this.sequence ||
-      (first && sequence < Number(first.cursor.split(":")[1]) - 1)
+      kinds.some((kind) => sequence < this.evictedFor(kind, actor))
     )
       throw new SessionError(
         "SessionCursorExpired",
         "Read the workshop again to get a current cursor.",
       );
-    const event = this.history.find(
-      (entry) => Number(entry.cursor.split(":")[1]) > sequence && this.visible(entry, actor),
-    );
+    const event = kinds
+      .map((kind) =>
+        this.history
+          .get(kind)
+          ?.find((entry) => eventSequence(entry.cursor) > sequence && this.visible(entry, actor)),
+      )
+      .filter((entry) => entry !== undefined)
+      .sort((a, b) => eventSequence(a.cursor) - eventSequence(b.cursor))[0];
     if (event || timeoutMs === 0)
-      return Promise.resolve({ cursor: event?.cursor ?? this.cursor(), event: event ?? null });
+      return Promise.resolve({
+        cursor: event?.cursor ?? this.cursor(),
+        event: event ? this.eventFor(event, actor) : null,
+      });
     if ([...this.waiters].some((waiter) => waiter.owner === owner))
       throw new SessionError("SessionBusy", "This connection already has a session wait.");
     return new Promise((resolve, reject) => {
@@ -321,11 +499,16 @@ export class LiveSession {
         owner,
         actor,
         after: sequence,
+        kinds,
         finish: (next) => {
           clearTimeout(timer);
           this.waiters.delete(waiter);
           if (next instanceof SessionError) reject(next);
-          else resolve({ cursor: next?.cursor ?? this.cursor(), event: next });
+          else
+            resolve({
+              cursor: next?.cursor ?? this.cursor(),
+              event: next ? this.eventFor(next, actor) : null,
+            });
         },
       };
       const timer = setTimeout(() => waiter.finish(null), timeoutMs);
@@ -335,7 +518,7 @@ export class LiveSession {
 
   image(owner: string, id: string, offset: number): SessionMethodResults["session.image"] {
     const image = this.images.get(id);
-    if (!image || image.owner !== owner || image.expires <= Date.now())
+    if (!image || image.owner !== owner || image.expires <= this.now())
       throw new SessionError(
         "SessionImageMissing",
         "The viewport image expired or is unavailable.",
@@ -349,6 +532,148 @@ export class LiveSession {
       base64: image.bytes.toString("base64", offset, end),
       done: end === image.bytes.length,
     };
+  }
+
+  private async settle(
+    active: ActiveAct,
+    confirm: SessionConfirm,
+    response: SessionActSettled,
+  ): Promise<void> {
+    active.phase = "settling";
+    this.progress(active, response.completedSteps ?? active.completedSteps, response.result);
+    if (response.decision === "declined") {
+      this.emit({ kind: "confirm", confirm, status: "declined" });
+      this.endAct(active, "declined", undefined, undefined, "Declined the workshop action");
+      return;
+    }
+    this.touch(active.owner, "drafting", active.targetPartId);
+    this.changed();
+    this.emit({ kind: "confirm", confirm, status: "confirmed" });
+    const before = new Map(
+      active.requests.map((request) => [request.requestId, canonicalJson(request.command)]),
+    );
+    const after = (response.requests ?? []).filter(
+      (request) => canonicalJson(request.command) !== before.get(request.requestId),
+    );
+    active.requests = [...active.requests, ...after];
+    try {
+      const applied = await this.applyAct(active);
+      this.endAct(
+        active,
+        active.canceled ? "canceled" : "completed",
+        applied,
+        active.canceled,
+        "Confirmed the workshop action",
+      );
+    } catch (error) {
+      const failure =
+        error instanceof SessionError ? error : new SessionError("HostFailed", String(error));
+      this.endAct(
+        active,
+        active.canceled ? "canceled" : "failed",
+        undefined,
+        active.canceled ?? failure,
+      );
+    }
+  }
+
+  private applyAct(active: ActiveAct): Promise<SessionDocumentResult> {
+    if (
+      active.requests.length &&
+      this.view !== emptyView &&
+      !this.sameDocument(active.request.stamp)
+    )
+      throw new SessionError(
+        "SessionStale",
+        "The active document changed. Read the workshop again.",
+        this.view.stamp,
+      );
+    if (active.requests.length) {
+      this.touch(active.owner, "drafting", active.targetPartId);
+      this.changed();
+    }
+    return active.apply(active.request.stamp, active.requests, () => active.canceled === undefined);
+  }
+
+  private progress(
+    active: ActiveAct,
+    completedSteps: number,
+    result: ActResult["result"] | undefined,
+  ): void {
+    active.completedSteps = Math.max(
+      active.completedSteps,
+      Math.min(active.request.steps.length, completedSteps),
+    );
+    if (result !== undefined) active.result = result;
+  }
+
+  private outcome(
+    active: ActiveAct,
+    status: ActResult["status"],
+    applied?: SessionDocumentResult,
+    reason?: SessionError,
+  ): ActResult {
+    return {
+      actId: active.id,
+      status,
+      result: active.result,
+      requests: active.requests,
+      applied: applied?.applied ?? [],
+      submitted: applied?.applied.some((value) => value.kind !== "rejected") ?? false,
+      completedSteps: active.completedSteps,
+      cursor: this.cursor(),
+      stamp: applied ? applied.stamp : reason?.stamp === undefined ? this.view.stamp : reason.stamp,
+      draftId: applied?.draftId ?? null,
+      replaced: applied?.replaced ?? false,
+      ...(active.confirmation ? { confirmId: active.confirmation.id } : {}),
+      ...(reason ? { reason: { _tag: reason._tag, message: reason.message } } : {}),
+    };
+  }
+
+  private endAct(
+    active: ActiveAct,
+    status: ActResult["status"],
+    applied?: SessionDocumentResult,
+    reason?: SessionError,
+    label?: string,
+    image?: SessionImage,
+  ): ActResult {
+    if (this.activeAct === active) this.activeAct = undefined;
+    const presenceChanged = this.touch(active.owner, "ready", active.targetPartId);
+    const stamp = applied?.stamp;
+    if (this.currentWindow === active.window) {
+      if (stamp && this.sameDocument(stamp) && stamp.revision >= (this.view.stamp?.revision ?? 0))
+        this.view = { ...this.view, stamp };
+      const kind = active.confirmation
+        ? "confirm"
+        : status !== "completed" || applied?.applied.some((value) => value.kind === "rejected")
+          ? "refused"
+          : applied?.draftId
+            ? "draft"
+            : applied?.applied.some((value) => value.kind !== "rejected")
+              ? "edit"
+              : "look";
+      this.record(
+        active.actor,
+        kind,
+        label ?? reason?.message ?? "Acted in the workshop",
+        active.targetPartId,
+        applied?.draftId ?? null,
+      );
+      this.changed();
+    } else if (presenceChanged) this.changed();
+    const result = {
+      ...this.outcome(active, status, applied, reason),
+      cursor: this.nextCursor(),
+      ...(image ? { image } : {}),
+    };
+    this.publishEvent({
+      t: "event",
+      event: "session",
+      cursor: result.cursor,
+      change: { kind: "act", actor: active.actor, act: result },
+    });
+    return result;
   }
 
   private request<J extends Job>(
@@ -365,14 +690,14 @@ export class LiveSession {
   ): Promise<SessionWindowResult> {
     if (this.pending.size >= 32)
       throw new SessionError("SessionBusy", "The workshop has too many pending requests.");
-    const requestId = randomUUID();
+    const requestId = job.kind === "act" ? job.actId : randomUUID();
     const windowId = window.id;
     const request: SessionJob = {
       ...job,
       requestId,
       windowId,
       actor,
-      deadline: Date.now() + sessionRequestMs,
+      deadline: this.now() + this.requestMs,
     };
     return new Promise((resolve, reject) => {
       const pending: Pending = {
@@ -392,9 +717,14 @@ export class LiveSession {
       const timer = setTimeout(
         () =>
           pending.finish(
-            new SessionError("SessionTimeout", "The workshop window did not answer in time."),
+            new SessionError(
+              "SessionTimeout",
+              job.kind === "act"
+                ? "The workshop window did not answer before the deadline. No document requests were submitted. Read the workshop before retrying."
+                : "The workshop window did not answer before the deadline. Read the workshop before retrying.",
+            ),
           ),
-        sessionRequestMs,
+        this.requestMs,
       );
       this.pending.set(requestId, pending);
       if (!this.sendRequest(window, request)) pending.finish(changedWindow());
@@ -411,7 +741,10 @@ export class LiveSession {
 
   private requireWindow(): Registration {
     if (!this.currentWindow)
-      throw new SessionError("WindowUnavailable", "Open a workshop window on this project.");
+      throw new SessionError(
+        "WindowUnavailable",
+        "Ask the person to open the workshop on this project.",
+      );
     return this.currentWindow;
   }
 
@@ -420,15 +753,24 @@ export class LiveSession {
     this.view = emptyView;
     this.activity = [];
     this.images.clear();
+    this.lastPersonInput = null;
     this.cancelAct(changedWindow());
     for (const pending of this.pending.values()) pending.finish(changedWindow());
   }
 
   private cancelAct(error: SessionError): void {
-    if (!this.activeAct) return;
-    this.activeAct.canceled = error;
-    for (const pending of this.pending.values())
-      if (pending.job.kind === "act") pending.finish(error);
+    const active = this.activeAct;
+    if (!active || active.canceled) return;
+    active.canceled = error;
+    this.pending.get(active.id)?.finish(error);
+    if (active.phase !== "confirming" || !active.confirmation) return;
+    this.sendRequest(active.window, {
+      kind: "cancel",
+      requestId: active.id,
+      windowId: active.window.id,
+    });
+    this.emit({ kind: "confirm", confirm: active.confirmation, status: "canceled" });
+    this.endAct(active, "canceled", undefined, error);
   }
 
   private checkViewSize(view: SessionView): void {
@@ -456,7 +798,7 @@ export class LiveSession {
   }
 
   private keepImage(owner: string, bytes: Buffer): SessionImage {
-    const now = Date.now();
+    const now = this.now();
     for (const [id, image] of this.images)
       if (image.owner === owner || image.expires <= now) this.images.delete(id);
     const oldest = this.images.keys().next();
@@ -466,10 +808,25 @@ export class LiveSession {
     return ref;
   }
 
-  private record(actor: Actor, label: string): void {
+  private record(
+    actor: Actor,
+    kind: SessionActivity["kind"],
+    label: string,
+    targetPartId = focusPart(this.view),
+    proposalId: string | null = null,
+  ): void {
     this.activity = [
       ...this.activity.slice(1 - activityLimit),
-      { actor, at: Date.now(), label, camera: this.view.camera },
+      {
+        actor,
+        at: this.now(),
+        kind,
+        label: label.slice(0, 500),
+        targetPartId,
+        proposalId,
+        revision: this.view.stamp?.revision ?? null,
+        camera: this.view.camera,
+      },
     ];
   }
 
@@ -482,46 +839,210 @@ export class LiveSession {
     return this.cursor();
   }
 
-  private state(view = this.view): SessionState {
-    const actor = this.currentWindow?.actor;
-    const agents = new Map([...this.agents.values()].map(({ actor }) => [actor.id, actor]));
+  private state(): SessionState {
+    const window = this.currentWindow;
+    const agents = new Map<string, SessionPresence>();
+    for (const { actor, status, lastActiveAt, focusPartId } of this.agents.values()) {
+      const prior = agents.get(actor.id);
+      if (!prior || lastActiveAt >= prior.lastActiveAt)
+        agents.set(actor.id, { actor, status, lastActiveAt, focusPartId });
+    }
+    const driver = this.driver();
     return {
-      ...view,
+      ...this.view,
       cursor: this.cursor(),
-      windowId: this.currentWindow?.id ?? null,
-      participants: [...(actor ? [actor] : []), ...agents.values()],
+      windowId: window?.id ?? null,
+      control: driver?.kind === "human" ? "person" : driver ? "agent" : "idle",
+      pendingConfirm:
+        this.activeAct?.phase === "confirming" ? (this.activeAct.confirmation ?? null) : null,
+      driver,
+      controlSince: this.controlSince,
+      quietUntil: this.quietUntil(),
+      participants: [
+        ...(window
+          ? [
+              {
+                actor: window.actor,
+                status: "ready" as const,
+                focusPartId: focusPart(this.view),
+                lastActiveAt: this.lastPersonInput ?? window.registeredAt,
+              },
+            ]
+          : []),
+        ...agents.values(),
+      ],
       activity: this.activity,
     };
   }
 
+  private driver(): Actor | null {
+    if (!this.currentWindow) return null;
+    if (this.view.control === "person") return this.currentWindow.actor;
+    return this.activeAct?.phase === "driving" && !this.activeAct.canceled
+      ? this.activeAct.actor
+      : null;
+  }
+
   private changed(): SessionState {
+    const driver = this.driver();
+    if (driver?.kind !== this.lastDriver?.kind || driver?.id !== this.lastDriver?.id) {
+      this.lastDriver = driver;
+      this.controlSince = this.now();
+    }
     const cursor = this.nextCursor();
     const state = this.state();
-    this.emit({ t: "event", event: "session", cursor, change: { kind: "state", state } });
+    this.publishEvent({ t: "event", event: "session", cursor, change: { kind: "state", state } });
     return state;
   }
 
+  private forActor(state: SessionState, actor: Actor): SessionState {
+    return actor.kind === "human"
+      ? state
+      : { ...state, activity: state.activity.slice(-agentActivityLimit) };
+  }
+
+  private eventFor(event: SessionEvent, actor: Actor): SessionEvent {
+    return event.change.kind === "state"
+      ? { ...event, change: { kind: "state", state: this.forActor(event.change.state, actor) } }
+      : event;
+  }
+
+  private audience(event: SessionEvent): string {
+    const { change } = event;
+    if (change.kind === "steer") return change.steer.agent;
+    if (change.kind === "confirm") return change.confirm.actor.id;
+    if (change.kind === "act") return change.actor.id;
+    return "";
+  }
+
   private visible(event: SessionEvent, actor: Actor): boolean {
-    return (
-      event.change.kind !== "steer" ||
-      actor.kind === "human" ||
-      actor.id === event.change.steer.agent
+    if (actor.kind === "human") return event.change.kind !== "act";
+    const target = this.audience(event);
+    return target === "" || target === actor.id;
+  }
+
+  private evictedFor(kind: SessionWaitKind, actor: Actor): number {
+    if (kind === "state" || (kind === "act" && actor.kind === "human")) return 0;
+    const evicted = this.evicted.get(kind);
+    if (!evicted) return 0;
+    return Math.max(
+      evicted.get("") ?? 0,
+      evicted.get(actor.kind === "human" ? "*" : actor.id) ?? 0,
     );
   }
 
-  private emit(event: SessionEvent): void {
-    this.history.push(event);
-    if (this.history.length > historyLimit) this.history.shift();
+  private emit(change: SessionEvent["change"]): void {
+    this.publishEvent({ t: "event", event: "session", cursor: this.nextCursor(), change });
+  }
+
+  private publishEvent(event: SessionEvent): void {
+    if (this.stopped) return;
+    const kind = event.change.kind;
+    const history = this.history.get(kind) ?? [];
+    history.push(event);
+    this.history.set(kind, history);
+    if (history.length > (kind === "state" ? 1 : historyLimit)) {
+      const removed = history.shift();
+      if (removed && kind !== "state") {
+        const evicted = this.evicted.get(kind) ?? new Map<string, number>();
+        const sequence = eventSequence(removed.cursor);
+        evicted.set(this.audience(removed), sequence);
+        evicted.set("*", sequence);
+        this.evicted.set(kind, evicted);
+      }
+    }
     for (const waiter of this.waiters)
-      if (waiter.after < this.sequence && this.visible(event, waiter.actor)) waiter.finish(event);
+      if (
+        waiter.after < eventSequence(event.cursor) &&
+        waiter.kinds.includes(kind) &&
+        this.visible(event, waiter.actor)
+      )
+        waiter.finish(event);
     try {
-      this.currentWindow?.window.event(event);
+      if (kind !== "act") this.currentWindow?.window.event(event);
     } catch {}
     for (const agent of this.agents.values())
-      if (this.visible(event, agent.actor)) agent.send(event);
+      if (this.visible(event, agent.actor)) agent.send(this.eventFor(event, agent.actor));
+  }
+
+  private updateView(
+    window: Registration,
+    view: SessionView,
+    takeover: boolean,
+    activity?: string,
+  ): SessionState {
+    this.checkViewSize(view);
+    const same = JSON.stringify(this.view) === JSON.stringify(view);
+    const wasPerson = this.view.control === "person";
+    const isPerson = view.control === "person";
+    const personInput = takeover || wasPerson !== isPerson || (isPerson && !same);
+    const wasDriving = wasPerson || this.personCoolingDown();
+    this.view = view;
+    if (personInput) {
+      this.lastPersonInput = this.now();
+      if (!wasDriving || this.activeAct?.phase === "driving") {
+        this.record(window.actor, "takeover", "The person took control");
+        this.emit({
+          kind: "takeover",
+          actor: window.actor,
+          quietUntil: this.lastPersonInput + sessionPersonQuietMs,
+        });
+      }
+      if (this.activeAct?.phase === "driving")
+        this.cancelAct(
+          new SessionError(
+            "PersonTookControl",
+            "The person took control. Read the workshop again before retrying.",
+          ),
+        );
+    }
+    if (activity !== undefined) this.record(window.actor, "look", activity);
+    return same && activity === undefined && !personInput ? this.state() : this.changed();
+  }
+
+  private quietUntil(): number | null {
+    return this.lastPersonInput === null ? null : this.lastPersonInput + sessionPersonQuietMs;
+  }
+
+  private personCoolingDown(): boolean {
+    return this.now() < (this.quietUntil() ?? 0);
+  }
+
+  private sameDocument(stamp: ActRequest["stamp"]): boolean {
+    return this.view.stamp?.documentId === stamp?.documentId;
+  }
+
+  private mark(owner: string, status: SessionPresence["status"]): void {
+    if (this.activeAct?.owner !== owner && this.touch(owner, status)) this.changed();
+  }
+
+  private touch(
+    owner: string,
+    status: SessionPresence["status"],
+    focusPartId?: string | null,
+  ): boolean {
+    const agent = this.agents.get(owner);
+    if (!agent) return false;
+    agent.status = status;
+    agent.lastActiveAt = this.now();
+    if (focusPartId !== undefined) agent.focusPartId = focusPartId;
+    clearTimeout(agent.idleTimer);
+    agent.idleTimer = setTimeout(() => {
+      if (this.activeAct?.owner === owner || !this.agents.has(owner)) return;
+      agent.status = "idle";
+      this.changed();
+    }, sessionAgentIdleMs);
+    agent.idleTimer.unref();
+    return true;
   }
 }
 
-function sameStamp(a: ActRequest["stamp"], b: ActRequest["stamp"]): boolean {
-  return a?.documentId === b?.documentId && a?.revision === b?.revision;
+function focusPart(view: SessionView): string | null {
+  if (typeof view.selection !== "object" || view.selection === null) return null;
+  const partId: unknown = Reflect.get(view.selection, "partId");
+  return typeof partId === "string" ? partId.slice(0, 500) : null;
+}
+
+function eventSequence(cursor: string): number {
+  return Number(cursor.slice(cursor.indexOf(":") + 1));
 }

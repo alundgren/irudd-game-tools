@@ -2,55 +2,32 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { test } from "node:test";
-import { connect, WorkshopError, type WorkshopClient } from "@irudd/workshop/client";
-import { startHost } from "@irudd/workshop/host";
+import { test, type TestContext } from "node:test";
+import { documentJson } from "@irudd/document";
+import type { WorkshopClient } from "@irudd/workshop/client";
 import {
   sessionStepsBytes,
   viewportLabel,
-  type SessionJob,
-  type SessionRequest,
-  type SessionResponse,
+  type SessionDocumentRequest,
   type SessionView,
-  type SessionWindowResult,
-  type SteerEvent,
 } from "@irudd/workshop/wire";
 import { readZipDirectory, readZipEntry } from "../src/service/zip.js";
+import { docId, pngBytes, request, requestId } from "./support/fixtures.js";
 import {
-  docId,
-  generate,
-  human,
-  pngBytes,
-  request,
-  requestId,
-  tempDir,
-} from "./support/fixtures.js";
+  attachedWindow,
+  completed,
+  edit,
+  makeView,
+  marker,
+  reply,
+  sculptor,
+  sessionRig,
+  stamp,
+  tagged,
+} from "./support/session.js";
 
-const marker = "session-only-lantern-";
 const chat = "Try the side view before drafting.";
-const tag = (name: string) => (error: unknown) =>
-  error instanceof WorkshopError && error._tag === name;
-
-function makeView(mode: string): SessionView {
-  return {
-    stamp: { documentId: docId, revision: 1 },
-    stage: "refine",
-    selection: { partId: "p-trunk", hint: marker + mode + "-selection" },
-    camera: { azimuth: 45, label: marker + mode + "-camera" },
-    tool: marker + mode + "-tool",
-    tab: marker + mode + "-tab",
-    control: "agent",
-    preview: { owner: { kind: "agent", id: "sculptor" }, proposalId: null, waiting: false },
-    pins: [
-      {
-        id: marker + mode + "-pin",
-        partId: "p-trunk",
-        point: [1, 2, 3],
-        text: marker + mode + "-note",
-      },
-    ],
-  };
-}
+const steps = [{ ref: viewportLabel, action: "point", args: ["p-trunk"] }];
 
 function sqliteDump(file: string): string {
   const db = new DatabaseSync(file, { readOnly: true });
@@ -77,290 +54,163 @@ function sqliteDump(file: string): string {
   }
 }
 
+function rawFiles(directory: string): ReadonlyArray<string> {
+  return fs
+    .readdirSync(directory, { recursive: true, withFileTypes: true })
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name));
+}
+
+async function removePresence(
+  t: TestContext,
+  agent: WorkshopClient,
+  observer: WorkshopClient,
+  mode: string,
+) {
+  const { state } = await observer.call("session.read", {});
+  assert.ok(state.participants.some(({ actor }) => actor.id === sculptor.id));
+  const removal = observer.call("session.wait", {
+    after: state.cursor,
+    for: ["state"],
+    timeoutMs: 1_000,
+  });
+  const started = performance.now();
+  agent.close();
+  const { event } = await removal;
+  const elapsed = performance.now() - started;
+  assert.ok(event?.change.kind === "state");
+  assert.ok(!event.change.state.participants.some(({ actor }) => actor.id === sculptor.id));
+  assert.ok(elapsed < 1_000);
+  t.diagnostic(`${mode} presence cleared in ${elapsed.toFixed(1)} ms`);
+}
+
 test(
-  "wire sessions are live and disappear from the project after either window registration mode",
+  "both registration modes keep live state out of the project, host files and archive",
   { timeout: 15_000 },
   async (t) => {
-    const root = tempDir("live-session");
-    const project = path.join(root, "project");
-    const stateDir = path.join(root, "state");
-    const options = {
-      path: project,
-      stateDir,
-      human,
-      kind: "headless",
-      durability: "normal",
-    } as const;
-    let host = await startHost({ ...options, create: { label: "Live session" } });
-    t.after(async () => {
-      await host.close();
-      fs.rmSync(root, { recursive: true, force: true });
-    });
-    const open = async (file?: string): Promise<WorkshopClient> => {
-      const client = await connect({
-        credential: file ? { role: "agent", file } : { role: "human", project },
-        stateDir,
-      });
-      t.after(() => client.close());
-      return client;
-    };
-    const person = await open();
-    const paired = await person.call("pair.agent", { agent: "sculptor", name: "Sculptor" });
-    const peer = await person.call("pair.agent", { agent: "observer" });
-    const observer = await open(peer.credentialFile);
-    const { kind } = await person.call("apply", { request: { ...generate() } });
-    assert.equal(kind, "committed");
-    const current = await person.call("current", { documentId: docId });
-    const parts = current.document?.parts.slice(0, 2);
-    assert.ok(parts?.length === 2 && parts[0] && parts[1]);
-    const edits = parts.map((part, index) => ({
-      requestId: requestId("session"),
-      command: {
-        type: "edit",
-        ops: [{ op: "part.rename", part: part.id, label: `Shaped part ${index}` }],
-      },
-    }));
-    await person.call("recipient.bind", {
-      agent: "sculptor",
-      route: { transport: "inbox", host: "codex", environment: "local" },
-    });
-
+    const rig = await sessionRig(t);
+    const { host, person, observer, parts } = rig;
+    const attached = await rig.open();
+    const agent = rig.agent;
     let view = makeView("local");
-    let snapshotReads = 0;
-    const answer = (job: SessionJob, result: SessionWindowResult): SessionResponse => ({
-      requestId: job.requestId,
-      windowId: job.windowId,
-      outcome: { ok: true, value: result },
-    });
-    const png = Buffer.from(pngBytes(1024 * 1024 + 24));
+    let reads = 0;
+    const png = Buffer.from(pngBytes(1_048_600));
     const local = host.registerWindow({
       request(job) {
         if (job.kind === "read")
           return local.respond(
-            answer(job, { kind: "read", view, snapshot: { reads: ++snapshotReads } }),
-          );
-        if (job.kind === "query")
-          return local.respond(answer(job, { kind: "query", result: job.query.query }));
-        if (job.kind === "act")
-          return local.respond(
-            answer(job, {
-              kind: "act",
-              status: "completed",
-              result: job.act.steps,
-              requests: edits,
-              activity: marker + "local-action",
-              imagePng: png.toString("base64"),
+            reply(job, {
+              kind: "read",
+              view,
+              snapshot: ++reads,
+              ...(job.capture ? { imagePng: png.toString("base64") } : {}),
             }),
           );
+        if (job.kind === "query")
+          return local.respond(reply(job, { kind: "query", result: job.query.query }));
+        if (job.kind === "act")
+          return local.respond(reply(job, completed([edit(parts[0], "Local edit")])));
         return true;
       },
       event() {},
     });
-    const localState = local.publish({
-      windowId: local.windowId,
-      view,
-      activity: marker + "local-input",
-    });
+    local.publish({ windowId: local.windowId, view, activity: marker + "local-input" });
+    await assert.rejects(attached.call("session.serve", {}), tagged("WindowAlreadyRegistered"));
     await assert.rejects(
       person.call("session.publish", { windowId: local.windowId, view }),
-      tag("Forbidden"),
+      tagged("Forbidden"),
     );
-    let agent = await open(paired.credentialFile);
-    const read = await agent.call("session.read", {});
-    assert.deepEqual(read.state.selection, localState.selection);
-    assert.deepEqual(read.snapshot, { reads: 1 });
+    await assert.rejects(
+      agent.call("session.publish", { windowId: local.windowId, view }),
+      tagged("Forbidden"),
+    );
+    await assert.rejects(agent.call("session.serve", {}), tagged("Forbidden"));
+    await assert.rejects(
+      agent.call("session.act", { stamp, steps: ["\u00e5".repeat(sessionStepsBytes / 2)] }),
+      tagged("InvalidArgument"),
+    );
+    assert.equal((await agent.call("session.read", {})).snapshot, 1);
     view = { ...view, tool: marker + "live-unpublished-tool" };
-    const live = await agent.call("session.read", {});
-    assert.deepEqual(live.snapshot, { reads: 2 });
+    const live = await agent.call("session.read", { capture: true });
+    assert.equal(live.snapshot, 2);
     assert.equal(live.state.tool, view.tool);
-    const query = { ref: viewportLabel };
-    assert.deepEqual(await agent.call("session.query", { query }), { result: query });
-    await assert.rejects(agent.call("session.serve", {}), tag("Forbidden"));
+    assert.ok(live.image);
     await assert.rejects(
-      agent.call("session.act", { stamp: view.stamp, steps: ["å".repeat(sessionStepsBytes / 2)] }),
-      tag("InvalidArgument"),
+      observer.call("session.image", { id: live.image.id, offset: 0 }),
+      tagged("SessionImageMissing"),
     );
-
-    const steps = [{ ref: viewportLabel, action: "point", args: ["p-trunk"] }];
-    const draft = await agent.call("session.act", { stamp: view.stamp, steps });
-    assert.deepEqual(draft.result, steps);
-    assert.equal(draft.applied.length, 2);
-    const initial = draft.applied[0];
-    const refined = draft.applied[1];
-    assert.ok(initial?.kind === "committed" && refined?.kind === "committed");
-    assert.equal(initial.receipt.proposal?.id, refined.receipt.proposal?.id);
-    assert.equal(refined.receipt.proposal?.version, 2);
-    const outlined = await person.call("inspect", { documentId: docId });
-    assert.equal(outlined.revision, 1);
-    assert.equal(outlined.proposals[0]?.author.id, "sculptor");
-    assert.equal(outlined.proposals[0]?.changes.length, 2);
-    assert.deepEqual(outlined.document, current.document);
-    assert.ok(draft.image);
-    await assert.rejects(
-      observer.call("session.image", { id: draft.image.id, offset: 0 }),
-      tag("SessionImageMissing"),
-    );
-    const first = await agent.call("session.image", { id: draft.image.id, offset: 0 });
-    const second = await agent.call("session.image", { id: draft.image.id, offset: 1024 * 1024 });
+    const first = await agent.call("session.image", { id: live.image.id, offset: 0 });
+    const second = await agent.call("session.image", { id: live.image.id, offset: 1024 * 1024 });
     assert.equal(first.done, false);
     assert.equal(second.done, true);
     assert.deepEqual(
       Buffer.concat([Buffer.from(first.base64, "base64"), Buffer.from(second.base64, "base64")]),
       png,
     );
+    const query = { ref: viewportLabel };
+    assert.deepEqual(await agent.call("session.query", { query }), { result: query });
+    const proposal = await agent.call("session.act", { stamp, steps });
+    assert.ok(proposal.draftId && proposal.submitted);
+    await removePresence(t, agent, observer, "in-process");
 
-    const removeAgent = async (client: WorkshopClient, mode: string) => {
-      const { state } = await observer.call("session.read", {});
-      assert.ok(state.participants.some(({ id }) => id === "sculptor"));
-      const notice = observer.call("session.wait", { after: state.cursor, timeoutMs: 1000 });
-      const started = performance.now();
-      client.close();
-      const { event } = await notice;
-      const elapsed = performance.now() - started;
-      assert.ok(event?.change.kind === "state");
-      assert.ok(!event.change.state.participants.some(({ id }) => id === "sculptor"));
-      assert.ok(elapsed < 1000);
-      t.diagnostic(`${mode} presence cleared in ${elapsed.toFixed(1)} ms`);
-    };
-    await removeAgent(agent, "in-process");
-
-    const attached = await open();
-    const held = Promise.withResolvers<SessionJob>();
-    const canceled = Promise.withResolvers<SessionRequest>();
-    const responses: Promise<unknown>[] = [];
-    view = makeView("attached");
-    const receive = (job: SessionRequest): void => {
-      if (job.kind === "cancel") {
-        canceled.resolve(job);
-        return;
-      }
-      let result: SessionWindowResult;
-      if (job.kind === "read")
-        result = { kind: "read", view, snapshot: { reads: ++snapshotReads } };
-      else if (job.kind === "query")
-        result = { kind: "query", result: { arrived: job.query.query } };
-      else if (JSON.stringify(job.act.steps).includes("hold")) {
-        held.resolve(job);
-        return;
-      } else {
-        const waiting = JSON.stringify(job.act.steps).includes("confirm");
-        result = {
-          kind: "act",
-          status: waiting ? "waiting-for-person" : "completed",
-          result: job.act.steps,
-          requests: edits.map((edit, index) => ({
-            ...edit,
-            requestId: requestId("direct"),
-            command: {
-              type: "edit",
-              ops: [
-                { op: "part.rename", part: parts[index]?.id ?? "", label: `Direct part ${index}` },
-              ],
-            },
-          })),
-          activity: marker + "attached-action",
-        };
-      }
-      responses.push(attached.call("session.respond", answer(job, result)));
-    };
-    attached.onEvent((event) => {
-      if (event.event === "session-request") receive(event.job);
-    });
-    const served = await attached.call("session.serve", {});
-    assert.notEqual(served.windowId, local.windowId);
-    assert.equal(served.state.stage, null);
     local.close();
-    assert.throws(() => local.publish({ windowId: local.windowId, view }), { _tag: "Forbidden" });
-    await attached.call("session.publish", {
+    const obsolete = await attached.call("session.serve", {});
+    const replacement = await rig.open();
+    view = makeView("attached");
+    const responses: Promise<unknown>[] = [];
+    const served = await attachedWindow(replacement, (job) => {
+      if (job.kind === "cancel") return;
+      const result =
+        job.kind === "read"
+          ? ({ kind: "read", view, snapshot: ++reads } as const)
+          : job.kind === "query"
+            ? ({ kind: "query", result: { received: job.query.query } } as const)
+            : completed([edit(parts[1], "Attached edit")]);
+      responses.push(replacement.call("session.respond", reply(job, result)));
+    });
+    assert.notEqual(served.windowId, obsolete.windowId);
+    await assert.rejects(
+      attached.call("session.publish", { windowId: obsolete.windowId, view }),
+      tagged("Forbidden"),
+    );
+    await replacement.call("session.publish", {
       windowId: served.windowId,
       view,
-      activity: marker + "attached-input",
+      activity: marker + "remote-input",
     });
-    agent = await open(paired.credentialFile);
-    const attachedRead = await agent.call("session.read", {});
-    assert.equal(attachedRead.state.windowId, served.windowId);
-    assert.deepEqual(attachedRead.state.pins, view.pins);
-    assert.deepEqual(await agent.call("session.query", { query }), { result: { arrived: query } });
-
-    const pushedSteer = Promise.withResolvers<SteerEvent>();
-    agent.onEvent((event) => {
-      if (event.event === "steer") pushedSteer.resolve(event);
+    const nextAgent = await rig.openAgent();
+    const remoteRead = await nextAgent.call("session.read", {});
+    assert.equal(remoteRead.state.windowId, served.windowId);
+    assert.deepEqual(remoteRead.state.pins, view.pins);
+    assert.deepEqual(await nextAgent.call("session.query", { query }), {
+      result: { received: query },
     });
-    await agent.call("subscribe", {});
-    const steerWait = agent.call("session.wait", {
-      after: attachedRead.state.cursor,
-      timeoutMs: 1000,
-    });
-    const sent = await person.call("steer.send", {
-      agent: "sculptor",
+    await person.call("steer.send", {
+      agent: sculptor.id,
       requestId: requestId("chat"),
       text: chat,
       documentId: docId,
     });
-    const steered = await steerWait;
-    assert.ok(steered.event?.change.kind === "steer");
-    assert.equal(steered.event.change.steer.messageId, sent.messageId);
-    assert.equal((await pushedSteer.promise).messageId, sent.messageId);
-    const waiting = await agent.call("session.act", { stamp: view.stamp, steps: ["confirm"] });
-    assert.equal(waiting.status, "waiting-for-person");
-    assert.deepEqual(waiting.applied, []);
-    assert.deepEqual(waiting.requests, []);
-    const pending = agent.call("session.act", { stamp: view.stamp, steps: ["hold"] });
-    const rejected = assert.rejects(pending, tag("PersonTookControl"));
-    const heldJob = await held.promise;
-    const forged = answer(heldJob, {
-      kind: "act",
-      status: "completed",
-      result: null,
-      requests: [],
-    });
-    assert.deepEqual(await person.call("session.respond", forged), { accepted: false });
-    await attached.call("session.publish", {
-      windowId: served.windowId,
-      view: { ...view, control: "person" },
-      takeover: true,
-    });
-    await rejected;
-    assert.equal((await canceled.promise).requestId, heldJob.requestId);
-    assert.deepEqual(await attached.call("session.respond", forged), { accepted: false });
-
-    await person.call("apply", {
-      request: { ...request(1, { type: "policy.set", agentDirectEdit: true }) },
-    });
-    const direct = await agent.call("session.act", { stamp: view.stamp, steps });
-    assert.equal(direct.applied.length, 2);
-    for (const applied of direct.applied) {
-      assert.equal(applied.kind, "committed");
-      if (applied.kind === "committed") assert.equal(applied.receipt.command, "edit");
-    }
-    const after = await person.call("inspect", { documentId: docId });
-    assert.equal(after.revision, 3);
-    assert.deepEqual(
-      after.history.slice(-2).map(({ actor }) => actor.id),
-      ["sculptor", "sculptor"],
-    );
-    await assert.rejects(
-      agent.call("session.act", { stamp: view.stamp, steps }),
-      tag("SessionStale"),
-    );
-    await removeAgent(agent, "attached");
-    const idle = (await observer.call("session.read", {})).state;
-    assert.deepEqual(await observer.call("session.wait", { after: idle.cursor, timeoutMs: 10 }), {
-      event: null,
-      cursor: idle.cursor,
-    });
+    assert.equal((await nextAgent.call("session.act", { stamp, steps })).draftId, proposal.draftId);
+    await removePresence(t, nextAgent, observer, "attached");
+    const archive = path.join(rig.root, "fixture.irudd-character");
+    await person.call("document.save", { documentId: docId, path: archive });
+    const oldCursor = (await person.call("session.read", {})).state.cursor;
     assert.ok(
       (await Promise.all(responses)).every(
-        (reply) => JSON.stringify(reply) === '{"accepted":true}',
+        (response) => JSON.stringify(response) === '{"accepted":true}',
       ),
     );
-    const archive = path.join(root, "fixture.irudd-character");
-    await person.call("document.save", { documentId: docId, path: archive });
-    const beforeRestart = (await person.call("session.read", {})).state.cursor;
-    await host.close();
 
+    const savedFiles = [...rawFiles(rig.project), ...rawFiles(rig.stateDir)];
+    for (const file of savedFiles) {
+      const raw = fs.readFileSync(file);
+      assert.ok(!raw.includes(marker), `session state persisted to ${path.basename(file)}`);
+      assert.ok(!raw.includes(served.windowId), `window ID persisted to ${path.basename(file)}`);
+    }
+    await rig.close();
     const dumps = [
-      sqliteDump(path.join(project, "workshop.sqlite")),
+      sqliteDump(path.join(rig.project, "workshop.sqlite")),
       sqliteDump(path.join(host.files.dir, "steering.sqlite")),
       sqliteDump(path.join(host.files.dir, "art.sqlite")),
     ];
@@ -368,25 +218,113 @@ test(
     const contents = readZipDirectory(bytes).map((entry) =>
       Buffer.from(readZipEntry(bytes, entry)).toString("utf8"),
     );
-    assert.ok(dumps[1]?.includes(chat), "the existing steering outbox retains the chat itself");
+    assert.ok(dumps[1]?.includes(chat));
     for (const saved of [...dumps, ...contents]) {
-      assert.ok(!saved.includes(marker), "ephemeral view, pin and activity values are absent");
+      assert.ok(!saved.includes(marker));
       assert.doesNotMatch(
         saved,
-        /"(?:windowId|participants|preview|pins|activity|camera|selection|control)":/u,
+        /"(?:windowId|participants|preview|pins|activity|camera|selection|driver|pendingConfirm|controlSince)":/u,
       );
     }
-    t.diagnostic(`Inspected all tables in 3 SQLite stores and ${contents.length} archive entries`);
-    host = await startHost(options);
-    const reopened = await open();
-    const restarted = await reopened.call("session.read", {});
-    assert.deepEqual(restarted, {
-      state: { ...served.state, windowId: null, participants: [], cursor: restarted.state.cursor },
-      snapshot: null,
+    t.diagnostic(
+      `Scanned ${savedFiles.length} live project/state files, all tables in 3 SQLite stores, and ${contents.length} archive entries`,
+    );
+    const restarted = await rig.restart();
+    const after = await restarted.call("session.read", {});
+    assert.equal(after.snapshot, null);
+    assert.equal(after.state.windowId, null);
+    assert.equal(after.state.stage, null);
+    assert.deepEqual(after.state.participants, []);
+    assert.deepEqual(after.state.activity, []);
+    assert.deepEqual(after.state.pins, []);
+    assert.equal(after.state.pendingConfirm, null);
+    const restored = await restarted.call("draft", {
+      documentId: docId,
+      proposalId: proposal.draftId,
     });
+    assert.ok(restored.ok);
+    assert.equal(restored.changes.length, 2);
     await assert.rejects(
-      reopened.call("session.wait", { after: beforeRestart, timeoutMs: 0 }),
-      tag("SessionCursorExpired"),
+      restarted.call("session.wait", { after: oldCursor, timeoutMs: 0 }),
+      tagged("SessionCursorExpired"),
     );
   },
 );
+
+test("two acts accumulate into a pre-existing draft and newDraft explicitly replaces its content", async (t) => {
+  const { host, person, agent, parts, document } = await sessionRig(t);
+  const [first, second, third] = parts;
+  const draftId = "prop-prior-draft";
+  const prior = await agent.call("apply", {
+    request: {
+      ...request(1, {
+        type: "proposal.create",
+        proposal: draftId,
+        summary: "Earlier draft",
+        content: {
+          kind: "replace",
+          document: documentJson({
+            ...document,
+            parts: document.parts.map((part) =>
+              part.id === first ? { ...part, label: "Earlier edit" } : part,
+            ),
+          }),
+        },
+      }),
+    },
+  });
+  assert.equal(prior.kind, "committed");
+  const view: SessionView = makeView("drafts");
+  let edits: ReadonlyArray<SessionDocumentRequest> = [edit(second, "Second edit")];
+  const local = host.registerWindow({
+    request(job) {
+      return job.kind !== "act" || local.respond(reply(job, completed(edits)));
+    },
+    event() {},
+  });
+  local.publish({ windowId: local.windowId, view });
+  const one = await agent.call("session.act", { stamp, steps });
+  assert.equal(one.draftId, draftId);
+  assert.equal(one.replaced, false);
+  edits = [edit(third, "Third edit")];
+  const two = await agent.call("session.act", { stamp: one.stamp, steps });
+  assert.equal(two.draftId, draftId);
+  assert.equal(two.replaced, false);
+  assert.notEqual(two.actId, one.actId);
+  assert.notEqual(two.cursor, one.cursor);
+  const before = await person.call("draft", { documentId: docId, proposalId: draftId });
+  assert.ok(before.ok);
+  assert.equal(before.proposal.version, 3);
+  assert.equal(before.proposal.author.id, sculptor.id);
+  assert.deepEqual(
+    before.preview.parts.slice(0, 3).map(({ label }) => label),
+    ["Earlier edit", "Second edit", "Third edit"],
+  );
+  edits = [edit(third, "Other edit"), edit(second, "One more edit")];
+  await person.call("apply", {
+    request: { ...request(1, { type: "policy.set", agentDirectEdit: true }) },
+  });
+  const replaced = await agent.call("session.act", { stamp, steps, newDraft: true });
+  assert.equal(replaced.draftId, draftId);
+  assert.equal(replaced.replaced, true);
+  assert.equal(replaced.applied.length, 2);
+  const current = await person.call("inspect", { documentId: docId });
+  assert.equal(current.proposals.filter(({ status }) => status === "draft").length, 1);
+  const after = await person.call("draft", { documentId: docId, proposalId: draftId });
+  assert.ok(after.ok);
+  assert.deepEqual(
+    after.preview.parts.slice(0, 3).map(({ label }) => label),
+    [document.parts[0]?.label, "One more edit", "Other edit"],
+  );
+  await person.call("apply", {
+    request: { ...request(1, { type: "proposal.discard", proposal: draftId }) },
+  });
+  await person.call("apply", {
+    request: { ...request(1, { type: "policy.set", agentDirectEdit: false }) },
+  });
+  edits = [edit(third, "Fresh draft after discard")];
+  const fresh = await agent.call("session.act", { stamp, steps });
+  assert.ok(fresh.draftId);
+  assert.notEqual(fresh.draftId, draftId);
+  assert.equal(fresh.replaced, false);
+});

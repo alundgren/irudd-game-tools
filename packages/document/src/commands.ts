@@ -53,6 +53,7 @@ export const Command = Schema.Union([
     version: Revision,
     summary: Summary,
     content: ProposalContent,
+    accumulate: Schema.optionalKey(Schema.Literal(true)),
   }),
   command("proposal.discard", { proposal: ProposalId }),
   command("proposal.accept", { proposal: ProposalId, version: Revision }),

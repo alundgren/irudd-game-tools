@@ -315,8 +315,58 @@ reported (`inbox.applied` links a request the agent committed after the
 message) and applied (a revision changed the character: the agent's direct
 revision, or the person's acceptance of exactly the linked proposal version).
 A linked proposal stays `proposed` until the person decides. Every change
-emits a `steer` event to human subscribers and `onSteer` listeners. Routes,
-evidence and gaps are in [docs/workshop-steering.md](../../docs/workshop-steering.md).
+emits a `steer` event to human subscribers and `onSteer` listeners, and a
+session event to the addressed agent. Routes, evidence and gaps are in
+[docs/workshop-steering.md](../../docs/workshop-steering.md).
+
+## Session
+
+The host holds presence, window state, pins, pending confirmations, images and
+activity in memory. The desktop registers in process with `registerWindow` or
+on a human connection with `session.serve`. The latest attached registration
+wins until an in-process window registers. That window keeps the registration
+until it closes or unregisters. Only the registered window can publish state or
+answer a job. Closing or revoking a connection clears its presence and pending
+work. A host restart invalidates all session cursors.
+
+- **Read and query.** `session.read` returns current state and a fresh window
+  snapshot. Pass `capture: true` to capture the viewport without taking the
+  act lock. `session.query` forwards a fresh query to the window.
+- **Act.** `session.act` takes a stamp and at most 64 KiB of JSON steps.
+  The window checks the live document ID before acting. Look and point
+  actions can omit the revision. The host checks the
+  document revision before applying returned document requests as the original
+  agent. Edit requests accumulate in that agent's pending draft for the
+  character unless direct editing is enabled. `newDraft: true` explicitly
+  drafts the edits and replaces any pending content in the same proposal.
+  Replacement is atomic and the person must review the new version. Results
+  include the act ID, cursor, current stamp, apply receipts, draft ID and
+  replacement flag.
+- **Control and confirmation.** The person has priority during input and for
+  1.5 seconds afterwards. Their input cancels an in-flight act. The window
+  sets `takeover: true` on input and publishes idle control when the
+  interaction ends. For confirmation, the window replies with
+  `waiting-for-person` and a label, then uses
+  `session.respond` with `kind: "act-settled"` and the original act ID when the
+  person decides. Confirming uses the original actor and stamp. Declining
+  submits no requests. Only the asking agent receives the act event. The window
+  may send `act-progress` to report steps completed before cancellation.
+- **Wait.** `session.wait` takes an opaque cursor and waits up to 50 seconds.
+  Its `for` filter defaults to `steer`, `takeover`, `confirm` and `act`. Include
+  `state` to receive the latest view and presence. State updates coalesce and
+  leave the separate 64-entry steering history intact. A timeout returns the
+  current cursor and no event. Subscribers receive session events through
+  `subscribe`, including one session event per steering change addressed to them.
+- **Images.** `session.image` reads a capture by ID and byte offset, up to
+  1 MiB per call. Agent tools fetch the chunks in separate calls. References
+  belong to the asking connection and expire after 60 seconds.
+
+Window jobs have a 45-second deadline. Canceled act results report the
+reason (`PersonTookControl`, `WindowLost`, or `SessionTimeout`), completed steps
+known to the host, and any apply receipts already committed. Typical call
+errors are `WindowUnavailable`, `WindowAlreadyRegistered`, `PersonDriving`,
+`SessionBusy`, `SessionDraftConflict`, `SessionStale` (with current stamp), `SessionCursorExpired`
+(read again), and `SessionImageMissing` (capture again).
 
 ## Review
 

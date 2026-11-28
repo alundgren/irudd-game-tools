@@ -377,12 +377,17 @@ function proposalTarget(
   base: CharacterDocument,
   content: ProposalContent,
   env: Environment,
+  previous?: Proposal,
 ):
   | { readonly ok: true; readonly changes: ReadonlyArray<Change> }
   | { readonly ok: false; readonly diagnostics: ReadonlyArray<Diagnostic> } {
+  const preview = previous
+    ? applyChanges(base, previous.changes)
+    : ({ ok: true, value: base } as const);
+  if (!preview.ok) return { ok: false, diagnostics: preview.diagnostics };
   let candidate: CharacterDocument;
   if (content.kind === "ops") {
-    const applied = applyOperations(base, content.ops, context(state, envelope, env));
+    const applied = applyOperations(preview.value, content.ops, context(state, envelope, env));
     if (!applied.ok) return { ok: false, diagnostics: applied.diagnostics };
     candidate = applied.value;
   } else {
@@ -398,6 +403,15 @@ function proposalTarget(
     candidate = requireDeclaredFeatures(read.value, env.registry);
     const identity = generatorIdentity(base, candidate);
     if (identity.length) return { ok: false, diagnostics: identity };
+    if (previous) {
+      const alreadyDrafted = new Set(previous.changes.map((change) => canonicalJson(change)));
+      const incoming = diff(base, candidate).filter(
+        (change) => !alreadyDrafted.has(canonicalJson(change)),
+      );
+      const merged = applyChanges(preview.value, incoming);
+      if (!merged.ok) return { ok: false, diagnostics: merged.diagnostics };
+      candidate = merged.value;
+    }
   }
   const done = finish(state, base, candidate, env);
   if (!done.ok) return done;
@@ -680,7 +694,8 @@ export function reduce(state: DocumentState, input: unknown, env: Environment): 
       const base = documentAtRevision(state, envelope.expectedRevision);
       if (!base)
         return rejectOne(state, "unknown-revision", ["expectedRevision"], "Unknown base revision.");
-      const target = proposalTarget(state, envelope, base, c.content, env);
+      const accumulated = c.type === "proposal.refine" && c.accumulate ? existing : undefined;
+      const target = proposalTarget(state, envelope, base, c.content, env, accumulated);
       if (!target.ok) return reject(state, target.diagnostics);
       const proposal: Proposal = {
         id: c.proposal,

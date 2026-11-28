@@ -1,11 +1,13 @@
 import { Schema } from "effect";
-import { Actor, DocumentId, isJson, ProposalId, RequestId } from "@irudd/document";
+import { Actor, DocumentId, isJson, isJsonObject, ProposalId, RequestId } from "@irudd/document";
 import type { ApplyResult } from "../contract/project.js";
 import { SteerEvent } from "./steering.js";
 
 export const sessionStepsBytes = 64 * 1024;
 export const sessionWaitMs = 50_000;
 export const sessionRequestMs = 45_000;
+export const sessionPersonQuietMs = 1_500;
+export const sessionAgentIdleMs = 30_000;
 export const viewportLabel = "Viewport";
 
 const NumberIndex = Schema.Int.check(
@@ -21,6 +23,35 @@ const RequestKey = Schema.declare((value): value is string => Schema.is(RequestI
 const RevisionStamp = Schema.Struct({ documentId: DocumentKey, revision: NumberIndex });
 export type RevisionStamp = typeof RevisionStamp.Encoded;
 
+export const SessionConfirm = Schema.Struct({ id: Id, actor: Actor, label: Text });
+export type SessionConfirm = typeof SessionConfirm.Type;
+const Presence = Schema.Struct({
+  actor: Actor,
+  status: Schema.Literals([
+    "ready",
+    "looking",
+    "pointing",
+    "drafting",
+    "waiting",
+    "idle",
+    "offline",
+  ]),
+  focusPartId: Schema.NullOr(Text),
+  lastActiveAt: Schema.Finite,
+});
+export type SessionPresence = typeof Presence.Type;
+const Activity = Schema.Struct({
+  actor: Actor,
+  at: Schema.Finite,
+  kind: Schema.Literals(["look", "draft", "edit", "refused", "takeover", "confirm"]),
+  label: Text,
+  targetPartId: Schema.NullOr(Text),
+  proposalId: Schema.NullOr(ProposalKey),
+  revision: Schema.NullOr(NumberIndex),
+  camera: Schema.NullOr(JsonValue),
+});
+export type SessionActivity = typeof Activity.Type;
+
 export const SessionView = Schema.Struct({
   stamp: Schema.NullOr(RevisionStamp),
   stage: Schema.NullOr(Schema.Literals(["start", "draft", "refine", "test", "export"])),
@@ -29,11 +60,12 @@ export const SessionView = Schema.Struct({
   tool: Schema.NullOr(Text),
   tab: Schema.NullOr(Text),
   control: Schema.Literals(["person", "agent", "idle"]),
+  pendingConfirm: Schema.NullOr(SessionConfirm),
   preview: Schema.NullOr(
     Schema.Struct({
       owner: Actor,
       proposalId: Schema.NullOr(ProposalKey),
-      waiting: Schema.Boolean,
+      awaiting: Schema.NullOr(Schema.Literals(["person", "render"])),
     }),
   ),
   pins: Schema.Array(
@@ -42,6 +74,8 @@ export const SessionView = Schema.Struct({
       partId: Text,
       point: Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite]),
       text: Text,
+      author: Actor,
+      createdAt: Schema.Finite,
       messageId: Schema.optionalKey(Text),
     }),
   ),
@@ -52,34 +86,37 @@ export const SessionState = Schema.Struct({
   ...SessionView.fields,
   cursor: Cursor,
   windowId: Schema.NullOr(Id),
-  participants: Schema.Array(Actor),
-  activity: Schema.Array(
-    Schema.Struct({
-      actor: Actor,
-      at: Schema.Finite,
-      label: Text,
-      camera: Schema.NullOr(JsonValue),
-    }),
-  ),
+  participants: Schema.Array(Presence),
+  driver: Schema.NullOr(Actor),
+  controlSince: Schema.NullOr(Schema.Finite),
+  quietUntil: Schema.NullOr(Schema.Finite),
+  activity: Schema.Array(Activity),
 });
 export type SessionState = typeof SessionState.Encoded;
 
-export const SessionEvent = Schema.Struct({
-  t: Schema.Literal("event"),
-  event: Schema.Literal("session"),
-  cursor: Cursor,
-  change: Schema.Union([
-    Schema.Struct({ kind: Schema.Literal("state"), state: SessionState }),
-    Schema.Struct({ kind: Schema.Literal("steer"), steer: SteerEvent }),
-  ]),
-});
-export type SessionEvent = typeof SessionEvent.Type;
-
 export const ActRequest = Schema.Struct({
-  stamp: Schema.NullOr(RevisionStamp),
-  steps: Schema.Array(JsonValue),
+  stamp: Schema.NullOr(
+    Schema.Struct({ documentId: DocumentKey, revision: Schema.optionalKey(NumberIndex) }),
+  ),
+  steps: Schema.Array(JsonValue).check(
+    Schema.makeFilter((steps) => {
+      let size = 0;
+      for (const character of JSON.stringify(steps)) {
+        const code = character.charCodeAt(0);
+        size += character.length === 2 ? 4 : code < 0x80 ? 1 : code < 0x800 ? 2 : 3;
+        if (size > sessionStepsBytes)
+          return `Use at most ${sessionStepsBytes} UTF-8 bytes of steps.`;
+      }
+      return undefined;
+    }),
+  ),
+  newDraft: Schema.optionalKey(Schema.Boolean),
+  intent: Schema.optionalKey(Schema.Literals(["look", "point", "draft"])),
 });
 export type ActRequest = typeof ActRequest.Encoded;
+
+export const ReadSessionRequest = Schema.Struct({ capture: Schema.optionalKey(Schema.Boolean) });
+export type ReadSessionRequest = typeof ReadSessionRequest.Encoded;
 
 export const QueryRequest = Schema.Struct({ query: JsonValue });
 export type QueryRequest = typeof QueryRequest.Encoded;
@@ -101,15 +138,66 @@ const ActFields = {
   status: Schema.Literals(["completed", "waiting-for-person"]),
   result: JsonValue,
   requests: Schema.Array(DocumentRequest),
+  completedSteps: Schema.optionalKey(NumberIndex),
+  targetPartId: Schema.optionalKey(Text),
 } as const;
 
-export interface ActResult {
-  readonly status: "completed" | "waiting-for-person";
-  readonly result: typeof JsonValue.Type;
-  readonly requests: ReadonlyArray<SessionDocumentRequest>;
-  readonly applied: ReadonlyArray<ApplyResult>;
-  readonly image?: SessionImage;
-}
+const Applied = Schema.declare(
+  (value): value is ApplyResult =>
+    isJson(value) &&
+    isJsonObject(value) &&
+    ((value["kind"] === "committed" && "receipt" in value && "entry" in value) ||
+      (value["kind"] === "replayed" && "receipt" in value) ||
+      (value["kind"] === "rejected" && Array.isArray(value["diagnostics"]))),
+);
+export const ActResult = Schema.Struct({
+  actId: Id,
+  status: Schema.Literals(["completed", "waiting-for-person", "canceled", "declined", "failed"]),
+  result: JsonValue,
+  requests: Schema.Array(DocumentRequest),
+  applied: Schema.Array(Applied),
+  image: Schema.optionalKey(Image),
+  confirmId: Schema.optionalKey(Id),
+  reason: Schema.optionalKey(Schema.Struct({ _tag: Schema.String, message: Schema.String })),
+  completedSteps: NumberIndex,
+  submitted: Schema.Boolean,
+  cursor: Cursor,
+  stamp: Schema.NullOr(RevisionStamp),
+  draftId: Schema.NullOr(ProposalKey),
+  replaced: Schema.Boolean,
+});
+export type ActResult = typeof ActResult.Type;
+
+export const SessionEvent = Schema.Struct({
+  t: Schema.Literal("event"),
+  event: Schema.Literal("session"),
+  cursor: Cursor,
+  change: Schema.Union([
+    Schema.Struct({ kind: Schema.Literal("state"), state: SessionState }),
+    Schema.Struct({ kind: Schema.Literal("steer"), steer: SteerEvent }),
+    Schema.Struct({ kind: Schema.Literal("takeover"), actor: Actor, quietUntil: Schema.Finite }),
+    Schema.Struct({
+      kind: Schema.Literal("confirm"),
+      confirm: SessionConfirm,
+      status: Schema.Literals(["pending", "confirmed", "declined", "canceled"]),
+    }),
+    Schema.Struct({ kind: Schema.Literal("act"), actor: Actor, act: ActResult }),
+  ]),
+});
+export type SessionEvent = typeof SessionEvent.Type;
+
+const WaitKind = Schema.Literals(["state", "steer", "takeover", "confirm", "act"]);
+export type SessionWaitKind = typeof WaitKind.Type;
+export const SessionWaitRequest = Schema.Struct({
+  after: Cursor,
+  for: Schema.optionalKey(
+    Schema.Array(WaitKind).check(Schema.isMinLength(1), Schema.isMaxLength(5)),
+  ),
+  timeoutMs: Schema.optionalKey(
+    Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: sessionWaitMs })),
+  ),
+});
+export type SessionWaitRequest = typeof SessionWaitRequest.Type;
 
 const requestFields = {
   requestId: Id,
@@ -121,9 +209,9 @@ export const SessionRequest = Schema.Struct({
   t: Schema.Literal("event"),
   event: Schema.Literal("session-request"),
   job: Schema.Union([
-    Schema.Struct({ ...requestFields, kind: Schema.Literal("read") }),
+    Schema.Struct({ ...requestFields, kind: Schema.Literal("read"), capture: Schema.Boolean }),
     Schema.Struct({ ...requestFields, kind: Schema.Literal("query"), query: QueryRequest }),
-    Schema.Struct({ ...requestFields, kind: Schema.Literal("act"), act: ActRequest }),
+    Schema.Struct({ ...requestFields, kind: Schema.Literal("act"), actId: Id, act: ActRequest }),
     Schema.Struct({ requestId: Id, windowId: Id, kind: Schema.Literal("cancel") }),
   ]),
 });
@@ -131,18 +219,24 @@ export type SessionRequest = (typeof SessionRequest.Encoded)["job"];
 export type SessionJob = Exclude<SessionRequest, { readonly kind: "cancel" }>;
 
 export const SessionWindowResult = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("read"), view: SessionView, snapshot: JsonValue }),
+  Schema.Struct({
+    kind: Schema.Literal("read"),
+    view: SessionView,
+    snapshot: JsonValue,
+    imagePng: Schema.optionalKey(Schema.String),
+  }),
   Schema.Struct({ kind: Schema.Literal("query"), result: JsonValue }),
   Schema.Struct({
     kind: Schema.Literal("act"),
     ...ActFields,
     activity: Schema.optionalKey(Text),
     imagePng: Schema.optionalKey(Schema.String),
+    confirmLabel: Schema.optionalKey(Text),
   }),
 ]);
 export type SessionWindowResult = typeof SessionWindowResult.Encoded;
 
-export const SessionResponse = Schema.Struct({
+const WindowReply = Schema.Struct({
   requestId: Id,
   windowId: Id,
   outcome: Schema.Union([
@@ -150,7 +244,26 @@ export const SessionResponse = Schema.Struct({
     Schema.Struct({ ok: Schema.Literal(false), message: Text }),
   ]),
 });
+const ActSettled = Schema.Struct({
+  kind: Schema.Literal("act-settled"),
+  windowId: Id,
+  actId: Id,
+  decision: Schema.Literals(["confirmed", "declined"]),
+  result: Schema.optionalKey(JsonValue),
+  requests: Schema.optionalKey(Schema.Array(DocumentRequest)),
+  completedSteps: Schema.optionalKey(NumberIndex),
+});
+const ActProgress = Schema.Struct({
+  kind: Schema.Literal("act-progress"),
+  windowId: Id,
+  actId: Id,
+  completedSteps: NumberIndex,
+  result: Schema.optionalKey(JsonValue),
+});
+export const SessionResponse = Schema.Union([WindowReply, ActSettled, ActProgress]);
 export type SessionResponse = typeof SessionResponse.Encoded;
+export type SessionWindowReply = typeof WindowReply.Encoded;
+export type SessionActSettled = typeof ActSettled.Encoded;
 
 export const SessionUpdate = Schema.Struct({
   windowId: Id,
@@ -161,15 +274,10 @@ export const SessionUpdate = Schema.Struct({
 export type SessionUpdate = typeof SessionUpdate.Encoded;
 
 export const sessionParams = {
-  "session.read": Schema.Struct({}),
+  "session.read": ReadSessionRequest,
   "session.query": QueryRequest,
   "session.act": ActRequest,
-  "session.wait": Schema.Struct({
-    after: Cursor,
-    timeoutMs: Schema.optionalKey(
-      Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: sessionWaitMs })),
-    ),
-  }),
+  "session.wait": SessionWaitRequest,
   "session.image": Schema.Struct({ id: Id, offset: NumberIndex }),
   "session.serve": Schema.Struct({}),
   "session.unserve": Schema.Struct({ windowId: Id }),
@@ -189,6 +297,7 @@ export interface SessionMethodResults {
   readonly "session.read": {
     readonly state: SessionState;
     readonly snapshot: typeof JsonValue.Type;
+    readonly image?: SessionImage;
   };
   readonly "session.query": { readonly result: typeof JsonValue.Type };
   readonly "session.act": ActResult;
