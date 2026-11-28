@@ -14,7 +14,7 @@ import { ActionButton, SwitchField } from "../ui/controls.js";
 import { DraftBar } from "../ui/feedback.js";
 import { failure } from "./context.js";
 
-import { activeDraft } from "../window-state.js";
+import { activeDraft, latestDraft, personPreviewOpen } from "../window-state.js";
 
 type Review = { current: GameInspection; earlier?: GameInspection };
 
@@ -37,8 +37,14 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
       ? state.draftGhost.version
       : (draft?.version ?? 0);
   const earlier = !!draft && version < draft.version;
-  const details = preview?.version === version ? preview.details : undefined;
+  const details =
+    preview?.version === version && preview.details.proposal.id === draft?.id
+      ? preview.details
+      : undefined;
   const actions = editor?.proposals;
+  const waiting = state.inspect?.proposals.find(({ id }) => id === state.waitingDraft?.proposalId);
+  const pending = latestDraft(state);
+  const reviewingOlder = earlier || (state.personDraftPreview && pending?.id !== draft?.id);
   useEffect(() => {
     let active = true;
     if (draft)
@@ -64,6 +70,8 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
   }
 
   async function compare(draft: Proposal) {
+    if (session.isAgentExecuting() && personPreviewOpen(store.read()))
+      throw new Error("The person is already previewing a draft.");
     const images = await editor?.compareDraft(draft.id, version);
     if (!images) return;
     if (store.read().documentId === state.documentId && store.read().project === state.project)
@@ -71,6 +79,8 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
   }
 
   async function inspect(draft: Proposal) {
+    if (session.isAgentExecuting() && personPreviewOpen(store.read()))
+      throw new Error("The person is already previewing a draft.");
     setReview(undefined);
     store.set({ proposalReviewOpen: true });
     try {
@@ -91,9 +101,9 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
           />
         )}
         <DraftBar
-          title={earlier ? `Draft · version ${version}` : "Draft"}
+          title={reviewingOlder || version > 1 ? `Draft · version ${version}` : "Draft"}
           author={draft.author.name ?? draft.author.id}
-          summary={draft.summary}
+          summary={details?.proposal.summary ?? (earlier ? "" : draft.summary)}
           conflict={
             <>
               {details?.stale && <div>{details.stale}</div>}
@@ -106,7 +116,7 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
             </>
           }
           reveal
-          acceptDisabled={earlier}
+          acceptDisabled={reviewingOlder}
           onAccept={(event) => {
             if (session.isTrusted(event.nativeEvent))
               void actions?.accept(draft.id, draft.version, event.nativeEvent);
@@ -115,13 +125,18 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
             void run(event.nativeEvent, () => adjust(draft, false));
           }}
           onDiscard={(event) => {
-            if (!earlier && session.isTrusted(event.nativeEvent))
+            if (!reviewingOlder && session.isTrusted(event.nativeEvent))
               void actions?.discard(draft.id, draft.version, event.nativeEvent);
           }}
-          discardDisabled={earlier}
+          discardDisabled={reviewingOlder}
           discardYoursOnly
           compareHint={
-            state.comparingCurrent ? (
+            waiting ? (
+              <span role="status" className="collab-draft-waiting">
+                {waiting.author.name ?? waiting.author.id}’s draft is waiting. Close your preview to
+                see it.
+              </span>
+            ) : state.comparingCurrent ? (
               <span role="status">Showing current</span>
             ) : (
               <span>
@@ -131,6 +146,17 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
           }
           menu={
             <ShellMenu label="Draft options" text="⋯">
+              <ActionButton
+                tier={3}
+                yoursOnly
+                onClick={(event) => {
+                  if (!session.isTrusted(event.nativeEvent)) return;
+                  if (state.personDraftPreview) store.closePersonDraftPreview();
+                  else void run(event.nativeEvent, () => editor?.showDraftGhost(draft.id, version));
+                }}
+              >
+                {state.personDraftPreview ? "Close preview" : "Preview draft"}
+              </ActionButton>
               <ActionButton
                 tier={3}
                 onClick={(event) => void run(event.nativeEvent, () => compare(draft))}

@@ -69,7 +69,11 @@ export const SessionView = Schema.Struct({
     Schema.Struct({
       owner: Actor,
       proposalId: Schema.NullOr(ProposalKey),
+      version: Schema.optionalKey(NumberIndex),
       awaiting: Schema.NullOr(Schema.Literals(["person", "render"])),
+      waiting: Schema.optionalKey(
+        Schema.Struct({ owner: Actor, proposalId: ProposalKey, version: NumberIndex }),
+      ),
     }),
   ),
   pins: Schema.Array(
@@ -337,6 +341,7 @@ export interface SessionMethodResults {
     readonly state: SessionState;
     readonly snapshot: typeof JsonValue.Type;
     readonly image?: SessionImage;
+    readonly steering?: { readonly messageId: string; readonly text: string };
     readonly imageError?: string;
     readonly window?: "closed";
     readonly hint?: string;

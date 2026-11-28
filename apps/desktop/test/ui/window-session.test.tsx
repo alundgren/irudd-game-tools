@@ -623,6 +623,21 @@ test("an agent rename stays in the amber draft diff and never becomes editable p
     store.set({ draftGhost: { proposalId: draft.id, version: 1 } });
     store.set({ inspect: { ...inspect, revision: 3, proposals: [{ ...draft, version: 2 }] } });
     expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 1 });
+    expect(store.showDraft({ proposalId: draft.id, version: 1 }, false)).toBe(true);
+    const incoming = { ...draft, id: "prop-incoming" };
+    store.set({ inspect: { ...inspect, proposals: [draft, incoming] } });
+    expect(store.read().waitingDraft).toEqual({ proposalId: incoming.id, version: 1 });
+    store.set({ inspect: { ...inspect, proposals: [draft] } });
+    expect(store.read().waitingDraft).toBeNull();
+    expect(store.read().personDraftPreview).toBe(true);
+    expect(store.showDraft({ proposalId: draft.id, version: 2 }, true)).toBe(false);
+    expect(store.showDraft(null, true)).toBe(false);
+    store.set({ inspect: { ...inspect, revision: 3, proposals: [{ ...draft, version: 3 }] } });
+    expect(store.read().waitingDraft).toEqual({ proposalId: draft.id, version: 3 });
+    expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 1 });
+    store.closePersonDraftPreview();
+    expect(store.read().waitingDraft).toBeNull();
+    expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 3 });
   } finally {
     session.dispose();
     cleanup();

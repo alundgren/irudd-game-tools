@@ -22,6 +22,8 @@ export const stageTabs = {
 
 export type InspectorTab = (typeof stageTabs)[Stage][number] | "all";
 
+export type DraftChoice = { proposalId: string; version: number };
+
 export interface WindowState {
   stage: Stage;
   tab: InspectorTab;
@@ -56,7 +58,10 @@ export interface WindowState {
   session: SessionState | null;
   viewportPins: SessionView["pins"];
   viewportHighlight: SessionView["highlight"];
-  draftGhost: { proposalId: string; version: number } | null;
+  draftGhost: DraftChoice | null;
+  personDraftPreview: boolean;
+  buildingPersonPreview: boolean;
+  waitingDraft: DraftChoice | null;
   agentCue: { actor: Actor; text: string; partId?: string } | null;
   steer: SteerNotice | null;
   artVersion: number;
@@ -100,6 +105,9 @@ export function createWindowStore() {
     viewportPins: [],
     viewportHighlight: null,
     draftGhost: null,
+    personDraftPreview: false,
+    buildingPersonPreview: false,
+    waitingDraft: null,
     agentCue: null,
     steer: null,
     artVersion: 0,
@@ -131,6 +139,11 @@ export function createWindowStore() {
       next.viewportPins = [];
       next.viewportHighlight = null;
       next.selectionAuthor = null;
+      next.personDraftPreview = false;
+      next.buildingPersonPreview = false;
+      next.waitingDraft = null;
+      next.proposalReviewOpen = false;
+      next.comparingCurrent = false;
     }
     if (next.inspect !== state.inspect || next.documentId !== state.documentId) {
       const previous = latestDraft(state);
@@ -140,11 +153,30 @@ export function createWindowStore() {
         pending?.id !== previous?.id ||
         pending?.version !== previous?.version
       ) {
-        next.draftGhost = pending ? { proposalId: pending.id, version: pending.version } : null;
+        const choice = pending ? { proposalId: pending.id, version: pending.version } : null;
+        const previewOpen = personPreviewOpen(next);
+        if (
+          previewOpen &&
+          choice &&
+          next.draftGhost?.proposalId === choice.proposalId &&
+          next.draftGhost.version === choice.version
+        ) {
+          next.waitingDraft = null;
+        } else if (previewOpen && pending?.author.kind === "agent") {
+          next.waitingDraft = choice;
+        } else {
+          next.draftGhost = choice;
+          next.waitingDraft = null;
+          next.personDraftPreview = false;
+          next.proposalReviewOpen = false;
+        }
         next.characterMenuOpen = false;
-        next.proposalReviewOpen = false;
       }
       if (!pending && previous) next.viewportHighlight = null;
+    }
+    if (next.waitingDraft && !personPreviewOpen(next)) {
+      next.draftGhost = next.waitingDraft;
+      next.waitingDraft = null;
     }
     state = next;
     listeners.forEach((listener) => listener());
@@ -169,6 +201,25 @@ export function createWindowStore() {
   return {
     read: () => state,
     set,
+    showDraft(choice: DraftChoice | null, agent: boolean) {
+      if (agent && personPreviewOpen(state)) {
+        if (choice) set({ waitingDraft: choice });
+        return false;
+      }
+      set({
+        draftGhost: choice,
+        personDraftPreview: !agent && !!choice,
+        ...(agent ? { waitingDraft: null } : {}),
+      });
+      return true;
+    },
+    closePersonDraftPreview() {
+      const draft = latestDraft(state);
+      set({
+        personDraftPreview: false,
+        draftGhost: draft ? { proposalId: draft.id, version: draft.version } : null,
+      });
+    },
     switchStage,
     restoreStage(documentId: string | undefined) {
       const saved = documentId && localStorage.getItem(preference(documentId));
@@ -194,6 +245,16 @@ export function createWindowStore() {
 
 export type WindowStore = ReturnType<typeof createWindowStore>;
 
+export function personPreviewOpen(state: WindowState) {
+  return (
+    state.personDraftPreview ||
+    state.buildingPersonPreview ||
+    state.comparingCurrent ||
+    state.proposalReviewOpen ||
+    !!state.draftComparison
+  );
+}
+
 export function activeDraft(state: WindowState) {
   return (
     state.inspect?.proposals.find(
@@ -202,6 +263,6 @@ export function activeDraft(state: WindowState) {
   );
 }
 
-function latestDraft(state: WindowState) {
+export function latestDraft(state: WindowState) {
   return [...(state.inspect?.proposals ?? [])].reverse().find(({ status }) => status === "draft");
 }

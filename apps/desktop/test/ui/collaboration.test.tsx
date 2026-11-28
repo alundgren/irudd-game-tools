@@ -529,10 +529,14 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
       f.store.set({ draftComparison: pictures, refinementJob: { pending: true } });
       f.store.set({ inspect: { ...inspect, proposals: [{ ...proposal, version: 3 }] } });
     });
-    expect(f.store.read().draftGhost?.version).toBe(3);
+    expect(f.store.read().draftGhost?.version).toBe(2);
+    expect(f.store.read().waitingDraft).toEqual({ proposalId: proposal.id, version: 3 });
     expect(f.store.read().draftComparison).toBe(pictures);
     expect(f.store.read().refinement).toBe(refinement);
     expect(f.store.read().refinementJob?.pending).toBe(true);
+    act(() => f.store.set({ draftComparison: null, proposalReviewOpen: false }));
+    expect(f.store.read().draftGhost?.version).toBe(3);
+    expect(f.store.read().waitingDraft).toBeNull();
   } finally {
     cleanup();
     f.session.dispose();

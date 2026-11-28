@@ -1,10 +1,34 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useActField } from "./act-field.js";
 import type { CharacterDocument, Json, Proposal } from "@irudd/document";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { ActionButton, TextField } from "./ui/controls.js";
 import type { DocumentCommit, WindowSession } from "./window-session.js";
-import type { WindowStore } from "./window-state.js";
+import { activeDraft, type WindowStore } from "./window-state.js";
+import { useWorkshopWindow } from "./workshop-context.js";
+
+export function VisibleDraftChanges() {
+  const { state, editor } = useWorkshopWindow();
+  const draft = activeDraft(state);
+  const ghost = state.draftGhost;
+  const [earlier, setEarlier] = useState<{ choice: NonNullable<typeof ghost>; draft: Proposal }>();
+  const needsEarlier = !!ghost && ghost.proposalId === draft?.id && ghost.version !== draft.version;
+  useEffect(() => {
+    if (!needsEarlier || !ghost || !editor) return;
+    let current = true;
+    void editor.proposals
+      .read(ghost.proposalId, ghost.version)
+      .then(({ proposal }) => {
+        if (current) setEarlier({ choice: ghost, draft: proposal });
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [editor, ghost, needsEarlier, state.inspect?.revision]);
+  const visible = needsEarlier ? (earlier?.choice === ghost ? earlier?.draft : undefined) : draft;
+  return visible && <DraftChanges draft={visible} document={state.document} />;
+}
 
 function valueText(value: Json | undefined): string {
   if (value === undefined) return "—";

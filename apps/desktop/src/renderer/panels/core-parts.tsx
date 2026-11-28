@@ -104,6 +104,13 @@ export const partCommands: readonly SelectionCommand[] = [
       async run({ state, commit, editor }) {
         const selected = selection(state);
         if (!state.document || !selected) return;
+        if (!mirror && editor && state.documentId && state.inspect) {
+          const current = await editor.host.call("current", { documentId: state.documentId });
+          if (current.revision !== state.inspect.revision)
+            throw new Error(
+              "The character changed. Read the current branch before duplicating it.",
+            );
+        }
         const copies = copyDetailBranch(state.document, selected, mirror);
         const summary = mirror ? "Mirror branch" : "Duplicate branch";
         const person = !editor?.session.isAgentExecuting();

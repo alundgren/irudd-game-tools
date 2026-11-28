@@ -169,18 +169,30 @@ export class Dispatcher {
     const imageOwner = caller.link ? `agent:${caller.link.pairingId}` : `human:${caller.actor.id}`;
     const { live } = this.context;
     switch (method) {
-      case "session.read":
+      case "session.read": {
+        const result = await live.read(
+          connectionId,
+          caller.actor,
+          typeof params["capture"] === "boolean" || params["capture"] === "scene"
+            ? { capture: params["capture"] }
+            : {},
+          imageOwner,
+        );
+        const message =
+          caller.link && result.window !== "closed"
+            ? steering
+                .inbox(caller.link, {})
+                .messages.findLast(
+                  ({ documentId }) => !documentId || documentId === result.state.stamp?.documentId,
+                )
+            : undefined;
         return {
           ok: true,
-          value: await live.read(
-            connectionId,
-            caller.actor,
-            typeof params["capture"] === "boolean" || params["capture"] === "scene"
-              ? { capture: params["capture"] }
-              : {},
-            imageOwner,
-          ),
+          value: message
+            ? { ...result, steering: { messageId: message.messageId, text: message.text } }
+            : result,
         };
+      }
       case "session.query":
         if ("query" in p)
           return { ok: true, value: await live.query(connectionId, caller.actor, p) };

@@ -343,6 +343,7 @@ export function mountEditor(
     registry: () => registry,
     displayDocument,
     showHead,
+    onPreview: (buildingPersonPreview: boolean) => store.set({ buildingPersonPreview }),
   });
   async function createCopy(source: CharacterDocument, label: string, resumeOriginal = false) {
     const original = documentId;
@@ -645,16 +646,26 @@ export function mountEditor(
     return { document: character, studio, humanPaint };
   }
 
-  function showDraftGhost(proposalId?: string, version?: number, signal?: AbortSignal) {
+  async function showDraftGhost(proposalId?: string, version?: number, signal?: AbortSignal) {
     signal?.throwIfAborted();
-    const proposal = view?.proposals.find(({ id }) => id === proposalId);
-    if (proposalId && !proposal) return Promise.reject(new Error("There is no matching draft."));
-    store.set({
-      draftGhost: proposal
-        ? { proposalId: proposal.id, version: version ?? proposal.version }
-        : null,
-    });
-    return refreshDraftGhost();
+    const proposal = view?.proposals.find(
+      ({ id, status }) => id === proposalId && status === "draft",
+    );
+    if (proposalId && !proposal) throw new Error("There is no matching draft.");
+    const target = version ?? proposal?.version;
+    if (
+      proposal &&
+      target !== undefined &&
+      (target > proposal.version || target < Math.max(1, proposal.version - 8))
+    )
+      throw new Error("That draft version is unavailable.");
+    const shown = store.showDraft(
+      proposal && target !== undefined ? { proposalId: proposal.id, version: target } : null,
+      !!signal || session.isAgentExecuting(),
+    );
+    if (shown) await refreshDraftGhost();
+    signal?.throwIfAborted();
+    return shown;
   }
 
   function refreshDraftGhost(): Promise<void> {

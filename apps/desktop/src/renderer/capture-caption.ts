@@ -27,9 +27,11 @@ export function captureCaption(frame: SessionViewportFrame, state: WindowState):
   if (draft && draftParts.length) {
     const changed = draftParts.slice(0, 3).map(label).join(", ");
     const more = draftParts.length > 3 ? " and others" : "";
-    pieces.push(
-      `Draft ${draft.id} ${JSON.stringify(short(draft.summary, 45))}: yellow hatching on ${changed}${more}`,
-    );
+    const description =
+      draft.version === state.draftGhost?.version
+        ? JSON.stringify(short(draft.summary, 45))
+        : `version ${state.draftGhost?.version}`;
+    pieces.push(`Draft ${draft.id} ${description}: yellow hatching on ${changed}${more}`);
   }
   if (frame.overlays === "included") {
     const pins = Array.from(document.querySelectorAll("[data-viewport-pin]"));

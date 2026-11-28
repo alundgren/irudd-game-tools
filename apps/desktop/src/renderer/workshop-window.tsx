@@ -29,7 +29,7 @@ import {
 } from "./panel-registry.js";
 import { WorkshopUpdates, useWorkshopUpdates } from "./workshop-updates.js";
 import { RevisionHistory, activitySentence } from "./panels/timeline.js";
-import { DraftChanges, NameEdit } from "./draft-fields.js";
+import { VisibleDraftChanges, NameEdit } from "./draft-fields.js";
 import { CommandPalette } from "./command-palette.js";
 import { runCommand, type CommandRegistry } from "./commands.js";
 import type { Editor } from "./editor.js";
@@ -996,7 +996,7 @@ function Inspector({
           </TabsList>
           {renderSlot(panels, "tool")}
         </div>
-        {draft && <DraftChanges draft={draft} document={state.document} />}
+        {draft && <VisibleDraftChanges />}
         {tabs.map((entry) => (
           <TabsPanel key={entry} value={entry}>
             {(entry === "part" || entry === "all") && state.document && (

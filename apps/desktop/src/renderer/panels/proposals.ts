@@ -40,6 +40,7 @@ export function createProposalReview(
     readonly registry: () => Registry;
     readonly displayDocument: (doc: CharacterDocument) => Promise<boolean>;
     readonly showHead: () => Promise<void>;
+    readonly onPreview?: (open: boolean) => void;
   },
 ) {
   const { host, commit, showBanner } = ctx;
@@ -75,6 +76,7 @@ export function createProposalReview(
   async function withPreview<T>(document: CharacterDocument, work: () => Promise<T>): Promise<T> {
     if (preview) throw new Error("Wait for the current preview to finish.");
     preview = true;
+    actions.onPreview?.(true);
     try {
       if (!(await actions.displayDocument(document)))
         throw new Error("The character changed during preview.");
@@ -82,7 +84,11 @@ export function createProposalReview(
     } finally {
       if (preview) {
         preview = false;
-        await actions.showHead();
+        try {
+          await actions.showHead();
+        } finally {
+          if (!preview) actions.onPreview?.(false);
+        }
       }
     }
   }
@@ -302,6 +308,7 @@ export function createProposalReview(
     const candidate = buildView(draft.preview);
     const existing = new Set<string>(ctx.doc?.parts.map((part) => part.id));
     return {
+      proposal: draft.proposal,
       hidden: candidate.parts
         .filter((part) => !existing.has(part.id) && !visibleIn(candidate, part))
         .map(({ label }) => label),
@@ -338,10 +345,13 @@ export function createProposalReview(
     reset() {
       reviews.reset();
       preview = false;
+      actions.onPreview?.(false);
     },
     endPreview() {
       preview = false;
-      void actions.showHead();
+      void actions.showHead().finally(() => {
+        if (!preview) actions.onPreview?.(false);
+      });
     },
     showError(this: void, error: unknown) {
       showBanner("error", failure(error));

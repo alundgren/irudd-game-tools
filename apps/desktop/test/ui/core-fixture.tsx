@@ -22,7 +22,7 @@ import { WorkshopPanelContext } from "../../src/renderer/workshop-context.js";
 import type { Editor } from "../../src/renderer/editor.js";
 import { partCommands } from "../../src/renderer/panels/core-parts.js";
 import { createMotionControls } from "../../src/renderer/panels/motion-controls.js";
-import { bridge as desktopBridge } from "../../src/renderer/bridge.js";
+import { bridge as desktopBridge, workshop } from "../../src/renderer/bridge.js";
 import { createArtwork } from "../../src/renderer/art.js";
 import { createProposalReview } from "../../src/renderer/panels/proposals.js";
 import { createVariation } from "../../src/renderer/panels/variation.js";
@@ -124,7 +124,12 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
   });
   const api = desktopBridge();
   vi.unstubAllGlobals();
-  const host = { call: unused };
+  const host = workshop({
+    call: async (method) => ({
+      ok: true,
+      value: method === "current" ? store.read().inspect : unused(),
+    }),
+  });
   const context: PanelContext = {
     api,
     host,

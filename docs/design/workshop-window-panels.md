@@ -132,6 +132,19 @@ The `draft` slot renders `DraftControls` for the pending proposal. Read `activeD
 
 Discard is on the draft bar and checks the displayed proposal version at commit. Use the options menu to compare side by side, inspect the game export, view an earlier version, keep an alternate, or move a refinement file. Comparison images and refinement job status live in the window store across proposal replacement.
 
+Use **Draft options → Preview draft** to hold the version in view. While a person previews or compares, an incoming agent draft waits. The session reports the visible proposal and version under `state.preview` and the queued choice under `state.preview.waiting`. **Close preview** releases the queue. The inspector continues to show the displayed version’s changes until then.
+
+Use the packaged draft gate after changing the preview queue, editing attribution or shared steering.
+
+```powershell
+pnpm --filter @irudd/desktop qa:agent-drafts -- $packagedExecutable $screenshotDirectory
+pnpm --filter @irudd/desktop qa:agent-drafts -- $packagedExecutable $screenshotDirectory real-client
+```
+
+The gate uses the packaged client and a fresh visible GPU window. It sends steering through the chat, compares the same ear draft under agent and person preview at a fixed camera, and checks acceptance, discard, replacement and person-only controls. The guardrails phase tests the actual control refs and awaits the host in Duplicate branch before the command commits. A seeded adult supplies the posture slider. Run `draft-in-view`, `point-ask` or `guardrails` to focus a run. The `real-client` phase uses a signed-in Claude Code client with a strict local MCP configuration and records its tool calls.
+
+On Windows x64 with an RTX 5070 Ti, the first passing guardrails run took 70.3 seconds with a prepared package and 81.5 seconds including build and packaging. The repeat took 76.2 seconds with the separate person-authored preview scenario added. The scripted Claude and Codex identity check took 39.3 seconds on the first passing run and 26.0 seconds on the repeat. The Claude Haiku run took 28.8 seconds including launch and cleanup.
+
 ## Collaboration coverage
 
 Run `pnpm --filter @irudd/desktop test:ui` after changing a collaboration control or its keyboard path. The fixture runs named actions against the window session bridge with a revision history, paired agents, a draft and an artwork request. It checks that state changes reach the same handlers as a person and that Accept, restore, pairing, refinement files and other reserved controls stay out of the snapshot. The packaged shell gate also drives Open agent chat and Draw variation through `session.act` and checks the file and access menus while open.

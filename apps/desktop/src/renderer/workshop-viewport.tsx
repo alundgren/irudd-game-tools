@@ -340,7 +340,7 @@ export function WorkshopViewport({
         </div>
       </div>
       {showing && (
-        <div className="viewport-anchors" ref={anchors}>
+        <div className="viewport-anchors" ref={anchors} data-panel-interior>
           {pins.map((pin, index) => (
             <PinMarker key={pin.id} pin={pin} number={index + 1} runtime={runtime} />
           ))}

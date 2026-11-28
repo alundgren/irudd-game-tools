@@ -12,7 +12,7 @@ import type {
 import type { DesktopApi } from "../shared/api.js";
 import { captureCaption } from "./capture-caption.js";
 import type { SessionViewportFrame, ViewportFrame } from "./viewport-capture.js";
-import { activeDraft, type WindowStore } from "./window-state.js";
+import { personPreviewOpen, type WindowState, type WindowStore } from "./window-state.js";
 
 type Agent = ReturnType<typeof createAgent>;
 type Step = Parameters<Agent["act"]>[0]["steps"][number];
@@ -161,7 +161,6 @@ export function createWindowSession(
   function view(camera = readCamera?.() ?? null): SessionView {
     const state = store.read();
     const selected = state.inspect;
-    const draft = activeDraft(state);
     const editing = state.stage !== "start" && !state.libraryOpen;
     return {
       stamp:
@@ -182,8 +181,31 @@ export function createWindowSession(
       tab: state.libraryOpen ? "library" : editing && state.inspectorOpen ? state.tab : null,
       control: state.control,
       pendingConfirm: state.session?.pendingConfirm ?? null,
-      preview: draft ? { owner: draft.author, proposalId: draft.id, awaiting: "person" } : null,
+      preview: editing ? sessionPreview(state) : null,
       pins: editing ? state.viewportPins : [],
+    };
+  }
+
+  function sessionPreview(state: WindowState): SessionView["preview"] {
+    const person = personPreviewOpen(state);
+    const shown = state.comparingCurrent ? null : state.draftGhost;
+    const author = (id: string) =>
+      state.inspect?.proposals.find((draft) => draft.id === id)?.author;
+    const owner = person
+      ? (state.session?.participants.find(({ actor }) => actor.kind === "human")?.actor ?? {
+          kind: "human" as const,
+          id: "person",
+        })
+      : shown && author(shown.proposalId);
+    if (!owner) return null;
+    const queued = state.waitingDraft;
+    const waitingOwner = queued && author(queued.proposalId);
+    return {
+      owner,
+      proposalId: shown?.proposalId ?? null,
+      ...(shown ? { version: shown.version } : {}),
+      awaiting: person ? null : "person",
+      ...(queued && waitingOwner ? { waiting: { ...queued, owner: waitingOwner } } : {}),
     };
   }
 

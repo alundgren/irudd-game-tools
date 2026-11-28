@@ -3,6 +3,7 @@ import type { CommandContext, CommandRegistry } from "./commands.js";
 import { cameraPresets, displayModes, type CameraPose, type DisplayMode } from "./viewport.js";
 import type { ViewportAction } from "./viewport-primitive.js";
 import type { WindowSession } from "./window-session.js";
+import { latestDraft } from "./window-state.js";
 import { sculptTools, transformTools } from "./workshop-commands.js";
 
 function vector(value: unknown): value is Vec3 {
@@ -151,10 +152,7 @@ export function performViewportAction(
           return rendered(`Pinned a note on ${part.label}`);
         }
         case "showDraft": {
-          const id =
-            first === undefined
-              ? state.inspect?.proposals.find(({ status }) => status === "draft")?.id
-              : first;
+          const id = first === undefined ? latestDraft(state)?.id : first;
           if (
             id !== null &&
             (typeof id !== "string" || !state.inspect?.proposals.some((draft) => draft.id === id))
@@ -165,7 +163,11 @@ export function performViewportAction(
             (typeof second !== "number" || !Number.isSafeInteger(second) || second < 1)
           )
             throw new Error("Use a positive draft version number.");
-          await editor.showDraftGhost(id ?? undefined, second, signal);
+          const shown = await editor.showDraftGhost(id ?? undefined, second, signal);
+          if (!shown)
+            return id
+              ? "Draft waiting for the person to close their preview"
+              : "Person preview kept open";
           return rendered(id ? "Showed the draft ghost" : "Cleared the draft ghost");
         }
         case "capture":

@@ -221,6 +221,13 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
             <Message
               key={message.messageId}
               message={message}
+              reply={state.inspect?.proposals.find(
+                (proposal) =>
+                  proposal.id === message.review?.proposalId &&
+                  proposal.version === message.review.version &&
+                  proposal.author.kind === "agent" &&
+                  proposal.author.id === message.agent,
+              )}
               action={(kind, event) => {
                 if (!session.isTrusted(event)) return;
                 void host
@@ -286,9 +293,11 @@ function Outcome({ message }: { message: SteeringMessage }) {
 
 function Message({
   message: m,
+  reply,
   action,
 }: {
   message: SteeringMessage;
+  reply?: { author: { id: string; name?: string }; summary: string } | undefined;
   action: (kind: "cancel" | "retry", event: Event) => void;
 }) {
   const receipt = m.delivery.receipt;
@@ -306,6 +315,11 @@ function Message({
         {time(m.createdAt)}
       </p>
       <p className="steer-text">{m.text}</p>
+      {reply && (
+        <p data-author="agent">
+          {reply.author.name ?? reply.author.id} drafted: {reply.summary}
+        </p>
+      )}
       <p className="muted">{inbox ? `Waiting in ${m.agent}’s inbox.` : `Sent to ${m.agent}.`}</p>
       <details className="muted">
         <summary>Message details</summary>

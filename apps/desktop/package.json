@@ -12,6 +12,7 @@
     "qa:design-system": "node --import ../../packages/document/test/support/register.ts scripts/qa-design-system.ts",
     "qa:window-shell": "node --import ../../packages/document/test/support/register.ts scripts/qa-window-shell.ts",
     "qa:viewport": "node --import ../../packages/document/test/support/register.ts scripts/qa-viewport.ts",
+    "qa:agent-drafts": "node --import ../../packages/document/test/support/register.ts scripts/qa-agent-drafts.ts",
     "qa:review": "node --import ../../packages/document/test/support/register.ts scripts/qa-review.ts",
     "qa:proposal-parity": "node --import ../../packages/document/test/support/register.ts scripts/qa-proposal-parity.ts",
     "qa:art": "node --import ../../packages/document/test/support/register.ts scripts/qa-art.ts",
