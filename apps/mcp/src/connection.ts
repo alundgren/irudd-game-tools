@@ -1,5 +1,18 @@
-import { connect, runningHosts, WorkshopError, type WorkshopClient } from "@irudd/workshop/client";
-import type { MethodName, MethodParams, MethodResults, SteeringHost } from "@irudd/workshop/wire";
+import {
+  connect,
+  runningHosts,
+  waitForSession,
+  WorkshopError,
+  type WorkshopClient,
+} from "@irudd/workshop/client";
+import {
+  sessionWaitMs,
+  type MethodName,
+  type MethodParams,
+  type MethodResults,
+  type SessionWaitRequest,
+  type SteeringHost,
+} from "@irudd/workshop/wire";
 
 export interface LocalAgent {
   readonly id: string;
@@ -117,6 +130,33 @@ export class HostConnection {
   async call<M extends MethodName>(method: M, params: MethodParams[M]): Promise<MethodResults[M]> {
     const client = await this.open();
     return client.call(method, params);
+  }
+
+  async wait(input: SessionWaitRequest, signal: AbortSignal) {
+    const timeoutMs = input.timeoutMs ?? sessionWaitMs;
+    const deadline = performance.now() + timeoutMs;
+    try {
+      return await this.waitOnConnection(input, signal);
+    } catch (error) {
+      if (signal.aborted || !(error instanceof WorkshopError) || error._tag !== "ConnectionLost")
+        throw error;
+      return this.waitOnConnection(
+        { ...input, timeoutMs: Math.max(0, Math.floor(deadline - performance.now())) },
+        signal,
+      );
+    }
+  }
+
+  private async waitOnConnection(input: SessionWaitRequest, signal: AbortSignal) {
+    const client = await this.open();
+    signal.throwIfAborted();
+    const cancel = () => client.close();
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      return await waitForSession(client, input);
+    } finally {
+      signal.removeEventListener("abort", cancel);
+    }
   }
 
   async whoami(): Promise<WorkshopClient["welcome"]> {

@@ -32,6 +32,7 @@ import {
 } from "../wire/local.js";
 import { resultGuards } from "./results.js";
 import { createHash } from "node:crypto";
+import type { SessionImage, SessionWaitRequest } from "../wire/session.js";
 
 export * from "./results.js";
 export * from "./edits.js";
@@ -437,4 +438,39 @@ export async function readArtifact(
   if (actual !== sha256)
     throw failure("ProtocolError", `The artifact ${sha256} arrived with SHA-256 ${actual}.`);
   return { bytes, mediaType };
+}
+
+export async function waitForSession(client: WorkshopClient, input: SessionWaitRequest) {
+  const result = await client.call("session.wait", input);
+  const change = result.event?.change;
+  if (change?.kind !== "steer" || client.welcome.role !== "agent") return result;
+  const { seq, messageId } = change.steer;
+  const inbox = await client.call("inbox.read", { after: seq - 1, all: true });
+  const message = inbox.messages.find((entry) => entry.messageId === messageId);
+  return { ...result, message: message ?? null };
+}
+
+export async function readSessionImage(
+  client: WorkshopClient,
+  image: SessionImage,
+): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let offset = 0;
+  for (;;) {
+    const chunk = await client.call("session.image", { id: image.id, offset });
+    const bytes = Buffer.from(chunk.base64, "base64");
+    if (
+      chunk.id !== image.id ||
+      chunk.mediaType !== image.mediaType ||
+      chunk.byteLength !== image.byteLength ||
+      chunk.offset !== offset ||
+      bytes.length === 0 ||
+      offset + bytes.length > image.byteLength ||
+      chunk.done !== (offset + bytes.length === image.byteLength)
+    )
+      throw failure("ProtocolError", "Invalid session image chunk.");
+    chunks.push(bytes);
+    offset += bytes.length;
+    if (chunk.done) return Buffer.concat(chunks, offset);
+  }
 }

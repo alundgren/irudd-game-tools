@@ -173,13 +173,24 @@ test(
       const instructions = client.getInstructions() ?? "";
       const listBytes = Buffer.byteLength(JSON.stringify(discovery));
       const instructionBytes = Buffer.byteLength(instructions);
-      assert.ok(listBytes <= 65_000, `tools/list is ${listBytes} bytes`);
+      const sessionToolBytes = 3_358;
+      const previousTools = discovery.tools.filter(({ name }) => !name.startsWith("session_"));
+      assert.ok(listBytes <= 65_000 + sessionToolBytes, `tools/list is ${listBytes} bytes`);
+      assert.ok(
+        listBytes - Buffer.byteLength(JSON.stringify({ ...discovery, tools: previousTools })) <=
+          sessionToolBytes,
+        "session tools exceed their discovery budget",
+      );
+      process.stdout.write(
+        `# tools/list ${listBytes} bytes, instructions ${instructionBytes} bytes\n`,
+      );
       assert.ok(
         instructionBytes > 0 && instructionBytes < 2_000,
         `instructions are ${instructionBytes} bytes`,
       );
       assert.doesNotMatch(instructions, /credential/i);
       assert.match(instructions, /read_document/);
+      assert.match(instructions, /session_read.*session_wait/);
       const listed = discovery.tools;
       const tools = listed.map((x) => x.name).sort();
       assert.equal(
@@ -200,6 +211,11 @@ test(
         "propose_change",
         "preview_proposal",
         "check_request",
+        "session_read",
+        "session_query",
+        "session_act",
+        "session_wait",
+        "session_image",
       ])
         assert.ok(tools.includes(name), `missing tool ${name}`);
       for (const forbidden of ["accept_proposal", "set_policy", "pair_agent"])

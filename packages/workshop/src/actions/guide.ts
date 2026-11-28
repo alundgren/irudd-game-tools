@@ -34,6 +34,15 @@ export function workshopInstructions(
   const name = (action: ActionDefinition) => (cli ? `irudd ${action.cli}` : action.name);
   const workflows = [
     {
+      requires: [
+        actions.sessionRead,
+        actions.sessionQuery,
+        actions.sessionAct,
+        actions.sessionWait,
+      ],
+      text: `Start with ${name(actions.sessionRead)} to see the live view and get its cursor and document stamp. Use ${name(actions.sessionQuery)} to find controls and ${name(actions.sessionAct)} to run steps. When waiting for the person, call ${name(actions.sessionWait)} with the latest cursor. On an event, read the session again. On timeout, use the returned cursor to keep waiting if needed. ${cli ? "In Claude Code, the wait command can run in the background between turns." : "Codex wakes only while waiting inside a tool call."}`,
+    },
+    {
       requires: [actions.status, actions.documents, actions.starters, actions.create],
       text: `Find the shared character with ${name(actions.status)} and ${name(actions.documents)}. To create one, choose a starter with ${name(actions.starters)} and call ${name(actions.create)}.`,
     },
@@ -46,7 +55,7 @@ export function workshopInstructions(
         actions.propose,
         actions.applied,
       ],
-      text: `When the person mentions the workshop or something they sent, start with ${name(actions.inbox)}. Acknowledge once with ${name(actions.acknowledge)}. Read changes by the person with ${name(actions.changes)} (${cli ? "--by human" : 'by: "human"'}), then use ${name(actions.document)} for the current revision. Reuse the same request ID when retrying. Use ${name(actions.propose)} for changes the person reviews and ${name(actions.applied)} to link the request to their message.`,
+      text: `Find pending messages with ${name(actions.inbox)} and acknowledge once with ${name(actions.acknowledge)}. Read changes by the person with ${name(actions.changes)} (${cli ? "--by human" : 'by: "human"'}), then use ${name(actions.document)} for the current revision. Reuse the same request ID when retrying. Use ${name(actions.propose)} for changes the person reviews and ${name(actions.applied)} to link the request to their message.`,
     },
     {
       requires: [
@@ -134,6 +143,11 @@ export function steeringPrompt(
       ? [
           `Use your per-user agent credential file at ${transport.credential}. Never print or copy its contents.`,
         ]
+      : []),
+    `Call ${command(actions.sessionRead, "")} to read the live workshop and get its cursor.`,
+    `When waiting for the person, insert that cursor in ${command(actions.sessionWait, "<cursor> --for steer", { after: "<cursor>", for: ["steer"] })}. Read the live workshop again when an event arrives.`,
+    ...(transport.kind === "cli"
+      ? ["In Claude Code, run the wait command in the background to listen between turns."]
       : []),
     ...(doc && cursor
       ? [

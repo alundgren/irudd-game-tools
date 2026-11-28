@@ -565,75 +565,94 @@ export const actions = {
   sessionRead: {
     name: "session_read",
     cli: "session read",
+    cliAudience: "agent",
     summary: "Read the live workshop.",
     mcp: true,
     cliArgs: "",
     title: "Read the live session",
     description:
       "Read the workshop's session state and live controls, with an optional viewport image.",
-    input: methodParams["session.read"],
+    input: methodParams["session.read"].mapFields(({ capture }) => ({
+      capture: capture.annotateKey({ description: "Include a PNG of the live viewport." }),
+    })),
     permission: "read",
-    pending: true,
   },
   sessionQuery: {
     name: "session_query",
     cli: "session query",
+    cliAudience: "agent",
     summary: "Find live workshop controls.",
     mcp: true,
     cliArgs: "<query-json>",
     title: "Query the live session",
     description: "Query the workshop's live controls using the query format of its UI snapshot.",
     input: methodParams["session.query"].mapFields(({ query }) => ({
-      query: query.annotate({
+      query: query.annotateKey({
         description: 'A ui-sdk query, for example {"within":"Part","text":"wing"}.',
       }),
     })),
     permission: "read",
-    pending: true,
   },
   sessionAct: {
     name: "session_act",
     cli: "session act",
+    cliAudience: "agent",
     summary: "Run live workshop actions.",
     mcp: true,
     cliArgs: "<steps-json>",
     title: "Act in the live session",
     description:
-      "Run ordered UI steps against the workshop's current document stamp. Use the live snapshot for control names, actions and step arguments. Character edits become proposals unless direct edits are allowed. The person can take control at any time.",
-    input: methodParams["session.act"].mapFields(({ steps, ...fields }) => ({
-      ...fields,
-      steps: steps.annotate({
+      "Run ordered UI steps against the workshop's current document stamp. Use the live snapshot for control names, actions and arguments. Character edits become proposals unless direct edits are allowed.",
+    input: methodParams["session.act"].mapFields(({ stamp, steps, newDraft, intent }) => ({
+      stamp: stamp.annotate({
+        description:
+          "Document ID and revision from session_read, or null when no document is open.",
+      }),
+      steps: steps.annotateKey({
         description:
           "An array of ui-sdk steps. Each step has a ref and action, and can include an args array. Get the refs and actions from the live snapshot.",
       }),
+      newDraft: newDraft.annotateKey({ description: "Replace your pending draft with this one." }),
+      intent: intent.annotateKey({ description: "How you intend to use the live controls." }),
     })),
     permission: "session-act",
-    pending: true,
   },
   sessionWait: {
     name: "session_wait",
     cli: "session wait",
+    cliAudience: "agent",
     summary: "Wait for a workshop event.",
     mcp: true,
     cliArgs: "<cursor>",
     title: "Wait for a session event",
     description:
-      "Wait for a live session event after the given cursor, optionally filtering event kinds.",
-    input: methodParams["session.wait"],
+      "Wait up to 50 seconds for a live session event after the given cursor. The result includes the next cursor even on timeout. Codex wakes only while it is waiting inside a tool call.",
+    cliDescription:
+      "Wait up to 50 seconds for a workshop event, starting after the cursor from session read or wait. Prints the result and exits. In Claude Code, run this command in the background to listen between turns.",
+    input: methodParams["session.wait"].mapFields(({ after, for: kinds, timeoutMs }) => ({
+      after: after.annotate({ description: "Opaque cursor from session_read or session_wait." }),
+      for: kinds.annotateKey({
+        description: "Event kinds to wait for. Defaults to steer, takeover, confirm and act.",
+      }),
+      timeoutMs: timeoutMs.annotateKey({ description: "Milliseconds to wait, up to 50000." }),
+    })),
     permission: "read",
-    pending: true,
   },
   sessionImage: {
     name: "session_image",
     cli: "session image",
+    cliAudience: "agent",
     summary: "Read a live viewport image.",
     mcp: true,
-    cliArgs: "<capture-id>",
+    cliArgs: "<capture-id> --from <file>",
     title: "Read a session image",
     description: "Fetch a live viewport image by its capture ID and byte offset.",
-    input: methodParams["session.image"],
+    cliDescription: "Read PNG bytes by capture ID from saved session read or act JSON.",
+    input: methodParams["session.image"].mapFields(({ id, offset }) => ({
+      id: id.annotate({ description: "Capture ID returned by session_read or session_act." }),
+      offset: offset.annotate({ description: "Byte offset within the PNG, starting at zero." }),
+    })),
     permission: "read",
-    pending: true,
   },
 } as const satisfies Record<string, ActionDefinition>;
 
