@@ -23,6 +23,7 @@ export function mountStart(
   ctx: PanelContext,
   onStarted: (id: string) => Promise<void>,
   setView: (mode: "studio" | "clay" | "silhouette", angle: CameraAngle) => void,
+  revealFitting: () => void,
 ) {
   const { host, showBanner } = ctx;
   const listeners = new Set<() => void>();
@@ -126,6 +127,7 @@ export function mountStart(
       return;
     }
     if ((await start(study.starter)) && study.referenceRigs && requested.get("compare") === "3d") {
+      revealFitting();
       for (let attempt = 0; attempt < 300; attempt++) {
         const fit = document.getElementById("fit-study-reference");
         if (fit) {

@@ -12,12 +12,13 @@ import {
   section,
   selectPart as selectRow,
   tab,
+  tint,
   undo,
 } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page, Locator } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { contactSheet } from "./contact-sheet.js";
 import { hardwareRenderer, changedPixels, viewportScreenshot } from "./display-check.js";
 
@@ -81,10 +82,6 @@ export async function verifyShapes(
     await camera(page, "Front");
     await press(page, "Focus view");
   }
-  async function open(details: Locator) {
-    if (!(await details.evaluate((n) => n.hasAttribute("open"))))
-      await details.locator(":scope > summary").click();
-  }
   const selectPart = (id: string) => selectRow(page, id);
   const mode = async (name: string) => {
     if (["Cage", "Pull", "Mark", "Draw"].includes(name)) {
@@ -112,50 +109,41 @@ export async function verifyShapes(
     await edit(() => drag(b.x + b.width / 2, b.y + b.height / 2, 17, -12));
   }
   await fresh("human-adult/preset/seed-491");
-  await tab(page, "Hair");
-  await open(page.locator("#human-styling"));
-  if (await page.inputValue("#human-cast")) await edit(() => page.selectOption("#human-cast", ""));
-  await edit(() => page.selectOption("#human-outfit", "Shirt and chinos"));
-  await pair("14-styling", async () => {
-    for (const [key, value] of [
-      ["faceFamily", "Soft"],
-      ["faceFamilyHair", "Chosen"],
-      ["facePlanes", "Sculpted"],
-      ["facialHair", "Moustache"],
-      ["earrings", "Hoops"],
-      ["waistBag", "Dispatch folio"],
-      ["handProp", "Painted folding fan"],
-      ["hat", "Beret"],
-    ] as const)
-      await edit(() => page.selectOption("#human-" + key, value));
-    await edit(() =>
-      page.locator("#human-hatColor").evaluate((n) => {
-        if (n instanceof HTMLInputElement) {
-          n.value = "#bc753b";
-          n.dispatchEvent(new Event("change"));
-        }
-      }),
-    );
-  });
   await tab(page, "Wear");
-  const wardrobe = page.locator("#wardrobe");
-  await open(wardrobe.locator(":scope > details"));
-  await open(page.locator("#tailor"));
+  await section(page, "Styling");
+  await edit(() => choose(page, "Clothing", "Shirt and chinos"));
+  await pair("14-styling", async () => {
+    for (const [lens, fold, label, value] of [
+      ["Face", "Face family", "Face family", "Soft"],
+      ["Hair", "", "Family hairstyle", "Chosen"],
+      ["Face", "Face family", "Face planes", "Sculpted"],
+      ["Hair", "", "Facial hair", "Moustache"],
+      ["Wear", "Styling", "Earrings", "Hoops"],
+      ["Wear", "Styling", "Waist bag", "Dispatch folio"],
+      ["Wear", "Styling", "Hand prop", "Painted folding fan"],
+      ["Wear", "Styling", "Hat", "Beret"],
+    ] as const) {
+      await tab(page, lens);
+      if (fold) await section(page, fold);
+      await edit(() => choose(page, label, value));
+    }
+    await edit(() => tint(page, "Hat colour", "#bc753b"));
+  });
+  await section(page, "Tailored pieces");
   await pair("17-armour-and-mail", async () => {
-    const button = (name: string) => wardrobe.getByRole("button", { name, exact: true }).click();
-    await edit(() => button("Tailor this outfit"));
-    await wardrobe.getByLabel("Tailored layer").selectOption("1");
-    await edit(() => wardrobe.getByLabel("Material", { exact: true }).selectOption("mail"));
+    await edit(() => press(page, "Tailor this outfit"));
+    await choose(page, "Tailored layer", /^2\./);
+    await edit(() => choose(page, "Material", "mail"));
     for (const piece of [
-      "cuirass",
-      "armguards",
-      "legguards",
-      "tassets",
-      "pauldrons",
-      "travellingMantle",
+      /cuirass/i,
+      /armour: arms/i,
+      /armour: legs/i,
+      /armour: hips/i,
+      /armour: shoulders/i,
+      /travelling mantle/i,
     ]) {
-      await wardrobe.getByLabel("Piece to add").selectOption(piece);
-      await edit(() => button("Add piece"));
+      await choose(page, "Piece to add", piece);
+      await edit(() => press(page, "Add piece"));
     }
   });
   await save("Armoured traveller", revision);

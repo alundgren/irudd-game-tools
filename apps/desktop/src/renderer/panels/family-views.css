@@ -1,55 +1,85 @@
-#hfit-room {
-  width: min(1240px, 97vw);
-  max-height: 96dvh;
-  overflow: hidden;
-  border: 1px solid #8c9e92;
-  border-radius: 8px;
-  background: #f4f4ec;
-  color: #263a32;
+.family-dialog[data-slot="dialog-content"] {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  position: fixed;
+  inset: 3vh 2vw auto auto;
+  z-index: 40;
+  width: min(660px, 75vw);
+  max-height: 94dvh;
+  overflow: auto;
   padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--s1);
+  color: var(--text-1);
+  box-shadow: 0 12px 44px #0008;
 }
-#hfit-room[open] {
-  display: flex;
-  flex-direction: column;
-}
-#hfit-room [hidden] {
-  display: none !important;
-}
-#hfit-room::backdrop {
-  background: #152a24a6;
-}
-#hfit-room h2 {
+.family-dialog h2,
+.family-dialog h3,
+.family-dialog p {
   margin: 0;
 }
-#hfit-room h3 {
-  font:
-    650 0.86rem/1.2 "Segoe UI",
-    sans-serif;
-  margin: 0 0 6px;
-}
+.family-dialog-bar,
 .hfit-bar {
   display: flex;
-  gap: 8px 12px;
   align-items: center;
   justify-content: space-between;
+  gap: 8px 12px;
   flex-wrap: wrap;
 }
-#hfit-room .hfit-bar .actions,
-#hfit-room .hfit-bar .check,
-#hfit-room .hfit-bar .field {
-  margin: 0;
+.family-dialog.fitting-room {
+  width: min(1280px, 96vw);
+  height: 94dvh;
+  inset: 3vh auto auto 50%;
+  transform: translateX(-50%);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
 }
-#hfit-room .hfit-bar .switch {
-  min-width: min(100%, 330px);
+.portrait-photos {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-#hfit-room .hfit-bar .field {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-#hfit-room .hfit-bar select {
+.family-picture .mark-picture {
+  display: block;
   width: auto;
+  max-width: 100%;
+  max-height: 45dvh;
+  min-height: 0;
+  background: var(--s2);
+  cursor: crosshair;
+}
+.reference-drop {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+  padding: 12px;
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+}
+.reference-drop[data-drag-over],
+#hfit-stage.hfit-drop {
+  outline: 2px solid var(--you);
+}
+.reference-drop p {
   margin: 0;
+  color: var(--text-2);
+}
+.reference-picture {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.reference-picture img {
+  width: 54px;
+  height: 54px;
+  object-fit: cover;
+  border-radius: 5px;
+}
+.fitting-mark-mode {
+  cursor: crosshair;
 }
 .hfit-body {
   flex: 1 1 auto;
@@ -63,7 +93,8 @@
 .hfit-view {
   display: grid;
   gap: 8px;
-  align-content: start;
+  grid-template-rows: auto minmax(180px, 1fr) auto;
+  min-height: 0;
 }
 .hfit-panel {
   min-height: 0;
@@ -72,14 +103,15 @@
 }
 #hfit-stage {
   position: relative;
-  height: clamp(280px, calc(96dvh - 224px), 760px);
+  height: 100%;
+  min-height: 0;
   background: #dfe5df;
   border-radius: 4px;
   overflow: hidden;
   touch-action: none;
 }
 #hfit-stage.hfit-drop {
-  outline: 3px dashed #2c5144;
+  outline: 3px dashed var(--you);
   outline-offset: -6px;
 }
 #hfit-canvas {
@@ -100,11 +132,8 @@
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   text-align: center;
-  font:
-    600 0.72rem "IBM Plex Mono",
-    Consolas,
-    monospace;
-  color: #2d453c;
+  font: 600 0.72rem var(--f-mono);
+  color: #273333;
   pointer-events: none;
 }
 #hfit-labels span {
@@ -115,11 +144,8 @@
   left: 12px;
   bottom: 10px;
   width: min(330px, calc(100% - 24px));
-  font:
-    0.68rem "IBM Plex Mono",
-    Consolas,
-    monospace;
-  color: #2d453c;
+  font: 0.68rem var(--f-mono);
+  color: #273333;
   pointer-events: none;
 }
 #hfit-legend i {
@@ -140,7 +166,7 @@
   padding: 0 16px;
   text-align: center;
   font-size: 0.84rem;
-  color: #40584e;
+  color: #273333;
   pointer-events: none;
 }
 .hfit-panel section {
@@ -156,20 +182,6 @@
 #hfit-room .hfit-panel section > .field:first-of-type {
   margin-top: 0;
 }
-#hfit-room input[type="number"] {
-  width: 100%;
-  box-sizing: border-box;
-  margin-top: 4px;
-  padding: 6px 7px;
-  font: inherit;
-  background: #fbfbf5;
-  color: #243f36;
-  border: 1px solid #a6b6a5;
-  border-radius: 5px;
-}
-#hfit-room input[type="range"] {
-  accent-color: #426b56;
-}
 #hfit-facts {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -180,19 +192,11 @@
 }
 #hfit-facts dt {
   font-weight: 650;
-  color: #40584e;
+  color: var(--text-2);
 }
 #hfit-facts dd {
   margin: 0;
   overflow-wrap: anywhere;
-}
-#hfit-room details {
-  margin-top: 8px;
-  font-size: 0.8rem;
-}
-#hfit-room summary {
-  cursor: pointer;
-  font-weight: 600;
 }
 .hfit-three {
   display: grid;
@@ -218,7 +222,7 @@
 #hfit-table td {
   padding: 3px 4px;
   text-align: right;
-  border-bottom: 1px solid #d9ddd2;
+  border-bottom: 1px solid var(--line);
   font-weight: 450;
 }
 #hfit-table th:first-child {
@@ -226,7 +230,7 @@
 }
 #hfit-table thead th {
   font-weight: 650;
-  color: #40584e;
+  color: var(--text-2);
 }
 #hfit-table tbody tr:first-child th,
 #hfit-table tbody tr:first-child td {
@@ -237,7 +241,7 @@
   padding-left: 1.2em;
   font-size: 0.76rem;
   line-height: 1.4;
-  color: #84451a;
+  color: var(--draft);
 }
 #hfit-warnings:empty {
   display: none;
@@ -257,14 +261,14 @@
     grid-template-rows: auto;
     overflow: auto;
   }
+  .hfit-view {
+    grid-template-rows: auto auto auto;
+  }
   .hfit-panel {
     overflow: visible;
     padding-right: 0;
   }
   #hfit-stage {
     height: clamp(240px, 46vh, 420px);
-  }
-  #hfit-room {
-    padding: 10px;
   }
 }

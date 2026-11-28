@@ -1,7 +1,17 @@
+import {
+  characterPicker,
+  choose,
+  createHuman,
+  partItems,
+  press,
+  section,
+  selectPart,
+  tab,
+} from "./core-controls.js";
+import { launchEditor, type Running } from "./editor-session.js";
 import assert from "node:assert/strict";
 import {
   copyFileSync,
-  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -13,31 +23,29 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { spawn } from "node:child_process";
-import { chromium, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { type Page } from "@playwright/test";
 import { readProvenance } from "@irudd/character";
 import { humanSlot } from "@irudd/character/human";
 import { BaseSlot, decodeWith, transportOffset } from "@irudd/document";
 import { connect, type WorkshopClient } from "@irudd/workshop/client";
 import { verifyWardrobe } from "./wardrobe-check.js";
 import { verifyHumanEditing } from "./human-edit-check.js";
-import { appDir, appEnvironment, electronExecutable } from "./electron.js";
+import { appEnvironment } from "./electron.js";
 
 const { values } = parseArgs({
-  options: { keep: { type: "boolean" }, out: { type: "string" } },
+  options: { keep: { type: "boolean" }, out: { type: "string" }, executable: { type: "string" } },
   args: process.argv.slice(2).filter((arg) => arg !== "--"),
 });
 const keep = values.keep === true;
-const repository = resolve(appDir, "..", "..");
-const outDir = resolve(values.out ?? join(repository, ".reference-cache", "qa-adult"));
+const outDir = values.out
+  ? resolve(values.out)
+  : mkdtempSync(join(tmpdir(), "irudd-adult-output-"));
 const scratch = mkdtempSync(join(tmpdir(), "irudd-desktop-adult-"));
 const projectDir = join(scratch, "project");
 const userData = join(scratch, "user-data");
 const stateDir = join(scratch, "state");
-const distribution = join(scratch, "Workshop App");
-mkdirSync(distribution);
-copyFileSync(join(appDir, "package.json"), join(distribution, "package.json"));
-cpSync(join(appDir, "dist"), join(distribution, "dist"), { recursive: true });
+if (!values.executable) throw new Error("Give the packaged app with --executable.");
+const executable = resolve(values.executable);
 const results: { step: string; ms: number; detail?: string }[] = [];
 const problems: string[] = [];
 const presets = ["clay", "full", "game"] as const;
@@ -61,86 +69,22 @@ async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
-interface Running {
-  readonly page: Page;
-  readonly browser: Browser;
-  close(): Promise<void>;
-}
-
-async function editorPage(context: BrowserContext): Promise<Page> {
-  const deadline = Date.now() + 60_000;
-  for (;;) {
-    const editor = context
-      .pages()
-      .find((page) => /^file:.*\/dist\/renderer\/index\.html$/.test(page.url()));
-    if (editor) return editor;
-    if (Date.now() > deadline) throw new Error("The desktop editor page did not open.");
-    await new Promise((done) => setTimeout(done, 100));
-  }
-}
-
-async function launch(extra: string[]): Promise<Running> {
-  const child = spawn(
-    electronExecutable(),
-    [distribution, "--hidden", "--remote-debugging-port=0", "--user-data", userData, ...extra],
-    {
-      cwd: distribution,
-      env: appEnvironment({ IRUDD_STATE_DIR: stateDir }),
-      stdio: ["ignore", "ignore", "pipe"],
-    },
+const launch = () =>
+  launchEditor(
+    executable,
+    ["--project", projectDir, "--create"],
+    userData,
+    appEnvironment({ IRUDD_STATE_DIR: stateDir }),
+    problems,
+    undefined,
+    true,
   );
-  const exited = new Promise<void>((done) => child.once("exit", () => done()));
-  try {
-    const endpoint = await new Promise<string>((done, fail) => {
-      let text = "";
-      const timer = setTimeout(
-        () => fail(new Error(`No DevTools endpoint: ${text.slice(-800)}`)),
-        60_000,
-      );
-      child.stderr.on("data", (chunk: Buffer) => {
-        text += chunk.toString();
-        const match = /DevTools listening on (ws:\/\/\S+)/.exec(text);
-        if (match?.[1]) {
-          clearTimeout(timer);
-          done(match[1]);
-        }
-      });
-      child.once("exit", (code) =>
-        fail(new Error(`The app exited with ${code}: ${text.slice(-800)}`)),
-      );
-    });
-    const browser = await chromium.connectOverCDP(endpoint);
-    const context = browser.contexts()[0];
-    if (!context) throw new Error("The app has no browser context.");
-    const page = await editorPage(context);
-    page.on("pageerror", (error) => problems.push(`pageerror: ${error.message}`));
-    page.on("console", (message) => {
-      if (message.type() === "error") problems.push(`console: ${message.text()}`);
-    });
-    await page.waitForSelector("body[data-ready=true]", { timeout: 60_000 });
-    return {
-      page,
-      browser,
-      async close() {
-        await page.evaluate(() => window.close()).catch(() => undefined);
-        const timeout = setTimeout(() => child.kill(), 20_000);
-        await exited;
-        clearTimeout(timeout);
-        assert.equal(child.exitCode, 0, "the app quit cleanly");
-      },
-    };
-  } catch (error) {
-    if (child.exitCode === null) child.kill();
-    await exited;
-    throw error;
-  }
-}
 
 async function waitRevision(page: Page, at: number): Promise<void> {
   await page.waitForFunction(
     (n) =>
       new RegExp(`revision ${n}\\b`).test(
-        document.querySelector("#status-right")?.textContent ?? "",
+        document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
       ),
     at,
     { timeout: 30_000 },
@@ -150,9 +94,11 @@ async function waitRevision(page: Page, at: number): Promise<void> {
 async function exportAt(page: Page, preset: string): Promise<string> {
   const exportsDir = join(projectDir, "exports");
   const before = new Set(existsSync(exportsDir) ? readdirSync(exportsDir) : []);
-  await page.click("#tab-workshop");
-  await page.selectOption("#export-preset", preset);
-  await page.click("#export");
+  if (await page.getByRole("button", { name: "Return to Export", exact: true }).isVisible())
+    await press(page, "Return to Export");
+  await tab(page, "Export");
+  await choose(page, "Export preset", preset.charAt(0).toUpperCase() + preset.slice(1));
+  await press(page, "Export GLB");
   await page.waitForFunction(
     () =>
       /Exported|Export failed/.test(document.querySelector("#status")?.textContent ?? "") ||
@@ -221,34 +167,22 @@ function adultOf(doc: unknown): {
 let agent: WorkshopClient | undefined;
 let app: Running | undefined;
 try {
-  app = await step("launch hidden on a new project", () =>
-    launch(["--project", projectDir, "--create"]),
-  );
+  app = await step("launch the packaged app on a new project", launch);
   const page = app.page;
-
-  await step("the starter menu offers the adult's presets and a new seed", async () => {
-    const options = await page
-      .locator("#start option")
-      .evaluateAll((list) => list.map((o) => (o instanceof HTMLOptionElement ? o.value : "")));
-    for (const seed of [491, 8950, 8990, 716973847])
-      assert.ok(options.includes(`human-adult/preset/seed-${seed}`), `preset seed-${seed}`);
-    assert.ok(options.includes("human-adult/seed"), "a new seeded adult");
-  });
-
-  await step("start the adult from its seed-491 preset", async () => {
-    await page.selectOption("#start", "human-adult/preset/seed-491");
+  await step("start the adult from seed 491", async () => {
+    await createHuman(page, 491);
     await waitRevision(page, 1);
-    await page.waitForSelector("#outliner [data-part]");
+    await tab(page, "Refine");
+    await partItems(page).first().waitFor({ state: "attached" });
+    assert.equal(await partItems(page).count(), 52, "52 editable body regions");
     assert.equal(await page.locator("#banner.error:not([hidden])").count(), 0, "no error banner");
-    const regions = await page.locator("#outliner [data-part]").count();
-    assert.equal(regions, 52, "52 editable body regions");
   });
-
   await step("pair an agent and connect it", async () => {
-    await page.click("#agents details:not([open]) > summary");
-    await page.fill("#agents input", "qa-agent");
-    await page.click("#agents button:has-text('Pair')");
-    await page.waitForSelector("#agents p:has-text('Paired qa-agent')");
+    await press(page, "Workshop presence and access");
+    await press(page, "Pair an agent");
+    await page.getByRole("textbox", { name: "Agent ID" }).fill("qa-agent");
+    await press(page, "Pair");
+    await page.getByRole("status").filter({ hasText: "Paired qa-agent" }).waitFor();
     const hosts = join(stateDir, "hosts");
     const credential = readdirSync(hosts)
       .map((key) => join(hosts, key, "agents", "qa-agent.json"))
@@ -261,7 +195,8 @@ try {
     });
   });
 
-  const documentId = await page.inputValue("#document");
+  await page.keyboard.press("Escape");
+  const documentId = await characterPicker(page).inputValue();
   const head = async () => {
     assert.ok(agent);
     return adultOf((await agent.call("inspect", { documentId })).document);
@@ -281,15 +216,14 @@ try {
 
   const forearm = started.parts.find((p) => p.slot === humanSlot("lowerarm_l"));
   assert.ok(forearm, "the left forearm is a part");
-  const moved = (forearm.position[0] ?? 0) + 0.02;
+  const moved = Number(((forearm.position[0] ?? 0) + 0.02).toFixed(3));
 
   await step("move the left forearm by hand in the properties", async () => {
-    await page.click("#tab-workshop");
-    await page.click(`#outliner [data-part="${forearm.id}"]`);
-    await page.waitForSelector(`#outliner .row.selected[data-part="${forearm.id}"]`);
-    const x = page.locator("#properties .triple").nth(1).locator("input").first();
-    await x.fill(moved.toFixed(6));
-    await x.press("Tab");
+    await tab(page, "Refine");
+    await selectPart(page, forearm.id);
+    await section(page, "Transform");
+    await page.getByLabel("Position X", { exact: true }).fill(moved.toFixed(6));
+    await press(page, "Apply transform");
     await waitRevision(page, 2);
   });
   const edited = await head();
@@ -318,10 +252,8 @@ try {
       },
     });
     assert.equal(created.kind, "committed", JSON.stringify(created));
-    await page.waitForSelector("#proposals .proposal:has-text('More muscle')");
-    await page.click("#proposals .proposal button:has-text('Preview')");
-    await page.waitForSelector("#banner:has-text('Previewing')");
-    await page.click("#banner button:has-text('Accept')");
+    await page.getByText("More muscle", { exact: true }).waitFor();
+    await press(page, "Accept draft");
     await waitRevision(page, 3);
   });
 
@@ -372,12 +304,11 @@ try {
   });
 
   await step("tailor, cut, restyle and recall outfits in the wardrobe", () =>
-    verifyWardrobe(page, join(repository, ".reference-cache", "phase4")),
+    verifyWardrobe(page, join(outDir, "wardrobe")),
   );
 
   await step("tune a new random human through the desktop panels and undo", async () => {
     assert.ok(agent);
-    await page.click("#tab-workshop");
     await verifyHumanEditing(page, agent, join(outDir, "editing"));
   });
   agent?.close();

@@ -157,3 +157,27 @@ The review reruns used Windows x64 with an RTX 5070 Ti and hardware rendering. P
 | Library and standalone Player | 24.16 s | 39.47 s |
 | Window shell | 62.74 s | 78.05 s |
 | Viewport | 40.82 s | 56.13 s |
+
+## Family panel verification
+
+Run the family component fixture through the desktop UI suite after changing a family form or its session binding. It uses generated creature and adult documents, an imported hybrid, a fitted garment and a portrait with existing depth data. Group a field change and its Apply button in one agent act to check both the captured request and the restored field value. The fixture requires zero person commits. Portrait pictures and local reference files use the person-only file picker.
+
+Use a fresh project and visible packaged window for geometry, reference and export checks.
+
+```powershell
+pnpm --filter @irudd/desktop qa:character --executable $packagedExecutable
+pnpm --filter @irudd/desktop qa:character --executable $packagedExecutable --only creature
+pnpm --filter @irudd/desktop qa:adult --executable $packagedExecutable
+pnpm --filter @irudd/desktop qa:portraits --executable $packagedExecutable
+pnpm --filter @irudd/desktop qa --executable $packagedExecutable
+```
+
+Place the package under the OS temporary directory. Character, adult, portrait and variation checks also write their output there by default. The character, adult and portrait commands accept `--out` for an explicit output directory.
+
+The creature check exercises seeded creation, paired wings, pointer handles, limb groups, scoped shuffles and coat edits. The adult gate checks exported provenance, carried part edits, measurements, appearance and wardrobe. The portrait gate uses a mesh made from the bundled adult template. It checks that a comparison fit and its Undo stay staged, then applies the fit in one revision. It also exercises painting, landmark and depth workflows. The base gate follows a variation brief from the Variation panel through chat to the paired agent, including reference bytes and protected part IDs.
+
+On Windows with an RTX 5070 Ti, the first desktop build and package took 7.15 and 10.00 seconds. A subsequent package took 10.91 seconds. Base QA took 57.71 seconds, including 7.00 seconds for the variation check. The packaged viewport gate took 70.94 seconds while other GPU checks ran. Full UI reruns should run separately from the packaged gates because their concurrent load can exhaust the fixture's action deadlines.
+
+The visible shell gate took 75.48 seconds on the baseline and 75.94 seconds on the rebuilt window with a prepared package. Its fixed frame peaked at 19 controls in both runs. Full character QA took 320.74 seconds and the focused creature run took 118.20 seconds. The adult gate took 218.90 seconds, including 51.97 seconds for wardrobe and 87.21 seconds for human editing. Add 16.78 seconds for preparing the validated Windows package. The original staged fitting component fixture took 16.01 seconds in a fresh UI test process, including adult pack loading.
+
+The full UI suite took 49.07 seconds for 39 tests with two workers. With limb specializations, tailored pieces, portrait landmarks and head transfer exercised, it took 65.98 seconds for 42 tests. The focused family file took 37.31 seconds before adding the landmark and profile case. The focused Fitting room file took 36.13 seconds including adult pack loading and real registration of a matching neutral mesh. Portrait QA took 121.68 seconds on a prepared package and reopened five saved files. A fitting step draws the original shape and the fitted shape side by side with the same hardware renderer as the live workshop.

@@ -139,10 +139,11 @@ export function referenceViewport(
     }
   }
   orbit.addEventListener("change", render);
-  new ResizeObserver(() => {
+  const resize = new ResizeObserver(() => {
     size();
     render();
-  }).observe(stage);
+  });
+  resize.observe(stage);
   function look(angle: number) {
     camera.position
       .copy(orbit.target)
@@ -312,10 +313,10 @@ export function referenceViewport(
     }
     render();
   }
-  function pick(event: PointerEvent, tool: string) {
+  function pick(at: { clientX: number; clientY: number }, tool: string) {
     const rect = canvas.getBoundingClientRect(),
-      x = event.clientX - rect.left,
-      y = event.clientY - rect.top;
+      x = at.clientX - rect.left,
+      y = at.clientY - rect.top;
     const side = x < rect.width / 2 ? "reference" : "human";
     const ray = new T.Raycaster();
     ray.setFromCamera(
@@ -365,6 +366,22 @@ export function referenceViewport(
       masking = maskActive;
       size();
       render();
+    },
+    dispose() {
+      resize.disconnect();
+      orbit.dispose();
+      const materials = new Set<{ dispose(): void }>([clay, ghost, heat]);
+      scene.traverse((object) => {
+        if (!(object instanceof T.Mesh || object instanceof T.Line)) return;
+        const geometry: unknown = object.geometry;
+        if (geometry instanceof T.BufferGeometry) geometry.dispose();
+        const material: unknown = object.material;
+        for (const candidate of Array.isArray(material) ? material : [material])
+          if (candidate instanceof T.Material) materials.add(candidate);
+      });
+      for (const material of materials) material.dispose();
+      renderer.dispose();
+      renderer.forceContextLoss();
     },
     score: () => measureReferenceView(renderer, camera, reference, original, now),
     cameraUp: () => new T.Vector3(0, 1, 0).applyQuaternion(camera.quaternion),

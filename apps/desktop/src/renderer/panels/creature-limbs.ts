@@ -8,8 +8,8 @@ import {
   wingSurfaceStructures,
   type CreatureLimb,
 } from "@irudd/document";
-import type { Fields } from "./surface-fields.js";
-import { seed } from "./surface-fields.js";
+import type { Fields } from "./core-form-model.js";
+import { seed } from "./core-form-model.js";
 
 export function limbFields(f: Fields, l: CreatureLimb): () => CreatureLimb {
   const pairs = f.numeric("Pairs", l.pairs, 1, 6, 1),

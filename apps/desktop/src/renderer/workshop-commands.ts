@@ -31,7 +31,7 @@ export const sculptTools = [
 function reveal(context: CommandContext, tab: InspectorTab = "all", target?: string) {
   const available: readonly InspectorTab[] = stageTabs[context.state.stage];
   revealInspector(context.store, available.includes(tab) ? tab : "all");
-  if (target?.startsWith("part-") || target?.startsWith("core-")) {
+  if (target?.startsWith("part-") || target?.startsWith("core-") || target?.startsWith("family-")) {
     context.store.set({ inspectorSection: { id: target } });
     return;
   }
@@ -226,7 +226,14 @@ const builtIn: WindowCommand[] = [
     exposure: "look",
     deck: { order: 3 },
     unavailable: noCharacter,
-    run: (context) => reveal(context, "body", "creature-editor"),
+    run: (context) =>
+      reveal(
+        context,
+        "body",
+        context.state.document?.generation?.generator === humanAdultId
+          ? "family-anatomy"
+          : "family-limbs",
+      ),
   },
   {
     id: "generate-coat",
@@ -292,27 +299,27 @@ const builtIn: WindowCommand[] = [
 const legacyHomes: Record<string, readonly [InspectorTab, string]> = {
   "1": ["part", "part-transform"],
   "3": ["part", "part-nudge-fields"],
-  "4": ["body", "human-anatomy"],
-  "5": ["body", "creature-editor"],
-  "6": ["refs", "portrait-editor"],
+  "4": ["body", "family-anatomy"],
+  "5": ["body", "family-body-plan"],
+  "6": ["refs", "family-reference-fit"],
   "9": ["part", "core-identity"],
-  "11": ["wear", "wardrobe"],
-  "12": ["wear", "human-styling"],
-  "13": ["face", "human-appearance"],
-  "14": ["hair", "human-styling"],
-  "15": ["face", "human-appearance"],
+  "11": ["wear", "family-base-outfit"],
+  "12": ["wear", "family-adult-style"],
+  "13": ["face", "family-appearance"],
+  "14": ["hair", "family-hairstyle"],
+  "15": ["face", "family-face-style"],
   "16": ["pose", "core-posture"],
-  "17": ["wear", "tailor"],
-  "18": ["face", "human-appearance"],
-  "19": ["refs", "portrait-editor"],
-  "20": ["body", "creature-editor"],
-  "21": ["body", "creature-editor"],
-  "22": ["body", "creature-editor"],
-  "23": ["surface", "creature-editor"],
-  "24": ["refs", "portrait-editor"],
+  "17": ["wear", "family-tailoring"],
+  "18": ["face", "family-appearance"],
+  "19": ["refs", "family-portraits"],
+  "20": ["body", "family-limbs"],
+  "21": ["body", "family-head-tail"],
+  "22": ["body", "family-back"],
+  "23": ["surface", "family-coat"],
+  "24": ["refs", "family-portraits"],
   "25": ["part", "part-fit"],
-  "26": ["refs", "portrait-editor"],
-  "27": ["refs", "portrait-editor"],
+  "26": ["refs", "family-portraits"],
+  "27": ["refs", "family-portraits"],
   "28": ["face", "core-face-detail"],
   "29": ["hair", "core-groom"],
   "30": ["hair", "core-groom"],
@@ -326,11 +333,11 @@ const legacyHomes: Record<string, readonly [InspectorTab, string]> = {
   "36": ["part", "part-fit"],
   "37": ["part", "part-fit"],
   "40": ["surface", "core-surface"],
-  "41": ["wear", "wardrobe"],
-  "42": ["wear", "wardrobe"],
-  "43": ["wear", "wardrobe"],
-  "44": ["wear", "wardrobe"],
-  "45": ["wear", "wardrobe"],
+  "41": ["wear", "family-base-outfit"],
+  "42": ["wear", "family-garments"],
+  "43": ["wear", "family-layers"],
+  "44": ["wear", "family-layers"],
+  "45": ["wear", "family-saved-outfits"],
   "46": ["motion", "core-clips"],
   "47": ["face", "core-motion-face"],
   "48": ["pose", "core-joints"],
@@ -338,7 +345,7 @@ const legacyHomes: Record<string, readonly [InspectorTab, string]> = {
   "52": ["variation", "variation"],
   "53": ["variation", "variation"],
   "54": ["variation", "variation"],
-  "56": ["refs", "portrait-editor"],
+  "56": ["refs", "family-reference-pictures"],
   "59": ["export", "export-options"],
   "62": ["refs", "core-trace"],
   "63": ["export", "export-options"],

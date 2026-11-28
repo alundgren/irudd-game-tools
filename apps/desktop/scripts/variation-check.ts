@@ -1,6 +1,7 @@
 import { choose, press, section, selectPart, tab } from "./core-controls.js";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
 import type { WorkshopClient } from "@irudd/workshop/client";
@@ -27,9 +28,10 @@ export async function verifyVariation(
   page: Page,
   agent: WorkshopClient,
   documentId: string,
-  out: string,
+  out = mkdtempSync(join(tmpdir(), "irudd-variation-output-")),
 ) {
   mkdirSync(out, { recursive: true });
+  console.log("Variation output", out);
   console.log("Variation GPU", await hardwareRenderer(page));
   await tab(page, "Refine");
   await selectPart(page, "p-body");
@@ -61,6 +63,7 @@ export async function verifyVariation(
   await press(page, "Keep shape");
   await tab(page, "Draft");
   await tab(page, "Variation");
+  await section(page, "Variation decks");
   await page
     .getByRole("textbox", { name: "Random choices" })
     .fill("mood = calm | wary | fierce\nfabric = silk | wool");
@@ -88,6 +91,7 @@ export async function verifyVariation(
   assert.match(await rows.nth(2).innerText(), /mood = fierce/);
   assert.equal(await rows.first().innerText(), pinned);
   const expected = await rows.allInnerTexts();
+  await section(page, "Direction code tools");
   const input = page.getByRole("textbox", { name: "Direction code" });
   const code = await input.inputValue();
   await press(page, "Copy code");
@@ -99,6 +103,9 @@ export async function verifyVariation(
   await press(page, "Replay direction");
   assert.deepEqual(await rows.allInnerTexts(), expected);
   assert.equal(await rows.first().getByRole("switch").getAttribute("aria-checked"), "true");
+  await captureWindow(page, join(out, "direction.png"));
+  await tab(page, "Refine");
+  await tab(page, "Refs");
   await choose(page, "Reference role", "Body silhouette");
   const picture = await viewportScreenshot(page);
   const guide = join(out, "guide.png");
@@ -108,7 +115,7 @@ export async function verifyVariation(
     const { root } = await cdp.send("DOM.getDocument");
     const { nodeId } = await cdp.send("DOM.querySelector", {
       nodeId: root.nodeId,
-      selector: '#variation input[type="file"]',
+      selector: '#reference-pictures input[type="file"]',
     });
     assert.ok(nodeId, "The visual reference chooser is mounted");
     await cdp.send("DOM.setFileInputFiles", { nodeId, files: [guide] });
@@ -120,12 +127,12 @@ export async function verifyVariation(
     .waitFor()
     .catch(async (error: unknown) => {
       throw new Error(
-        `The visual reference did not attach. ${await page.locator("#variation").innerText()}`,
+        `The visual reference did not attach. ${await page.locator("#reference-pictures").innerText()}`,
         { cause: error },
       );
     });
-  await page.locator("#variation").scrollIntoViewIfNeeded();
-  await captureWindow(page, join(out, "direction.png"));
+  await page.locator("#reference-pictures").scrollIntoViewIfNeeded();
+  await captureWindow(page, join(out, "refs-tab.png"));
   const items = expected.map((s) => s.trim().replace(/^Pin /, ""));
   async function briefFor(text: string) {
     const message = (await agent.call("inbox.read", {})).messages.find((m) =>
@@ -160,10 +167,17 @@ export async function verifyVariation(
     .fill("Try the artwork direction");
   await press(page, "Send brief");
   await briefFor("Try the artwork direction");
-  await page.getByRole("textbox", { name: "Steering message" }).fill("Try the steering direction");
+  await press(page, "Close chat");
+  await tab(page, "Draft");
+  await tab(page, "Variation");
+  await press(page, "Ask agent");
+  const message = page.getByRole("textbox", { name: "Steering message" });
+  assert.match(await message.inputValue(), /current direction, references and protected parts/);
+  await message.fill("Try the steering direction");
   await press(page, "Send to qa-agent");
   const request = await briefFor("Try the steering direction");
   await page.getByRole("button", { name: "Close chat" }).click();
+  await tab(page, "Refine");
   await press(page, "Keep shape");
   await tab(page, "All");
   await agent.call("inbox.ack", { messageId: request.messageId });

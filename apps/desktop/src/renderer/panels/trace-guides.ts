@@ -1,10 +1,10 @@
 import type { SheetPanels } from "@irudd/character/trace-build";
 import { el } from "../dom.js";
-import { pictureMarks } from "./picture-marks.js";
+import type { Mark } from "@irudd/character";
 
 export function traceGuides(getPanels: () => SheetPanels | undefined, method: () => string) {
-  const front = pictureMarks("Front outline", false),
-    side = pictureMarks("Profile outline", false);
+  const front = tracePicture("Front outline"),
+    side = tracePicture("Profile outline");
   const views = [front, side] as const;
   let hover: number | undefined;
   let active = front;
@@ -18,7 +18,6 @@ export function traceGuides(getPanels: () => SheetPanels | undefined, method: ()
   }
   for (const [index, view] of views.entries()) {
     const { canvas, marks } = view;
-    view.node.querySelector("button")?.remove();
     canvas.addEventListener(
       "click",
       (event) => {
@@ -94,4 +93,72 @@ export function traceGuides(getPanels: () => SheetPanels | undefined, method: ()
     draw();
   }
   return { front, side, node, undo, clear, draw };
+}
+
+function tracePicture(label: string) {
+  const node = el("div"),
+    canvas = el("canvas"),
+    source = el("canvas");
+  canvas.className = "mark-picture";
+  canvas.hidden = true;
+  const marks: Mark[] = [];
+  const context = canvas.getContext("2d");
+  const status = el("span");
+  let overlay: ((ctx: CanvasRenderingContext2D) => void) | undefined;
+  function redraw() {
+    if (!context) return;
+    context.clearRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(source, 0, 0);
+    overlay?.(context);
+    context.fillStyle = "#ffdc44";
+    context.strokeStyle = "#171410";
+    context.lineWidth = Math.max(1, canvas.width / 320);
+    for (const [u, v] of marks) {
+      context.beginPath();
+      context.arc(u * canvas.width, v * canvas.height, canvas.width * 0.009, 0, 2 * Math.PI);
+      context.fill();
+      context.stroke();
+    }
+    status.textContent = marks.length + " marks";
+  }
+  function set(image: CanvasImageSource, w: number, h: number) {
+    const ratio = Math.min(1, 1024 / Math.max(w, h));
+    source.width = canvas.width = Math.max(1, Math.round(w * ratio));
+    source.height = canvas.height = Math.max(1, Math.round(h * ratio));
+    source.getContext("2d")?.drawImage(image, 0, 0, source.width, source.height);
+    marks.length = 0;
+    canvas.hidden = false;
+    redraw();
+  }
+  node.append(el("p", { text: label }));
+  canvas.setAttribute("aria-label", label + " marks");
+  canvas.onclick = (e) => {
+    if (marks.length >= 96) return;
+    const box = canvas.getBoundingClientRect();
+    marks.push([(e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height]);
+    redraw();
+  };
+  node.append(canvas, status);
+  return {
+    node,
+    marks,
+    canvas,
+    redraw,
+    drawOverlay(draw: (ctx: CanvasRenderingContext2D) => void) {
+      overlay = draw;
+    },
+    source,
+    set,
+    pixels() {
+      const ctx = source.getContext("2d");
+      if (!ctx) throw new Error("Cannot read this picture.");
+      return ctx.getImageData(0, 0, source.width, source.height);
+    },
+    get loaded() {
+      return !canvas.hidden;
+    },
+    get aspect() {
+      return source.width / source.height;
+    },
+  };
 }

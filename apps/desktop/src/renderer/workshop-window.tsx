@@ -38,7 +38,8 @@ import { WorkshopViewport } from "./workshop-viewport.js";
 import { useWorkshopWindow, WorkshopPanelContext } from "./workshop-context.js";
 import { CorePanels } from "./panels/core-registration.js";
 import { SelectionActions } from "./panels/core-parts.js";
-import { LegacyPanels, LegacyProject } from "./legacy-panels.js";
+import { FamilyPanels } from "./panels/family-registration.js";
+import { LegacyProject } from "./legacy-panels.js";
 import { ActionButton } from "./ui/controls.js";
 import { PresenceChip, WorkshopToasts } from "./ui/feedback.js";
 import type { WindowSession } from "./window-session.js";
@@ -404,6 +405,7 @@ export function WorkshopWindow({
   return (
     <WorkshopPanelContext.Provider value={runtime}>
       <CorePanels />
+      <FamilyPanels />
       <div
         className="workshop-shell"
         data-stage={activeStage}
@@ -1018,9 +1020,6 @@ function Inspector({
           </TabsPanel>
         ))}
       </Tabs>
-      <div className="shell-legacy-inspector" data-legacy-active={tab} data-agent-hidden>
-        <LegacyPanels />
-      </div>
     </aside>
   );
 }

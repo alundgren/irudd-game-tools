@@ -291,11 +291,18 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await quiet(agent);
       const variation = await agent.call("session.act", {
         stamp: collaboration.state.stamp,
+        intent: "draft",
         steps: [{ ref: "Draw variation", action: "press" }],
       });
       assert.equal(variation.completedSteps, 1, JSON.stringify(variation));
-      assert.deepEqual(variation.requests, []);
+      assert.equal(variation.requests.length, 1);
+      assert.equal(Reflect.get(Object(variation.requests[0]?.command), "type"), "edit");
+      const unapplied = await agent.call("inspect", {
+        documentId: collaboration.state.stamp.documentId,
+      });
+      assert.equal(unapplied.revision, collaboration.state.stamp.revision);
       await page.getByRole("region", { name: "Drawn direction" }).waitFor();
+      await page.getByRole("button", { name: "Discard draft", exact: true }).click();
     }
     await page.keyboard.press("Alt+3");
     await page.locator('[data-stage="refine"]').waitFor();

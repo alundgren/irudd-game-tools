@@ -5,7 +5,7 @@ import { changePlateTip, viewPart } from "@irudd/character";
 import { figurePlateSite, figureSweep } from "@irudd/document";
 import type { WindowState } from "../window-state.js";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { useWorkshopCommands } from "../commands.js";
+import { runCommand, useWorkshopCommands } from "../commands.js";
 import { useWorkshopPanels, type PanelRegistration } from "../panel-registry.js";
 import { Launchpad } from "./core-start.js";
 import {
@@ -28,6 +28,7 @@ import {
 } from "./motion.js";
 import { TraceTools } from "./trace-workbench.js";
 import { PostureFields } from "./posture.js";
+import { ActionButton } from "../ui/controls.js";
 import { ChoiceField, randomSeed } from "./core-fields.js";
 
 const subscribeNone = () => () => {};
@@ -62,7 +63,7 @@ function ToolOptions() {
 }
 
 function DraftDrawOptions() {
-  const { editor, state, session } = useWorkshopWindow();
+  const { editor, state, session, registry, store } = useWorkshopWindow();
   const settings = editor?.coreChoices;
   useSyncExternalStore(settings?.subscribe ?? subscribeNone, settings?.read ?? zero);
   if (!editor || !settings || !state.document || !generatedCreature(state.document)) return null;
@@ -86,6 +87,17 @@ function DraftDrawOptions() {
         draft={settings.isDraft("strength") ? "draft" : undefined}
         onChange={(strength, source) => settings.set({ strength }, source, session)}
       />
+      <ActionButton
+        onClick={(event) => {
+          const command = registry.read().find(({ id }) => id === "shuffle-creature-region");
+          if (command)
+            void runCommand(command, { state, store, editor }, session, {
+              event: event.nativeEvent,
+            });
+        }}
+      >
+        Shuffle region
+      </ActionButton>
     </div>
   );
 }

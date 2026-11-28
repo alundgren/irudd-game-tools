@@ -7,14 +7,28 @@ import {
   type Direction,
   type Strength,
 } from "../direction.js";
+import type { ActionSource, WindowSession } from "../window-session.js";
 import { failure, type PanelContext } from "./context.js";
+
+export const referenceRoles = ["Face", "Body silhouette", "Garment", "Color and surface"] as const;
+type Role = (typeof referenceRoles)[number];
+interface Picture {
+  id: string;
+  name: string;
+  pictureRole: Role;
+  digest: string;
+  url: string;
+}
+const pictureLabel = (picture: Picture) =>
+  (picture.pictureRole + ": " + picture.name).slice(0, 120);
 
 interface Settings {
   text: string;
   code: string;
   strength: Strength;
   direction?: Direction;
-  references: BriefDraft["attachments"][number][];
+  references: Picture[];
+  draft?: Partial<Pick<Settings, "text" | "code" | "strength">>;
   protected: Set<string>;
   note: string;
 }
@@ -87,9 +101,19 @@ export function createVariation(ctx: PanelContext, onProtection: () => void) {
       ...(protectedParts.length ? { protected: protectedParts } : {}),
       attachments: [
         ...brief.attachments,
-        ...s.references.filter(
-          (a) => !brief.attachments.some((b) => b.role === a.role && b.digest === a.digest),
-        ),
+        ...s.references
+          .filter(
+            (a) =>
+              !brief.attachments.some(
+                (b) =>
+                  b.role === "reference" && b.digest === a.digest && b.label === pictureLabel(a),
+              ),
+          )
+          .map((picture) => ({
+            role: "reference" as const,
+            digest: picture.digest,
+            label: pictureLabel(picture),
+          })),
       ],
     };
   }
@@ -103,30 +127,50 @@ export function createVariation(ctx: PanelContext, onProtection: () => void) {
     },
     enrich,
     current,
-    setStrength: (strength: Strength) =>
+    input<K extends "text" | "code" | "strength">(
+      key: K,
+      value: Settings[K],
+      source: ActionSource,
+      session: WindowSession,
+    ) {
+      const settings = current();
+      if (!settings) return;
+      if (source.source === "agent") {
+        if (!session.isAgentExecuting()) return;
+        if (!settings.draft) {
+          settings.draft = {};
+          session.resetFieldAfterAct(() => {
+            delete settings.draft;
+            publish();
+          });
+        }
+        settings.draft[key] = value;
+      } else if (session.isTrusted(source.event)) settings[key] = value;
+      publish();
+    },
+    drawDirection() {
+      let direction: Direction | undefined;
       update((s) => {
-        s.strength = strength;
-      }),
-    setChoices: (text: string) =>
-      update((s) => {
-        s.text = text;
-      }),
-    setCode: (code: string) =>
-      update((s) => {
-        s.code = code;
-      }),
-    drawDirection: () =>
-      update((s) =>
-        setDirection(s, redrawDirection(s.direction, s.strength, undefined, parseDecks(s.text))),
-      ),
+        direction = redrawDirection(
+          s.direction,
+          s.draft?.strength ?? s.strength,
+          undefined,
+          parseDecks(s.draft?.text ?? s.text),
+        );
+        const strength = s.strength;
+        setDirection(s, direction);
+        if (s.draft?.strength !== undefined) s.strength = strength;
+      });
+      return direction;
+    },
     clear: () =>
       update((s) => {
         delete s.direction;
         s.code = "";
       }),
-    replay: () =>
+    replay: (code?: string) =>
       update((s) => {
-        const direction = replayDirection(s.code);
+        const direction = replayDirection(code ?? s.code);
         setDirection(s, direction);
         s.text = deckText(direction.decks);
       }),
@@ -166,11 +210,18 @@ export function createVariation(ctx: PanelContext, onProtection: () => void) {
         else s.protected.add(part);
         onProtection();
       }),
-    remove: (ref: BriefDraft["attachments"][number]) =>
+    role: (id: string, role: Role) =>
       update((s) => {
-        s.references = s.references.filter((item) => item !== ref);
+        const picture = s.references.find((item) => item.id === id);
+        if (picture) picture.pictureRole = role;
       }),
-    async attach(files: readonly File[], role: string) {
+    remove: (id: string) =>
+      update((s) => {
+        const picture = s.references.find((item) => item.id === id);
+        if (picture) URL.revokeObjectURL(picture.url);
+        s.references = s.references.filter((item) => item.id !== id);
+      }),
+    async attach(files: readonly File[], role: Role) {
       const s = current();
       if (!s) return;
       try {
@@ -183,13 +234,21 @@ export function createVariation(ctx: PanelContext, onProtection: () => void) {
           if (current() !== s) return;
           const image = await stagePicture(ctx.host, bytes);
           if (current() !== s) return;
-          const label = (role + ": " + file.name).slice(0, 120);
+          if (s.references.length >= limits.attachments)
+            throw new Error("Attach up to eight references.");
           if (
             !s.references.some(
-              ({ digest, label: title }) => digest === image.digest && title === label,
+              ({ digest, name, pictureRole }) =>
+                digest === image.digest && name === file.name && pictureRole === role,
             )
           )
-            s.references.push({ role: "reference", digest: image.digest, label });
+            s.references.push({
+              id: crypto.randomUUID(),
+              name: file.name,
+              pictureRole: role,
+              digest: image.digest,
+              url: URL.createObjectURL(file),
+            });
         }
         s.note = "";
       } catch (error) {
@@ -198,6 +257,8 @@ export function createVariation(ctx: PanelContext, onProtection: () => void) {
       publish();
     },
     reset() {
+      for (const { references } of drafts.values())
+        for (const picture of references) URL.revokeObjectURL(picture.url);
       drafts.clear();
       publish();
     },

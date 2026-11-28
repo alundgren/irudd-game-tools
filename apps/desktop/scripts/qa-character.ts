@@ -15,7 +15,15 @@ import { poseClipName } from "@irudd/character";
 import { isJson, jsonEqual } from "@irudd/document";
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
@@ -33,22 +41,35 @@ import { verifyMotion } from "./motion-check.js";
 import { verifyCreatures } from "./creature-check.js";
 import { verifySurface } from "./surface-check.js";
 import { verifyDisplay } from "./display-check.js";
-import { appDir, appEnvironment } from "./electron.js";
+import { appEnvironment } from "./electron.js";
 
 const { values } = parseArgs({
-  options: { keep: { type: "boolean" }, executable: { type: "string" }, only: { type: "string" } },
+  options: {
+    keep: { type: "boolean" },
+    executable: { type: "string" },
+    only: { type: "string" },
+    out: { type: "string" },
+  },
   args: process.argv.slice(2).filter((arg) => arg !== "--"),
 });
 if (!values.executable)
   throw new Error("Give the packaged app with --executable <Irudd Workshop.exe>.");
 const executable = resolve(values.executable);
 const only = values.only ? new Set(values.only.split(",")) : undefined;
-if (only && [...only].some((name) => !["shape", "surface", "display", "motion"].includes(name)))
-  throw new Error("--only takes a comma-separated list of shape, surface, display and motion.");
+if (
+  only &&
+  [...only].some((name) => !["shape", "surface", "display", "motion", "creature"].includes(name))
+)
+  throw new Error(
+    "--only takes a comma-separated list of shape, surface, display, motion and creature.",
+  );
 const clients = join(dirname(executable), "resources", "app", "dist", "clients");
 for (const file of [executable, join(clients, "irudd.mjs")])
   if (!existsSync(file)) throw new Error(`No ${file}.`);
 const scratch = mkdtempSync(join(tmpdir(), "irudd-character-qa-"));
+const out = values.out
+  ? resolve(values.out)
+  : mkdtempSync(join(tmpdir(), "irudd-character-output-"));
 const stateDir = join(scratch, "state");
 const files = join(scratch, "files");
 mkdirSync(files);
@@ -227,8 +248,7 @@ try {
     await waitStatus(page, /Saved /);
     assert.ok(existsSync(humanFile));
   });
-  const display = () =>
-    verifyDisplay(page, resolve(appDir, "../../.reference-cache/parity/display"));
+  const display = () => verifyDisplay(page, join(out, "display"));
   if (!only) await step("inspect the random human in display modes and camera angles", display);
   const studies: { id: string; file: string; revision: number; document: unknown }[] = [];
   async function saveStudy(name: string, revision: number) {
@@ -247,12 +267,11 @@ try {
   if (only) {
     const checks = {
       display,
-      shape: () => verifyShapes(page, resolve(appDir, "../../.reference-cache/phase8a"), saveStudy),
+      creature: () => verifyCreatures(page, join(out, "creature"), saveStudy),
+      shape: () => verifyShapes(page, join(out, "shape"), saveStudy),
       surface: () =>
-        verifySurface(page, resolve(appDir, "../../.reference-cache/phase5"), (revision) =>
-          saveStudy("Face marks", revision),
-        ),
-      motion: () => verifyMotion(page, resolve(appDir, "../../.reference-cache/phase7"), saveStudy),
+        verifySurface(page, join(out, "surface"), (revision) => saveStudy("Face marks", revision)),
+      motion: () => verifyMotion(page, join(out, "motion"), saveStudy),
     };
     let failed = false;
     for (const [name, run] of Object.entries(checks)) {
@@ -272,18 +291,16 @@ try {
     if (failed) throw new Error("A selected character check failed.");
   } else {
     await step("edit surfaces, styling and wardrobe with shape tools", () =>
-      verifyShapes(page, resolve(appDir, "../../.reference-cache/phase8a"), saveStudy),
+      verifyShapes(page, join(out, "shape"), saveStudy),
     );
     await step("pose, play and save human and creature motion", () =>
-      verifyMotion(page, resolve(appDir, "../../.reference-cache/phase7"), saveStudy),
+      verifyMotion(page, join(out, "motion"), saveStudy),
     );
     await step("generate, sculpt and coat creatures and mount adult wings", () =>
-      verifyCreatures(page, resolve(appDir, "../../.reference-cache/phase6"), saveStudy),
+      verifyCreatures(page, join(out, "creature"), saveStudy),
     );
     const details = await step("paint, fit and shape surfaces in the workshop", () =>
-      verifySurface(page, resolve(appDir, "../../.reference-cache/phase5"), (revision) =>
-        saveStudy("Face marks", revision),
-      ),
+      verifySurface(page, join(out, "surface"), (revision) => saveStudy("Face marks", revision)),
     );
     await saveStudy("Surface study", details.revision);
     const parts = await step(
@@ -362,7 +379,8 @@ try {
       });
       await waitRevision(page, 7);
       await page
-        .getByRole("treeitem", { name: "Carried trunk", exact: true, includeHidden: true })
+        .locator("#outliner .core-tree-name")
+        .filter({ hasText: /^Carried trunk$/ })
         .waitFor({ state: "attached" });
     });
     await step(
@@ -392,7 +410,8 @@ try {
       await undo(page);
       await waitRevision(page, 9);
       await page
-        .getByRole("treeitem", { name: "Oops", exact: true, includeHidden: true })
+        .locator("#outliner .core-tree-name")
+        .filter({ hasText: /^Oops$/ })
         .waitFor({ state: "detached" });
     });
     const savedText = await step("click Save character… and write the file", async () => {
@@ -467,7 +486,8 @@ try {
       assert.equal(await characterPicker(page).inputValue(), documentId);
       await waitRevision(page, 9);
       await page
-        .getByRole("treeitem", { name: "Carried trunk", exact: true, includeHidden: true })
+        .locator("#outliner .core-tree-name")
+        .filter({ hasText: /^Carried trunk$/ })
         .waitFor({ state: "attached" });
       const inspect: unknown = await call(page, "inspect", { documentId });
       const doc: unknown = Reflect.get(Object(inspect), "document");
@@ -495,12 +515,14 @@ try {
       await redo(page);
       await waitRevision(page, 10);
       await page
-        .getByRole("treeitem", { name: "Oops", exact: true, includeHidden: true })
+        .locator("#outliner .core-tree-name")
+        .filter({ hasText: /^Oops$/ })
         .waitFor({ state: "attached" });
       await undo(page);
       await waitRevision(page, 11);
       await page
-        .getByRole("treeitem", { name: "Oops", exact: true, includeHidden: true })
+        .locator("#outliner .core-tree-name")
+        .filter({ hasText: /^Oops$/ })
         .waitFor({ state: "detached" });
     });
 
@@ -531,14 +553,18 @@ try {
             const name = poseClipName(humanPose ? "Raised shoulder" : "Folded wing");
             await choose(page, "Pose or clip", name);
             await tab(page, "Export");
-            await page.getByRole("combobox", { name: "Export preset" }).selectOption("clay");
-            await page.click("#export");
-            await page.waitForSelector("#library:not([hidden]) .entries li.selected", {
-              timeout: 120000,
-            });
-            const filename = await page.locator("#library-list li.selected").getAttribute("title");
-            assert.ok(filename);
-            const bytes = readFileSync(join(projectB, "exports", filename));
+            await choose(page, "Export preset", "Clay");
+            const exports = join(projectB, "exports");
+            const previous = new Set(existsSync(exports) ? readdirSync(exports) : []);
+            await press(page, "Export GLB");
+            await page
+              .getByRole("button", { name: "Return to Export", exact: true })
+              .waitFor({ timeout: 120000 });
+            const filename = readdirSync(exports).find(
+              (name) => !previous.has(name) && name.endsWith(".glb"),
+            );
+            assert.ok(filename, "Export wrote a new GLB");
+            const bytes = readFileSync(join(exports, filename));
             assert.equal(bytes.toString("ascii", 0, 4), "glTF");
             const json: unknown = JSON.parse(
               bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12)),
@@ -557,15 +583,8 @@ try {
                 }),
                 clip,
               );
-            writeFileSync(
-              join(
-                appDir,
-                "../../.reference-cache/phase7",
-                humanPose ? "human.glb" : "creature.glb",
-              ),
-              bytes,
-            );
-            await page.click("#tab-workshop");
+            writeFileSync(join(out, "motion", humanPose ? "human.glb" : "creature.glb"), bytes);
+            await press(page, "Return to Export");
           }
           const restored: unknown = Reflect.get(
             Object(await call(page, "current", { documentId: study.id })),
@@ -623,7 +642,7 @@ try {
     host.kill();
     await stopped;
   }
-  console.log(JSON.stringify({ executable, scratch, results, problems }, null, 2));
+  console.log(JSON.stringify({ executable, out, scratch, results, problems }, null, 2));
   if (!values.keep) rmSync(scratch, { recursive: true, force: true, maxRetries: 10 });
 }
 assert.deepEqual(problems, [], "no page errors");

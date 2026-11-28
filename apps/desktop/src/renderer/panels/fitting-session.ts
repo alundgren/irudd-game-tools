@@ -1,4 +1,6 @@
 import { required } from "../dom.js";
+import type { DocumentCommit } from "../window-session.js";
+import type { DesktopApi } from "../../shared/api.js";
 import { Vector3 } from "three";
 import {
   clearMask,
@@ -44,12 +46,15 @@ import {
   type CharacterDocument,
 } from "@irudd/document";
 import { referenceModels } from "../../shared/reference-models.js";
-import { byId } from "../dom.js";
-import { failure, type PanelContext } from "./context.js";
-import { referenceViewport, type ReferenceMarker } from "./reference-viewport.js";
-import { template } from "./reference-template.js";
+import { failure } from "./context.js";
+import { referenceViewport, type ReferenceMarker } from "./fitting-viewport.js";
 
 type Source = ReferenceMesh & { name: string; credit: string; meshes: number; id?: string };
+export type FittingReferences = {
+  source?: Source;
+  neutral?: Source;
+  head?: boolean;
+};
 const regions: FitRegion[] = ["whole", "head", "trunk", "arms", "legs"];
 const regionOf = (s: string) => regions.find((r) => r === s) ?? "whole";
 const waitPaint = () =>
@@ -62,28 +67,87 @@ const waitPaint = () =>
       }),
     );
   });
-type Opening = {
+export type FittingOpening = {
   body: HumanBody;
   params: HumanAdultParams;
   doc: CharacterDocument;
   base: { documentId: string; revision: number };
 };
-export function mountReferenceRoom(ctx: PanelContext) {
-  document.body.insertAdjacentHTML("beforeend", template);
-  const id = (s: string) => "hfit-" + s;
-  const button = (s: string) => byId(id(s), HTMLButtonElement),
-    input = (s: string) => byId(id(s), HTMLInputElement),
-    select = (s: string) => byId(id(s), HTMLSelectElement);
-  const node = (s: string) => byId(id(s), HTMLElement);
-  const dialog = byId(id("room"), HTMLDialogElement),
-    stage = node("stage"),
-    canvas = byId(id("canvas"), HTMLCanvasElement);
+const defaults = {
+  kind: "body",
+  source: "",
+  frame: "whole",
+  region: "whole",
+  units: "auto",
+  up: "auto",
+  turn: "auto",
+  "mask-kind": "patch",
+  "prop-pick": proportions[0]?.id ?? "",
+  "nudge-x": 0,
+  "nudge-y": 0,
+  "nudge-z": 0,
+  opacity: 60,
+  wipe: 50,
+  "mask-size": 15,
+  "feature-reach": 5,
+  original: false,
+  "match-stature": true,
+  "match-arms": true,
+  eyes: false,
+  measure: true,
+  contour: false,
+  "feature-mirror": false,
+  "family-measure": true,
+  "family-detail": true,
+};
+
+type Values = typeof defaults;
+type Field = keyof Values;
+type Row = { id: string; cells: readonly string[] };
+type ProportionRow = Row & { selected: boolean };
+
+export function createFittingRoom(
+  api: DesktopApi,
+  stage: HTMLElement,
+  canvas: HTMLCanvasElement,
+  changed: () => void,
+  trusted: (event: Event) => boolean,
+  references: FittingReferences,
+) {
+  const values = { ...defaults };
+  if (references.head) {
+    values.kind = "head";
+    values.frame = values.region = "head";
+  }
+  const disabled = new Set<string>();
+  const hidden = new Set<string>();
+  const text: Record<string, string> = {};
+  const labels: Record<string, string> = {};
+  const actions: Record<string, () => void | Promise<void>> = {};
+  const changes: Partial<Record<Field, () => void | Promise<void>>> = {};
+  let installed: string[] = [];
+  let distanceRows: Row[] = [];
+  let propRows: ProportionRow[] = [];
+  let viewLabels: string[] = [];
+  let active = true;
+  const on = (key: string, action: () => void | Promise<void>) => {
+    actions[key] = action;
+  };
+  const enabled = (key: string, enabled: boolean) => {
+    if (enabled) disabled.delete(key);
+    else disabled.add(key);
+  };
   let viewport: ReturnType<typeof referenceViewport> | undefined;
   const view = () =>
     (viewport ??= referenceViewport(stage, canvas, () => {
-      node("view-reading").textContent = "";
+      if (text["view-reading"]) {
+        text["view-reading"] = "";
+        changed();
+      }
     }));
-  let opening: Opening | undefined, source: Source | undefined, neutral: Source | undefined;
+  let opening: FittingOpening | undefined;
+  let source = references.source;
+  let neutral = references.neutral;
   let registered: ReturnType<typeof registerNeutral> | undefined,
     registrationKey = "",
     landmarks: ReturnType<typeof fitLandmarks> | undefined;
@@ -108,23 +172,29 @@ export function mountReferenceRoom(ctx: PanelContext) {
     kept = new Set<string>();
   const manual = new Map<string, boolean>();
   const surfaceMarks = new WeakMap<Vector3, { corners: readonly number[]; shares: Vector3 }>();
-  const note = (s: string) => (node("note").textContent = s);
-  const head = () => select("kind").value === "head";
+  const note = (message: string) => {
+    text["note"] = message;
+    changed();
+  };
+  const head = () => values["kind"] === "head";
   const settings = (): AlignmentOptions => ({
-    units: select("units").value,
-    up: select("up").value,
-    turn: select("turn").value,
+    units: values["units"],
+    up: values["up"],
+    turn: values["turn"],
     nudge: [
-      input("nudge-x").valueAsNumber / 1000 || 0,
-      input("nudge-y").valueAsNumber / 1000 || 0,
-      input("nudge-z").valueAsNumber / 1000 || 0,
+      values["nudge-x"] / 1000 || 0,
+      values["nudge-y"] / 1000 || 0,
+      values["nudge-z"] / 1000 || 0,
     ],
   });
   const held = (p: Vector3, shown: number) => {
     const h = hiddenTree?.nearest(p);
     return !!h && h.distance < Math.abs(shown);
   };
-  const show = (s: string, visible: boolean) => (node(s).hidden = !visible);
+  const show = (key: string, visible: boolean) => {
+    if (visible) hidden.delete(key);
+    else hidden.add(key);
+  };
   const score = (x: number) => x.toFixed(1);
   const body = () => {
     if (!opening) throw new Error("Open an editable adult.");
@@ -133,29 +203,24 @@ export function mountReferenceRoom(ctx: PanelContext) {
   function angles() {
     view().settings(
       mode,
-      input("original").checked,
-      input("opacity").valueAsNumber / 100,
-      input("wipe").valueAsNumber / 100,
+      values["original"],
+      values["opacity"] / 100,
+      values["wipe"] / 100,
       tool === "mask",
     );
   }
   function sync() {
-    for (const item of dialog.querySelectorAll("button,select,input"))
-      if (
-        item instanceof HTMLButtonElement ||
-        item instanceof HTMLSelectElement ||
-        item instanceof HTMLInputElement
-      )
-        item.disabled = busy && item !== button("close");
+    changed();
     if (busy) return;
+    disabled.clear();
     const ready = !!source,
       aligned = ready && (!head() || !!landmarks);
-    for (const s of ["view-score"]) button(s).disabled = !ready;
-    button("run").disabled = !aligned || tool === "landmarks";
-    select("region").disabled = head();
-    for (const s of ["match-stature", "match-arms"]) input(s).disabled = head();
-    for (const s of ["reset", "undo", "apply"]) button(s).disabled = !steps.length;
-    show("contour-field", ["whole", "head"].includes(select("region").value));
+    enabled("view-score", ready);
+    enabled("run", !(!aligned || tool === "landmarks"));
+    enabled("region", !head());
+    for (const s of ["match-stature", "match-arms"]) enabled(s, !head());
+    for (const s of ["reset", "undo", "apply"]) enabled(s, steps.length > 0);
+    show("contour-field", ["whole", "head"].includes(values["region"]));
     show("eyes-field", head());
     show("head-tools", head() && ready);
     show("mask-tools", head() && ready);
@@ -164,12 +229,9 @@ export function mountReferenceRoom(ctx: PanelContext) {
     show("wipe-line", ready && mode === "wipe");
     show("wipe-field", ready && mode === "wipe");
     show("legend", ready && mode === "deviation");
-    input("original").disabled = tool === "landmarks";
-    for (const b of node("views").querySelectorAll("button")) {
-      b.disabled = tool === "landmarks";
-      b.setAttribute("aria-pressed", String(b.dataset["view"] === mode));
-    }
-    for (const s of ["units", "up", "turn"]) select(s).disabled = tool === "landmarks";
+    enabled("original", !(tool === "landmarks"));
+    enabled("views", tool !== "landmarks");
+    for (const s of ["units", "up", "turn"]) enabled(s, tool !== "landmarks");
     const states: Record<string, string> = {
       feature: "Match a feature",
       mask: "Hide parts that are not skin",
@@ -177,8 +239,7 @@ export function mountReferenceRoom(ctx: PanelContext) {
       landmarks: "Match three landmarks",
     };
     for (const [k, label] of Object.entries(states)) {
-      button(k).setAttribute("aria-pressed", String(tool === k));
-      button(k).textContent =
+      labels[k] =
         tool === k
           ? ({
               mask: "Stop hiding parts",
@@ -188,33 +249,26 @@ export function mountReferenceRoom(ctx: PanelContext) {
             }[k] ?? label)
           : label;
     }
-    button("feature").disabled = !aligned || tool === "landmarks";
-    button("mask").disabled = tool === "landmarks" || tool === "feature";
-    button("prop").disabled = button("feature").disabled || tool === "feature" || tool === "mask";
-    canvas.style.cursor = tool ? "crosshair" : "";
+    enabled("feature", !(!aligned || tool === "landmarks"));
+    enabled("mask", !(tool === "landmarks" || tool === "feature"));
+    enabled("prop", !(disabled.has("feature") || tool === "feature" || tool === "mask"));
     show("feature-settings", tool === "feature");
     show("mask-settings", tool === "mask");
     show("prop-panel", tool === "prop");
-    button("mask-undo").disabled = button("mask-clear").disabled =
-      button("mask").disabled || !mask?.count;
-    show("mask-size-field", select("mask-kind").value === "patch");
-    node("mask-size-reading").textContent = input("mask-size").value + " mm";
-    node("feature-size").textContent = input("feature-reach").value + " cm";
+    for (const key of ["mask-undo", "mask-clear"])
+      enabled(key, !disabled.has("mask") && !!mask?.count);
+    show("mask-size-field", values["mask-kind"] === "patch");
+    text["mask-size-reading"] = values["mask-size"] + " mm";
+    text["feature-size"] = values["feature-reach"] + " cm";
     const same =
       !!source &&
       !!neutral &&
       neutral.positions.length === source.positions.length &&
       neutral.indices.length === source.indices.length;
-    button("family-run").disabled =
-      !same || !(input("family-measure").checked || input("family-detail").checked);
-    button("family-clear").disabled = !working.fineHead;
-    node("prop-controls")
-      .querySelectorAll("input")
-      .forEach((toggle, index) => {
-        toggle.disabled = !choices[index]?.free;
-      });
-    button("prop-fit").disabled = !choices.some((choice) => choice.free && !kept.has(choice.key));
-    node("family-reading").textContent = neutral
+    enabled("family-run", !(!same || !(values["family-measure"] || values["family-detail"])));
+    enabled("family-clear", !!working.fineHead);
+    enabled("prop-fit", !!choices.some((choice) => choice.free && !kept.has(choice.key)));
+    text["family-reading"] = neutral
       ? neutral.name +
         " · " +
         (neutral.positions.length / 3).toLocaleString() +
@@ -232,7 +286,7 @@ export function mountReferenceRoom(ctx: PanelContext) {
             : ". This reference has a different vertex count."
           : ". Choose the family member above.")
       : "Choose a neutral mesh for this session.";
-    node("landmark-instruction").textContent =
+    text["landmark-instruction"] =
       tool === "landmarks"
         ? "Click the " +
           (["right outer eye corner", "left outer eye corner", "centre of the chin"][
@@ -243,30 +297,18 @@ export function mountReferenceRoom(ctx: PanelContext) {
         : landmarks
           ? "Three landmarks matched. RMS placement error " + score(landmarks.rmsMm) + " mm."
           : "Match both outer eye corners and the chin.";
-    const shapeLabel = input("original").checked
-      ? "Original"
-      : steps.length
-        ? "Fitted"
-        : "Aligned adult";
-    node("labels").replaceChildren(
-      ...(source && (mode === "side" || mode === "wipe")
+    const shapeLabel = values["original"] ? "Original" : steps.length ? "Fitted" : "Aligned adult";
+    viewLabels =
+      source && (mode === "side" || mode === "wipe")
         ? ["Reference", shapeLabel]
         : [
             source
               ? (mode === "overlay" ? "Reference overlay" : "Signed distance to the reference") +
-                " · " +
+                " ? " +
                 shapeLabel
               : "Editable adult",
-          ]
-      ).map((textContent) => Object.assign(document.createElement("span"), { textContent })),
-    );
-    node("steps").replaceChildren(
-      ...steps.map((s) => Object.assign(document.createElement("li"), { textContent: s.label })),
-    );
-    node("warnings").replaceChildren(
-      ...warningText.map((s) => Object.assign(document.createElement("li"), { textContent: s })),
-    );
-    node("facts").textContent =
+          ];
+    text["facts"] =
       referenceFacts +
       (source ? " · " : "") +
       "Adult stature " +
@@ -286,7 +328,7 @@ export function mountReferenceRoom(ctx: PanelContext) {
       dots.push({ point, side: i % 2 ? "human" : "reference", color: 0xfeba30 }),
     );
     if (tool === "prop") {
-      const spec = proportions.find((p) => p.id === select("prop-pick").value);
+      const spec = proportions.find((p) => p.id === values["prop-pick"]);
       const pts = proportionPoints(body(), working);
       if (spec) {
         const a = required(pts.get(spec.from)),
@@ -328,22 +370,21 @@ export function mountReferenceRoom(ctx: PanelContext) {
         head(),
         hiddenTree ? held : undefined,
       );
-    const rows = required(byId(id("table"), HTMLTableElement).tBodies[0]);
-    rows.replaceChildren();
-    for (const region of regions) {
-      const row = rows.insertRow();
-      const a = baseline.regions[region],
+    distanceRows = regions.map((region) => {
+      const a = baseline?.regions[region],
         b = results.regions[region];
-      for (const text of [
-        region,
-        a ? score(a.meanMm) + " / " + score(a.p95Mm) : "–",
-        b ? score(b.meanMm) + " / " + score(b.p95Mm) : "–",
-        b ? score(b.biasMm) : "–",
-      ])
-        row.insertCell().textContent = text;
-    }
+      return {
+        id: region,
+        cells: [
+          region,
+          a ? score(a.meanMm) + " / " + score(a.p95Mm) : "?",
+          b ? score(b.meanMm) + " / " + score(b.p95Mm) : "?",
+          b ? score(b.biasMm) : "?",
+        ],
+      };
+    });
     if (mask?.count && placed)
-      node("mask-reading").textContent =
+      text["mask-reading"] =
         maskText(maskSummary(mask, placed.positions, placed.indices)) +
         " · " +
         score(100 * results.hiddenShare) +
@@ -357,7 +398,7 @@ export function mountReferenceRoom(ctx: PanelContext) {
     steps = [];
     working = original;
     feature = pending = undefined;
-    node("feature-reading").textContent = node("prop-reading").textContent = "";
+    text["feature-reading"] = text["prop-reading"] = "";
     choices = [];
     warningText = [];
     referenceFacts = "";
@@ -377,8 +418,8 @@ export function mountReferenceRoom(ctx: PanelContext) {
           original,
           source,
           options,
-          input("match-stature").checked,
-          input("match-arms").checked,
+          values["match-stature"],
+          values["match-arms"],
         );
         working = result.prepared;
         const r = result.placed.report;
@@ -446,13 +487,13 @@ export function mountReferenceRoom(ctx: PanelContext) {
       if (head() && mask?.count) {
         const { hidden, shown } = maskedIndices(mask, placed.indices);
         const summary = maskText(maskSummary(mask, placed.positions, placed.indices));
-        node("mask-reading").textContent = summary;
+        text["mask-reading"] = summary;
         referenceFacts += " · " + summary;
         hiddenTree = referenceTree({ ...placed, indices: hidden });
         tree = referenceTree({ ...placed, indices: shown });
       } else {
         tree = referenceTree(placed);
-        node("mask-reading").textContent = "All triangles shown.";
+        text["mask-reading"] = "All triangles shown.";
       }
     }
     if (placed) {
@@ -487,9 +528,9 @@ export function mountReferenceRoom(ctx: PanelContext) {
     pairs = [];
     if (tool) {
       mode = "side";
-      input("original").checked = tool === "landmarks";
+      values["original"] = tool === "landmarks";
       if (tool === "landmarks") {
-        select("frame").value = "head";
+        values["frame"] = "head";
         view().frame("head", 0);
       }
     }
@@ -501,7 +542,7 @@ export function mountReferenceRoom(ctx: PanelContext) {
   async function run(action: (current: () => boolean) => void | Promise<void>) {
     if (busy) return;
     const request = ++token,
-      current = () => request === token && dialog.open;
+      current = () => request === token && active;
     busy = true;
     sync();
     try {
@@ -576,20 +617,14 @@ export function mountReferenceRoom(ctx: PanelContext) {
         refreshProportions(true);
         throw e;
       }
-      node("licence").textContent = source.credit || "This local reference stays in this session.";
-      const list = select("source");
-      list.querySelector("[data-local]")?.remove();
-      if (!source.id) {
-        const option = new Option("Your file · " + source.name, "local");
-        option.dataset["local"] = "true";
-        list.add(option);
-      }
-      list.value = source.id ?? "local";
-      view().frame(regionOf(select("frame").value));
+      references.source = source;
+      text["licence"] = source.credit || "This local reference stays in this session.";
+      values.source = source.id ?? "local";
+      view().frame(regionOf(values["frame"]));
       note("Reference aligned. Choose a region to fit.");
     } catch (e) {
       if (request === token) {
-        select("source").value = source?.id ?? (source ? "local" : "");
+        values["source"] = source?.id ?? (source ? "local" : "");
         const error = failure(e);
         note(
           /DRACO|KHR_draco/i.test(error)
@@ -613,63 +648,41 @@ export function mountReferenceRoom(ctx: PanelContext) {
   function example(key: string) {
     const spec = referenceModels.find((r) => r.id === key);
     if (spec)
-      void chooseSource(async () => ({
-        ...(await loadFile(
-          new File([Uint8Array.from(await ctx.api.referenceModel(key))], spec.file),
-        )),
+      return chooseSource(async () => ({
+        ...(await loadFile(new File([Uint8Array.from(await api.referenceModel(key))], spec.file))),
         id: key,
         name: spec.label,
         credit:
           "Momentum Human Rig v1.0.1 · Meta Platforms, Inc. and affiliates · Apache License 2.0. Converted reference.",
       }));
+    return undefined;
   }
-  select("source").onchange = () => example(select("source").value);
-  button("browse").onclick = () => input("file").click();
-  input("file").accept = ".glb,.gltf,.obj";
-  input("file").onchange = () => {
-    const file = input("file").files?.[0];
-    input("file").value = "";
-    if (file) void chooseSource(() => loadFile(file));
-  };
-  stage.ondragover = (e) => {
-    e.preventDefault();
-    stage.classList.add("hfit-drop");
-  };
-  stage.ondragleave = () => stage.classList.remove("hfit-drop");
-  dialog.ondragover = (e) => e.preventDefault();
-  dialog.ondrop = (e) => e.preventDefault();
-  stage.ondrop = (e) => {
-    e.preventDefault();
-    stage.classList.remove("hfit-drop");
-    const f = e.dataTransfer?.files[0];
-    if (f && !busy) void chooseSource(() => loadFile(f));
-  };
-  for (const b of node("views").querySelectorAll("button"))
-    b.onclick = () => {
-      mode = b.dataset["view"] ?? "side";
-      if (mode !== "side" && tool) chooseTool(tool);
-      sync();
-      angles();
-      drawMarkers();
-    };
-  for (const b of node("angles").querySelectorAll("button"))
-    b.onclick = () => view().look(Number(b.dataset["angle"]));
-  select("frame").onchange = () => view().frame(regionOf(select("frame").value));
-  select("region").onchange = () => {
-    select("frame").value = select("region").value;
-    select("frame").onchange?.call(select("frame"), new Event("change"));
+  changes.source = () => example(values.source);
+  function compare(next: string) {
+    mode = next;
+    if (mode !== "side" && tool) {
+      tool = "";
+      pairs = [];
+      feature = pending = undefined;
+      values.original = false;
+    }
+    sync();
+    angles();
+    drawMarkers();
+  }
+  changes["frame"] = () => view().frame(regionOf(values["frame"]));
+  changes["region"] = () => {
+    values["frame"] = values["region"];
+    view().frame(regionOf(values.frame));
     sync();
   };
-  input("original").onchange = () => {
-    if (input("original").checked && (tool === "feature" || tool === "prop")) chooseTool(tool);
+  changes["original"] = () => {
+    if (values["original"] && (tool === "feature" || tool === "prop")) chooseTool(tool);
     sync();
     angles();
   };
-  input("opacity").oninput = angles;
-  input("wipe").oninput = () => {
-    node("wipe-line").style.left = input("wipe").value + "%";
-    angles();
-  };
+  changes["opacity"] = angles;
+  changes.wipe = angles;
   for (const k of [
     "units",
     "up",
@@ -679,8 +692,8 @@ export function mountReferenceRoom(ctx: PanelContext) {
     "nudge-z",
     "match-stature",
     "match-arms",
-  ])
-    node(k).onchange = () => {
+  ] as const)
+    changes[k] = () => {
       if (["units", "up", "turn"].includes(k)) {
         registered = undefined;
         landmarks = undefined;
@@ -691,23 +704,24 @@ export function mountReferenceRoom(ctx: PanelContext) {
       restart();
       note(count ? "Alignment changed. The previous steps were cleared." : "Alignment updated.");
     };
-  select("kind").onchange = () => {
+  changes["kind"] = () => {
+    references.head = head();
     tool = "";
     pairs = [];
     landmarks = undefined;
     if (mask) clearMask(mask);
-    select("region").value = select("frame").value = head() ? "head" : "whole";
+    values["region"] = values["frame"] = head() ? "head" : "whole";
     restart();
-    view().frame(regionOf(select("frame").value), 0);
+    view().frame(regionOf(values["frame"]), 0);
   };
-  button("run").onclick = () =>
-    void run(() => {
+  on("run", () =>
+    run(() => {
       if (!tree) return;
-      const region = regionOf(select("region").value);
+      const region = regionOf(values["region"]);
       const result = fitSurface(body(), working, tree.mesh, region, {
-        measurements: input("measure").checked,
-        contours: !node("contour-field").hidden && input("contour").checked,
-        keepEyes: head() && input("eyes").checked,
+        measurements: values["measure"],
+        contours: !hidden.has("contour-field") && values["contour"],
+        keepEyes: head() && values["eyes"],
         headOnly: head(),
         held,
       });
@@ -739,7 +753,7 @@ export function mountReferenceRoom(ctx: PanelContext) {
               score(result.measure.after.meanMm) +
               " mm mean"
             : " · surface only") +
-          (head() && input("eyes").checked ? " · eye openings kept" : "") +
+          (head() && values["eyes"] ? " · eye openings kept" : "") +
           (result.preserved
             ? " · head kept: moved " +
               score(result.preserved.carried) +
@@ -752,8 +766,9 @@ export function mountReferenceRoom(ctx: PanelContext) {
               " folds"
             : ""),
       );
-    });
-  button("view-score").onclick = () => {
+    }),
+  );
+  on("view-score", () => {
     try {
       const s = view().score();
       const fmt = (v: typeof s.original) =>
@@ -772,7 +787,7 @@ export function mountReferenceRoom(ctx: PanelContext) {
                 " mm"
               : "")
           : "No shared surface pixels";
-      node("view-reading").textContent =
+      text["view-reading"] =
         "Original " +
         fmt(s.original) +
         ". Current " +
@@ -785,33 +800,25 @@ export function mountReferenceRoom(ctx: PanelContext) {
     } catch (e) {
       note(failure(e));
     }
-  };
-  button("undo").onclick = () => {
+  });
+  on("undo", () => {
     const prior = steps.pop();
     if (prior) {
       working = prior.adult;
       feature = undefined;
-      node("feature-reading").textContent = node("prop-reading").textContent = "";
+      text["feature-reading"] = text["prop-reading"] = "";
       draw(true);
       refreshProportions(true);
       note("Last fit step undone.");
     }
-  };
-  button("reset").onclick = () => {
+  });
+  on("reset", () => {
     tool = "";
     restart();
     note("Back to the aligned starting shape.");
-  };
-  button("close").onclick = () => dialog.close();
-  dialog.onclose = () => {
-    tool = "";
-    pairs = [];
-    token++;
-    busy = false;
-    sync();
-  };
-  button("apply").onclick = () =>
-    void run(async () => {
+  });
+  function apply(commit: DocumentCommit, close: () => void) {
+    return run(async () => {
       if (!opening || !steps.length) return;
       const { params, doc, base } = opening,
         human = { ...params.human };
@@ -846,41 +853,39 @@ export function mountReferenceRoom(ctx: PanelContext) {
         return;
       }
       const summary = "Fit adult to " + (source?.name ?? "reference");
-      if (await ctx.commit({ type: "edit", summary, ops }, summary, base)) dialog.close();
+      if (await commit({ type: "edit", summary, ops }, summary, base)) close();
     });
-  for (const k of ["landmarks", "feature", "prop", "mask"]) button(k).onclick = () => chooseTool(k);
-  for (const k of ["feature-reach", "mask-size"]) input(k).oninput = sync;
-  select("mask-kind").onchange = sync;
-  button("mask-undo").onclick = () => {
+  }
+  for (const k of ["landmarks", "feature", "prop", "mask"]) on(k, () => chooseTool(k));
+  for (const k of ["feature-reach", "mask-size"] as const) changes[k] = sync;
+  changes["mask-kind"] = sync;
+  on("mask-undo", () => {
     if (mask) {
       undoMask(mask);
       restart();
       note("Last hide undone.");
     }
-  };
-  button("mask-clear").onclick = () => {
+  });
+  on("mask-clear", () => {
     if (mask) {
       clearMask(mask);
       restart();
       note("All reference surfaces shown.");
     }
-  };
-  button("family-browse").onclick = () => input("family-file").click();
-  input("family-file").onchange = () => {
-    const f = input("family-file").files?.[0];
-    input("family-file").value = "";
-    if (f)
-      void run(async (current) => {
-        const loaded = await loadFile(f);
-        if (!current()) return;
-        neutral = loaded;
-        registered = undefined;
-        note("Neutral loaded. Transfer a member of the same family.");
-      });
-  };
-  for (const k of ["family-measure", "family-detail"]) input(k).onchange = sync;
-  button("family-run").onclick = () =>
-    void run(async (current) => {
+  });
+  function loadNeutral(file: File) {
+    return run(async (current) => {
+      const loaded = await loadFile(file);
+      if (!current()) return;
+      neutral = loaded;
+      references.neutral = loaded;
+      registered = undefined;
+      note("Neutral loaded. Transfer a member of the same family.");
+    });
+  }
+  for (const k of ["family-measure", "family-detail"] as const) changes[k] = sync;
+  on("family-run", () =>
+    run(async (current) => {
       if (!source || !neutral) return;
       const options = settings(),
         key = JSON.stringify([options.units, options.up, options.turn]);
@@ -899,8 +904,8 @@ export function mountReferenceRoom(ctx: PanelContext) {
         registered,
         source,
         working,
-        input("family-measure").checked,
-        input("family-detail").checked,
+        values["family-measure"],
+        values["family-detail"],
       );
       step(
         r.adult,
@@ -935,30 +940,26 @@ export function mountReferenceRoom(ctx: PanelContext) {
           r.folds +
           " triangles turned over",
       );
-    });
-  button("family-clear").onclick = () => {
+    }),
+  );
+  on("family-clear", () => {
     const next = { ...working };
     delete next.fineHead;
     step(next, "Fine head layer removed");
-  };
-  select("prop-pick").replaceChildren(...proportions.map((p) => new Option(p.name, p.id)));
-  input("eyes").onchange = () => {
+  });
+  changes["eyes"] = () => {
     refreshProportions(true);
     drawMarkers();
   };
-  select("prop-pick").onchange = () => {
+  changes["prop-pick"] = () => {
     pending = undefined;
     refreshProportions();
     drawMarkers();
   };
   function refreshProportions(recommend = false) {
     if (tool !== "prop") return;
-    const spec = required(proportions.find((p) => p.id === select("prop-pick").value));
-    for (const [index, option] of Array.from(select("prop-pick").options).entries()) {
-      const item = required(proportions[index]);
-      option.textContent = item.name + (marked.has(item.id) ? " ✓" : "");
-    }
-    node("prop-hint").textContent =
+    const spec = required(proportions.find((p) => p.id === values["prop-pick"]));
+    text["prop-hint"] =
       (marked.has(spec.id) && !pending ? "Mark again to replace. " : "") +
       "Mark " +
       spec.ends[pending ? 1 : 0] +
@@ -974,62 +975,49 @@ export function mountReferenceRoom(ctx: PanelContext) {
         working,
         targetIds,
         hiddenTree ? (p) => held(p, tree?.nearest(p)?.signed ?? 0) : undefined,
-        head() && input("eyes").checked,
+        head() && values["eyes"],
       );
       kept = new Set(choices.filter((c) => !(manual.get(c.key) ?? c.suggested)).map((c) => c.key));
     }
     show("prop-list", marked.size > 0);
     show("prop-choice", targetIds.length > 0);
-    const rows = required(byId(id("prop-list"), HTMLTableElement).tBodies[0]);
-    rows.replaceChildren();
-    for (const [key, pair] of marked) {
-      const row = rows.insertRow(),
-        wanted = readProportion(key, ...pair),
+    propRows = [...marked].map(([key, pair]) => {
+      const wanted = readProportion(key, ...pair),
         mine = current.get(key) ?? 0;
-      for (const val of [
-        required(proportions.find((p) => p.id === key)).name +
-          (targetIds.includes(key) ? "" : " (reading)"),
-        score(wanted),
-        score(mine),
-        score(mine - wanted),
-      ])
-        row.insertCell().textContent = val;
-      const drop = document.createElement("button");
-      if (spec.id === key) row.setAttribute("aria-current", "true");
-      drop.setAttribute(
-        "aria-label",
-        "Remove the mark for " + required(proportions.find((p) => p.id === key)).name,
-      );
-      drop.textContent = "Remove";
-      row.insertCell().append(drop);
-      drop.onclick = () => {
-        marked.delete(key);
-        refreshProportions(true);
-        drawMarkers();
+      return {
+        id: key,
+        selected: spec.id === key,
+        cells: [
+          required(proportions.find((p) => p.id === key)).name +
+            (targetIds.includes(key) ? "" : " (reading)"),
+          score(wanted),
+          score(mine),
+          score(mine - wanted),
+        ],
       };
-    }
-    node("prop-controls").replaceChildren(
-      ...choices.map((c) => {
-        const label = document.createElement("label"),
-          toggle = document.createElement("input");
-        toggle.type = "checkbox";
-        toggle.checked = c.free && !kept.has(c.key);
-        toggle.disabled = !c.free;
-        toggle.onchange = () => {
-          manual.set(c.key, toggle.checked);
-          if (toggle.checked) kept.delete(c.key);
-          else kept.add(c.key);
-          refreshProportions();
-        };
-        label.append(toggle, c.key + (c.reason ? " (" + c.reason + ")" : ""));
-        return label;
-      }),
+    });
+    enabled(
+      "prop-fit",
+      choices.some((c) => c.free && !kept.has(c.key)),
     );
-    button("prop-fit").disabled = !choices.some((c) => c.free && !kept.has(c.key));
-    node("prop-kept").textContent = kept.size + " controls kept.";
+    text["prop-kept"] = kept.size + " controls kept.";
+    changed();
   }
-  button("prop-fit").onclick = () =>
-    void run(() => {
+
+  function removeMark(key: string) {
+    marked.delete(key);
+    refreshProportions(true);
+    drawMarkers();
+  }
+
+  function toggleProportion(key: string, checked: boolean) {
+    manual.set(key, checked);
+    if (checked) kept.delete(key);
+    else kept.add(key);
+    refreshProportions();
+  }
+  on("prop-fit", () =>
+    run(() => {
       const targets = new Map(
         [...marked]
           .filter(([k]) => proportions.find((p) => p.id === k)?.kind !== "height")
@@ -1042,7 +1030,7 @@ export function mountReferenceRoom(ctx: PanelContext) {
         targets,
         axes,
         hiddenTree ? (p) => held(p, tree?.nearest(p)?.distance ?? 0) : undefined,
-        head() && input("eyes").checked,
+        head() && values["eyes"],
       );
       if (!fit.changed) {
         note("The chosen controls cannot bring the marks closer.");
@@ -1073,14 +1061,16 @@ export function mountReferenceRoom(ctx: PanelContext) {
         score(fit.skinMovedMm) +
         " mm" +
         (others.length ? " · other changes: " + others.join(", ") : "");
-      node("prop-reading").textContent = label;
+      text["prop-reading"] = label;
       step(fit.form, label);
-    });
+    }),
+  );
   let down: Vector3 | undefined;
-  canvas.addEventListener("pointerdown", (e) => {
-    down = e.button === 0 ? new Vector3(e.clientX, e.clientY, 0) : undefined;
-  });
-  canvas.addEventListener("pointerup", (e) => {
+  function startMark(e: PointerEvent) {
+    down = e.button === 0 && trusted(e) ? new Vector3(e.clientX, e.clientY, 0) : undefined;
+  }
+  function endMark(e: PointerEvent) {
+    if (!trusted(e)) return;
     if (
       !tool ||
       busy ||
@@ -1089,8 +1079,12 @@ export function mountReferenceRoom(ctx: PanelContext) {
       down.distanceTo(new Vector3(e.clientX, e.clientY, 0)) > 5
     )
       return;
+    markAt(e.clientX, e.clientY);
+  }
+  function markAt(clientX: number, clientY: number) {
+    if (!tool || busy || !placed) return;
     try {
-      const hit = view().pick(e, tool);
+      const hit = view().pick({ clientX, clientY }, tool);
       if (!hit) {
         note("Click directly on the surface.");
         return;
@@ -1120,20 +1114,20 @@ export function mountReferenceRoom(ctx: PanelContext) {
               required(marks[5]).toArray(),
             ],
           );
-          input("original").checked = false;
+          values["original"] = false;
           restart();
           note("Head aligned. RMS " + score(landmarks.rmsMm) + " mm.");
           return;
         }
       } else if (tool === "mask" && mask && hit.side === "reference") {
-        const kind = select("mask-kind").value;
+        const kind = values["mask-kind"];
         if (kind === "patch")
           hidePatch(
             mask,
             placed.positions,
             placed.indices,
             hit.point.toArray(),
-            input("mask-size").valueAsNumber / 1000,
+            values["mask-size"] / 1000,
           );
         else
           hideBeyond(
@@ -1161,8 +1155,8 @@ export function mountReferenceRoom(ctx: PanelContext) {
             hit.face,
             hit.point,
             target,
-            input("feature-reach").valueAsNumber / 100,
-            input("feature-mirror").checked,
+            values["feature-reach"] / 100,
+            values["feature-mirror"],
           );
           feature = undefined;
           const label =
@@ -1174,7 +1168,7 @@ export function mountReferenceRoom(ctx: PanelContext) {
             score(r.leftMm) +
             " mm apart now" +
             (r.limited ? " · limited to " + score(r.limitMm) + " mm" : "");
-          node("feature-reading").textContent = label;
+          text["feature-reading"] = label;
           if (r.adult !== working) step(r.adult, label);
           else note(label);
           return;
@@ -1192,7 +1186,7 @@ export function mountReferenceRoom(ctx: PanelContext) {
             pending = undefined;
             note("Mark two distinct ends.");
           } else {
-            marked.set(select("prop-pick").value, [pending, hit.point]);
+            marked.set(values["prop-pick"], [pending, hit.point]);
             pending = undefined;
             refreshProportions(true);
           }
@@ -1205,16 +1199,74 @@ export function mountReferenceRoom(ctx: PanelContext) {
       note(failure(error));
       sync();
     }
-  });
+  }
+  canvas.addEventListener("pointerdown", startMark);
+  canvas.addEventListener("pointerup", endMark);
+
+  function update<K extends Field>(key: K, value: Values[K]) {
+    values[key] = value;
+    try {
+      const pending = changes[key]?.();
+      changed();
+      return pending;
+    } catch (error) {
+      note(failure(error));
+      return undefined;
+    }
+  }
+
   return {
-    closeStale(docId: string | undefined, revision: number | undefined) {
-      if (
-        dialog.open &&
-        (opening?.base.documentId !== docId || opening?.base.revision !== revision)
-      )
-        dialog.close();
+    read: () => ({
+      values,
+      mode,
+      tool,
+      busy,
+      text,
+      labels,
+      distanceRows,
+      propRows,
+      viewLabels,
+      steps: steps.map((step) => step.label),
+      warnings: warningText,
+      shown: (key: string) => !hidden.has(key),
+      disabled: (key: string) => busy || disabled.has(key),
+      modelItems: [
+        { value: "", label: installed.length ? "Choose a reference…" : "No file chosen" },
+        ...referenceModels
+          .filter((item) => installed.includes(item.id))
+          .map(({ id, label }) => ({ value: id, label })),
+        ...(source && !source.id ? [{ value: "local", label: "Your file · " + source.name }] : []),
+      ],
+      proportionItems: proportions.map((item) => ({
+        value: item.id,
+        label: item.name + (marked.has(item.id) ? " ✓" : ""),
+      })),
+      proportionControls: choices.map((choice) => ({
+        ...choice,
+        checked: choice.free && !kept.has(choice.key),
+      })),
+    }),
+    update,
+    compare,
+    look: (angle: number) => view().look(angle),
+    act: (key: string) => actions[key]?.(),
+    apply,
+    load: (file: File) => chooseSource(() => loadFile(file)),
+    loadNeutral,
+    placeMark(u: number, v: number) {
+      const box = canvas.getBoundingClientRect();
+      markAt(box.left + u * box.width, box.top + v * box.height);
     },
-    async open(next: Opening) {
+    removeMark,
+    toggleProportion,
+    dispose() {
+      token++;
+      active = false;
+      canvas.removeEventListener("pointerdown", startMark);
+      canvas.removeEventListener("pointerup", endMark);
+      viewport?.dispose();
+    },
+    async open(next: FittingOpening) {
       const request = ++token;
       const changedForm =
         opening?.base.documentId !== next.base.documentId ||
@@ -1231,34 +1283,24 @@ export function mountReferenceRoom(ctx: PanelContext) {
       tool = "";
       pairs = [];
       if (changedForm) landmarks = undefined;
-      input("original").checked = false;
-      const installed = await ctx.api.referenceModels();
+      values["original"] = false;
+      installed = await api.referenceModels();
       if (request !== token) return;
-      select("source").replaceChildren(
-        new Option(installed.length ? "Choose a reference…" : "No file chosen", ""),
-        ...referenceModels
-          .filter((r) => installed.includes(r.id))
-          .map((r) => new Option(r.label, r.id)),
-      );
-      if (source && !source.id) {
-        const local = new Option("Your file · " + source.name, "local");
-        local.dataset["local"] = "true";
-        select("source").add(local);
-      }
-      select("source").value = source?.id ?? (source ? "local" : "");
-      dialog.showModal();
+      values["source"] = source?.id ?? (source ? "local" : "");
+      if (source?.credit) text["licence"] = source.credit;
       restart();
-      view().frame(regionOf(select("frame").value), 0.35);
+      view().frame(regionOf(values["frame"]), 0.35);
       note("Choose a reference or compare and fit a region.");
       const linked = [...(humanReferenceRigs.read(doc.features)?.rigs ?? [])]
         .reverse()
         .find((k) => installed.includes(k));
       if ((changedForm || !source) && linked && source?.id !== linked) {
-        select("kind").value = "body";
-        select("frame").value = select("region").value = "whole";
-        for (const k of ["units", "up", "turn"]) select(k).value = "auto";
-        for (const k of ["x", "y", "z"]) input("nudge-" + k).value = "0";
-        example(linked);
+        values["kind"] = "body";
+        references.head = false;
+        values["frame"] = values["region"] = "whole";
+        for (const k of ["units", "up", "turn"] as const) values[k] = "auto";
+        for (const k of ["nudge-x", "nudge-y", "nudge-z"] as const) values[k] = 0;
+        await example(linked);
       }
     },
   };
