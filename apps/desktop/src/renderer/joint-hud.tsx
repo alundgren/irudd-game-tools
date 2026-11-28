@@ -29,7 +29,8 @@ export function JointHud({
   const names = new Map(
     [...(bindings ?? [])].map(([key, { address }]) => {
       const region = address.part ? regions?.get(address.part) : undefined;
-      const part = region?.part.label;
+      const label = region?.part.label;
+      const part = label && label.charAt(0).toLocaleUpperCase() + label.slice(1);
       if (!part) return [key, "Whole skeleton"];
       const side = /^(left|right)\b/i.exec(part)?.[0];
       const role = region.role;
@@ -102,7 +103,11 @@ export function JointHud({
             if (!open) motion.previewJoint();
           }}
         >
-          <MenuTrigger className="shell-menu-trigger" aria-label="Choose viewport joint">
+          <MenuTrigger
+            className="shell-menu-trigger"
+            aria-label="Choose viewport joint"
+            aria-description={name}
+          >
             {name ? `Joint · ${name}` : "Pick a joint"} <span aria-hidden="true">▾</span>
           </MenuTrigger>
           <MenuContent

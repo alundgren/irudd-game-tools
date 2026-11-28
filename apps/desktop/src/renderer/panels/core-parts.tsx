@@ -737,6 +737,7 @@ export function PartBuild() {
           try {
             if (parent && viewport && source.detail > 0 && session.isTrusted(source)) {
               viewport.cancelDetailPlacement();
+              editor?.setShapeMode("Select");
               const name = parent.label.charAt(0).toUpperCase() + parent.label.slice(1);
               const status = `Click on ${name} to place the ${shape}`;
               const previous = store.read().status;

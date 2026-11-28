@@ -1254,9 +1254,7 @@ export class EditorViewport {
     const inverse = this.branchMatrix(id, "mount").invert();
     return {
       point: new T.Vector3(...world).applyMatrix4(inverse).toArray(),
-      normal: new T.Vector3(...normal)
-        .applyNormalMatrix(new T.Matrix3().getNormalMatrix(inverse))
-        .toArray(),
+      normal: new T.Vector3(...normal).transformDirection(inverse).toArray(),
       span,
     };
   }
@@ -1306,7 +1304,7 @@ export class EditorViewport {
         poses: [],
         extensions: {},
         features: {},
-        parts: [{ ...part, parent: null }],
+        parts: [{ ...part, parent: null, color: "#86dbe4" }],
       },
       { materials: clayMaterials() },
     );
