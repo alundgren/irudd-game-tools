@@ -40,7 +40,7 @@ export function workshopInstructions(
         actions.sessionAct,
         actions.sessionWait,
       ],
-      text: `Read the view with ${name(actions.sessionRead)}. Handle unread steering in the read. Otherwise pass state.cursor as after to ${name(actions.sessionWait)}. Use the latest cursor to keep listening. When asked about a pin or selection, read with ${cli ? "--capture" : "capture: true"}. Find controls with ${name(actions.sessionQuery)}. Call ${name(actions.sessionAct)} with state.stamp, intent draft and steps like {ref, action, args: [value]}. Show the returned draft ID with Viewport.showDraft. Acknowledge each steer ID once. After showing its draft, link the edit requestId to the message with ${name(actions.applied)} before waiting again. Draft events are shown, waiting, replaced, accepted or discarded. ${cli ? "--new-draft" : "newDraft: true"} replaces your pending draft. Accept and Discard belong to the person.`,
+      text: `Read with ${name(actions.sessionRead)} and handle any steering. To listen, pass the latest cursor to ${name(actions.sessionWait)} and keep the turn open in that tool. Read with ${cli ? "--capture" : "capture: true"} for the person's view. Find part IDs in state.parts and controls with ${name(actions.sessionQuery)}. Use ${name(actions.sessionAct)} with state.stamp for viewport and live form actions. Use Viewport.showDraft with a proposalId or returned draftId, then capture the window to show the draft. The person accepts or discards drafts.`,
     },
     {
       requires: [actions.status, actions.documents, actions.starters, actions.create],
@@ -55,7 +55,7 @@ export function workshopInstructions(
         actions.propose,
         actions.applied,
       ],
-      text: `Find pending messages with ${name(actions.inbox)} and acknowledge once with ${name(actions.acknowledge)}. Read changes by the person with ${name(actions.changes)} (${cli ? "--by human" : 'by: "human"'}), then use ${name(actions.document)} for the current revision. Reuse the same request ID when retrying. When the window is closed, use ${name(actions.propose)} for changes the person reviews and ${name(actions.applied)} to link the request to their message.`,
+      text: `Read steering with ${name(actions.inbox)} and acknowledge each message once with ${name(actions.acknowledge)}. Read the current revision and policy with ${name(actions.document)}. ${liveEditInstructions(transport)} Link the edit or proposal requestId to the steering message with ${name(actions.applied)}. Reuse request IDs when retrying.`,
     },
     {
       requires: [
@@ -105,10 +105,16 @@ export type SteeringPromptTransport =
   | { readonly kind: "mcp" }
   | { readonly kind: "cli"; readonly irudd: string; readonly credential: string };
 
-export function liveEditInstructions(transport: "mcp" | "cli"): string {
+export function liveEditInstructions(transport: "mcp" | "cli", direct?: boolean): string {
   const name = (action: ActionDefinition) =>
     transport === "cli" ? `irudd ${action.cli}` : action.name;
-  return `Use ${name(actions.sessionAct)} with intent draft for live edits in the window. Use ${name(actions.propose)} only when the window is closed.`;
+  const edit = name(actions.edit);
+  const propose = name(actions.propose);
+  const show = "Show a proposal in the live window with Viewport.showDraft using its proposalId.";
+  if (direct === true)
+    return `Direct agent edits are on. Use ${edit} to commit or ${propose} to draft. ${show}`;
+  if (direct === false) return `Review is required. Use ${propose}. ${show}`;
+  return `Use ${edit} if direct edits are allowed, or ${propose} for review. ${show}`;
 }
 
 export function steeringCli(

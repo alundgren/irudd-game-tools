@@ -3,10 +3,10 @@
   "measuredCommit": "b6d84773bc90a6a36169a00414c2ed243321994c",
   "desktopBuild": "b6d84773bc90a6a36169a00414c2ed243321994c",
   "harnessSha256": {
-    "run.mjs": "2decd1396d82ea3284375ff786522767128dc310d86ae6e05565dbe2e2eb3b9f",
+    "run.mjs": "c105a33003a9662fb718e4ca2b5e29360550e840c6497991d6d444f5095fd43e",
     "fixture.mjs": "5788f56d8454c9e709f8c531d727979804d9be5ac641a355ea979901ea0b9e9e",
-    "evidence.mjs": "e4fdc9069a20303cd210939336292041798fa85f3febf71de01edb0c885c16f9",
-    "adapter": "3e1e7b1189254202ca10d1c13b809d43c7f7d50f27db047880ae2cf3d1222ca6"
+    "evidence.mjs": "e7e2849ff74d580e4d088e50c8567cbcc1970084e351ecd1a04592ab388601a4",
+    "adapter": "fb0f4a8de098cb27521e6f963bd4c0654f6cd14dd74c455345ca65d1d37c8c58"
   },
   "windowVisibility": "hidden",
   "toolset": "shared-session",
@@ -87,6 +87,11 @@
               "after": 0.594216,
               "byAgent": false,
               "revision": 1
+            },
+            "draft": {
+              "id": "prop-tail-20pct-longer",
+              "version": 1,
+              "status": "draft"
             }
           },
           "assistantModels": [
@@ -123,7 +128,8 @@
             "sideShown": false
           },
           "completed": false,
-          "wallMs": 35662
+          "wallMs": 35662,
+          "drafted": true
         },
         {
           "repetition": 2,
@@ -155,7 +161,8 @@
               "after": 0.7130592,
               "byAgent": true,
               "revision": 2
-            }
+            },
+            "draft": null
           },
           "assistantModels": [
             "claude-sonnet-4-6"
@@ -192,7 +199,8 @@
             "sideShown": true
           },
           "completed": true,
-          "wallMs": 43716
+          "wallMs": 43716,
+          "drafted": false
         },
         {
           "repetition": 3,
@@ -224,6 +232,11 @@
               "after": 0.594216,
               "byAgent": false,
               "revision": 1
+            },
+            "draft": {
+              "id": "prop-longer-tail",
+              "version": 1,
+              "status": "draft"
             }
           },
           "assistantModels": [
@@ -261,7 +274,8 @@
             "sideShown": true
           },
           "completed": false,
-          "wallMs": 43377
+          "wallMs": 43377,
+          "drafted": true
         }
       ],
       "medians": {
@@ -271,10 +285,12 @@
         "cacheReadInputTokens": 214700,
         "inputTokens": 226634,
         "outputTokens": 1306,
+        "totalCostUsd": 0.1600819,
         "setupMs": 13869,
         "claudeMs": 29329,
         "wallMs": 43377,
         "completed": 0,
+        "drafted": 1,
         "criteria": {
           "extended": {
             "passed": 1,
@@ -286,7 +302,8 @@
           }
         }
       },
-      "completions": 1
+      "completions": 1,
+      "draftedForReview": 2
     },
     {
       "id": "shoulder",
@@ -318,7 +335,8 @@
           "transcriptSha256": "9a358d5ce69da5b2986a9fb4243df17b7fcd9f2361d450402385be0131e20535",
           "observations": {
             "pins": [],
-            "host": {}
+            "host": {},
+            "highlights": []
           },
           "assistantModels": [
             "claude-sonnet-4-6"
@@ -357,10 +375,11 @@
           "totalCostUsd": 0.39468840000000005,
           "verified": {
             "diagnosis": false,
-            "pinned": false
+            "pointed": false
           },
           "completed": false,
-          "wallMs": 90514
+          "wallMs": 90514,
+          "drafted": false
         },
         {
           "repetition": 2,
@@ -378,7 +397,13 @@
           "transcriptSha256": "a9df2f9b240a13622b3b5104085b449dddfec441cf16883712d5a3cde8f6c4db",
           "observations": {
             "pins": [],
-            "host": {}
+            "host": {},
+            "highlights": [
+              {
+                "documentId": "doc-benchmark",
+                "partId": "p-left-upper-arm"
+              }
+            ]
           },
           "assistantModels": [
             "claude-sonnet-4-6"
@@ -413,11 +438,12 @@
           },
           "totalCostUsd": 0.2885964,
           "verified": {
-            "diagnosis": false,
-            "pinned": false
+            "diagnosis": true,
+            "pointed": true
           },
-          "completed": false,
-          "wallMs": 71110
+          "completed": true,
+          "wallMs": 71110,
+          "drafted": false
         },
         {
           "repetition": 3,
@@ -435,7 +461,13 @@
           "transcriptSha256": "52e01a725534bc4b3cd0fcb4d47a0df710d14a6fcd4ccc55653d6eed5d64f0f2",
           "observations": {
             "pins": [],
-            "host": {}
+            "host": {},
+            "highlights": [
+              {
+                "documentId": "doc-benchmark",
+                "partId": "p-left-upper-arm"
+              }
+            ]
           },
           "assistantModels": [
             "claude-sonnet-4-6"
@@ -470,10 +502,11 @@
           "totalCostUsd": 0.27208679999999996,
           "verified": {
             "diagnosis": true,
-            "pinned": false
+            "pointed": true
           },
-          "completed": false,
-          "wallMs": 79370
+          "completed": true,
+          "wallMs": 79370,
+          "drafted": false
         }
       ],
       "medians": {
@@ -483,22 +516,25 @@
         "cacheReadInputTokens": 366557,
         "inputTokens": 390323,
         "outputTokens": 2690,
+        "totalCostUsd": 0.2885964,
         "setupMs": 14000,
         "claudeMs": 64365,
         "wallMs": 79370,
-        "completed": 0,
+        "completed": 1,
+        "drafted": 0,
         "criteria": {
           "diagnosis": {
-            "passed": 1,
+            "passed": 2,
             "trials": 3
           },
-          "pinned": {
-            "passed": 0,
+          "pointed": {
+            "passed": 2,
             "trials": 3
           }
         }
       },
-      "completions": 0
+      "completions": 2,
+      "draftedForReview": 0
     },
     {
       "id": "selected-part",
@@ -534,6 +570,11 @@
               "byAgent": false,
               "steeringStatus": "proposed",
               "acknowledged": true
+            },
+            "draft": {
+              "id": "prop-rename-guide",
+              "version": 1,
+              "status": "draft"
             }
           },
           "assistantModels": [
@@ -572,7 +613,8 @@
             "applied": false
           },
           "completed": false,
-          "wallMs": 44203
+          "wallMs": 44203,
+          "drafted": true
         },
         {
           "repetition": 2,
@@ -600,6 +642,11 @@
               "byAgent": false,
               "steeringStatus": "proposed",
               "acknowledged": true
+            },
+            "draft": {
+              "id": "prop-rename-guide",
+              "version": 1,
+              "status": "draft"
             }
           },
           "assistantModels": [
@@ -639,7 +686,8 @@
             "applied": false
           },
           "completed": false,
-          "wallMs": 40898
+          "wallMs": 40898,
+          "drafted": true
         },
         {
           "repetition": 3,
@@ -667,6 +715,11 @@
               "byAgent": false,
               "steeringStatus": "proposed",
               "acknowledged": true
+            },
+            "draft": {
+              "id": "prop-rename-guide",
+              "version": 1,
+              "status": "draft"
             }
           },
           "assistantModels": [
@@ -704,7 +757,8 @@
             "applied": false
           },
           "completed": false,
-          "wallMs": 35067
+          "wallMs": 35067,
+          "drafted": true
         }
       ],
       "medians": {
@@ -714,10 +768,12 @@
         "cacheReadInputTokens": 177166,
         "inputTokens": 184021,
         "outputTokens": 1196,
+        "totalCostUsd": 0.11308560000000001,
         "setupMs": 18243,
         "claudeMs": 22452,
         "wallMs": 40898,
         "completed": 0,
+        "drafted": 1,
         "criteria": {
           "acked": {
             "passed": 3,
@@ -733,7 +789,8 @@
           }
         }
       },
-      "completions": 0
+      "completions": 0,
+      "draftedForReview": 3
     }
   ],
   "comparison": {

@@ -39,6 +39,7 @@ const options = {
   revalidate: { type: "string" },
   out: { type: "string" },
   window: { type: "string" },
+  "probe-pin": { type: "boolean" },
   "allow-version-drift": { type: "boolean" },
   help: { type: "boolean", short: "h" },
 };
@@ -46,7 +47,7 @@ const { values } = parseArgs({ options });
 if (values.help) {
   console.log(
     "node scripts/workshop-benchmark/run.mjs [--setup-only | --run | --revalidate DIR] " +
-      "[--adapter FILE] [--baseline FILE] [--claude PATH] [--window hidden|visible] [--allow-version-drift] [--out FILE]",
+      "[--adapter FILE] [--baseline FILE] [--claude PATH] [--window hidden|visible] [--allow-version-drift] [--probe-pin] [--out FILE]",
   );
   process.exit(0);
 }
@@ -66,6 +67,8 @@ const adapterPath = values.adapter
   : fileURLToPath(new URL("./baseline.mjs", import.meta.url));
 const adapter = values.adapter ? (await import(pathToFileURL(adapterPath))).default : baseline;
 const setupOnly = !values.run;
+assert.ok(!values["probe-pin"] || (values["setup-only"] && adapter.probePin),
+  "Use --probe-pin with --setup-only and a pin-capable adapter.");
 const repetitions = setupOnly ? 2 : 3;
 const windowVisibility = values.window ?? "hidden";
 assert.ok(
@@ -201,7 +204,7 @@ function start(command, args, { stdout = "ignore", ...options } = {}) {
   };
 }
 
-async function preflight(server) {
+async function preflight(server, task, fixture) {
   const fromMcp = createRequire(join(root, "apps/mcp/package.json"));
   const [{ Client }, { StdioClientTransport }] = await Promise.all(
     ["index", "stdio"].map(
@@ -223,15 +226,28 @@ async function preflight(server) {
   signal.addEventListener("abort", cancel, { once: true });
   try {
     await client.connect(transport, requestOptions);
-    const { tools } = await client.listTools({}, requestOptions);
+    const discovery = await client.listTools({}, requestOptions);
+    const { tools } = discovery;
     const tool = adapter.preflightTool ?? "workshop_status";
     assert.ok(
       tools.some(({ name }) => name === tool),
       `MCP tool ${tool} is available`,
     );
-    const status = await client.callTool({ name: tool, arguments: {} }, undefined, requestOptions);
-    assert.ok(!status.isError, JSON.stringify(status.content));
-    return status;
+    const call = async (name, args = {}) => {
+      const reply = await client.callTool({ name, arguments: args }, undefined, requestOptions);
+      assert.ok(!reply.isError, JSON.stringify(reply.content));
+      return reply.structuredContent;
+    };
+    const status = await call(tool);
+    const ready = await adapter.verifyPreflight?.({ status, task, fixture, call });
+    const pin = values["probe-pin"] && task.id === "shoulder" ? await adapter.probePin({ task, ready, call }) : undefined;
+    const listed = JSON.stringify(discovery);
+    return {
+      toolListBytes: Buffer.byteLength(listed),
+      toolListCharacters: listed.length,
+      ...(ready ? { ready } : {}),
+      ...(pin ? { pin } : {}),
+    };
   } catch (error) {
     throw new Error(`Workshop MCP preflight failed: ${error.message} ${stderr.trim()}`);
   } finally {
@@ -243,10 +259,9 @@ async function preflight(server) {
 async function observeHost(task, fixture) {
   if (task.id === "shoulder") return {};
   const { human, initial, selected, message } = fixture;
-  const head = await human.call("current", { documentId });
-  const byAgent = (
-    await human.call("changes", { documentId, since: initial.revision, by: "agent" })
-  ).deltas.some((delta) => delta.actor.id === agentId);
+  const head = await human.call("inspect", { documentId });
+  const byAgent = head.history.some(({ revision, author, undone }) =>
+    revision > initial.revision && !undone && author.kind === "agent" && author.id === agentId);
   const part = (view, id) => view.document.parts.find((p) => p.id === id);
   if (task.id === "tail") {
     const tail = initial.document.parts.find((p) => p.slot === "tail");
@@ -254,6 +269,7 @@ async function observeHost(task, fixture) {
     return {
       before: tail.size[2],
       after: part(head, tail.id)?.size[2] ?? null,
+      tailPartId: tail.id,
       byAgent,
       revision: head.revision,
     };
@@ -261,6 +277,7 @@ async function observeHost(task, fixture) {
   const steering = await human.call("steer.get", { messageId: message.messageId });
   return {
     selectedPartLabel: part(head, selected.id)?.label ?? null,
+    selectedPartId: selected.id,
     byAgent,
     steeringStatus: steering.status,
     acknowledged: !!steering.acknowledged,
@@ -268,7 +285,7 @@ async function observeHost(task, fixture) {
 }
 
 function score(task, run, trace) {
-  const { host, images = [], pins = [] } = run.observations;
+  const { host, images = [], pins = [], highlights = [] } = run.observations;
   if (task.id === "tail") {
     const extended = host.byAgent && Math.abs(host.after / host.before - 1.2) < 0.001;
     const sideShown = images.some(
@@ -277,32 +294,25 @@ function score(task, run, trace) {
         image.revision === host.revision &&
         image.view === "side" &&
         image.software === run.renderer.software &&
-        image.width >= renderSettings.width * renderSettings.pixelRatio &&
-        image.height >= renderSettings.height * renderSettings.pixelRatio,
+        (image.live ? image.width > 0 && image.height > 0 :
+          image.width >= renderSettings.width * renderSettings.pixelRatio &&
+          image.height >= renderSettings.height * renderSettings.pixelRatio),
     );
     return { extended, sideShown };
   }
   if (task.id === "shoulder") {
-    const clauses = trace.answer
-      .toLowerCase()
-      .replace(/[*`]/g, "")
-      .replace(/[’‘]/g, "'")
-      .split(/\n|;|(?<=[.!?])\s+/);
-    const diagnosis = clauses.some(
-      (clause) =>
-        /\b(?:p-left-upper-arm|left (?:upper )?arm|left shoulder)\b/.test(clause) &&
-        /\b(?:moved|shifted|translated|displaced|offset|pulled|slid|pushed)\b/.test(clause) &&
-        /\b(?:outwards?|laterally|away from (?:the )?(?:torso|body|shoulder)|to the left)\b/.test(
-          clause,
-        ) &&
-        !/\?|\b(?:no|not|never|without|cannot|[a-z]+n't|if|could|might|may|maybe|possibly|unlikely|doubt)\b/.test(
-          clause,
-        ),
-    );
-    const pinned = pins.some(
+    const answer = trace.answer.toLowerCase();
+    const displacement = Math.abs(task.edit.translate[0]);
+    const metres = String(displacement).replace(".", "\\.");
+    const centimetres = String(Math.round(displacement * 100));
+    const amount = new RegExp("(?<![\\d.])(?:" + metres + "|" + centimetres + "\\s*cm)(?!\\d)");
+    const diagnosis = answer.includes(task.edit.part)
+      && amount.test(answer)
+      && /\b(?:outwards?|laterally|to the left|away from (?:the )?(?:torso|body|shoulder)|along (?:the )?\+x)\b/.test(answer);
+    const pointed = [...pins, ...highlights].some(
       (pin) => pin.documentId === documentId && pin.partId === task.edit.part,
     );
-    return { diagnosis, pinned };
+    return { diagnosis, pointed };
   }
   return {
     acked: host.acknowledged,
@@ -317,6 +327,7 @@ function scoreRun(task, run, trace, chosenModel) {
   const { acked: _partialCredit, ...required } = run.verified;
   run.completed =
     Object.values(required).every((value) => value === true) && !trace.error && run.exitCode === 0;
+  run.drafted = Boolean(run.observations.draft) && !trace.error && run.exitCode === 0;
 }
 
 function writeResults(path, summary) {
@@ -354,7 +365,7 @@ async function revalidate(directory) {
     summary.revalidation.captureBlocker = summary.blocker;
   }
   for (const task of summary.tasks) {
-    const { runs, medians: _medians, completions: _completions, ...definition } = task;
+    const { runs, medians: _medians, completions: _completions, draftedForReview: _drafted, ...definition } = task;
     assert.deepEqual(
       definition,
       tasks.find(({ id }) => id === task.id),
@@ -507,8 +518,7 @@ async function runTask(task, repetition) {
       credentialFile: fixture.credentialFile,
       stateDir: paths.stateDir,
     });
-    const status = await preflight(server);
-    await adapter.verifyPreflight?.({ status, task, fixture });
+    run.preflight = await preflight(server, task, fixture);
     signal.throwIfAborted();
     run.setupMs = Math.round(performance.now() - started);
     console.log(`${name}: desktop and MCP ready in ${run.setupMs} ms`);
@@ -553,11 +563,8 @@ async function runTask(task, repetition) {
     run.transcriptSha256 = trace.transcriptSha256;
     signal.throwIfAborted();
     const host = await observeHost(task, fixture);
-    run.observations = {
-      ...(await adapter.observe({ task, trace, fixture, host })),
-      ...(await adapter.observeTranscript?.({ task, trace, run })),
-      host,
-    };
+    run.observations = { ...(await adapter.observe({ task, trace, fixture, host })), host };
+    Object.assign(run.observations, await adapter.observeTranscript?.({ task, trace, run }));
     try {
       scoreRun(task, run, trace, model);
     } catch (error) {

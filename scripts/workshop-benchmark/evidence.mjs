@@ -157,11 +157,11 @@ export function summarize(summary, setupOnly) {
   for (const task of summary.tasks) {
     const scored = task.runs.filter((run) => run.verified);
     task.medians = Object.fromEntries(
-      ["toolCalls", ...tokenFields, "setupMs", "claudeMs", "wallMs", "completed"].map((key) => [
+      ["toolCalls", ...tokenFields, "totalCostUsd", "setupMs", "claudeMs", "wallMs", "completed", "drafted"].map((key) => [
         key,
         scored.length === summary.repetitions &&
         scored.every((run) =>
-          key === "completed" ? typeof run[key] === "boolean" : Number.isFinite(run[key]),
+          key === "completed" || key === "drafted" ? typeof run[key] === "boolean" : Number.isFinite(run[key]),
         )
           ? median(scored.map((run) => Number(run[key])))
           : null,
@@ -178,5 +178,6 @@ export function summarize(summary, setupOnly) {
       ]),
     );
     task.completions = scored.filter((run) => run.completed).length;
+    task.draftedForReview = scored.filter((run) => run.drafted).length;
   }
 }

@@ -455,11 +455,11 @@ export const verbs: ReadonlyArray<Verb> = [
         } catch (error) {
           throw new UsageError(error instanceof Error ? error.message : String(error));
         }
-        const op = steerOperation(head, patch);
-        if (!op) throw new UsageError(`${documentId} was not built by a generator.`);
+        if (!head.document?.generation)
+          throw new UsageError(`${documentId} was not built by a generator.`);
         return submit(context, c, documentId, expected, {
           type: "edit",
-          ops: [op],
+          ops: [steerOperation(patch)],
           summary: `Steer ${sets.join(", ")}`.slice(0, 500),
         });
       }),

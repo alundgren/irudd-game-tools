@@ -47,6 +47,16 @@ export function isJsonArray(value: Json | undefined): value is JsonArray {
   return Array.isArray(value);
 }
 
+export function mergePatch(target: Json, patch: Json): Json {
+  if (!isJsonObject(patch)) return patch;
+  const result = new Map(Object.entries(isJsonObject(target) ? target : {}));
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) result.delete(key);
+    else result.set(key, mergePatch(result.get(key) ?? null, value));
+  }
+  return Object.fromEntries(result);
+}
+
 export function canonicalJson(value: Json): string {
   if (!isJsonObject(value)) {
     if (isJsonArray(value)) {

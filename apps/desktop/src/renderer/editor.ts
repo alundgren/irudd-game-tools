@@ -664,8 +664,13 @@ export function mountEditor(
     }
     const id = signal && proposalId === undefined ? latestDraft(store.read())?.id : proposalId;
     const proposal = view?.proposals.find((item) => item.id === id && item.status === "draft");
-    if ((id || (signal && proposalId !== null)) && !proposal)
-      throw new Error("There is no matching draft to show.");
+    if ((id || (signal && proposalId !== null)) && !proposal) {
+      const pending =
+        view?.proposals.filter(({ status }) => status === "draft").map(({ id }) => id) ?? [];
+      throw new Error(
+        `There is no matching draft to show. Pending draft IDs: ${pending.join(", ") || "none"}. Use a proposalId from propose_change or a draftId returned by an edit.`,
+      );
+    }
     const shown = store.showDraft(
       proposal
         ? { proposalId: proposal.id, version: draftPreviewVersion(proposal.version, version) }

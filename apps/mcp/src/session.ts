@@ -1,4 +1,5 @@
-import { actions, liveEditInstructions } from "@irudd/workshop/actions";
+import { isJsonObject } from "@irudd/document";
+import { actions } from "@irudd/workshop/actions";
 import { readSessionImage, type WorkshopClient } from "@irudd/workshop/client";
 import type { SessionImage } from "@irudd/workshop/wire";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
@@ -9,27 +10,32 @@ const maxInlineImageBytes = 3_750_000;
 const nextWait = (cursor: string) =>
   `${actions.sessionWait.name} ${JSON.stringify({ after: cursor })}`;
 
-function sessionResult(value: Record<string, unknown>): CallToolResult {
+function sessionResult(value: Record<string, unknown>, isError = false): CallToolResult {
   return {
     structuredContent: value,
     content: [{ type: "text", text: JSON.stringify(value) }],
+    ...(isError ? { isError: true } : {}),
   };
 }
 
 async function withImage(
   client: WorkshopClient,
   value: Record<string, unknown> & { readonly image?: SessionImage },
+  isError = false,
 ) {
-  if (!value.image) return sessionResult(value);
+  if (!value.image) return sessionResult(value, isError);
   const { id, byteLength, mediaType } = value.image;
   if (byteLength > maxInlineImageBytes)
-    return sessionResult({
-      ...value,
-      imageError: `Capture exceeds the MCP inline limit. Use irudd session image ${id} with this pairing's credential to save the PNG.`,
-    });
+    return sessionResult(
+      {
+        ...value,
+        imageError: `Capture exceeds the MCP inline limit. Use irudd session image ${id} with this pairing's credential to save the PNG.`,
+      },
+      isError,
+    );
   try {
     const { bytes } = await readSessionImage(client, id);
-    const result = sessionResult(value);
+    const result = sessionResult(value, isError);
     if (value.image.caption) result.content.push({ type: "text", text: value.image.caption });
     result.content.push({
       type: "image",
@@ -38,26 +44,33 @@ async function withImage(
     });
     return result;
   } catch (error) {
-    return sessionResult({
-      ...value,
-      imageError: error instanceof Error ? error.message : String(error),
-    });
+    return sessionResult(
+      {
+        ...value,
+        imageError: error instanceof Error ? error.message : String(error),
+      },
+      isError,
+    );
   }
 }
 
 export function sessionTools(host: HostConnection) {
+  let introducedWindow: string | null = null;
   return [
     actionTool(actions.sessionRead, async (args) => {
       const client = await host.open();
       const result = await client.call("session.read", args);
+      const window = result.state.windowId;
+      const first = window !== null && introducedWindow !== window;
+      introducedWindow = window;
       return withImage(
         client,
-        result.window === "closed"
-          ? result
-          : {
-              next: `If no edit is requested, call ${nextWait(result.state.cursor)} now to receive the person's instruction. Keep this turn open in the workshop. Never use a chat question or a final reply to wait for them.`,
+        first && !result.steering
+          ? {
               ...result,
-            },
+              next: `If you are listening for the person's next instruction, call ${nextWait(result.state.cursor)}.`,
+            }
+          : result,
       );
     }),
     actionTool(actions.sessionQuery, async (args) =>
@@ -66,19 +79,29 @@ export function sessionTools(host: HostConnection) {
     actionTool(actions.sessionAct, async (args) => {
       const client = await host.open();
       const result = await client.call("session.act", args);
-      const event =
-        result.status === "waiting-for-person"
-          ? " for the confirmation event"
-          : " for the person's next instruction";
-      const applied = result.applied.findLast(({ kind }) => kind !== "rejected");
-      const requestId = applied && applied.kind !== "rejected" ? applied.receipt.requestId : null;
-      return withImage(client, {
-        ...result,
-        next:
-          result.draftId && requestId
-            ? `Show ${result.draftId} with Viewport.showDraft. For a steering reply, acknowledge its messageId once, then call report_applied once with requestId ${requestId} from this act. Wait again using the latest cursor.`
-            : `Call ${nextWait(result.cursor)} to wait${event} after completing the current steering request.`,
-      });
+      const failed =
+        result.status === "failed" ||
+        result.status === "canceled" ||
+        result.status === "declined" ||
+        result.applied.some(({ kind }) => kind === "rejected") ||
+        (result.status === "completed" &&
+          isJsonObject(result.result) &&
+          result.result["ok"] === false);
+      const next = failed
+        ? "Read the failure before retrying."
+        : result.status === "waiting-for-person"
+          ? `Call ${nextWait(result.cursor)} for the confirmation event.`
+          : result.draftId
+            ? `Show ${result.draftId} with Viewport.showDraft.`
+            : undefined;
+      return withImage(
+        client,
+        {
+          ...result,
+          ...(next ? { next } : {}),
+        },
+        failed,
+      );
     }),
     actionTool(actions.sessionWait, async (args, signal) => {
       const result = await host.wait(args, signal);
@@ -92,7 +115,7 @@ export function sessionTools(host: HostConnection) {
         event.kind === "steer" && "delivered" in event && event.delivered
           ? {
               ...result,
-              next: `Message delivered. Read with capture: true before editing a pin or selection. ${liveEditInstructions("mcp")} After replying, call ${actions.sessionWait.name} again.`,
+              next: "Message delivered. Read the live view for selection and the document for its edit policy.",
             }
           : result,
       );

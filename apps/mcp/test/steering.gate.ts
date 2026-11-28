@@ -223,8 +223,11 @@ test(
       assert.ok(prompt.includes(`${actions.sessionRead.name} {}`));
       assert.ok(prompt.includes(`${actions.sessionWait.name} {"after":"<cursor>"}`));
       assert.match(prompt, /Read the live workshop again when an event arrives/);
-      assert.match(prompt, /Use session_act with intent draft for live edits/);
-      assert.match(prompt, /Use propose_change only when the window is closed/);
+      assert.match(
+        prompt,
+        /Use edit_document if direct edits are allowed, or propose_change for review/,
+      );
+      assert.match(prompt, /Viewport\.showDraft using its proposalId/);
       assert.ok(prompt.includes(`${actions.acknowledge.name} ${JSON.stringify({ messageId })}`));
       assert.ok(prompt.includes(`${actions.document.name} ${JSON.stringify({ documentId: doc })}`));
       assert.ok(

@@ -1,13 +1,22 @@
-import { CharacterDocument, JsonValue, Label, Operations, PartId } from "@irudd/document";
+import {
+  CharacterDocument,
+  JsonValue,
+  Label,
+  Operation,
+  Operations,
+  PartId,
+} from "@irudd/document";
 import { Schema } from "effect";
 import {
   ArtReply,
   artLimits,
   artReplyFormat,
   methodParams,
+  ReviewShot,
   reviewSheets,
   traceMapFormat,
 } from "../wire/index.js";
+import { reviewViews, viewportSignatures, viewportViews } from "../wire/viewport.js";
 
 export interface ActionDefinition<S extends Schema.Decoder<unknown> = Schema.Decoder<unknown>> {
   readonly name: string;
@@ -20,6 +29,7 @@ export interface ActionDefinition<S extends Schema.Decoder<unknown> = Schema.Dec
   readonly title: string;
   readonly description: string;
   readonly input: S;
+  readonly mcpInput?: Schema.Decoder<unknown>;
   readonly permission:
     | "read"
     | "render"
@@ -54,8 +64,25 @@ const baseRevision = revision.annotate({
   description: "The document revision you read and prepared this change against.",
 });
 const ops = Operations.annotate({
-  description: 'Document operations, e.g. {"op":"part.rename","part":"p-head","label":"Skull"}.',
+  description:
+    'Document operations such as {"op":"part.rename","part":"p-head","label":"Skull"}. generation.steer.params is a merge patch.',
 });
+const operationNames = Operation.members.map((operation) => operation.fields.op.literal);
+const keys = (fields: Schema.Struct.Fields) =>
+  Object.keys(fields).map((key) => (fields[key]?.ast.context?.isOptional ? `${key}?` : key));
+const operationKeys = Operation.members
+  .map(({ fields: { op, ...fields } }) => `${op.literal}(${keys(fields).join(",")})`)
+  .join(" ");
+const compactOps = Schema.Array(
+  Schema.StructWithRest(Schema.Struct({ op: Schema.Literals(operationNames) }), [
+    Schema.Record(Schema.String, Schema.Unknown),
+  ]),
+)
+  .check(Schema.isMinLength(1), Schema.isMaxLength(256))
+  .annotate({
+    description: "Operation objects with the keys listed in this tool's description.",
+  });
+const opDescription = `Operation keys (?: optional): ${operationKeys}. See ops_reference.`;
 const summary = Schema.String.check(Schema.isMaxLength(500)).annotate({
   description: "What the change does and why.",
 });
@@ -77,6 +104,13 @@ const proposalContent = {
   }),
   steer: Schema.optionalKey(steer),
 };
+const compactProposalContent = {
+  ...proposalContent,
+  ops: Schema.optionalKey(compactOps),
+  document: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)).annotateKey({
+    description: "Full replacement character document. See ops_reference with schema: document.",
+  }),
+};
 const proposalChoice = "Provide exactly one of ops, document or steer.";
 
 export const reviewPresetDefault = "clay";
@@ -96,6 +130,48 @@ const reviewInspect = methodParams["review.inspect"].fields;
 export const reviewInlineDefault = 6;
 
 const [variation, turnaround] = ArtReply.members;
+const draftVersion = methodParams.draft.fields.version.schema.annotate({
+  description: "The draft's current version from the proposal preview.",
+});
+const editFields = { documentId, baseRevision, summary: Schema.optionalKey(summary), requestId };
+const sessionStep = Schema.Union([
+  Schema.Struct({
+    ref: Schema.String,
+    action: Schema.Literal("setCameraPreset"),
+    args: Schema.Tuple([Schema.Literals(viewportViews)]),
+  }),
+  Schema.Struct({
+    ref: Schema.String,
+    action: Schema.String.check(
+      Schema.makeFilter((value) => value !== "setCameraPreset" || "Use a named camera preset."),
+    ),
+    args: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+  }),
+]);
+const artInput = Schema.Struct({
+  artId,
+  submissionId: Schema.optionalKey(methodParams["art.submit"].fields.submissionId).annotate({
+    description: "Reuse the same key to retry.",
+  }),
+  summary: variation.fields.summary.annotate({ description: "Summary for the reviewer." }),
+  attribution: variation.fields.attribution.annotate({ description: "Maker, licence and source." }),
+  imageFile: Schema.optionalKey(Schema.String).annotate({
+    description: "Absolute path to your PNG, JPEG or WebP.",
+  }),
+  imageBase64: Schema.optionalKey(Schema.String).annotate({
+    description: "Base64 image instead of imageFile.",
+  }),
+  height: turnaround.fields.height.annotate({ description: "Standing height in metres." }),
+  coverage: turnaround.fields.coverage.annotate({ description: "Wearable coverage." }),
+  traceMap: turnaround.fields.traceMap.annotateKey({
+    description: "Trace or fitted turnaround map.",
+  }),
+  operations: Schema.optionalKey(
+    Operations.check(Schema.isMaxLength(artLimits.operations)),
+  ).annotate({
+    description: "Apply operations to the draft version named in brief.refinement.",
+  }),
+});
 
 export const actions = {
   status: {
@@ -171,8 +247,13 @@ export const actions = {
     cliArgs: "<doc-id>",
     title: "Read a document",
     description:
-      "Read the head of a document, including its revision, digest, access, agent policy and full character JSON. Use its revision as the base for changes.",
-    input: Schema.Struct({ documentId }),
+      "Read the head revision, policy, parts tree and generator parameters. Use its revision as the base for changes. Pass detail: full for the complete character including sculpt and mesh data.",
+    input: Schema.Struct({
+      documentId,
+      detail: Schema.optionalKey(Schema.Literals(["summary", "full"])).annotate({
+        description: "Defaults to summary. Use full for the complete character.",
+      }),
+    }),
     permission: "read",
   },
   history: {
@@ -234,10 +315,11 @@ export const actions = {
     mcp: true,
     cliArgs: "<doc-id> <proposal-id>",
     title: "Propose a change",
-    description: `Draft changes against a document revision. For live window edits, use session_act with intent draft. The review shows whether an older base can rebase onto the head. ${proposalChoice}`,
+    description: `Draft changes against a revision and use Viewport.showDraft with the returned proposal ID. ${proposalChoice} ${opDescription}`,
     cliDescription:
       "Draft a proposal for review. Provide document operations with --op or --ops-file.",
     input: Schema.Struct({ ...proposalFields, ...proposalContent }),
+    mcpInput: Schema.Struct({ ...proposalFields, ...compactProposalContent }),
     permission: "proposal",
   },
   refine: {
@@ -245,13 +327,16 @@ export const actions = {
     summary: "Revise a draft proposal.",
     mcp: true,
     title: "Refine a proposal",
-    description: `Replace a draft proposal's content with a new version, for example after rebasing onto the current head. ${proposalChoice}`,
+    description: `Replace a draft proposal's content with a new version. ${proposalChoice} ${opDescription}`,
     input: Schema.Struct({
       ...proposalFields,
       ...proposalContent,
-      version: methodParams.draft.fields.version.schema.annotate({
-        description: "The draft's current version from the proposal preview.",
-      }),
+      version: draftVersion,
+    }),
+    mcpInput: Schema.Struct({
+      ...proposalFields,
+      ...compactProposalContent,
+      version: draftVersion,
     }),
     permission: "refine",
   },
@@ -294,15 +379,27 @@ export const actions = {
     mcp: true,
     cliArgs: "<doc-id>",
     title: "Edit a document directly",
-    description: "Commit document operations as a new revision.",
-    input: Schema.Struct({
-      documentId,
-      baseRevision,
-      ops,
-      summary: Schema.optionalKey(summary),
-      requestId,
-    }),
+    description: `Commit operations when direct edits are allowed. generation.steer.params accepts a merge patch. ${opDescription}`,
+    input: Schema.Struct({ ...editFields, ops }),
+    mcpInput: Schema.Struct({ ...editFields, ops: compactOps }),
     permission: "direct-edit",
+  },
+  opsReference: {
+    name: "ops_reference",
+    summary: "Read the full operation or document schema.",
+    mcp: true,
+    title: "Document schema reference",
+    description:
+      "Get the full JSON schema for operations or replacement documents. Pass op to look up one operation.",
+    input: Schema.Struct({
+      schema: Schema.optionalKey(Schema.Literals(["operations", "document"])).annotate({
+        description: "Defaults to operations. Use document for replacement documents.",
+      }),
+      op: Schema.optionalKey(Schema.Literals(operationNames)).annotate({
+        description: "Look up one operation rather than the entire operations schema.",
+      }),
+    }),
+    permission: "read",
   },
   rename: {
     name: "rename",
@@ -434,15 +531,21 @@ export const actions = {
     mcp: true,
     cliArgs: "<doc-id>",
     title: "Inspect character",
-    description: `Export a committed revision and render the actual GLB offscreen. Sheets include ${reviewSheets.join(", ")}. The default is body, portrait (when there is a face) and silhouette. The manifest records the revision, GLB SHA-256, metrics, clips, expressions, readiness, notes and GPU.`,
+    description: `Render a committed revision offscreen. Sheets include ${reviewSheets.join(", ")}. Defaults to body, portrait and silhouette. For a draft, use Viewport.showDraft then a live capture with session_read.`,
     input: Schema.Struct({
       ...reviewTarget,
       sheets: reviewInspect.sheets.annotate({
         description: "Image groups to render, such as body or silhouette.",
       }),
-      shots: reviewInspect.shots.annotate({
-        description:
-          "Additional images with a view and optional animation, pose, lighting and camera settings.",
+      shots: Schema.optionalKey(
+        Schema.Array(
+          ReviewShot.mapFields((fields) => ({
+            ...fields,
+            view: Schema.Literals(reviewViews),
+          })),
+        ).check(Schema.isMaxLength(24)),
+      ).annotate({
+        description: "Extra views in addition to sheets. Pass sheets: [] for shots only.",
       }),
       width: reviewInspect.width.annotate({
         description: `Image width in CSS pixels. Defaults to ${reviewWidthDefault}.`,
@@ -508,41 +611,14 @@ export const actions = {
     mcp: true,
     cliArgs: "<art-id>",
     title: "Submit artwork",
-    description: `Submit an ${artReplyFormat} v1 reply on the brief's revision. Turnaround: 2×2 front, left-facing profile, rear, right-facing profile on #ff00ff. Depth: match the front view. Trace: ${traceMapFormat}. Variation: operations.`,
+    description: `Submit an ${artReplyFormat} v1 reply on the brief's revision. Turnaround: 2×2 front, left-facing profile, rear, right-facing profile on #ff00ff. Depth: match the front view. Trace: ${traceMapFormat}. Variation: operations. ${opDescription}`,
     cliDescription:
       "Answer an art brief or import a reply made elsewhere. Reuse --submission-id when retrying the same reply.",
-    input: Schema.Struct({
-      artId,
-      submissionId: Schema.optionalKey(methodParams["art.submit"].fields.submissionId).annotate({
-        description: "Reuse the same key to retry.",
-      }),
-      summary: variation.fields.summary.annotate({
-        description: "Summary for the reviewer.",
-      }),
-      attribution: variation.fields.attribution.annotate({
-        description: "Maker, licence and source.",
-      }),
-      imageFile: Schema.optionalKey(Schema.String).annotate({
-        description: "Absolute path to your PNG, JPEG or WebP.",
-      }),
-      imageBase64: Schema.optionalKey(Schema.String).annotate({
-        description: "Base64 image instead of imageFile.",
-      }),
-      height: turnaround.fields.height.annotate({
-        description: "Standing height in metres.",
-      }),
-      coverage: turnaround.fields.coverage.annotate({
-        description: "Wearable coverage.",
-      }),
-      traceMap: turnaround.fields.traceMap.annotateKey({
-        description: "Trace or fitted turnaround map.",
-      }),
-      operations: Schema.optionalKey(
-        Operations.check(Schema.isMaxLength(artLimits.operations)),
-      ).annotate({
-        description: "Apply operations to the draft version named in brief.refinement.",
-      }),
-    }),
+    input: artInput,
+    mcpInput: artInput.mapFields((fields) => ({
+      ...fields,
+      operations: Schema.optionalKey(compactOps.check(Schema.isMaxLength(artLimits.operations))),
+    })),
     permission: "proposal",
   },
   artCapabilities: {
@@ -565,7 +641,7 @@ export const actions = {
     cliArgs: "",
     title: "Read the live session",
     description:
-      "Read live controls and the cursor. Use session_wait for the person's next instruction.",
+      "Read live controls, selection, part IDs and cursor. Use session_wait for the person's next instruction.",
     input: methodParams["session.read"].mapFields(({ capture }) => ({
       capture: capture.annotateKey({
         description: 'True for the viewport with overlays, "scene" for the scene alone.',
@@ -584,7 +660,8 @@ export const actions = {
     description: "Query live controls.",
     input: methodParams["session.query"].mapFields(({ query }) => ({
       query: query.annotateKey({
-        description: 'A ui-sdk query, for example {"within":"Part","text":"wing"}.',
+        description:
+          'Find live controls, for example {"text":"Camera angles"}. Get part IDs from session_read.state.parts.',
       }),
     })),
     permission: "read",
@@ -597,8 +674,7 @@ export const actions = {
     mcp: true,
     cliArgs: "<steps-json>",
     title: "Act in the live session",
-    description:
-      "Run live UI steps. Use the current document stamp and pass the returned cursor to session_wait.",
+    description: `Run live UI steps using the current stamp. Use ref "Viewport" and positional args for ${viewportSignatures.join("; ")}. showDraft takes a proposalId from propose_change or a draftId from a live edit. Capture the shown draft with session_read.`,
     input: methodParams["session.act"].mapFields(({ stamp, steps, newDraft, intent }) => ({
       stamp: stamp.annotate({
         description: "Stamp from session_read, or null.",
@@ -608,7 +684,20 @@ export const actions = {
       }),
       newDraft: newDraft.annotateKey({ description: "Replace your pending draft with this one." }),
       intent: intent.annotateKey({
-        description: "Look, point, or draft your proposal.",
+        description: "Signal looking, pointing, or editing a live form control.",
+      }),
+    })),
+    mcpInput: methodParams["session.act"].mapFields((fields) => ({
+      ...fields,
+      stamp: fields.stamp.annotate({ description: "Stamp from session_read, or null." }),
+      steps: Schema.Array(sessionStep).annotate({
+        description: "Live UI steps with ref, action and positional args.",
+      }),
+      newDraft: fields.newDraft.annotate({
+        description: "Start a fresh draft when a form edit requires review.",
+      }),
+      intent: fields.intent.annotate({
+        description: "Indicate looking, pointing or editing a live control.",
       }),
     })),
     permission: "session-act",
