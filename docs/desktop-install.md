@@ -16,4 +16,36 @@ If Git asks for developer tools, run `xcode-select --install`, finish the instal
 
 To update, rerun the install command, quit the app and reopen it. Builds live in `~/Library/Application Support/Irudd Workshop Installer`. Projects and credentials are stored separately.
 
+## Run from source
+
+Install Git and [Vite+](https://viteplus.dev/) 1.8.0 or later. Vite+ provides Node 26.13.1, the version pinned in [`.node-version`](../.node-version).
+
+From an empty directory, run the following commands.
+
+```sh
+git clone https://github.com/alundgren/irudd-game-tools.git
+cd irudd-game-tools
+vp install --frozen-lockfile
+vp dev
+```
+
+The first launch downloads the pinned Electron runtime. Later launches reuse the development build when its inputs are unchanged. The development server opens the workshop and applies renderer edits through Vite. Changes to main, preload or the workspace packages rebuild the Electron bundles and restart the window. Save your character before editing those files. Press Ctrl+C to stop the server and close the development window.
+
+For a regular desktop build and launch, use `vp run start`. Use `vp run start:web` for the [web character viewer](web-workshop.md).
+
+To point Claude Code and Codex at the checkout, run `apps\cli\bin\irudd.cmd agents connect` in PowerShell or `./apps/cli/bin/irudd agents connect` on macOS. The command replaces the existing `irudd` registration. Open a new agent session after connecting. [Workshop clients](workshop-clients.md)
+
+## Check a change
+
+Run these checks from the repository root.
+
+```sh
+vp check
+vp run check
+vp run check:comments
+vp test run --project desktop-ui
+```
+
+When upgrading Vite+, update the `vite` override to the core version reported by `vp toolchain vite-plus-core`. React Fast Refresh uses that same Vite core. [Workspace dependency pins](../pnpm-workspace.yaml)
+
 See the [desktop feature checklist](parity.md) for editing tools and planned additions.

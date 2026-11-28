@@ -60,12 +60,12 @@ The Viewport owns the canvas, view HUD, selection chip, anchor layer, camera ban
 
 ## Local verification
 
-Run `pnpm --filter @irudd/desktop test:ui` for edit attribution, takeover, concurrent acts, confirmation timing, and draft field isolation. Package and run the visible Electron gate after changing shell layout, startup or the session bridge.
+Run `vp test run --project desktop-ui` for edit attribution, takeover, concurrent acts, confirmation timing, and draft field isolation. Package and run the visible Electron gate after changing shell layout, startup or the session bridge.
 
 ```powershell
-pnpm --filter @irudd/desktop package --out $packageDirectory
-pnpm --filter @irudd/desktop qa:window-shell -- $packagedExecutable $screenshotDirectory
-pnpm --filter @irudd/desktop qa:viewport -- $packagedExecutable $screenshotDirectory
+vp run @irudd/desktop#package --out $packageDirectory
+vp run @irudd/desktop#qa:window-shell -- $packagedExecutable $screenshotDirectory
+vp run @irudd/desktop#qa:viewport -- $packagedExecutable $screenshotDirectory
 ```
 
 The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, counts hit-tested controls in every stage, and samples the same viewport canvas at Start → Draft and draft arrival. Counts distinguish the fixed shell from the inspector and launchpad interiors. It also verifies CSP, bundled fonts, guarded stages and the draft path. A separate window launched at device scale 2 checks that the composed viewport PNG preserves its aspect ratio and caps the long edge at 1568 pixels.
@@ -99,9 +99,9 @@ Trace listens to `ctx.api.onArt` and refreshes when `notice.artId` matches the r
 Run these gates after changing the core panels, viewport tool settings or edit attribution.
 
 ```powershell
-pnpm --filter @irudd/desktop test:ui
-pnpm --filter @irudd/desktop qa --executable $packagedExecutable
-pnpm --filter @irudd/desktop qa:character --executable $packagedExecutable --only shape,surface,display,motion
+vp test run --project desktop-ui
+vp run @irudd/desktop#qa --executable $packagedExecutable
+vp run @irudd/desktop#qa:character --executable $packagedExecutable --only shape,surface,display,motion
 ```
 
 The UI suite covers session attribution without starting Electron. The packaged checks use the real host, deterministic starters, hardware WebGL and pointer or keyboard gestures. The character gate captures the composited canvas with the surrounding controls hidden for the duration of each capture. Use it for model changes such as dragging a spine point, growing plates, applying a material or saving a pose, where a component test cannot validate the resulting geometry.
@@ -138,8 +138,8 @@ Use the packaged draft gate after changing the preview queue, editing attributio
 
 ```powershell
 $screenshotDirectory = Join-Path $env:TEMP 'irudd-agent-drafts'
-pnpm --filter @irudd/desktop qa:agent-drafts -- $packagedExecutable $screenshotDirectory
-pnpm --filter @irudd/desktop qa:agent-drafts -- $packagedExecutable $screenshotDirectory real-client
+vp run @irudd/desktop#qa:agent-drafts -- $packagedExecutable $screenshotDirectory
+vp run @irudd/desktop#qa:agent-drafts -- $packagedExecutable $screenshotDirectory real-client
 ```
 
 The gate uses the packaged client and a fresh visible GPU window. It sends steering through the chat, compares the same ear draft under agent and person preview at a fixed camera, and checks acceptance, discard, replacement and person-only controls. The guardrails phase inventories protected controls from the desktop views, exercises Duplicate branch, and uses Graft branch to test a handler that awaits a host asset write. A seeded adult supplies the posture slider. Run `draft-in-view`, `point-ask` or `guardrails` to focus a run. The `real-client` phase uses a signed-in Claude Code client with a strict local MCP configuration and records its tool calls and results.
@@ -150,16 +150,16 @@ On Windows x64 with an RTX 5070 Ti, the guardrails phase took 86.8 seconds with 
 
 ## Collaboration coverage
 
-Run `pnpm --filter @irudd/desktop test:ui` after changing a collaboration control or its keyboard path. The fixture runs named actions against the window session bridge with a revision history, paired agents, a draft and an artwork request. It checks that state changes reach the same handlers as a person and that Accept, restore, pairing, refinement files and other reserved controls stay out of the snapshot. The packaged shell gate also drives Open agent chat and Draw variation through `session.act` and checks the file and access menus while open.
+Run `vp test run --project desktop-ui` after changing a collaboration control or its keyboard path. The fixture runs named actions against the window session bridge with a revision history, paired agents, a draft and an artwork request. It checks that state changes reach the same handlers as a person and that Accept, restore, pairing, refinement files and other reserved controls stay out of the snapshot. The packaged shell gate also drives Open agent chat and Draw variation through `session.act` and checks the file and access menus while open.
 
 The UI suite uses the real artwork and proposal controllers with IPC fixtures and substitutes canvas rendering, capture and camera placement. It exercises the typed refinement through `ArtBrief`, person undo and field restoration during an in-flight agent act, stale steering receipts, recipient permissions and Library selection. On Windows, passing default-worker review runs took 44.3 seconds alongside several packaged checks and 23.0 seconds on rerun.
 
 Use a visible packaged app with a fresh project and profile for the art, review and player gates.
 
 ```powershell
-pnpm --filter @irudd/desktop qa:art --packaged $packageDirectory --keep
-pnpm --filter @irudd/desktop qa:review --packaged $packageDirectory --keep
-pnpm --filter @irudd/desktop qa:player --packaged $packagedExecutable --screenshots $screenshotDirectory
+vp run @irudd/desktop#qa:art --packaged $packageDirectory --keep
+vp run @irudd/desktop#qa:review --packaged $packageDirectory --keep
+vp run @irudd/desktop#qa:player --packaged $packagedExecutable --screenshots $screenshotDirectory
 ```
 
 Here `$packageDirectory` is the directory containing the Windows executable. Run the art gate for changes to artwork requests, previews, acceptance, refinement, files or undo. Run the review gate for exporter changes. It checks revision pinning, image repeatability, the isolated review worker, wardrobe scenes and recovery after a worker exits. Run the player gate for Library changes. It checks camera, surface, sheet rendering and twenty visits after loading a GLB produced by the real host. Both the editor and player canvases and their GPU contexts must survive. The standalone portion also tests portrait views, gaze and motion.
@@ -179,14 +179,14 @@ Run the desktop UI suite after changing a family form, its Inspector registratio
 Use a fresh project and visible packaged window for geometry, reference and export checks.
 
 ```powershell
-pnpm --filter @irudd/desktop qa:character --executable $packagedExecutable
-pnpm --filter @irudd/desktop qa:character --executable $packagedExecutable --only creature
-pnpm --filter @irudd/desktop qa:adult --executable $packagedExecutable
-pnpm --filter @irudd/desktop qa:portraits --executable $packagedExecutable
-pnpm --filter @irudd/desktop qa:reference-parity --executable $packagedExecutable
-pnpm --filter @irudd/desktop qa --executable $packagedExecutable
-pnpm --filter @irudd/desktop qa:window-shell -- $packagedExecutable $screenshotDirectory
-pnpm --filter @irudd/desktop qa:viewport -- $packagedExecutable $screenshotDirectory
+vp run @irudd/desktop#qa:character --executable $packagedExecutable
+vp run @irudd/desktop#qa:character --executable $packagedExecutable --only creature
+vp run @irudd/desktop#qa:adult --executable $packagedExecutable
+vp run @irudd/desktop#qa:portraits --executable $packagedExecutable
+vp run @irudd/desktop#qa:reference-parity --executable $packagedExecutable
+vp run @irudd/desktop#qa --executable $packagedExecutable
+vp run @irudd/desktop#qa:window-shell -- $packagedExecutable $screenshotDirectory
+vp run @irudd/desktop#qa:viewport -- $packagedExecutable $screenshotDirectory
 ```
 
 Place the package under the OS temporary directory. Character, adult, portrait and variation checks also write their output there by default. The character, adult and portrait commands accept `--out` for an explicit output directory.

@@ -231,6 +231,7 @@ export class EditorViewport {
         span: number;
         ghost: BuiltCharacter;
         marker: T.Group;
+        outlineColor: T.Color;
         commit: (part: Part, event: PointerEvent) => void;
         finish: () => void;
         pointer?: readonly [number, number];
@@ -636,7 +637,10 @@ export class EditorViewport {
         this.joints.material.transparent = true;
       }
       this.joints.renderOrder = 1;
-      this.jointHighlight = new JointHighlight(this.motion.rig);
+      this.jointHighlight = new JointHighlight(
+        this.motion.rig,
+        this.workshopColor("--accent-fill", "#35b56f"),
+      );
       this.scene.add(this.joints);
     }
     if (!this.joints || this.joints.visible === visible) return;
@@ -1383,6 +1387,8 @@ export class EditorViewport {
     const doc = this.doc;
     if (!doc) throw new Error("Wait for the character to load.");
     const span = this.detailSpan(parent);
+    const ghostColor = this.workshopColor("--you", "#38e2ff");
+    const contactColor = this.workshopColor("--text", "#ecf4f0");
     const part = addDetail(parent, shape, { point: [0, 0, 0], normal: [0, 1, 0], span });
     const ghost = buildCharacter(
       {
@@ -1396,7 +1402,7 @@ export class EditorViewport {
         poses: [],
         extensions: {},
         features: {},
-        parts: [{ ...part, parent: null, color: "#86dbe4" }],
+        parts: [{ ...part, parent: null, color: ghostColor }],
       },
       { materials: clayMaterials() },
     );
@@ -1408,7 +1414,7 @@ export class EditorViewport {
         material.opacity = 0.66;
         material.depthWrite = false;
         if (material instanceof T.MeshStandardMaterial) {
-          material.emissive.set("#27c9cb");
+          material.emissive.set(ghostColor);
           material.emissiveIntensity = 0.55;
         }
       }
@@ -1419,7 +1425,7 @@ export class EditorViewport {
     const ring = new T.Mesh(
       new T.RingGeometry(0.81, 1, 40).rotateX(-Math.PI / 2),
       new T.MeshBasicMaterial({
-        color: "#e6ffff",
+        color: contactColor,
         toneMapped: false,
         side: T.DoubleSide,
         depthTest: false,
@@ -1429,7 +1435,7 @@ export class EditorViewport {
     const tick = new T.Line(
       new T.BufferGeometry().setFromPoints([new T.Vector3(), new T.Vector3(0, 2.2, 0)]),
       new T.LineBasicMaterial({
-        color: "#e6ffff",
+        color: contactColor,
         toneMapped: false,
         depthTest: false,
         depthWrite: false,
@@ -1440,7 +1446,16 @@ export class EditorViewport {
     marker.add(ring, tick);
     marker.visible = false;
     this.cancelDetailPlacement();
-    this.placement = { parent, part, span, ghost, marker, commit, finish };
+    this.placement = {
+      parent,
+      part,
+      span,
+      ghost,
+      marker,
+      outlineColor: new T.Color(ghostColor),
+      commit,
+      finish,
+    };
     this.scene.add(ghost.group, marker);
     this.renderer.domElement.dataset["detailPlacement"] = "";
     this.attachGizmo();
@@ -1474,6 +1489,10 @@ export class EditorViewport {
       .setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(...normal))
       .toArray();
     return { ...part, position: point, rotation };
+  }
+
+  private workshopColor(token: "--accent-fill" | "--you" | "--text", fallback: string) {
+    return getComputedStyle(this.host).getPropertyValue(token).trim() || fallback;
   }
 
   private drawDetailPlacement() {
@@ -2275,7 +2294,7 @@ export class EditorViewport {
         this.placement.part.id,
         null,
         null,
-        true,
+        this.placement.outlineColor,
       );
     } else if (this.built && !this.planPreview && !this.placement)
       this.outline.render(

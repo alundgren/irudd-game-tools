@@ -296,11 +296,16 @@ export function WorkshopWindow({
       }
       const popupOpen =
         state.characterMenuOpen ||
-        document.querySelector(
-          'dialog[open], [data-slot="dialog-content"][data-open], [data-slot="popover-content"][data-open], [data-slot="select-content"][data-open], [data-slot="menu-content"][data-open]',
-        ) ||
-        [...document.querySelectorAll('[role="listbox"], [role="menu"]')].some(
-          (popup) => popup.getClientRects().length > 0 && !popup.closest("[hidden]"),
+        document.querySelector("dialog[open]") ||
+        [
+          ...document.querySelectorAll(
+            '[data-slot="dialog-content"][data-open], [data-slot="popover-content"][data-open], [data-slot="select-content"][data-open], [data-slot="menu-content"][data-open], [role="listbox"], [role="menu"]',
+          ),
+        ].some(
+          (popup) =>
+            popup.getClientRects().length > 0 &&
+            !popup.closest("[hidden]") &&
+            getComputedStyle(popup).visibility === "visible",
         ) ||
         (target instanceof Element &&
           target.closest(

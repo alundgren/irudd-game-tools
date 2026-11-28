@@ -12,13 +12,14 @@ export class JointHighlight {
   private readonly meshes: T.SkinnedMesh[] = [];
   private readonly materials = new Map<T.Material, T.Material>();
   private readonly originals = new Map<T.SkinnedMesh, T.Material | T.Material[]>();
-  private readonly accent = new T.Color("#24d484");
+  private readonly accent: T.Color;
   private readonly weights: Uint8Array;
   private readonly rig: MotionPreview["rig"];
   private current: T.Bone | undefined;
 
-  constructor(rig: MotionPreview["rig"]) {
+  constructor(rig: MotionPreview["rig"], accent: string) {
     this.rig = rig;
+    this.accent = new T.Color(accent);
     this.weights = new Uint8Array(rig.skeleton.bones.length);
     this.mask = new T.DataTexture(this.weights, this.weights.length, 1, T.RedFormat);
     rig.actor.traverse((node) => {
@@ -81,7 +82,7 @@ export class JointHighlight {
           "#include <opaque_fragment>",
           `float jointStrength = clamp(jointInfluence, 0.0, 1.0);
           outgoingLight = mix(outgoingLight * mix(0.86, 1.0, jointStrength), jointAccent, jointStrength * 0.55)
-            + jointAccent * jointStrength * 0.12;
+            + jointAccent * jointStrength * 0.18;
           #include <opaque_fragment>`,
         );
     };

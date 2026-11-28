@@ -8,8 +8,8 @@ Register its versioned feature schema in `packages/document`. Validate reference
 
 ## Starters
 
-The desktop workshop ships the documents in `fixtures/` as its starters. Most are prepared from a source form in `examples/`: edit `examples/<name>.form.json`, then run `node --import ../../packages/document/test/support/register.ts src/prepare.ts <name>` and format the fixture. A fixture declares each asset by digest. Store original artwork in the source form or the bundled artwork collection. Starters without a source form are edited as documents.
+The desktop workshop ships the documents in `fixtures/` as its starters. Most are prepared from a source form in `examples/`: edit `examples/<name>.form.json`, then run `vp node --import ../../packages/document/test/support/register.ts src/prepare.ts <name>` and format the fixture. A fixture declares each asset by digest. Store original artwork in the source form or the bundled artwork collection. Starters without a source form are edited as documents.
 
 ## Verification
 
-Run `pnpm check:fast` in `verification/families` to exercise document and builder behavior. It also checks that each starter with a source form matches a fresh preparation of that form.
+Run `vp run check:fast` in `verification/families` to exercise document and builder behavior. It also checks that each starter with a source form matches a fresh preparation of that form.

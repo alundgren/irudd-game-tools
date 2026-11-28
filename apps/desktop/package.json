@@ -23,8 +23,6 @@
     "qa:character": "node --import ../../packages/document/test/support/register.ts scripts/qa-character.ts",
     "qa:adult": "node --import ../../packages/document/test/support/register.ts scripts/qa-adult.ts",
     "test": "node --import ../../packages/document/test/support/register.ts --test \"qa/{update,human,art,capture}/*.test.ts\"",
-    "gate:fitting-ui": "vp test run --root ../.. --project desktop-fitting-ui",
-    "test:ui": "vp test run --root ../.. --project desktop-ui",
     "test:recovery": "node --import ../../packages/document/test/support/register.ts --test \"qa/recovery/*.test.ts\"",
     "package": "node --import ../../packages/document/test/support/register.ts scripts/package.ts",
     "rehearse": "node --import ../../packages/document/test/support/register.ts scripts/rehearse.ts",
@@ -51,6 +49,7 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@types/three": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
     "axe-core": "catalog:",
     "jsdom": "catalog:",
     "vite-plus": "catalog:"
