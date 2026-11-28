@@ -435,8 +435,12 @@ try {
       return `${text} (${readFileSync(saved).length} bytes)`;
     });
     void savedText;
-    await step("quit project A", async () => {
-      await app?.close();
+    await step("quit project A after discarding its unsaved test characters", async () => {
+      assert.ok(app);
+      const discard = page
+        .getByRole("alertdialog", { name: "Save changes before leaving?" })
+        .getByRole("button", { name: "Discard", exact: true });
+      await Promise.all([app.close(), discard.click()]);
       app = undefined;
     });
 
