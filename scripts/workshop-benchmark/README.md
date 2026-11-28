@@ -15,10 +15,10 @@ node scripts/workshop-benchmark/run.mjs --setup-only
 
 Setup runs two rounds over all three fixtures and makes one real MCP status call per fixture per round. When ready to measure with a signed-in Claude Code installation, run `node scripts/workshop-benchmark/run.mjs --run`. Set `--claude PATH` to an executable or the Windows npm `claude.cmd` shim when using a specific installation.
 
-The runner prints its evidence directory under the ignored `.reference-cache/` folder. Keep the raw streams and the capture summary local. Use that directory to audit a completed capture and regenerate the committed report.
+The runner prints its evidence directory in the OS temporary folder. Keep the raw streams and the capture summary local. Use that directory to audit a completed capture and regenerate the committed report.
 
 ```powershell
-node scripts/workshop-benchmark/run.mjs --revalidate ".reference-cache/workshop-benchmark-XXXXXX" --out scripts/workshop-benchmark/baseline-results.json
+node scripts/workshop-benchmark/run.mjs --revalidate "PATH-TO-CAPTURE" --out scripts/workshop-benchmark/baseline-results.json
 ```
 
 Revalidation checks all nine transcript hashes and re-runs the token accounting, scoring and aggregation offline. It uses recorded host and live-window observations for actions outside the transcript. For the original baseline it reconstructs the tail edit and steering outcome from tool receipts and checks them against the capture summary. The output records the capture and scorer fingerprints. The original capture predates harness hashes.
@@ -51,6 +51,8 @@ Cold trials launch with a fresh Electron profile. Warm trials reuse that task's 
 
 ## Compare a new toolset
 
+[Shared-session comparison](shared-session.md) records the comparison against the baseline above.
+
 Build the comparison desktop and run `node scripts/workshop-benchmark/run.mjs --setup-only --adapter PATH`. Use `--run --adapter PATH` for the nine measured trials. The harness pins the model, effort, turn budget, task prompts and render settings. It requires the baseline Claude Code version for an adapter run. Use `--allow-version-drift` to record an explicit version difference.
 
 The baseline used `--window hidden`, the default. The comparison must use the same visibility. For a visible-window comparison, rerun both toolsets with `--window visible` and supply the new baseline report with `--baseline FILE`.
@@ -61,7 +63,9 @@ Use [baseline.mjs](baseline.mjs) as the adapter example. An adapter module defau
 | --- | --- |
 | `mcp(context)` | Receives `{ root, register, credentialFile, stateDir }` and returns a stdio server configuration `{ command: string, args: string[], env?: Record<string, string> }`. |
 | `prepareView(context)` | Receives `{ page, selected, task, documentId }`. Open the fixture and select the supplied part in the human's window when present. |
+| `verifyPreflight(context)` | Optional. Receives `{ status, task, fixture }`. Validate the no-argument MCP preflight result against the prepared fixture. |
 | `observe(context)` | Receives `{ task, trace, fixture, host }` after the agent session. Return observations in `{ images?, pins? }`. A delivered image has `{ documentId, revision, view, width, height, software }` with pixel dimensions and a boolean software-renderer flag. A live pin has `{ documentId, partId }`. The harness applies the completion criteria. |
+| `observeTranscript(context)` | Optional. Receives `{ task, trace, run }` during capture and offline revalidation. Return transcript-derived observations to merge with the live observations before scoring. |
 | `steeringRoute(context)` | Optional. Receives `{ human, paired, page, task, documentId, agentId }` and returns a host recipient route. The default is the local Claude Code inbox. The route is recorded with each steering trial. |
 
 Set `preflightTool` for a different no-argument MCP status tool, `readySelector` for a different ready marker, or `rendererUrlSuffix` for a different editor URL suffix. Revalidate a custom capture with the same `--adapter PATH`.

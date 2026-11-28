@@ -231,6 +231,7 @@ async function preflight(server) {
     );
     const status = await client.callTool({ name: tool, arguments: {} }, undefined, requestOptions);
     assert.ok(!status.isError, JSON.stringify(status.content));
+    return status;
   } catch (error) {
     throw new Error(`Workshop MCP preflight failed: ${error.message} ${stderr.trim()}`);
   } finally {
@@ -382,6 +383,7 @@ async function revalidate(directory) {
         if (task.steering) run.steeringRoute = inboxRoute;
         delete run.models;
       }
+      Object.assign(run.observations, await adapter.observeTranscript?.({ task, trace, run }));
       scoreRun(task, run, trace, summary.model);
     }
   }
@@ -443,9 +445,7 @@ function claudeCommand(requested) {
   return { command: process.execPath, args: [resolve(pkg, entry)] };
 }
 
-const evidenceDir = join(root, ".reference-cache");
-mkdirSync(evidenceDir, { recursive: true });
-const evidence = mkdtempSync(join(evidenceDir, "workshop-benchmark-"));
+const evidence = mkdtempSync(join(tmpdir(), "workshop-benchmark-"));
 const scratch = mkdtempSync(join(tmpdir(), "irudd-workshop-bench-"));
 const settingsPath = join(scratch, "settings.json");
 writeFileSync(settingsPath, JSON.stringify(settings));
@@ -507,7 +507,8 @@ async function runTask(task, repetition) {
       credentialFile: fixture.credentialFile,
       stateDir: paths.stateDir,
     });
-    await preflight(server);
+    const status = await preflight(server);
+    await adapter.verifyPreflight?.({ status, task, fixture });
     signal.throwIfAborted();
     run.setupMs = Math.round(performance.now() - started);
     console.log(`${name}: desktop and MCP ready in ${run.setupMs} ms`);
@@ -552,7 +553,11 @@ async function runTask(task, repetition) {
     run.transcriptSha256 = trace.transcriptSha256;
     signal.throwIfAborted();
     const host = await observeHost(task, fixture);
-    run.observations = { ...(await adapter.observe({ task, trace, fixture, host })), host };
+    run.observations = {
+      ...(await adapter.observe({ task, trace, fixture, host })),
+      ...(await adapter.observeTranscript?.({ task, trace, run })),
+      host,
+    };
     try {
       scoreRun(task, run, trace, model);
     } catch (error) {
