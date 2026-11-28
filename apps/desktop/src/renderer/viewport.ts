@@ -187,6 +187,7 @@ export class EditorViewport {
   private readonly hudListeners = new Set<() => void>();
   private preset: CameraAngle | null = null;
   private settingCamera = false;
+  private automaticPose: CameraPose | undefined;
   private visibleArea: ViewportArea | undefined;
   private cssWidth = 0;
   private cssHeight = 0;
@@ -870,8 +871,21 @@ export class EditorViewport {
   }
 
   frame(bounds?: T.Box3, along = directions.threequarter): void {
-    this.applyCameraPose(this.framePose(bounds, along));
+    const pose = this.framePose(bounds, along);
+    this.applyCameraPose(pose);
+    if (!bounds) this.automaticPose = pose;
     this.setPreset(along === directions.threequarter ? "threequarter" : null);
+  }
+
+  reframeUnmoved() {
+    const pose = this.automaticPose;
+    if (
+      !pose ||
+      this.camera.position.distanceToSquared(new T.Vector3(...pose.position)) > 1e-8 ||
+      this.orbit.target.distanceToSquared(new T.Vector3(...pose.target)) > 1e-8
+    )
+      return;
+    this.frame();
   }
 
   setVisibleArea(area: ViewportArea) {

@@ -1,3 +1,4 @@
+import { characterPicker, partItems } from "./core-controls.js";
 import {
   choose,
   createHuman,
@@ -140,7 +141,7 @@ async function waitRevision(page: Page, at: number): Promise<void> {
   await page.waitForFunction(
     (n) =>
       new RegExp(`revision ${n}\\b`).test(
-        document.querySelector("#status-right")?.textContent ?? "",
+        document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
       ),
     at,
     { timeout: 20_000 },
@@ -215,8 +216,8 @@ try {
     await createHuman(page, 491);
     await waitRevision(page, 1);
     await tab(page, "Refine");
-    await page.waitForSelector("#outliner [data-part]");
-    assert.equal(await page.locator("#outliner [data-part]").count(), 52);
+    await partItems(page).first().waitFor({ state: "attached" });
+    assert.equal(await partItems(page).count(), 52);
     assert.equal(existsSync(directory), false);
     const humanFile = join(files, "First human.irudd-character");
     assert.ok(app);
@@ -231,7 +232,7 @@ try {
   if (!only) await step("inspect the random human in display modes and camera angles", display);
   const studies: { id: string; file: string; revision: number; document: unknown }[] = [];
   async function saveStudy(name: string, revision: number) {
-    const id = await page.inputValue("#document"),
+    const id = await characterPicker(page).inputValue(),
       file = join(files, name + ".irudd-character");
     const document: unknown = Reflect.get(
       Object(await call(page, "current", { documentId: id })),
@@ -291,7 +292,7 @@ try {
         await openExample(page, /Frame creature.*Marsh walker/);
         await tab(page, "Refine");
         await waitRevision(page, 1);
-        documentId = await page.inputValue("#document");
+        documentId = await characterPicker(page).inputValue();
         assert.match(documentId, /^doc-frame-creature-/);
         await apply(page, 1, {
           type: "edit",
@@ -463,7 +464,7 @@ try {
       await filesMenu(page);
       await press(page, "Open character…");
       const text = await waitStatus(page, /^Opened /);
-      assert.equal(await page.inputValue("#document"), documentId);
+      assert.equal(await characterPicker(page).inputValue(), documentId);
       await waitRevision(page, 9);
       await page.waitForFunction(() =>
         document.querySelector("#outliner")?.textContent?.includes("Carried trunk"),
@@ -518,7 +519,9 @@ try {
           await filesMenu(page);
           await press(page, "Open character…");
           await page.waitForFunction(
-            (id) => document.querySelector<HTMLSelectElement>("#document")?.value === id,
+            (id) =>
+              document.querySelector<HTMLSelectElement>('select[aria-label="Character"]')?.value ===
+              id,
             study.id,
           );
           await waitRevision(page, study.revision);
@@ -528,7 +531,7 @@ try {
             const name = poseClipName(humanPose ? "Raised shoulder" : "Folded wing");
             await choose(page, "Pose or clip", name);
             await tab(page, "Export");
-            await page.selectOption("#export-preset", "clay");
+            await page.getByRole("combobox", { name: "Export preset" }).selectOption("clay");
             await page.click("#export");
             await page.waitForSelector("#library:not([hidden]) .entries li.selected", {
               timeout: 120000,

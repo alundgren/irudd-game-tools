@@ -62,7 +62,7 @@ function ToolOptions() {
 }
 
 function DraftDrawOptions() {
-  const { editor, state } = useWorkshopWindow();
+  const { editor, state, session } = useWorkshopWindow();
   const settings = editor?.coreChoices;
   useSyncExternalStore(settings?.subscribe ?? subscribeNone, settings?.read ?? zero);
   if (!editor || !settings || !state.document || !generatedCreature(state.document)) return null;
@@ -72,7 +72,8 @@ function DraftDrawOptions() {
         label="Shuffle scope"
         items={creatureScopes}
         value={settings.get().scope}
-        onChange={(scope) => settings.set({ scope })}
+        draft={settings.isDraft("scope") ? "draft" : undefined}
+        onChange={(scope, source) => settings.set({ scope }, source, session)}
       />
       <ChoiceField
         label="Shuffle strength"
@@ -82,14 +83,15 @@ function DraftDrawOptions() {
           { value: "radical", label: "Radical" },
         ]}
         value={settings.get().strength}
-        onChange={(strength) => settings.set({ strength })}
+        draft={settings.isDraft("strength") ? "draft" : undefined}
+        onChange={(strength, source) => settings.set({ strength }, source, session)}
       />
     </div>
   );
 }
 
 function LookDirection() {
-  const { editor, state } = useWorkshopWindow();
+  const { editor, state, session } = useWorkshopWindow();
   const settings = editor?.coreChoices;
   useSyncExternalStore(settings?.subscribe ?? subscribeNone, settings?.read ?? zero);
   if (!settings || state.document?.generation?.generator !== humanAdultId) return null;
@@ -99,7 +101,8 @@ function LookDirection() {
         label="New looks lean"
         items={lookDirections}
         value={settings.get().lean}
-        onChange={(lean) => settings.set({ lean })}
+        draft={settings.isDraft("lean") ? "draft" : undefined}
+        onChange={(lean, source) => settings.set({ lean }, source, session)}
       />
     </div>
   );
@@ -291,8 +294,8 @@ const commands: readonly SelectionCommand[] = [
     },
   })),
   ...([true, false] as const).map((pin): SelectionCommand => ({
-    id: pin ? "reroll-plate-tip" : "unpin-plate-tip",
-    label: pin ? "Reroll and pin plate tip" : "Unpin plate tip",
+    id: pin ? "part-plate-tip" : "unpin-plate-tip",
+    label: pin ? "Reroll this tip" : "Unpin plate tip",
     home: "Refine › Part › Spine plates",
     group: "selection",
     tier: 2,

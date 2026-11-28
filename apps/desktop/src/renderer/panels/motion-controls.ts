@@ -101,8 +101,19 @@ export function createMotionControls(viewport: EditorViewport) {
     play() {
       const preview = viewport.motion;
       if (!preview || !moving()) return;
+      if (!preview.playing && preview.time >= 1) preview.seek(0);
       preview.playing = !preview.playing;
       viewport.request();
+      update();
+    },
+    setLoop(loop: boolean) {
+      if (!viewport.motion) return;
+      viewport.motion.loop = loop;
+      update();
+    },
+    setSpeed(speed: number) {
+      if (!viewport.motion) return;
+      viewport.motion.speed = speed;
       update();
     },
     seek(value: number) {

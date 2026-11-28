@@ -1,5 +1,9 @@
 import {
   camera,
+  characterPicker,
+  partItem,
+  partItems,
+  selectedPartItem,
   choose,
   createHuman,
   openExample,
@@ -24,7 +28,7 @@ export async function verifyShapes(
 ) {
   mkdirSync(directory, { recursive: true });
   console.log("Shape GPU", await hardwareRenderer(page));
-  const original = await page.inputValue("#document"),
+  const original = await characterPicker(page).inputValue(),
     shape = page.getByRole("complementary", { name: "Inspector" }),
     stage = page.locator("#viewport");
   const shots: { name: string; image: string }[] = [];
@@ -46,7 +50,7 @@ export async function verifyShapes(
     await page.waitForFunction(
       (n) =>
         new RegExp("revision " + n + "\\b").test(
-          document.querySelector("#status-right")?.textContent ?? "",
+          document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
         ) && !document.querySelector("#viewport")?.hasAttribute("inert"),
       revision,
       { timeout: 45000 },
@@ -63,11 +67,12 @@ export async function verifyShapes(
     );
   }
   async function fresh(value: string) {
-    const old = await page.inputValue("#document");
+    const old = await characterPicker(page).inputValue();
     if (value === "human-adult/preset/seed-491") await createHuman(page, 491);
     else await openExample(page, value);
     await page.waitForFunction(
-      (id) => document.querySelector<HTMLSelectElement>("#document")?.value !== id,
+      (id) =>
+        document.querySelector<HTMLSelectElement>('select[aria-label="Character"]')?.value !== id,
       old,
     );
     revision = 1;
@@ -85,9 +90,12 @@ export async function verifyShapes(
     if (["Cage", "Pull", "Mark", "Draw"].includes(name)) {
       await press(page, "Sculpt tools");
       await press(page, name);
+    } else if (name === "Select") {
+      await press(page, "Transform tools");
+      await press(page, "Select");
     } else {
       await section(page, "Shape");
-      await choose(page, "Shape mode", name);
+      await shape.getByRole("radio", { name, exact: true }).click();
     }
   };
   const action = (name: string) => shape.getByRole("button", { name, exact: true }).click();
@@ -203,22 +211,20 @@ export async function verifyShapes(
   await choose(page, "Plate face", "Left");
   await shape.getByLabel("Plate rows", { exact: true }).fill("4");
   await shape.getByLabel("Plate columns", { exact: true }).fill("3");
-  const carrierId = await page.locator("#outliner [data-selected=true]").getAttribute("data-part");
+  const carrierId = await selectedPartItem(page).getAttribute("data-part-id");
   assert.ok(carrierId);
   await pair("39-repeated-plates", () => edit(() => action("Repeat plates")));
-  const platedCount = await page.locator("#outliner [data-part]").count();
+  const platedCount = await partItems(page).count();
   await edit(() => undo(page));
-  assert.equal(await page.locator("#outliner [data-part]").count(), platedCount - 12);
+  assert.equal(await partItems(page).count(), platedCount - 12);
   await edit(() => redo(page));
-  assert.equal(await page.locator("#outliner [data-part]").count(), platedCount);
+  assert.equal(await partItems(page).count(), platedCount);
   await selectPart(carrierId);
-  const source = await page.inputValue("#document"),
-    part = await page.locator("#outliner [data-selected=true]").getAttribute("data-part");
+  const source = await characterPicker(page).inputValue(),
+    part = await selectedPartItem(page).getAttribute("data-part-id");
   assert.ok(part);
-  const donorPart = await page
-    .locator(`#outliner [data-part="${part}"] button`)
-    .first()
-    .innerText();
+  const donorPart = await partItem(page, part).getAttribute("aria-label");
+  assert.ok(donorPart);
   await page.mouse.click(b.x + 6, b.y + 6);
   await press(page, "Focus view");
   await tab(page, "Draft");
@@ -240,7 +246,7 @@ export async function verifyShapes(
   await selectPart("p-head");
   await press(page, "Focus view");
   await section(page, "Graft");
-  const sourceName = await page.locator(`#document option[value="${source}"]`).textContent();
+  const sourceName = await characterPicker(page).locator(`option[value="${source}"]`).textContent();
   assert.ok(sourceName);
   const donorLabel = sourceName.replace(/\s+·\s+r\d+$/, "").trim();
   await press(page, "Show graft sources");
@@ -249,7 +255,7 @@ export async function verifyShapes(
   await pair("64-graft", () => edit(() => action("Graft branch")));
   await save("Grafted figure", revision);
   await contactSheet(page, directory, shots);
-  await page.selectOption("#document", original);
+  await characterPicker(page).selectOption(original);
   await page.waitForFunction(
     () =>
       !document.querySelector("#viewport")?.hasAttribute("inert") &&

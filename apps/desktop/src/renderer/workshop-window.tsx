@@ -117,7 +117,10 @@ export function WorkshopWindow({
   const [inspectorWidth, setInspectorWidth] = useState(364);
   const [toaster] = useState(() => createToaster());
   const previousControl = useRef(state.control);
+  const previousActivity = useRef<WindowState["session"]>(null);
   const activeStage = state.stage;
+  const transformTool = transformTools.find(({ tool }) => tool === state.tool) ?? transformTools[0];
+  const sculptTool = sculptTools.find(({ label }) => label === state.shapeMode) ?? sculptTools[0];
   const offerStage = useCallback(
     (label: string, stage: ShellStage) => {
       toaster(label, {
@@ -140,6 +143,25 @@ export function WorkshopWindow({
       toaster("You have the camera", { type: "info", data: { author: "person" } });
     previousControl.current = state.control;
   }, [state.control, toaster]);
+  useEffect(() => {
+    const previous = previousActivity.current;
+    const last = previous?.activity.at(-1);
+    const next = state.session?.activity.at(-1);
+    previousActivity.current = state.session;
+    if (
+      !previous ||
+      !next ||
+      (next.at === last?.at && next.label === last.label) ||
+      next.kind !== "refused" ||
+      next.actor.kind !== "agent"
+    )
+      return;
+    const action = next.label.charAt(0).toLowerCase() + next.label.slice(1);
+    toaster(`${next.actor.name ?? next.actor.id}'s ${action}`, {
+      type: "error",
+      data: { author: "agent" },
+    });
+  }, [state.session, toaster]);
 
   const paletteRef = useRef(paletteOpen);
   useLayoutEffect(() => {
@@ -203,10 +225,15 @@ export function WorkshopWindow({
       const command = registry
         .read()
         .find(
-          ({ shortcut, viewportShortcut }) =>
-            shortcut?.toLowerCase() === chord && (!viewportShortcut || (active && viewportFocused)),
+          ({ shortcut, shortcutStage, viewportShortcut, group }) =>
+            shortcut?.toLowerCase() === chord &&
+            (!shortcutStage || (!state.libraryOpen && state.stage === shortcutStage)) &&
+            (!viewportShortcut || (active && viewportFocused)) &&
+            (group !== "selection" ||
+              (active && !!state.selection && !state.libraryOpen && state.stage !== "start")),
         );
       if (!command || (!active && !mod)) return;
+      if (key === "enter" && target instanceof Element && target.closest("button, a[href]")) return;
       event.preventDefault();
       void runCommand(command, { state, store, editor: currentEditor, offerStage }, session, {
         event,
@@ -436,7 +463,8 @@ export function WorkshopWindow({
               <>
                 <ShellMenu
                   label="Transform tools"
-                  text={transformTools.find(({ tool }) => tool === state.tool)?.shortcut ?? "Q"}
+                  hint={`${transformTool.label} (${transformTool.shortcut})`}
+                  text={<ToolMark shortcut={transformTool.shortcut} />}
                 >
                   {transformTools.map(({ id, tool }) =>
                     commandButton(
@@ -450,9 +478,8 @@ export function WorkshopWindow({
                   (slot("toolRail") ?? (
                     <ShellMenu
                       label="Sculpt tools"
-                      text={
-                        sculptTools.find(({ label }) => label === state.shapeMode)?.shortcut ?? "P"
-                      }
+                      hint={`${sculptTool.label} (${sculptTool.shortcut})`}
+                      text={<ToolMark shortcut={sculptTool.shortcut} />}
                     >
                       {sculptTools.map(({ id, label }) =>
                         commandButton(id, undefined, state.shapeMode === label),
@@ -663,7 +690,7 @@ export function WorkshopWindow({
           <span id="status" role="status">
             {state.status}
           </span>
-          <span id="status-right" hidden />
+          <span id="status-right" aria-label="Character revision" hidden />
         </footer>
 
         <div className="shell-history" hidden={!historyOpen} data-agent-hidden>
@@ -722,6 +749,28 @@ type ShellStage = (typeof stages)[number];
 function renderSlot(panels: readonly PanelRegistration[], name: WorkshopSlot) {
   const items = panels.filter((panel) => "slot" in panel && panel.slot === name);
   return items.length ? items.map(({ id, component: Panel }) => <Panel key={id} />) : undefined;
+}
+
+const toolIcons: Readonly<Record<string, string>> = {
+  Q: "↖",
+  G: "✥",
+  R: "⟳",
+  S: "↗",
+  P: "↥",
+  D: "✎",
+  A: "⊕",
+  M: "⚑",
+  C: "◇",
+  K: "◇",
+};
+
+function ToolMark({ shortcut }: { shortcut: string }) {
+  return (
+    <span className="shell-tool-mark">
+      <span aria-hidden="true">{toolIcons[shortcut] ?? "◇"}</span>
+      <kbd>{shortcut}</kbd>
+    </span>
+  );
 }
 
 function InspectorSection({
@@ -858,6 +907,10 @@ function Inspector({
   const tabs: readonly InspectorTab[] = [...stageTabs[state.stage], "all"];
   const tab = tabs.includes(state.tab) ? state.tab : "all";
   const draft = state.inspect?.proposals.find((proposal) => proposal.status === "draft");
+  const scroller = useRef<HTMLElement>(null);
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [state.shapeMode, state.stage]);
   const available: readonly InspectorTab[] = stageTabs[state.stage];
   const sections = panels.filter(
     (item) =>
@@ -868,6 +921,7 @@ function Inspector({
   );
   return (
     <aside
+      ref={scroller}
       className="shell-inspector"
       data-panel-interior
       aria-label="Inspector"
@@ -875,41 +929,43 @@ function Inspector({
       data-shell-region
       tabIndex={-1}
     >
-      <header>
-        <small>
-          {part
-            ? state.selectionAuthor?.kind === "agent"
-              ? `${state.selectionAuthor.name ?? state.selectionAuthor.id} selected`
-              : "Your selection"
-            : "Character"}
-          <ActionButton
-            tier={3}
-            data-agent-hidden
-            className="shell-policy"
-            onClick={(event) => showAccess(event.nativeEvent)}
-          >
-            {state.inspect?.policy.agentDirectEdit ? "Direct edits" : "Draft review"}
-          </ActionButton>
-        </small>
-        <h2>{label}</h2>
-      </header>
-      {renderSlot(panels, "tool")}
-      {draft && <DraftChanges draft={draft} document={state.document} />}
       <Tabs<InspectorTab>
         value={tab}
         onValueChange={(next) => {
           if (next) store.set({ tab: next });
         }}
       >
-        <TabsList aria-label="Inspector tabs">
-          {tabs.map((entry) => (
-            <TabsTab key={entry} value={entry}>
-              {entry === "body" && state.document?.generation?.generator === humanAdultId
-                ? "Body"
-                : tabNames[entry]}
-            </TabsTab>
-          ))}
-        </TabsList>
+        <div className="shell-inspector-top">
+          <header>
+            <small>
+              {part
+                ? state.selectionAuthor?.kind === "agent"
+                  ? `${state.selectionAuthor.name ?? state.selectionAuthor.id} selected`
+                  : "Your selection"
+                : "Character"}
+              <ActionButton
+                tier={3}
+                data-agent-hidden
+                className="shell-policy"
+                onClick={(event) => showAccess(event.nativeEvent)}
+              >
+                {state.inspect?.policy.agentDirectEdit ? "Direct edits" : "Draft review"}
+              </ActionButton>
+            </small>
+            <h2>{label}</h2>
+          </header>
+          <TabsList aria-label="Inspector tabs">
+            {tabs.map((entry) => (
+              <TabsTab key={entry} value={entry}>
+                {entry === "body" && state.document?.generation?.generator === humanAdultId
+                  ? "Body"
+                  : tabNames[entry]}
+              </TabsTab>
+            ))}
+          </TabsList>
+          {renderSlot(panels, "tool")}
+        </div>
+        {draft && <DraftChanges draft={draft} document={state.document} />}
         {tabs.map((entry) => (
           <TabsPanel key={entry} value={entry}>
             {(entry === "part" || entry === "all") && state.document && (

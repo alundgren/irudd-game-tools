@@ -1,5 +1,6 @@
 import { isJson, isJsonObject, type Json } from "@irudd/document";
 import { createAgent } from "@ui-sdk/react/agent";
+import { createAgentFrames } from "./agent-frames.js";
 import type {
   RevisionStamp,
   SessionDocumentRequest,
@@ -41,8 +42,7 @@ interface RunningAct {
   errors: string[];
   steps: StepResult[];
   completedSteps: number;
-  valueRedirect?: () => void;
-  redirectedValues: number;
+  fieldResets: Set<() => void>;
   activity?: string;
   image?: ViewportFrame;
   highlightChanged?: boolean;
@@ -132,6 +132,7 @@ export function createWindowSession(
   let publishedCamera: Json = null;
   let cameraTimer: ReturnType<typeof setTimeout> | undefined;
   let sessionUi = "";
+  const withAgentFrames = createAgentFrames();
 
   const agent = createAgent({
     allow(step) {
@@ -390,7 +391,6 @@ export function createWindowSession(
     action: EditAction,
     source?: ActionSource,
     editsDocument = true,
-    redirectValue = false,
   ): Promise<unknown> {
     const agentOrigin = source?.source === "agent" || (!!source?.event && !isTrusted(source.event));
     const act = agentOrigin ? acting : undefined;
@@ -436,10 +436,6 @@ export function createWindowSession(
       if (!["edit", "proposal.create", "proposal.refine"].includes(String(command["type"])))
         throw new Error(`Only you can run ${label}.`);
       act.requests.push({ requestId: `desk-${crypto.randomUUID()}`, command: json(command) });
-      if (redirectValue) {
-        act.redirectedValues++;
-        act.valueRedirect?.();
-      }
       return true;
     };
     return track(act, (async () => action(commit, true))());
@@ -507,7 +503,7 @@ export function createWindowSession(
       errors: [],
       steps: [],
       completedSteps: 0,
-      redirectedValues: 0,
+      fieldResets: new Set(),
       readyToSettle: false,
       closed: false,
     };
@@ -531,29 +527,11 @@ export function createWindowSession(
         acting = act;
         delete act.viewportActivity;
         const previousConfirm = act.confirm;
-        const redirectedBefore = act.redirectedValues;
-        const draftResult: StepResult = {
-          ok: true,
-          values: {},
-          appeared: [],
-          steps: [{ step: 0, ref: step.ref, result: { status: "draft-requested" } }],
-        };
-        const runStep = async (): Promise<StepResult> => {
-          const controller = new AbortController();
-          const stepSignal = AbortSignal.any([signal, controller.signal]);
-          const redirected = new Promise<StepResult>((resolve) => {
-            act.valueRedirect = () => resolve(draftResult);
-          });
-          try {
-            return await untilAborted(
-              Promise.race([agent.act({ steps: [step] }, { signal: stepSignal }), redirected]),
-              signal,
-            );
-          } finally {
-            delete act.valueRedirect;
-            controller.abort();
-          }
-        };
+        const runStep = () =>
+          untilAborted(
+            withAgentFrames(() => agent.act({ steps: [step] }, { signal })),
+            signal,
+          );
         let result = await runStep();
         if (act.confirm && act.confirm !== previousConfirm) {
           acting = undefined;
@@ -563,8 +541,6 @@ export function createWindowSession(
         }
         while (act.work.size) await untilAborted(Promise.allSettled(act.work), signal);
         acting = undefined;
-        if (!result.ok && act.redirectedValues > redirectedBefore && !act.errors.length)
-          result = draftResult;
         act.steps.push(result);
         if (!result.ok || act.errors.length) break;
         act.completedSteps++;
@@ -592,6 +568,7 @@ export function createWindowSession(
       act.closed = true;
       act.confirm?.decide(false);
       active = undefined;
+      act.fieldResets.forEach((reset) => reset());
       if (!act.highlightChanged) store.set({ viewportHighlight: null });
       if (store.read().agentCue) cueTimer = setTimeout(() => store.set({ agentCue: null }), 1_500);
       if (store.read().control === "agent") store.set({ control: "idle" });
@@ -722,11 +699,13 @@ export function createWindowSession(
     disconnect,
     decide,
     runEdit,
-    runDraftValue(action: EditAction, source: ActionSource & { cancel: () => void }) {
-      source.cancel();
+    runDraftValue(action: EditAction, source: ActionSource) {
       if (source.source !== "agent")
         return Promise.reject(new Error("A draft field change needs an agent step."));
-      return runEdit(action, source, true, true);
+      return runEdit(action, source);
+    },
+    resetFieldAfterAct(reset: () => void) {
+      acting?.fieldResets.add(reset);
     },
     isTrusted,
     isAgentExecuting: () => !!acting,

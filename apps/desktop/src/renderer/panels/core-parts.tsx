@@ -22,15 +22,17 @@ import {
   type Part,
   type Vec3,
 } from "@irudd/document";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from "@ui-sdk/react/tree";
 import { useWorkshopWindow } from "../workshop-context.js";
+import { useActInput } from "../act-field.js";
 import {
   revealInspector,
   runCommand,
   type WindowCommand,
   useWorkshopCommands,
 } from "../commands.js";
-import { ActionButton, TextField } from "../ui/controls.js";
+import { ActionButton } from "../ui/controls.js";
 import { ChoiceField, NumberField, randomSeed } from "./core-fields.js";
 
 const axes = ["X", "Y", "Z"] as const;
@@ -69,10 +71,14 @@ export const partCommands: readonly SelectionCommand[] = [
     label: "Keep shape in AI edits",
     exposure: "look",
     chip: "quick",
+    shortcut: "L",
     unavailable: noSelection,
     run: ({ state, editor }) => {
-      if (state.selection)
-        editor?.protectPart(state.selection, !editor.isProtected(state.selection));
+      if (!state.selection || !editor) return;
+      const locked = editor.isProtected(state.selection);
+      if (locked && editor.session.isAgentExecuting())
+        throw new Error("Only you can release shape protection.");
+      editor.protectPart(state.selection, !locked);
     },
   }),
   chip({
@@ -88,6 +94,7 @@ export const partCommands: readonly SelectionCommand[] = [
       label: mirror ? "Mirror branch" : "Duplicate branch",
       exposure: "draft",
       chip: "menu",
+      shortcut: mirror ? "Mod+M" : "Shift+D",
       unavailable: ({ state }) => {
         const part = selection(state);
         return state.document && part && canCopy(state.document, part)
@@ -117,6 +124,7 @@ export const partCommands: readonly SelectionCommand[] = [
     label: "Remove branch",
     exposure: "draft",
     chip: "menu",
+    shortcut: "Delete",
     unavailable: ({ state }) => {
       const part = selection(state);
       return state.document &&
@@ -260,12 +268,14 @@ export function PartCommandButton({
   pressed,
   small,
   accessibleLabel,
+  protectedPart,
 }: {
   command: WindowCommand;
   label?: string | undefined;
   pressed?: boolean | undefined;
   small?: boolean | undefined;
   accessibleLabel?: string | undefined;
+  protectedPart?: boolean | undefined;
 }) {
   const context = useWorkshopWindow();
   const reason = command.unavailable?.(context);
@@ -273,7 +283,8 @@ export function PartCommandButton({
     <ActionButton
       {...(small ? { size: "hud" as const } : {})}
       {...(command.id === "part-remove" ? { tone: "danger" as const } : {})}
-      yoursOnly={command.exposure === "person"}
+      yoursOnly={command.exposure === "person" || !!protectedPart}
+      data-protection-active={protectedPart || undefined}
       aria-pressed={pressed}
       aria-label={accessibleLabel}
       disabled={!!reason}
@@ -282,6 +293,7 @@ export function PartCommandButton({
         void runCommand(command, context, context.session, { event: event.nativeEvent })
       }
     >
+      {protectedPart && <span className="core-lock-icon" aria-hidden="true" />}
       {label ?? command.label}
     </ActionButton>
   );
@@ -307,6 +319,7 @@ export function SelectionActions({
   const available = entries.filter((entry) => entry.chip && !entry.unavailable?.(context));
   const quick = available.filter(({ chip: placement }) => placement === "quick");
   const part = selection(state);
+  const locked = !!part && !!editor?.isProtected(part.id);
   useEffect(() => {
     if (outliner) return;
     function keydown(event: KeyboardEvent) {
@@ -336,34 +349,41 @@ export function SelectionActions({
             small
             accessibleLabel={entry.id === "part-nudge" ? "Open nudge controls" : undefined}
             label={entry.id === "part-protect" ? "Keep shape" : undefined}
-            pressed={entry.id === "part-protect" ? editor?.isProtected(part.id) : undefined}
+            pressed={entry.id === "part-protect" ? locked : undefined}
+            protectedPart={entry.id === "part-protect" && locked}
           />
         ))}
-      <Popover open={open} onOpenChange={onMenuOpenChange ?? setOpen}>
-        <PopoverTrigger
+      <Menu open={open} onOpenChange={onMenuOpenChange ?? setOpen}>
+        <MenuTrigger
           aria-label={outliner ? "Outliner branch actions" : "Selected part actions"}
           aria-keyshortcuts={outliner ? undefined : "Shift+F10"}
           className="core-part-menu-trigger"
         >
           ⋯
-        </PopoverTrigger>
-        <PopoverContent
-          className="shell-menu shell-control-menu"
-          onClick={(event) => {
-            if (event.target instanceof Element && event.target.closest("button"))
-              (onMenuOpenChange ?? setOpen)(false);
-          }}
-        >
-          <PopoverTitle data-workshop-sr-only>
-            {outliner ? "Outliner branch actions" : "Selected part actions"}
-          </PopoverTitle>
+        </MenuTrigger>
+        <MenuContent className="shell-menu core-part-menu" aria-label="Part actions">
           {available
-            .filter((entry) => outliner || entry.chip === "menu")
+            .filter((entry) => outliner || entry.chip === "menu" || entry.shortcut)
             .map((entry) => (
-              <PartCommandButton key={entry.id} command={entry} />
+              <MenuItem
+                key={entry.id}
+                value={entry.id}
+                aria-label={entry.label}
+                aria-keyshortcuts={entry.shortcut?.replace("Mod+", "Control+")}
+                data-shortcut={entry.shortcut?.replace("Mod+", "Ctrl+")}
+                data-danger={entry.id === "part-remove" || undefined}
+                data-agent-hidden={
+                  entry.exposure === "person" ||
+                  (entry.id === "part-protect" && locked) ||
+                  undefined
+                }
+                onSelect={(event) => void runCommand(entry, context, session, { event })}
+              >
+                {entry.id === "part-protect" && locked ? "Release shape protection" : entry.label}
+              </MenuItem>
             ))}
-        </PopoverContent>
-      </Popover>
+        </MenuContent>
+      </Menu>
     </div>
   );
 }
@@ -371,6 +391,7 @@ export function SelectionActions({
 export function Outliner() {
   const { editor, session, state } = useWorkshopWindow();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [expanded, setExpanded] = useState<string[]>([]);
   const branches = useMemo(() => {
     const children = new Map<string | null, Part[]>();
     for (const part of state.document?.parts ?? []) {
@@ -380,78 +401,99 @@ export function Outliner() {
     }
     return children;
   }, [state.document]);
-  const render = (parent: string | null) => (
-    <ul>
-      {branches.get(parent)?.map((part) => {
-        const locked = editor?.isProtected(part.id);
-        return (
-          <li key={part.id}>
-            <div
-              className="core-outliner-row"
-              data-part={part.id}
-              data-selected={state.selection === part.id}
+  const parts = state.document?.parts;
+  useEffect(() => {
+    const ancestors: string[] = [];
+    let ancestor = parts?.find(({ id }) => id === state.selection)?.parent;
+    while (ancestor) {
+      ancestors.push(ancestor);
+      const parent = ancestor;
+      ancestor = parts?.find(({ id }) => id === parent)?.parent;
+    }
+    if (ancestors.length) setExpanded((current) => [...new Set([...current, ...ancestors])]);
+  }, [parts, state.selection]);
+  function openMenu(part: Part, event: Event) {
+    if (!session.isTrusted(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    editor?.selectPart(part.id);
+    setMenuOpen(true);
+  }
+  const render = (parent: string | null, depth = 0) =>
+    branches.get(parent)?.map((part) => {
+      const locked = editor?.isProtected(part.id) ?? false;
+      const children = branches.has(part.id);
+      return (
+        <TreeItem
+          key={part.id}
+          value={part.id}
+          data-part-id={part.id}
+          aria-label={part.label}
+          onContextMenu={(event) => openMenu(part, event.nativeEvent)}
+          onKeyDown={(event) => {
+            if (event.key === "F10" && event.shiftKey) openMenu(part, event.nativeEvent);
+          }}
+        >
+          <TreeItemLabel
+            className="core-outliner-row"
+            data-part={part.id}
+            data-selected={state.selection === part.id}
+            data-indent={Math.min(depth, 3)}
+            title={part.label}
+          >
+            {children ? (
+              <TreeItemIndicator aria-label={`Expand ${part.label}`}>›</TreeItemIndicator>
+            ) : (
+              <span className="core-tree-leaf" />
+            )}
+            <span className="core-tree-name">{part.label}</span>
+            <button
+              className="core-tree-lock"
+              type="button"
+              tabIndex={-1}
+              data-agent-hidden
+              data-locked={locked}
+              aria-label={locked ? `Release protection for ${part.label}` : `Protect ${part.label}`}
+              title={locked ? "Release protection (L)" : "Keep shape in AI edits (L)"}
+              onClick={(event) => {
+                event.stopPropagation();
+                if (session.isTrusted(event.nativeEvent)) editor?.protectPart(part.id, !locked);
+              }}
             >
-              <ActionButton
-                size="hud"
-                aria-label={`Select ${part.label}`}
-                aria-pressed={state.selection === part.id}
-                onContextMenu={(event) => {
-                  if (!session.isTrusted(event.nativeEvent)) return;
-                  event.preventDefault();
-                  editor?.selectPart(part.id);
-                  setMenuOpen(true);
-                }}
-                onKeyDown={(event) => {
-                  if (
-                    event.key !== "F10" ||
-                    !event.shiftKey ||
-                    !session.isTrusted(event.nativeEvent)
-                  )
-                    return;
-                  event.preventDefault();
-                  editor?.selectPart(part.id);
-                  setMenuOpen(true);
-                }}
-                onClick={(event) => {
-                  if (session.isTrusted(event.nativeEvent)) editor?.selectPart(part.id);
-                  else if (session.isAgentExecuting())
-                    void session.runViewportAction(({ actor }) => {
-                      editor?.selectPart(part.id, actor);
-                      return `Selected ${part.label}`;
-                    });
-                }}
-              >
-                <span>{part.label}</span>
-              </ActionButton>
-              <ActionButton
-                size="hud"
-                aria-label={`Protect ${part.label}`}
-                aria-pressed={locked}
-                onClick={(event) => {
-                  if (session.isTrusted(event.nativeEvent) || session.isAgentExecuting())
-                    editor?.protectPart(part.id, !locked);
-                }}
-              >
-                <span aria-hidden="true" data-workshop-lock data-locked={locked} />
-              </ActionButton>
-            </div>
-            {branches.has(part.id) && render(part.id)}
-          </li>
-        );
-      })}
-    </ul>
-  );
+              <span className="core-lock-icon" aria-hidden="true" />
+            </button>
+          </TreeItemLabel>
+          {children && <TreeGroup>{render(part.id, depth + 1)}</TreeGroup>}
+        </TreeItem>
+      );
+    });
   return (
-    <section className="core-outliner" aria-label="Parts" id="outliner">
+    <section className="core-outliner" aria-label="Parts outliner" id="outliner">
       <header>
         <h2>Parts</h2>
         <SelectionActions outliner menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} />
       </header>
-      {render(null)}
+      <Tree
+        aria-label="Parts"
+        keepMounted
+        value={state.selection}
+        expanded={expanded}
+        onExpandedChange={setExpanded}
+        onValueChange={(part, details) => {
+          if (session.isTrusted(details.event)) editor?.selectPart(part);
+          else if (details.source === "agent" && session.isAgentExecuting())
+            void session.runViewportAction(({ actor }) => {
+              editor?.selectPart(part, actor);
+              return `Selected ${parts?.find(({ id }) => id === part)?.label ?? "no part"}`;
+            });
+          else details.cancel();
+        }}
+      >
+        {render(null)}
+      </Tree>
     </section>
   );
 }
-
 export function PartIdentity() {
   const { state } = useWorkshopWindow();
   const part = selection(state);
@@ -472,11 +514,10 @@ export function PartTransform() {
 
 function TransformFields({ part }: { part: Part }) {
   const { session } = useWorkshopWindow();
-  const { ops, report } = useCoreEdit();
-  const [size, setSize] = useState<Vec3>(part.size);
-  const [position, setPosition] = useState<Vec3>(part.position);
-  const [turn, setTurn] = useState<Vec3>([0, 0, 0]);
-  const [color, setColor] = useState(part.color);
+  const { ops } = useCoreEdit();
+  const [size, setSize, sizeDraft] = useActInput<Vec3>(session, part.size);
+  const [position, setPosition, positionDraft] = useActInput<Vec3>(session, part.position);
+  const [turn, setTurn, turnDraft] = useActInput<Vec3>(session, [0, 0, 0]);
   const apply = (event: Event) =>
     ops(event, `Transform ${part.label}`, () => {
       const rotation = quatMultiply(
@@ -486,17 +527,17 @@ function TransformFields({ part }: { part: Part }) {
         ),
         quatFromAxisAngle(units.Z, (turn[2] * Math.PI) / 180),
       );
-      return [{ op: "part.set", part: part.id, set: { size, position, rotation, color } }];
+      return [{ op: "part.set", part: part.id, set: { size, position, rotation } }];
     });
   return (
     <div className="core-fields">
       {(
         [
-          ["Position", position, setPosition, -100, 100],
-          ["Turn", turn, setTurn, -360, 360],
-          ["Size", size, setSize, 0.0005, 100],
+          ["Position", position, setPosition, -100, 100, positionDraft],
+          ["Turn", turn, setTurn, -360, 360, turnDraft],
+          ["Size", size, setSize, 0.0005, 100, sizeDraft],
         ] as const
-      ).map(([name, values, setValue, min, max]) => (
+      ).map(([name, values, setValue, min, max, draft]) => (
         <fieldset key={name} className="core-axis-fields">
           <legend>
             {name} ({name === "Turn" ? "degrees" : "m"})
@@ -505,32 +546,23 @@ function TransformFields({ part }: { part: Part }) {
             <NumberField
               key={axis}
               label={`${name} ${axis}`}
+              draft={draft}
               value={values[index] ?? min}
               min={min}
               max={max}
               step={0.0005}
-              onValueChange={(next) => {
+              onValueChange={(next, source) => {
                 if (next === null) return;
                 const updated: [number, number, number] = [...values];
                 updated[index] = next;
-                setValue(updated);
+                setValue(updated, source);
               }}
             />
           ))}
         </fieldset>
       ))}
-      <TextField
-        label="Part colour"
-        value={color}
-        maxLength={7}
-        onValueChange={(next) => setColor(next)}
-      />
       <ActionButton
         onClick={(event) => {
-          if (!/^#[0-9a-f]{6}$/i.test(color)) {
-            report(new Error("Enter a six-digit hex colour."));
-            return;
-          }
           if (session.isTrusted(event.nativeEvent) || session.isAgentExecuting())
             void apply(event.nativeEvent);
         }}
@@ -548,26 +580,38 @@ export function PartNudge() {
 }
 
 function NudgeFields({ part }: { part: Part }) {
-  const [mode, setMode] = useState<"Size (%)" | "Move (cm)" | "Turn (degrees)">("Size (%)");
-  const [axis, setAxis] = useState<(typeof axes)[number]>("X");
-  const [amount, setAmount] = useState(10);
+  const { session } = useWorkshopWindow();
+  const [mode, setMode, modeDraft] = useActInput<"Size (%)" | "Move (cm)" | "Turn (degrees)">(
+    session,
+    "Size (%)",
+  );
+  const [axis, setAxis, axisDraft] = useActInput<(typeof axes)[number]>(session, "X");
+  const [amount, setAmount, amountDraft] = useActInput(session, 10);
   const { ops } = useCoreEdit();
   return (
     <div className="core-fields">
       <ChoiceField
         label="Nudge operation"
+        draft={modeDraft}
         items={["Size (%)", "Move (cm)", "Turn (degrees)"]}
         value={mode}
         onChange={setMode}
       />
-      <ChoiceField label="Nudge axis" items={axes} value={axis} onChange={setAxis} />
+      <ChoiceField
+        label="Nudge axis"
+        draft={axisDraft}
+        items={axes}
+        value={axis}
+        onChange={setAxis}
+      />
       <NumberField
         label="Nudge amount"
+        draft={amountDraft}
         value={amount}
         min={mode === "Size (%)" ? -99.9 : -360}
         max={360}
         step={0.1}
-        onValueChange={(next) => next !== null && setAmount(next)}
+        onValueChange={(next, source) => next !== null && setAmount(next, source)}
       />
       <ActionButton
         onClick={() => {
@@ -597,6 +641,9 @@ function NudgeFields({ part }: { part: Part }) {
         Reset nudge
       </ActionButton>
       <ActionButton
+        tier={1}
+        tone="primary"
+        size="compact"
         onClick={(event) =>
           void ops(event.nativeEvent, `Nudge ${part.label}`, () => {
             const unit = units[axis];
@@ -617,13 +664,22 @@ function NudgeFields({ part }: { part: Part }) {
 }
 
 export function PartBuild() {
-  const { editor, state } = useWorkshopWindow();
+  const { editor, state, session } = useWorkshopWindow();
   const { ops } = useCoreEdit();
-  const [shape, setShape] = useState<(typeof detailShapes)[number]>("ellipsoid");
+  const [shape, setShape, draft] = useActInput<(typeof detailShapes)[number]>(session, "ellipsoid");
   return (
     <div className="core-fields">
-      <ChoiceField label="New part shape" items={detailShapes} value={shape} onChange={setShape} />
+      <ChoiceField
+        label="New part shape"
+        draft={draft}
+        items={detailShapes}
+        value={shape}
+        onChange={setShape}
+      />
       <ActionButton
+        tier={1}
+        tone="primary"
+        size="compact"
         disabled={!state.document}
         onClick={(event) => {
           let id: string;

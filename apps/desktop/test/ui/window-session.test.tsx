@@ -12,6 +12,7 @@ import {
   emptyState,
   familyFeatures,
   figureSweep,
+  isJsonObject,
   memoryEnvironment,
   reduce,
   type GeneratorDefinition,
@@ -730,22 +731,34 @@ test("an agent rename stays in the amber draft diff and never becomes editable p
   }
 });
 
-test("a hidden window returns the draft name while animation frames are suspended", async () => {
+test.each(["visible", "hidden"])("two agent steps settle promptly in a %s window", async (mode) => {
   const { session, store, start, responses, humanCommit } = await fixture();
-  const frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation(() => 1);
-  const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+  let frameId = 0;
+  const frame =
+    mode === "hidden"
+      ? vi.spyOn(globalThis, "requestAnimationFrame").mockImplementation(() => ++frameId)
+      : undefined;
+  const visibility = vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+  const pressed = vi.fn();
   try {
     render(
-      <NameEdit
-        label="Mosswing"
-        partId={undefined}
-        disabled={false}
-        pending={false}
-        session={session}
-        store={store}
-      />,
+      <>
+        <NameEdit
+          label="Mosswing"
+          partId={undefined}
+          disabled={false}
+          pending={false}
+          session={session}
+          store={store}
+        />
+        <ActionButton onClick={pressed}>Inspect next</ActionButton>
+      </>,
     );
-    const job = start([{ ref: "Character name", action: "setValue", args: ["Nightwing"] }]);
+    const started = performance.now();
+    const job = start([
+      { ref: "Character name", action: "setValue", args: ["Nightwing"] },
+      { ref: "Inspect next", action: "press" },
+    ]);
     await waitFor(
       () => {
         const response = responses.find(
@@ -756,8 +769,12 @@ test("a hidden window returns the draft name while animation frames are suspende
             "outcome" in response &&
             response.outcome.ok &&
             response.outcome.value.kind === "act",
+          JSON.stringify({ responses, frameId, pressed: pressed.mock.calls.length }),
         );
-        expect(response.outcome.value.completedSteps).toBe(1);
+        expect(response.outcome.value.completedSteps).toBe(2);
+        const { result } = response.outcome.value;
+        assert.ok(isJsonObject(result) && isJsonObject(result["values"]));
+        expect(Object.values(result["values"])).toContain("Nightwing");
         expect(response.outcome.value.requests.map(({ command }) => command)).toEqual([
           {
             type: "edit",
@@ -766,15 +783,17 @@ test("a hidden window returns the draft name while animation frames are suspende
           },
         ]);
       },
-      { timeout: 450 },
+      { timeout: 500 },
     );
+    expect(performance.now() - started).toBeLessThan(500);
+    expect(pressed).toHaveBeenCalledOnce();
     expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Character name" }).value).toBe(
       "Mosswing",
     );
     expect(humanCommit).not.toHaveBeenCalled();
   } finally {
     visibility.mockRestore();
-    frame.mockRestore();
+    frame?.mockRestore();
     session.dispose();
     cleanup();
   }
@@ -977,6 +996,34 @@ async function coreFixture(doc: CharacterDocument, viewport = viewportFixture())
     for (const entry of live) expect(entry.label, `${entry.component} ${entry.ref}`).toBeTruthy();
     return live;
   }
+  async function driveAct(steps: NonNullable<Parameters<typeof start>[0]>, requests: number) {
+    const job = start(steps);
+    let captured: readonly { command: unknown }[] = [];
+    await waitFor(
+      () => {
+        const response = responses.find(
+          (entry) => "requestId" in entry && entry.requestId === job.requestId,
+        );
+        assert.ok(
+          response &&
+            "outcome" in response &&
+            response.outcome.ok &&
+            response.outcome.value.kind === "act",
+        );
+        expect(
+          response.outcome.value.completedSteps,
+          JSON.stringify(response.outcome.value.result),
+        ).toBe(steps.length);
+        expect(response.outcome.value.requests).toHaveLength(requests);
+        captured = response.outcome.value.requests;
+        for (const request of captured) expect(decodeWith(Command, request.command).ok).toBe(true);
+      },
+      { interval: 10 },
+    );
+    await waitFor(() => expect(store.read().control).toBe("idle"), { interval: 10 });
+    expect(harness.humanCommit).not.toHaveBeenCalled();
+    return captured;
+  }
   async function drive(
     label: string,
     action: string,
@@ -987,29 +1034,7 @@ async function coreFixture(doc: CharacterDocument, viewport = viewportFixture())
     const target = live.find((entry) => entry.label === label);
     expect(target, live.map((entry) => entry.label).join(", ")).toBeDefined();
     assert.ok(target);
-    const job = start([{ ref: target.ref, action, ...(args ? { args } : {}) }]);
-    await waitFor(() => {
-      const response = responses.find(
-        (entry) => "requestId" in entry && entry.requestId === job.requestId,
-      );
-      assert.ok(
-        response &&
-          "outcome" in response &&
-          response.outcome.ok &&
-          response.outcome.value.kind === "act",
-      );
-      expect(
-        response.outcome.value.completedSteps,
-        JSON.stringify(response.outcome.value.result),
-      ).toBe(1);
-      expect(response.outcome.value.requests).toHaveLength(requests);
-      for (const request of response.outcome.value.requests) {
-        const command = decodeWith(Command, request.command);
-        expect(command.ok, JSON.stringify(command)).toBe(true);
-      }
-    });
-    await waitFor(() => expect(store.read().control).toBe("idle"));
-    expect(harness.humanCommit).not.toHaveBeenCalled();
+    return driveAct([{ ref: target.ref, action, ...(args ? { args } : {}) }], requests);
   }
   return {
     ...harness,
@@ -1017,10 +1042,11 @@ async function coreFixture(doc: CharacterDocument, viewport = viewportFixture())
     registry,
     render: (child: ReactNode) => render(<Provider>{child}</Provider>),
     drive,
+    driveAct,
   };
 }
 
-test("Start and Part controls are named and return draft requests for character edits", async () => {
+test("Start form choices and Create return draft requests", async () => {
   const doc = character("arched-glider");
   const core = await coreFixture(doc);
   try {
@@ -1044,26 +1070,34 @@ test("Start and Part controls are named and return draft requests for character 
     await core.drive("Trace from artwork", "press");
     await core.drive("Close trace workbench", "press");
     launch.unmount();
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+}, 9000);
 
+test("Part controls and the Tree route selection and edits through the session", async () => {
+  const doc = character("arched-glider");
+  const core = await coreFixture(doc);
+  try {
     const part = doc.parts.find(({ parent }) => parent !== null);
     assert.ok(part);
     const outliner = core.render(<Outliner />);
-    for (const { id, label } of doc.parts.filter(
-      ({ parent }) => parent === null || parent === part.parent,
-    )) {
-      await core.drive(`Select ${label}`, "press");
-      expect(core.store.read().selection).toBe(id);
-      await core.drive(`Protect ${label}`, "press");
-      expect(core.editor.isProtected(id)).toBe(true);
-    }
-    await core.drive(`Select ${part.label}`, "press");
+    await core.drive("Parts", "setValue", [part.id]);
+    expect(core.store.read().selection).toBe(part.id);
     await core.drive("Outliner branch actions", "press");
-    await core.drive("Keep shape in AI edits", "press");
+    await core.drive("Outliner branch actions", "press", ["Keep shape in AI edits"]);
+    expect(core.editor.isProtected(part.id)).toBe(true);
+    const row = screen.getByRole("treeitem", { name: part.label });
+    expect(row.getAttribute("aria-selected")).toBe("true");
+    expect(row.querySelector("button")?.tabIndex).toBe(-1);
     outliner.unmount();
 
     const chip = core.render(<SelectionActions />);
     await core.drive("Open nudge controls", "press");
-    await core.drive("Keep shape", "press");
+    expect(
+      screen.getByRole("button", { name: "Keep shape" }).hasAttribute("data-agent-hidden"),
+    ).toBe(true);
     for (const [label, requests] of [
       ["Add a part", 0],
       ["Mirror branch", 1],
@@ -1074,7 +1108,7 @@ test("Start and Part controls are named and return draft requests for character 
       ["Pin selection", 0],
     ] as const) {
       await core.drive("Selected part actions", "press");
-      await core.drive(label, "press", undefined, requests);
+      await core.drive("Selected part actions", "press", [label], requests);
     }
     expect(core.store.read().viewportPins[0]?.author.kind).toBe("agent");
     chip.unmount();
@@ -1100,13 +1134,12 @@ test("Start and Part controls are named and return draft requests for character 
       await core.drive(`Turn ${axis}`, "setValue", [30]);
       await core.drive(`Size ${axis}`, "setValue", [0.22]);
     }
-    await core.drive("Part colour", "setValue", ["#223344"]);
     await core.drive("Apply transform", "press", undefined, 1);
   } finally {
     core.session.dispose();
     cleanup();
   }
-}, 25_000);
+}, 14_000);
 
 test("surface materials and markings on a figure draft through the bridge", async () => {
   const core = await coreFixture(character("figure-42"));
@@ -1163,9 +1196,38 @@ test("deck and selection commands draft on a generated creature", async () => {
     await core.drive("Shuffle body", "press", undefined, 1);
     await core.drive("Generate coat", "press", undefined, 1);
     await core.drive("Selected part actions", "press");
-    await core.drive("Shuffle selected region", "press", undefined, 1);
+    await core.drive("Selected part actions", "press", ["Shuffle selected region"], 1);
     await core.drive("New character", "press");
     expect(core.store.read().stage).toBe("start");
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+});
+
+test("agent form values stay available to Apply during the act and clear before a person edit", async () => {
+  const core = await coreFixture(character("figure-42"));
+  try {
+    core.render(<SurfacePanel group="surface" />);
+    await core.drive("Surface markings", "setOpen", [true]);
+    const input = screen.getByRole<HTMLInputElement>("spinbutton", { name: "Mark spacing" });
+    const committed = input.value;
+    const requests = await core.driveAct(
+      [
+        { ref: "Mark spacing", action: "setValue", args: [0.37] },
+        { ref: "Apply markings", action: "press" },
+      ],
+      1,
+    );
+    expect(JSON.stringify(requests)).toContain('"spacing":0.37');
+    expect(input.value).toBe(committed);
+    act(() => {
+      screen
+        .getByRole("button", { name: "Apply markings" })
+        .dispatchEvent(core.personEvent("click"));
+    });
+    await waitFor(() => expect(core.humanCommit).toHaveBeenCalledOnce());
+    expect(JSON.stringify(core.humanCommit.mock.calls)).not.toContain('"spacing":0.37');
   } finally {
     core.session.dispose();
     cleanup();

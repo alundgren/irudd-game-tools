@@ -155,7 +155,15 @@ export function WorkshopViewport({
       section?.style.setProperty("--viewport-safe-top", `${area.top}px`);
       section?.style.setProperty("--viewport-safe-width", `${area.right - area.left}px`);
     });
-  }, [viewport, showing, state.stage, state.outlinerOpen, state.inspectorOpen, pending?.id]);
+  }, [
+    viewport,
+    showing,
+    state.stage,
+    state.shapeMode,
+    state.outlinerOpen,
+    state.inspectorOpen,
+    pending?.id,
+  ]);
 
   useLayoutEffect(() => {
     const layer = anchors.current;
@@ -497,7 +505,7 @@ function positionAnchors(
 
   if (chip && partId) {
     const bounds = viewport.projectPartBounds(partId);
-    if (bounds && width && height) {
+    if (bounds && width && height && width + 20 <= right - left && height + 20 <= bottom - top) {
       const center = bounds.getCenter(bounds.min.clone());
       const candidates = [
         fit(bounds.max.x + 12, center.y - height / 2, width, height),

@@ -7,6 +7,7 @@ import {
   ComboboxTrigger,
 } from "@ui-sdk/react/combobox";
 import type { ShapeMode } from "../shape-mode.js";
+import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { createElement, type ReactNode } from "react";
 import type { WindowSession } from "../window-session.js";
 import { makeFields, type FormValues } from "./core-form-model.js";
@@ -373,21 +374,30 @@ export function mountShape(
           }
         },
         name === "Tool" ? mode : name,
+        session,
       );
       next.push({ name, fields: fields.rows });
       return fields;
     };
     const sculpt = ["Cage", "Pull", "Sculpt skin", "Place branch", "Draw", "Mark"].includes(mode);
     const shape = section("Shape");
-    const editModes = ["Select", "Face", "Build", "Cloth", "Spine"] as const;
-    shape.choose(
-      "Shape mode",
-      editModes,
-      editModes.find((name) => name === mode) ?? "Select",
-      (value) => {
-        values.delete("ShapeShape mode");
-        setMode(value);
-      },
+    const editModes = ["Face", "Build", "Cloth", "Spine"] as const;
+    shape.rows.push(
+      <SegmentedControl
+        key="shape-mode"
+        aria-label="Shape mode"
+        className="core-shape-modes"
+        value={editModes.find((name) => name === mode) ?? null}
+        onValueChange={(value) => {
+          if (value) setMode(value);
+        }}
+      >
+        {editModes.map((value) => (
+          <SegmentedControlItem key={value} value={value}>
+            {value}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>,
     );
     const f = sculpt ? section("Tool") : shape;
     function hint(text: string) {

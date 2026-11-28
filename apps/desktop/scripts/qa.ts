@@ -1,3 +1,4 @@
+import { characterPicker, partItem, partItems, selectedPartItem } from "./core-controls.js";
 import { openExample, selectPart, section, press } from "./core-controls.js";
 import assert from "node:assert/strict";
 import {
@@ -167,7 +168,7 @@ async function launch(extra: string[]): Promise<Running> {
 }
 
 async function revision(page: Page): Promise<number> {
-  const text = (await page.textContent("#status-right")) ?? "";
+  const text = (await page.getByLabel("Character revision").textContent()) ?? "";
   const match = /revision (\d+)/.exec(text);
   return match ? Number(match[1]) : 0;
 }
@@ -176,7 +177,7 @@ async function waitRevision(page: Page, at: number): Promise<void> {
   await page.waitForFunction(
     (n) =>
       new RegExp(`revision ${n}\\b`).test(
-        document.querySelector("#status-right")?.textContent ?? "",
+        document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
       ),
     at,
     { timeout: 20_000 },
@@ -216,7 +217,7 @@ try {
   const info = await page.evaluate(() => {
     const canvas = document.querySelector("#viewport canvas");
     return {
-      status: document.querySelector("#status-right")?.textContent ?? "",
+      status: document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
       dpr: devicePixelRatio,
       canvas:
         canvas instanceof HTMLCanvasElement
@@ -237,19 +238,21 @@ try {
     await openExample(page, "marsh-draw-3");
     await waitRevision(page, 1);
     await page.getByRole("tab", { name: "Refine", exact: true }).click();
-    await page.waitForSelector("#outliner [data-part]");
+    await partItems(page).first().waitFor({ state: "attached" });
   });
 
   await step("select a part in the outliner", async () => {
     await selectPart(page, "p-head");
-    await page.waitForSelector('#outliner [data-selected=true][data-part="p-head"]');
+    assert.equal(await selectedPartItem(page).getAttribute("data-part-id"), "p-head");
   });
 
   await step("rename with one commit", async () => {
     await page.getByRole("textbox", { name: "Selected part name" }).fill("snout");
     await press(page, "Apply name");
     await waitRevision(page, 2);
-    await page.waitForSelector('#outliner [data-part="p-head"] >> text=snout');
+    await partItem(page, "p-head")
+      .and(page.getByRole("treeitem", { name: "snout", includeHidden: true }))
+      .waitFor({ state: "attached" });
   });
 
   await step("resize with one commit", async () => {
@@ -272,7 +275,7 @@ try {
     await waitRevision(page, 5);
   });
 
-  const documentId = await page.inputValue("#document");
+  const documentId = await characterPicker(page).inputValue();
 
   await step("pair an agent and connect it", async () => {
     await page.getByRole("button", { name: "Workshop presence and access" }).click();
@@ -335,7 +338,9 @@ try {
     assert.equal(await revision(page), at, "a preview commits nothing");
     await page.click("#banner button:has-text('Accept')");
     await waitRevision(page, at + 1);
-    await page.waitForSelector('#outliner [data-part="p-body"] >> text=torso');
+    await partItem(page, "p-body")
+      .and(page.getByRole("treeitem", { name: "torso", includeHidden: true }))
+      .waitFor({ state: "attached" });
     const author = await page.locator("#history li").first().textContent();
     assert.match(author ?? "", /qa-agent/);
   });
@@ -368,7 +373,9 @@ try {
     await page.click(`${card} button:has-text('Reject')`);
     await page.waitForSelector(card, { state: "detached" });
     assert.equal(await revision(page), before, "a discard appends no revision");
-    await page.waitForSelector('#outliner [data-part="p-head"] >> text=snout');
+    await partItem(page, "p-head")
+      .and(page.getByRole("treeitem", { name: "snout", includeHidden: true }))
+      .waitFor({ state: "attached" });
   });
 
   await step("an agent may edit directly once the person allows it", async () => {
@@ -519,7 +526,7 @@ try {
 
   await step("move a part along one gizmo axis with one commit, then undo", async () => {
     await selectPart(page, "p-body");
-    await page.waitForSelector('#outliner [data-selected=true][data-part="p-body"]');
+    assert.equal(await selectedPartItem(page).getAttribute("data-part-id"), "p-body");
     const arrow = await xArrow();
     console.log("Move axis", arrow);
     const before = await position("p-body");
@@ -786,10 +793,14 @@ try {
     app = await launch(["--open", join(repository, "examples", "fen-crown.glb")]);
     page = app.page;
     await page.getByRole("tab", { name: "Refine", exact: true }).click();
-    await page.waitForSelector("#outliner [data-part]");
+    await partItems(page).first().waitFor({ state: "attached" });
     assert.equal(await revision(page), finalRevision);
-    await page.waitForSelector('#outliner [data-part="p-head"] >> text=snout');
-    await page.waitForSelector('#outliner [data-part="p-body"] >> text=torso');
+    await partItem(page, "p-head")
+      .and(page.getByRole("treeitem", { name: "snout", includeHidden: true }))
+      .waitFor({ state: "attached" });
+    await partItem(page, "p-body")
+      .and(page.getByRole("treeitem", { name: "torso", includeHidden: true }))
+      .waitFor({ state: "attached" });
   });
   await step("a GLB opened with --open has no recipe and still plays", async () => {
     await press(page, "Character and file actions");

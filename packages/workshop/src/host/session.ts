@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { canonicalJson, decodeWith, type Actor } from "@irudd/document";
+import { canonicalJson, decodeWith, isJsonObject, type Actor } from "@irudd/document";
 import {
   SessionResponse,
   SessionUpdate,
@@ -713,6 +713,21 @@ export class LiveSession {
     label?: string,
     image?: SessionImage,
   ): ActResult {
+    const rejected = applied?.applied.find((value) => value.kind === "rejected");
+    if (rejected && status === "completed") {
+      status = "failed";
+      const message = (
+        rejected.diagnostics.map((diagnostic) => diagnostic.message).join(" ") ||
+        "The document refused the edit."
+      ).slice(0, 400);
+      reason = new SessionError("SessionEditRefused", message);
+      const result = isJsonObject(active.result) ? active.result : {};
+      active.result = {
+        ...result,
+        ok: false,
+        error: { step: Math.max(0, active.completedSteps - 1), message },
+      };
+    }
     if (this.activeAct === active) this.activeAct = undefined;
     const presenceChanged = this.touch(active.owner, "ready", active.targetPartId);
     const stamp = applied?.stamp;
@@ -732,7 +747,10 @@ export class LiveSession {
       this.record(
         active.actor,
         kind,
-        reason?.message ?? (kind === "look" && steps ? steps : (label ?? "Acted in the workshop")),
+        rejected && reason
+          ? `${label ?? "Edit"} was refused: ${reason.message}`.slice(0, 500)
+          : (reason?.message ??
+              (kind === "look" && steps ? steps : (label ?? "Acted in the workshop"))),
         active.targetPartId,
         applied?.draftId ?? null,
         kind === "look" && steps ? active.viewSteps.camera : this.view.camera,

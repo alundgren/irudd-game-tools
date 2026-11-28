@@ -1,4 +1,5 @@
 import { useCoreEdit } from "./core-edit.js";
+import { useActField } from "../act-field.js";
 import { useState } from "react";
 import { adultWardrobeParams } from "@irudd/character";
 import {
@@ -43,10 +44,13 @@ export function PostureFields() {
   const [axis, setAxis] = useState<keyof typeof postureRanges>("weight");
   const doc = state.document;
   const params = doc && adultWardrobeParams(doc);
-  if (!params) return null;
-  const { posture: current, ...rest } = params;
+  const current = params?.posture;
   const [min, max, initial] = postureRanges[axis];
-  function apply(posture: Posture | undefined, details: ActionSource & { cancel?: () => void }) {
+  const style = useActField(session, current ? (current.style ?? "Custom") : "Fitting pose");
+  const setting = useActField(session, current?.[axis] ?? initial);
+  if (!params) return null;
+  const { posture: _posture, ...rest } = params;
+  function apply(posture: Posture | undefined, details: ActionSource) {
     const action = async (commit: DocumentCommit, agent: boolean) => {
       const summary = "Adjust standing posture";
       if (
@@ -62,9 +66,7 @@ export function PostureFields() {
       )
         editor?.motion.changeClip("Rest");
     };
-    const cancel = details.cancel;
-    if (details.source === "agent" && cancel)
-      void session.runDraftValue(action, { ...details, cancel }).catch(report);
+    if (details.source === "agent") void session.runDraftValue(action, details).catch(report);
     else void session.runEdit(action, details).catch(report);
   }
   return (
@@ -76,8 +78,10 @@ export function PostureFields() {
           ...postureStyleNames,
           ...(current && !current.style ? ["Custom"] : []),
         ]}
-        value={current ? (current.style ?? "Custom") : "Fitting pose"}
+        value={style.value}
+        draft={style.drafting ? "draft" : undefined}
         onChange={(value, details) => {
+          style.preview(value, details);
           const name = postureStyleNames.find((style) => style === value);
           const preset = name && { style: name, ...postureStyles[name] };
           apply(preset && (current?.weight ?? 0) < 0 ? mirrorPosture(preset) : preset, details);
@@ -94,9 +98,10 @@ export function PostureFields() {
         min={min}
         max={max}
         step={0.01}
-        value={current?.[axis] ?? initial}
+        value={setting.value}
+        data-state={setting.drafting ? "draft" : undefined}
         onValueChange={(value, details) => {
-          if (details.source === "agent") apply({ ...current, [axis]: value }, details);
+          if (setting.preview(value, details)) apply({ ...current, [axis]: value }, details);
         }}
         onValueCommit={(value, details) => {
           if (details.source !== "agent") apply({ ...current, [axis]: value }, details);

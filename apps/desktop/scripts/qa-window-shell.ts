@@ -1,4 +1,4 @@
-import { openExample, selectPart } from "./core-controls.js";
+import { createHuman, openExample, partItems, selectPart } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -28,7 +28,7 @@ const stages = ["Start", "Draft", "Refine", "Test", "Export"];
 function countControls(page: Page) {
   return page.evaluate(() => {
     const selector =
-      "button,input,select,textarea,[role=tab],[role=button],[role=switch],[role=slider],[role=combobox],[role=menuitem],[role=checkbox],[role=radio],a[href],summary";
+      "button,input,select,textarea,[role=tab],[role=button],[role=switch],[role=slider],[role=combobox],[role=menuitem],[role=checkbox],[role=radio],[data-slot=tree-label],a[href],summary";
     const visible = [...document.querySelectorAll<HTMLElement>(selector)].filter((element) => {
       const bounds = element.getBoundingClientRect();
       if (bounds.width < 2 || bounds.height < 2) return false;
@@ -216,6 +216,17 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           assert.ok(partId);
           await selectPart(page, partId);
           await picture(running, `refine-selected-${width}`, width, height);
+          if (visible) {
+            await picture(running, `outliner-tree-${width}`, width, height);
+            await page.locator("#viewport").press("Shift+F10");
+            const menu = page.getByRole("menu", { name: "Part actions" });
+            await menu.waitFor();
+            await page.keyboard.press("ArrowDown");
+            assert.ok(await menu.getByRole("menuitem", { name: "Keep shape in AI edits" }).count());
+            await picture(running, `chip-menu-${width}`, width, height);
+            await page.keyboard.press("Escape");
+            await menu.waitFor({ state: "hidden" });
+          }
           const highlight = await page.locator("#outliner [data-selected=true]").evaluate((row) => {
             const { outlineColor, backgroundColor } = getComputedStyle(row);
             return { outlineColor, backgroundColor };
@@ -356,10 +367,14 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       const act = await agent.call("session.act", {
         stamp: session.state.stamp,
         intent: "draft",
-        steps: [{ ref: "Character name", action: "setValue", args: [title] }],
+        steps: [
+          { ref: "Character name", action: "setValue", args: [title] },
+          { ref: "Camera angles", action: "press" },
+        ],
       });
       assert.equal(act.status, "completed", JSON.stringify(act));
-      assert.equal(act.completedSteps, 1, JSON.stringify(act));
+      assert.equal(act.completedSteps, 2, JSON.stringify(act));
+      await page.keyboard.press("Escape");
       assert.equal(act.requests.length, 1, JSON.stringify(act));
       assert.ok(act.draftId, JSON.stringify(act));
       await page.locator("[data-workshop-draft-bar]").waitFor();
@@ -443,6 +458,30 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.ok(JSON.stringify(info).includes('"gpu_compositing":"enabled"'), "hardware compositing");
     assert.deepEqual(await observed(), { requests: [], violations: [] });
     assert.deepEqual(problems, []);
+    if (visible && mode === "host") {
+      await createHuman(page, 4242);
+      await page.getByRole("tab", { name: "Refine", exact: true }).first().click();
+      assert.equal(await partItems(page).count(), 52);
+      await quiet(agent);
+      const { state, snapshot } = await agent.call("session.read", {});
+      assert.ok(Array.isArray(snapshot) && snapshot.length < 100);
+      const tree = snapshot.find(
+        (entry) =>
+          isJsonObject(entry) && entry["component"] === "tree" && entry["label"] === "Parts",
+      );
+      assert.ok(isJsonObject(tree) && Array.isArray(tree["items"]) && tree["items"].length === 52);
+      const expanded = await agent.call("session.act", {
+        stamp: state.stamp,
+        intent: "look",
+        steps: [{ ref: "Parts", action: "expandAll" }],
+      });
+      assert.equal(expanded.completedSteps, 1, JSON.stringify(expanded));
+      const open = (await agent.call("session.read", {})).snapshot;
+      assert.ok(Array.isArray(open) && open.length < 100);
+      console.log(
+        `52-part human Refine snapshot ${snapshot.length} entries collapsed, ${open.length} expanded`,
+      );
+    }
     await page.getByRole("tab", { name: "Test", exact: true }).first().click();
     console.log(
       `${mode}: five stages, ready gate, local fonts and ui-sdk styles, live session, zero CSP violations or network requests. ${fonts.renderer}`,

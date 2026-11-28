@@ -1,5 +1,6 @@
+import { useActInput } from "../act-field.js";
 import { useCoreEdit } from "./core-edit.js";
-import { useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   colourRanges,
   creatureGenerator,
@@ -19,6 +20,8 @@ import {
 import { creatureFamilies, isJson } from "@irudd/document";
 import { ActionButton } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
+import { useWorkshopCommands, type WindowCommand } from "../commands.js";
+import type { DocumentCommit } from "../window-session.js";
 import { ChoiceField, NumberField, randomSeed } from "./core-fields.js";
 import { TraceTools } from "./trace-workbench.js";
 import type { StartService } from "./start.js";
@@ -26,18 +29,21 @@ import type { StartService } from "./start.js";
 const forms = [
   {
     id: "creature",
+    shortcut: "C",
     label: "Creature",
     art: "◇",
     description: "Start with a body plan, then shape its limbs and coat.",
   },
   {
     id: "human",
+    shortcut: "H",
     label: "Human",
     art: "○",
     description: "Start with an adult body, outfit and hairstyle.",
   },
   {
     id: "figure",
+    shortcut: "F",
     label: "Figure",
     art: "△",
     description: "Build a geometric figure, humanoid or hybrid.",
@@ -45,84 +51,132 @@ const forms = [
 ] as const;
 
 export function Launchpad() {
-  const { editor, state, session } = useWorkshopWindow();
+  const { editor, state, session, registry } = useWorkshopWindow();
   const { edit } = useCoreEdit();
   const [card, setCard] = useState<(typeof forms)[number]["id"]>("creature");
-  const [family, setFamily] = useState<(typeof creatureFamilies)[number] | "Any">("Any");
-  const [biome, setBiome] = useState("Any");
-  const [colour, setColour] = useState<(typeof colourRanges)[number]>("Mixed");
-  const [adultColour, setAdultColour] = useState<(typeof adultColourRanges)[number]>("Mixed");
-  const [frame, setFrame] = useState<"any" | "male" | "female" | "neutral">("any");
-  const [form, setForm] = useState<(typeof otherForms)[number]>("Figure");
-  const [archetype, setArchetype] = useState<(typeof formArchetypes)[number]>("any");
-  const [seed, setSeed] = useState<number | null>(null);
+  const [family, setFamily, familyDraft] = useActInput<(typeof creatureFamilies)[number] | "Any">(
+    session,
+    "Any",
+  );
+  const [biome, setBiome, biomeDraft] = useActInput(session, "Any");
+  const [colour, setColour, colourDraft] = useActInput<(typeof colourRanges)[number]>(
+    session,
+    "Mixed",
+  );
+  const [adultColour, setAdultColour, adultColourDraft] = useActInput<
+    (typeof adultColourRanges)[number]
+  >(session, "Mixed");
+  const [frame, setFrame, frameDraft] = useActInput<"any" | "male" | "female" | "neutral">(
+    session,
+    "any",
+  );
+  const [form, setForm, formDraft] = useActInput<(typeof otherForms)[number]>(session, "Figure");
+  const [archetype, setArchetype, archetypeDraft] = useActInput<(typeof formArchetypes)[number]>(
+    session,
+    "any",
+  );
+  const [seed, setSeed, seedDraft] = useActInput<number | null>(session, null);
   const [busy, setBusy] = useState(false);
   const selected = forms.find(({ id }) => id === card);
   const humanBody = editor?.humanBody();
+  const disabled = busy || !state.project || !editor || (card === "human" && !humanBody);
 
-  function create(event: Event) {
-    return edit(event, async (commit, agent) => {
-      if (!editor) return;
-      const key = seed ?? randomSeed();
-      const [starter, generator, version, params, label] =
-        card === "human" && humanBody
+  async function create(commit: DocumentCommit, agent: boolean) {
+    if (!editor) return;
+    const key = seed ?? randomSeed();
+    const [starter, generator, version, params, label] =
+      card === "human" && humanBody
+        ? ([
+            "human-adult",
+            humanAdultId,
+            humanAdultVersion,
+            randomDressedAdult(humanBody, key, frame, adultColour),
+            `Adult human ${key}`,
+          ] as const)
+        : card === "figure"
           ? ([
-              "human-adult",
-              humanAdultId,
-              humanAdultVersion,
-              randomDressedAdult(humanBody, key, frame, adultColour),
-              `Adult human ${key}`,
+              "workshop-form",
+              formGenerator.id,
+              formGenerator.version,
+              formParams(form, key, archetype, colour, family === "Any" ? undefined : family),
+              `${form} ${key}`,
             ] as const)
-          : card === "figure"
-            ? ([
-                "workshop-form",
-                formGenerator.id,
-                formGenerator.version,
-                formParams(form, key, archetype, colour, family === "Any" ? undefined : family),
-                `${form} ${key}`,
-              ] as const)
-            : ([
-                "creature-plan",
-                creatureGenerator.id,
-                creatureGenerator.version,
-                randomCreature(key, family, colour, biome),
-                `${family === "Any" ? "Creature" : family} ${key}`,
-              ] as const);
-      if (!isJson(params)) throw new Error("The starter parameters are invalid.");
-      if (agent) {
-        if (!state.document)
-          throw new Error("Create the first character before drafting a new form.");
-        await commit(
-          {
-            type: "edit",
-            summary: "Draft a new form",
-            ops: [
-              { op: "generation.rebuild", generator, version, params, discardEdits: true },
-              { op: "document.label", label },
-            ],
-          },
-          "Draft a new form",
-        );
-      } else {
-        setBusy(true);
-        try {
-          await editor.start.start(starter, params, label);
-        } finally {
-          setBusy(false);
-        }
+          : ([
+              "creature-plan",
+              creatureGenerator.id,
+              creatureGenerator.version,
+              randomCreature(key, family, colour, biome),
+              `${family === "Any" ? "Creature" : family} ${key}`,
+            ] as const);
+    if (!isJson(params)) throw new Error("The starter parameters are invalid.");
+    if (agent) {
+      if (!state.document)
+        throw new Error("Create the first character before drafting a new form.");
+      await commit(
+        {
+          type: "edit",
+          summary: "Draft a new form",
+          ops: [
+            { op: "generation.rebuild", generator, version, params, discardEdits: true },
+            { op: "document.label", label },
+          ],
+        },
+        "Draft a new form",
+      );
+    } else {
+      setBusy(true);
+      try {
+        await editor.start.start(starter, params, label);
+      } finally {
+        setBusy(false);
       }
-    });
+    }
   }
+  const current = useRef({ create, disabled });
+  useLayoutEffect(() => {
+    current.current = { create, disabled };
+  });
+  const shortcuts = useMemo(
+    (): WindowCommand[] => [
+      ...forms.map(({ id, shortcut, label }): WindowCommand => ({
+        id: `start-${id}`,
+        label: `Choose ${label}`,
+        shortcut,
+        shortcutStage: "start",
+        home: "Start › Launchpad",
+        tier: 2,
+        exposure: "look",
+        run: () => setCard(id),
+      })),
+      {
+        id: "start-create",
+        label: "Create selected form",
+        shortcut: "Enter",
+        shortcutStage: "start",
+        home: "Start › Launchpad",
+        tier: 1,
+        exposure: "draft",
+        unavailable: () =>
+          current.current.disabled ? "The selected form is unavailable." : undefined,
+        run: ({ commit, editor }) =>
+          current.current.create(commit, editor?.session.isAgentExecuting() ?? false),
+      },
+    ],
+    [],
+  );
+  useWorkshopCommands(registry, shortcuts);
 
   return (
     <div className="core-launch-layout">
       <div>
         <h1>Start a character</h1>
         <div className="core-launch-cards">
-          {forms.map(({ id, label, art, description }) => (
+          {forms.map(({ id, label, art, description, shortcut }) => (
             <ActionButton
               key={id}
               aria-label={`Choose ${label}`}
+              aria-keyshortcuts={shortcut}
+              title={`${label} (${shortcut})`}
               aria-pressed={id === card}
               onClick={(event) => {
                 if (session.isTrusted(event.nativeEvent) || session.isAgentExecuting()) setCard(id);
@@ -148,12 +202,14 @@ export function Launchpad() {
                   { value: "neutral", label: "Androgynous" },
                 ]}
                 value={frame}
+                draft={frameDraft}
                 onChange={setFrame}
               />
               <ChoiceField
                 label="Adult colour range"
                 items={adultColourRanges}
                 value={adultColour}
+                draft={adultColourDraft}
                 onChange={setAdultColour}
               />
             </>
@@ -165,12 +221,14 @@ export function Launchpad() {
                     label="Figure form"
                     items={otherForms}
                     value={form}
+                    draft={formDraft}
                     onChange={setForm}
                   />
                   <ChoiceField
                     label="Figure archetype"
                     items={formArchetypes}
                     value={archetype}
+                    draft={archetypeDraft}
                     onChange={setArchetype}
                   />
                 </>
@@ -180,6 +238,7 @@ export function Launchpad() {
                   label="Creature family"
                   items={["Any", ...creatureFamilies]}
                   value={family}
+                  draft={familyDraft}
                   onChange={setFamily}
                 />
               )}
@@ -188,6 +247,7 @@ export function Launchpad() {
                   label="Biome"
                   items={["Any", ...creatureBiomes]}
                   value={biome}
+                  draft={biomeDraft}
                   onChange={setBiome}
                 />
               )}
@@ -195,6 +255,7 @@ export function Launchpad() {
                 label="Colour range"
                 items={colourRanges}
                 value={colour}
+                draft={colourDraft}
                 onChange={setColour}
               />
             </>
@@ -202,25 +263,29 @@ export function Launchpad() {
           <NumberField
             label="Starting seed"
             value={seed}
+            draft={seedDraft}
             min={0}
             max={4294967295}
             step={1}
+            format={{ useGrouping: false }}
             onValueChange={setSeed}
           />
         </div>
         <ActionButton
           tier={1}
           tone="primary"
-          disabled={busy || !state.project || !editor || (card === "human" && !humanBody)}
-          onClick={(event) => void create(event.nativeEvent)}
+          disabled={disabled}
+          aria-keyshortcuts="Enter"
+          onClick={(event) => void edit(event.nativeEvent, create)}
         >
           Create {selected?.label.toLowerCase()}
         </ActionButton>
       </div>
-      <div>
+      <aside className="core-launch-shelf" aria-label="Starters and studies">
+        <h2>Starters and studies</h2>
         {editor && <StarterShelf service={editor.start} />}
         <TraceTools launch />
-      </div>
+      </aside>
     </div>
   );
 }
@@ -244,8 +309,7 @@ function StarterShelf({ service }: { service: StartService }) {
   const [studyId, setStudyId] = useState("");
   const study = studies.find(({ starter }) => starter === studyId) ?? studies[0];
   return (
-    <aside className="core-launch-shelf" aria-label="Starters and studies" data-agent-hidden>
-      <h2>Starters and studies</h2>
+    <div className="core-starter-options" data-agent-hidden>
       {choices.length > 0 && (
         <>
           <ChoiceField
@@ -255,7 +319,6 @@ function StarterShelf({ service }: { service: StartService }) {
             onChange={setExample}
           />
           <ActionButton
-            yoursOnly
             onClick={(event) => {
               if (!session.isTrusted(event.nativeEvent)) return;
               const [id, preset] = (example || choices[0]?.value || "").split("/");
@@ -275,7 +338,6 @@ function StarterShelf({ service }: { service: StartService }) {
             onChange={setStudyId}
           />
           <ActionButton
-            yoursOnly
             onClick={(event) => {
               if (session.isTrusted(event.nativeEvent)) void service.start(study.starter);
             }}
@@ -294,6 +356,6 @@ function StarterShelf({ service }: { service: StartService }) {
           )}
         </>
       )}
-    </aside>
+    </div>
   );
 }

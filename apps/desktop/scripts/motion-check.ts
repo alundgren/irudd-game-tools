@@ -66,7 +66,7 @@ export async function verifyMotion(
       (n) =>
         !!document.querySelector("#banner.error:not([hidden])") ||
         (new RegExp("revision " + n + "\\b").test(
-          document.querySelector("#status-right")?.textContent ?? "",
+          document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
         ) &&
           !document.querySelector("#viewport")?.hasAttribute("inert")),
       ++revision,
@@ -84,8 +84,11 @@ export async function verifyMotion(
     else await openExample(page, match);
     await page.waitForFunction(
       (old) =>
-        document.querySelector<HTMLSelectElement>("#document")?.value !== old &&
-        /revision 1\b/.test(document.querySelector("#status-right")?.textContent ?? ""),
+        document.querySelector<HTMLSelectElement>('select[aria-label="Character"]')?.value !==
+          old &&
+        /revision 1\b/.test(
+          document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
+        ),
       id,
       { timeout: 90000 },
     );
@@ -213,9 +216,9 @@ export async function verifyMotion(
   await page.selectOption("#document", originalDocument);
   await page.waitForFunction(
     ({ id, revision }) =>
-      document.querySelector<HTMLSelectElement>("#document")?.value === id &&
+      document.querySelector<HTMLSelectElement>('select[aria-label="Character"]')?.value === id &&
       new RegExp(`revision ${revision}\\b`).test(
-        document.querySelector("#status-right")?.textContent ?? "",
+        document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
       ) &&
       !document.querySelector("#viewport")?.hasAttribute("inert"),
     { id: originalDocument, revision: originalRevision },

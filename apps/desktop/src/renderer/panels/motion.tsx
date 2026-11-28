@@ -1,12 +1,14 @@
 import { useCoreEdit } from "./core-edit.js";
+import { useActField, useActInput } from "../act-field.js";
 import { useState, useSyncExternalStore } from "react";
 import { bendElbow, poseClipName, recutSleeves, type ElbowDirection } from "@irudd/character";
 import { humanAdultId } from "@irudd/character/human";
 import { motionHold, motionPoses } from "@irudd/document";
 import { runCommand } from "../commands.js";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { ActionButton, SwitchField, TextField, ValueSlider } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ChoiceField, NumberField } from "./core-fields.js";
+import { ChoiceField, ColorField, NumberField } from "./core-fields.js";
 
 const poseTools = [
   { value: "rotate", label: "Rotate" },
@@ -36,6 +38,8 @@ export function MotionTransport() {
   const context = useMotion();
   const { registry, session, playback, motion } = context;
   const command = registry.read().find(({ id }) => id === "play");
+  const player = registry.read().find(({ id }) => id === "tab-library");
+  const preview = playback?.preview;
   return (
     <div className="shell-moves core-transport" aria-label="Transport">
       <ActionButton
@@ -54,9 +58,41 @@ export function MotionTransport() {
         min={0}
         max={1}
         step={0.001}
+        format={(fraction) => `${(fraction * (preview?.duration ?? 0)).toFixed(2)} s`}
         disabled={!playback?.moving}
         onValueChange={(value) => motion?.seek(value)}
       />
+      <Popover>
+        <PopoverTrigger className="shell-menu-trigger" aria-label="Playback settings">
+          Playback
+        </PopoverTrigger>
+        <PopoverContent className="shell-menu core-playback-options">
+          <PopoverTitle>Playback settings</PopoverTitle>
+          <SwitchField
+            label="Loop"
+            aria-label="Loop"
+            checked={preview?.loop ?? true}
+            onCheckedChange={(next) => motion?.setLoop(next)}
+          />
+          <ChoiceField
+            label="Playback speed"
+            items={["0.25", "0.5", "1", "1.5", "2"].map((value) => ({ value, label: `${value}×` }))}
+            value={String(preview?.speed ?? 1)}
+            onChange={(speed) => motion?.setSpeed(Number(speed))}
+          />
+          {player && (
+            <ActionButton
+              size="hud"
+              data-agent-hidden={player.legacy || undefined}
+              onClick={(event) =>
+                void runCommand(player, context, session, { event: event.nativeEvent })
+              }
+            >
+              Player
+            </ActionButton>
+          )}
+        </PopoverContent>
+      </Popover>
     </div>
   );
 }
@@ -261,9 +297,9 @@ export function PoseJoints() {
 }
 
 export function SavePose() {
-  const { playback, motion } = useMotion();
+  const { playback, motion, session } = useMotion();
   const { ops } = useCoreEdit();
-  const [name, setName] = useState("");
+  const [name, setName, draft] = useActInput(session, "");
   if (!playback?.preview) return null;
   const { preview, saved, clip } = playback;
   const pose = saved.find(({ name }) => poseClipName(name) === clip);
@@ -272,7 +308,13 @@ export function SavePose() {
   const title = name || pose?.name || `Pose ${number}`;
   return (
     <div className="core-fields">
-      <TextField label="Pose name" maxLength={60} value={title} onValueChange={setName} />
+      <TextField
+        label="Pose name"
+        maxLength={60}
+        value={title}
+        data-state={draft}
+        onValueChange={setName}
+      />
       <ActionButton
         onClick={(event) =>
           void ops(
@@ -312,10 +354,11 @@ export function PoseArms() {
   const { editor, state, session } = useWorkshopWindow();
   const { ops, report } = useCoreEdit();
   const [armId, selectArm] = useState("");
-  const [color, setColor] = useState("");
+  const [color, setColor, draft] = useActInput(session, "");
   const arms = editor?.viewport.arms() ?? [];
   const arm = arms.find(({ upper }) => upper.part.id === armId) ?? arms[0];
   const doc = state.document;
+  const hold = useActField(session, arm?.upper.part.hold ?? false);
   if (!arm || !doc) return null;
   const part = arm.upper.part;
   function carry(checked: boolean) {
@@ -352,9 +395,10 @@ export function PoseArms() {
       <SwitchField
         label="Hold carry pose"
         aria-label="Hold carry pose"
-        checked={part.hold}
+        checked={hold.value}
+        data-state={hold.drafting ? "draft" : undefined}
         onCheckedChange={(value, details) => {
-          if (details.source === "agent")
+          if (hold.preview(value, details))
             void session
               .runDraftValue(
                 (commit) => commit({ type: "edit", ops: carry(value) }, "Set arm carry pose"),
@@ -364,11 +408,11 @@ export function PoseArms() {
           else if (details.event) void ops(details.event, "Set arm carry pose", () => carry(value));
         }}
       />
-      <TextField
+      <ColorField
         label="Sleeve colour"
-        maxLength={7}
+        draft={draft}
         value={color || part.color}
-        onValueChange={setColor}
+        onChange={setColor}
       />
       <ActionButton
         disabled={!arm.upper.part.sweep || !arm.lower.part.sweep}

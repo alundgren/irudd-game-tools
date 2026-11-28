@@ -226,6 +226,7 @@ export function mountEditor(
     }
     say(`${what} · revision ${result.receipt.revision}`);
     await loadDocument(command["type"] === "edit");
+    if (what === "Shuffle whole creature") viewport.reframeUnmoved();
     return true;
   }
 
@@ -1074,6 +1075,7 @@ export function mountEditor(
     variationDirection: () => variation.current()?.direction,
     isProtected: (part: string) => variation.current()?.protected.has(part) ?? false,
     protectPart(part: string, locked: boolean) {
+      if (!locked && session.isAgentExecuting()) return;
       const protectedParts = variation.current()?.protected;
       if (!protectedParts || protectedParts.has(part) === locked) return;
       if (locked && protectedParts.size >= 32) {
@@ -1084,7 +1086,8 @@ export function mountEditor(
       else protectedParts.delete(part);
       variation.render();
       proposals.render();
-      say(locked ? `Protecting ${part} during AI edits` : `Released protection for ${part}`);
+      const label = doc?.parts.find(({ id }) => id === part)?.label ?? "this part";
+      say(locked ? `Protecting ${label} during AI edits` : `Released protection for ${label}`);
     },
     selectPart,
     closePreview: () => {

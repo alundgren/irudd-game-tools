@@ -1,3 +1,4 @@
+import { partItem, selectedPartItem } from "./core-controls.js";
 import {
   camera,
   choose,
@@ -51,7 +52,7 @@ export async function verifySurface(
     await page.waitForFunction(
       (r) =>
         new RegExp("revision " + r + "\\b").test(
-          document.querySelector("#status-right")?.textContent ?? "",
+          document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
         ),
       ++revision,
       { timeout: 45000 },
@@ -89,12 +90,18 @@ export async function verifySurface(
     return selected();
   }
   async function selected() {
-    const id = await page.locator("#outliner [data-selected=true]").getAttribute("data-part");
+    const id = await selectedPartItem(page).getAttribute("data-part-id");
     assert.ok(id);
     return id;
   }
   const select = (id: string) => selectPart(page, id);
-  const tint = (name: string, value: string) => get(name).fill(value);
+  async function tint(name: string, value: string) {
+    await page.getByRole("button", { name: `Choose ${name.toLowerCase()}`, exact: true }).click();
+    const hex = page.getByRole("textbox", { name: `${name} hex`, exact: true });
+    await hex.fill(value);
+    await hex.press("Enter");
+    await hex.press("Escape");
+  }
   await tab(page, "Refine");
   const humanHead = page.getByRole("button", { name: /^Select head/ }).first();
   if (await humanHead.count()) {
@@ -115,7 +122,9 @@ export async function verifySurface(
       document
         .querySelector<HTMLSelectElement>("#document")
         ?.value.startsWith("doc-frame-creature-") &&
-      /revision 1\b/.test(document.querySelector("#status-right")?.textContent ?? ""),
+      /revision 1\b/.test(
+        document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
+      ),
   );
   revision = 1;
   await tab(page, "Refine");
@@ -149,10 +158,7 @@ export async function verifySurface(
   const accessory = await add("ellipsoid");
   await select(head);
   await expand("Rigid accessories");
-  const accessoryLabel = await page
-    .locator(`#outliner [data-part="${accessory}"] button`)
-    .first()
-    .textContent();
+  const accessoryLabel = await partItem(page, accessory).getAttribute("aria-label");
   assert.ok(accessoryLabel);
   const attachment = page.getByRole("switch", { name: "Attach " + accessoryLabel, exact: true });
   if ((await attachment.getAttribute("aria-checked")) !== "true") await attachment.click();

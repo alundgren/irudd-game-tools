@@ -29,6 +29,7 @@ export type WindowCommand = {
   featureHome?: boolean;
   group?: "selection" | "files";
   shortcut?: string;
+  shortcutStage?: Stage;
   viewportShortcut?: boolean;
   unavailable?: (context: CommandContext) => string | undefined;
   run: (context: CommandContext & { commit: DocumentCommit }) => void | Promise<unknown>;

@@ -1,5 +1,6 @@
 import { useReducer, useRef, useState } from "react";
 import { useCoreEdit } from "./core-edit.js";
+import { useWorkshopWindow } from "../workshop-context.js";
 import { makeFields, type Edit, type Fields, type FormValues } from "./core-form-model.js";
 
 export function useCoreForm(select: (part: string | null) => void, scope: string) {
@@ -10,6 +11,7 @@ export function useCoreForm(select: (part: string | null) => void, scope: string
   if (memory.scope !== scope) setMemory({ scope, values: new Map() });
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const { ops, report } = useCoreEdit();
+  const { session } = useWorkshopWindow();
   const currentEvent = useRef<Event | undefined>(undefined);
   const sections: { title: string; fields: Fields }[] = [];
   function section(title: string) {
@@ -27,6 +29,7 @@ export function useCoreForm(select: (part: string | null) => void, scope: string
         }
       },
       title,
+      session,
     );
     sections.push({ title, fields });
     return fields;

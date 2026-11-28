@@ -5,7 +5,7 @@ export function observeViewportArea(host: HTMLElement, update: (area: ViewportAr
   if (!viewport) return;
   const workspace = viewport.parentElement;
   const group = [
-    viewport.querySelector(".shell-hud"),
+    viewport.querySelector(".shell-view-controls"),
     viewport.querySelector(".shell-outliner"),
     viewport.querySelector(".shell-deck"),
     workspace?.querySelector(".shell-inspector"),

@@ -82,7 +82,7 @@ On the RTX 5070 Ti, resizing a 2432×1070 compositor frame to 1568×690 and enco
 
 The minimized check verifies Electron's native window state. On an isolated Windows desktop, Chromium can omit the page visibility change. In that case the QA harness supplies the hidden flag to exercise the synchronous frame path and reports that it did so.
 
-Run the same shell gate with `--hidden` after changes to the session field bridge. The name field deliberately cancels the ui-sdk value update to keep draft text out of the person's field. The bridge could then wait for the UI value to settle on animation frames that Electron did not deliver while hidden. The workshop now completes the step as soon as it captures the document request and cancels the outstanding ui-sdk step. The window-session test suspends animation frames and checks the request, the unchanged field and the absence of a person commit.
+Run the same shell gate with `--hidden` after changes to the session field bridge. Agent-entered values stay in a draft overlay while ui-sdk settles the field. The session restores the person values at the end of the act and preserves the SDK values and appeared controls in the result. Electron can pause animation frames while leaving document.hidden false. Each SDK act uses a 40 ms timer fallback for missing animation callbacks, then restores the normal scheduler. The two-step regression tests run with real animation frames and with animation frames suspended. Both check the following button press and enforce a sub-second result.
 
 ## Selection commands
 

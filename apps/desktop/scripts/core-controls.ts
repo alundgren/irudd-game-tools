@@ -39,11 +39,35 @@ export async function createCreature(page: Page, seed: number) {
 }
 
 export async function selectPart(page: Page, id: string) {
-  await page
-    .locator(`#outliner [data-part="${id}"]`)
-    .getByRole("button", { name: /^Select / })
-    .click();
+  const item = partItem(page, id);
+  const ancestors = await item.evaluate((row) => {
+    const ids: string[] = [];
+    for (
+      let parent = row.parentElement?.closest<HTMLElement>("[role=treeitem]");
+      parent;
+      parent = parent.parentElement?.closest<HTMLElement>("[role=treeitem]")
+    ) {
+      const id = parent.dataset["partId"];
+      if (id) ids.unshift(id);
+    }
+    return ids;
+  });
+  for (const id of ancestors) {
+    const branch = partItem(page, id);
+    if ((await branch.getAttribute("aria-expanded")) === "false") await branch.press("ArrowRight");
+  }
+  await item.locator(":scope > [data-slot=tree-label] > .core-tree-name").click();
 }
+
+export const partsTree = (page: Page) => page.getByRole("tree", { name: "Parts", exact: true });
+export const partItems = (page: Page) =>
+  partsTree(page).getByRole("treeitem", { includeHidden: true });
+export const selectedPartItem = (page: Page) =>
+  partsTree(page).getByRole("treeitem", { selected: true });
+export const partItem = (page: Page, id: string) =>
+  partItems(page).and(page.locator(`[data-part-id=${JSON.stringify(id)}]`));
+export const characterPicker = (page: Page) =>
+  page.getByRole("combobox", { name: "Character", exact: true });
 
 export async function setShading(page: Page, name: string) {
   await press(page, "Shading");
