@@ -207,7 +207,6 @@ async function run(): Promise<void> {
       player.setTime(0.43);
       select("surface", "clay");
       player.setGaze(0.4, -0.2);
-      await new Promise(requestAnimationFrame);
       const before = liveSnapshot(player.stage);
       const watch = spy(player.stage);
       try {
