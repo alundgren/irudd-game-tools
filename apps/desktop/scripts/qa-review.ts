@@ -1,5 +1,5 @@
 import { observeEditorErrors } from "./editor-session.js";
-import { currentCharacter, openExample, section } from "./core-controls.js";
+import { choose, currentCharacter, openExample, section } from "./core-controls.js";
 import assert from "node:assert/strict";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -896,8 +896,7 @@ try {
       assert.ok(looks.length >= 2, `field-wardrobe has saved outfits (${looks.join(", ")})`);
       await page.keyboard.press("Alt+5");
       await section(page, "Game export");
-      const preset = page.locator('[aria-label="Export preset"]');
-      await preset.getByText("Game", { exact: true }).click();
+      await choose(page, "Export preset", "Game");
       await page.getByRole("switch", { name: "All saved outfits as scenes" }).click();
       await page.getByRole("button", { name: "Export GLB", exact: true }).click();
       await page.waitForSelector("#status:has-text('with outfits')", {
