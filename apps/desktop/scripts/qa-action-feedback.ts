@@ -74,7 +74,8 @@ function measure(button: Locator) {
       for (const task of observer.takeRecords()) tasks.push(task.duration);
       observer.disconnect();
       return {
-        elapsedMs: (completedAt ?? performance.now()) - (clickedAt ?? 0),
+        elapsedMs:
+          clickedAt === undefined || completedAt === undefined ? null : completedAt - clickedAt,
         showedProgress,
         pendingWidth,
         longestGapMs: Math.round(Math.max(0, ...gaps)),
@@ -156,6 +157,7 @@ try {
     results.push(result);
     console.log(JSON.stringify(result));
     if (!baseline) {
+      assert.ok(result.elapsedMs !== null, name + " should finish on the same button.");
       if (
         result.elapsedMs >= revealProgressAfter + 50 ||
         result.showedProgress ||

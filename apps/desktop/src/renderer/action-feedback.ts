@@ -37,6 +37,26 @@ export function actionObserver(event?: Event | null) {
 
 export const revealProgressAfter = 1000;
 
+export function scheduleProgress(reveal: () => void, delayMs = revealProgressAfter) {
+  const deadline = performance.now() + delayMs;
+  let frame = 0;
+  function cancel() {
+    clearTimeout(timer);
+    cancelAnimationFrame(frame);
+  }
+  function show() {
+    cancel();
+    reveal();
+  }
+  function checkFrame(now: number) {
+    if (now >= deadline) show();
+    else frame = requestAnimationFrame(checkFrame);
+  }
+  const timer = setTimeout(show, delayMs);
+  frame = requestAnimationFrame(checkFrame);
+  return cancel;
+}
+
 export function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
@@ -77,7 +97,7 @@ export function runOperation<T>(
     progress = { ...progress, shownAt: performance.now() };
     publish(progress, true);
   }
-  const timer = setTimeout(reveal, revealProgressAfter);
+  const cancelReveal = scheduleProgress(reveal);
   const operation: Operation = {
     step: (label) => update({ ...progress, label, startedAt: performance.now() }),
     async paint(label) {
@@ -116,7 +136,7 @@ export function runOperation<T>(
       if (controller.signal.aborted && isAbortError(error)) return false;
       throw error;
     } finally {
-      clearTimeout(timer);
+      cancelReveal();
       if (visible) publish(progress, false);
     }
   })();

@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { revealProgressAfter, withControlAction } from "../action-feedback.js";
+import { scheduleProgress, withControlAction } from "../action-feedback.js";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
@@ -115,13 +115,13 @@ export function ActionButton({
   const reservesBusy = Boolean(onClick || workingLabel);
   const unavailable = useDisabledReason(disabled, { reason, reasonTarget });
   const [indicator, setIndicator] = useState(false);
-  const delay = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const delay = useRef<(() => void) | undefined>(undefined);
   const [result, setResult] = useState<{ done: true } | { error: string }>();
   const reset = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const errorId = useId();
   useEffect(
     () => () => {
-      clearTimeout(delay.current);
+      delay.current?.();
       clearTimeout(reset.current);
     },
     [],
@@ -129,14 +129,16 @@ export function ActionButton({
 
   async function showWhile(work: Promise<unknown>) {
     let shownAt: number | undefined;
-    delay.current = setTimeout(() => {
+    const cancelDelay = scheduleProgress(() => {
       shownAt = performance.now();
       setIndicator(true);
-    }, revealProgressAfter);
+    });
+    delay.current = cancelDelay;
     try {
       return await work;
     } finally {
-      clearTimeout(delay.current);
+      cancelDelay();
+      if (delay.current === cancelDelay) delay.current = undefined;
       if (shownAt !== undefined) {
         const remaining = minimumBusyTime - (performance.now() - shownAt);
         if (remaining > 0) await new Promise((done) => setTimeout(done, remaining));
