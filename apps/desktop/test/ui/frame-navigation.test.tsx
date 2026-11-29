@@ -302,6 +302,7 @@ test("opening a project from Everything leaves only the save prompt open", async
     showLeavePrompt("leave");
     return answer.promise;
   });
+  const command: WindowCommand = { ...project, run };
   function Workshop() {
     const [open, setOpen] = useState(true);
     return (
@@ -311,7 +312,7 @@ test("opening a project from Everything leaves only the save prompt open", async
           open={open}
           onClose={() => setOpen(false)}
           context={{ state: store.read(), store, editor: null }}
-          commands={[{ ...project, run }]}
+          commands={[command]}
           session={session}
         />
       </>
