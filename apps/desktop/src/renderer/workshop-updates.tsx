@@ -10,7 +10,7 @@ export type WorkshopUpdate = ReturnType<typeof useWorkshopUpdates>;
 export function useWorkshopUpdates(api: Pick<DesktopApi, "onUpdate" | "update">) {
   const [status, setStatus] = useState<UpdateStatus>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ action: UpdateAction; message: string }>();
   const notifications = useRef(0);
   const acting = useRef(false);
   useEffect(() => {
@@ -20,7 +20,7 @@ export function useWorkshopUpdates(api: Pick<DesktopApi, "onUpdate" | "update">)
       notified = true;
       notifications.current++;
       setStatus(next);
-      setError("");
+      setError(undefined);
     });
     void api
       .update("status")
@@ -28,7 +28,7 @@ export function useWorkshopUpdates(api: Pick<DesktopApi, "onUpdate" | "update">)
         if (active && !notified) setStatus(next);
       })
       .catch((error: unknown) => {
-        if (active && !notified) setError(failure(error));
+        if (active && !notified) setError({ action: "status", message: failure(error) });
       });
     return () => {
       active = false;
@@ -46,13 +46,13 @@ export function useWorkshopUpdates(api: Pick<DesktopApi, "onUpdate" | "update">)
     const before = notifications.current;
     acting.current = true;
     setBusy(true);
-    setError("");
+    setError(undefined);
     void api
       .update(action)
       .then((next) => {
         if (notifications.current === before) setStatus(next);
       })
-      .catch((error: unknown) => setError(failure(error)))
+      .catch((error: unknown) => setError({ action, message: failure(error) }))
       .finally(() => {
         acting.current = false;
         setBusy(false);
@@ -60,7 +60,10 @@ export function useWorkshopUpdates(api: Pick<DesktopApi, "onUpdate" | "update">)
   }
   const attention =
     error || status?.phase === "error" ? "error" : status?.phase === "ready" ? "ready" : undefined;
-  return { status, busy, error, attention, act };
+  const failedRollback = error
+    ? error.action === "rollback"
+    : status?.phase === "error" && status.failedAction === "rollback";
+  return { status, busy, error: error?.message, attention, failedRollback, act };
 }
 
 type UpdateProps = { update: WorkshopUpdate; session: Pick<WindowSession, "isTrusted"> };
@@ -76,7 +79,10 @@ export function WorkshopUpdates({ update, session }: UpdateProps) {
       ? { action: "restart", label: "Restart to update" }
       : {
           action: "check",
-          label: update.attention === "error" ? "Retry update" : "Check for updates",
+          label:
+            update.attention === "error" && !update.failedRollback
+              ? "Retry update"
+              : "Check for updates",
         };
   return (
     <section id="update" data-agent-hidden data-phase={status?.phase}>
@@ -130,10 +136,15 @@ export function WorkshopUpdates({ update, session }: UpdateProps) {
 }
 
 export function WorkshopUpdateMessage({ update, session }: UpdateProps) {
-  const { attention, status, error, busy, act } = update;
+  const { attention, status, error, busy, failedRollback, act } = update;
   if (!attention) return null;
   const ready = attention === "ready";
-  const title = ready ? "Version ready" : "Update failed";
+  const title = ready
+    ? "Version ready"
+    : failedRollback
+      ? "Version switch failed"
+      : "Update failed";
+  const action = ready ? "restart" : failedRollback ? "rollback" : "check";
   return (
     <section className="shell-update-message" aria-label={title} data-agent-hidden>
       <MessageBar
@@ -147,10 +158,10 @@ export function WorkshopUpdateMessage({ update, session }: UpdateProps) {
             reason={updateBusyReason}
             title={busy ? updateBusyReason : undefined}
             onClick={(event) => {
-              if (session.isTrusted(event.nativeEvent)) act(ready ? "restart" : "check");
+              if (session.isTrusted(event.nativeEvent)) act(action);
             }}
           >
-            {ready ? "Restart" : "Retry"}
+            {ready ? "Restart" : failedRollback ? "Retry previous version" : "Retry"}
           </ActionButton>
         }
       />

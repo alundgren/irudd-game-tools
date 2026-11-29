@@ -29,12 +29,12 @@ When an update needs attention, a small dot on the trigger points to it: accent 
 The context bar is 30 px tall and sits under the header row on the canvas surface. All of its controls are toolbar controls on rung 4, so they stay quieter than the stage rail.
 
 - At the start, **Subject** shows what edits apply to as a static tag, such as **body · Part** or **Whole character**. With nothing to edit, it shows the stage's purpose.
-- At the end, **Display** holds Shading (Colour, Clay and Silhouette), Handles in Draft and Refine (H), and Joints in Test (J). V cycles shading and holding Shift+V shows the silhouette.
+- At the end, **Display** holds Shading (Colour, Clay and Silhouette) and Joints in Test (J). In Draft and Refine, a generated creature also has a Handles toggle (H). Choose Select to use it. V cycles shading and holding Shift+V shows the silhouette.
 
 The [tool rail](tool-rail.md) holds the active tool.
 
 ## Update message
 
-When an update is ready, a neutral message bar appears under the context bar. It has the update icon, the title **Version ready**, a short description and a secondary **Restart** button. It stays through stage changes until the person restarts or cancels the update from the brand menu. An update that fails shows the same bar in the error tone with a "×" icon, the reason and **Retry**.
+When an update is ready, a neutral message bar appears under the context bar. It has the update icon, the title **Version ready**, a short description and a secondary **Restart** button. It stays through stage changes until the person restarts or cancels the update from the brand menu. An update that fails shows the same bar in the error tone with a "×" icon, the reason and **Retry**. A failed switch to the previous version offers **Retry previous version**.
 
 Update and info bars share the neutral tone and differ by icon and action. A toast never carries the update, because people miss messages that disappear on their own.

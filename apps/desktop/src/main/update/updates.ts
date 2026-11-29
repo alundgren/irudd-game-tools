@@ -230,7 +230,8 @@ export class Updater {
     } catch (error) {
       this.change({
         phase: "error",
-        message: "Could not return to the earlier version.",
+        message: "Workshop could not switch to the previous version.",
+        failedAction: "rollback",
         output: error instanceof Error ? error.message : String(error),
       });
       return;

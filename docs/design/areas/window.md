@@ -59,7 +59,7 @@ A control's tier follows the decision it represents. Removing a saved outfit or 
 | Always visible | With its trigger | On request |
 | --- | --- | --- |
 | Header row and context bar | Selection chip, with any selection | Everything (Ctrl+K) |
-| Tool rail, outside Start | Body-plan handles, in Draft on hover or in Draft and Refine with Handles (H) | Outliner, outside Refine (O) |
+| Tool rail, outside Start | Body-plan handles for generated creatures with Select active. Hover in Draft, use Handles in Draft and Refine, or press H with viewport focus in any editing stage. | Outliner, outside Refine (O) |
 | View controls | Joints and the joint menu, in Test with Joints (J) | Chat drawer (/) |
 | Action deck or transport bar | Draft bar and draft ghost, while a draft is pending | Workbench dialogs |
 | Inspector header and tabs | Tool section, while a sculpt tool is active | Revision history, from the brand menu or a timeline mark |

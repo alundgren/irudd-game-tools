@@ -21,7 +21,7 @@ test("history commands explain why they are unavailable on a character without e
   session.dispose();
 });
 
-test("the persistent update actions request restart, cancel and retry", async () => {
+test("the persistent update actions request restart, cancel and the matching retry", async () => {
   const session = { isTrusted: () => true };
   const idle = { phase: "idle", message: "No update is pending." } as const;
   const ready = {
@@ -70,4 +70,25 @@ test("the persistent update actions request restart, cancel and retry", async ()
   fireEvent.click(within(error).getByRole("button", { name: "Retry" }));
   expect(update).toHaveBeenLastCalledWith("check");
   await waitFor(() => expect(error.isConnected).toBe(false));
+
+  act(() =>
+    notify({
+      phase: "error",
+      failedAction: "rollback",
+      message: "Workshop could not switch to the previous version.",
+      previous: "d4c3b2a1",
+    }),
+  );
+  const rollback = screen.getByRole("region", { name: "Version switch failed" });
+  expect(within(rollback).getByRole("alert").textContent).toContain(
+    "Workshop could not switch to the previous version.",
+  );
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  try {
+    fireEvent.click(within(rollback).getByRole("button", { name: "Retry previous version" }));
+    expect(update).toHaveBeenLastCalledWith("rollback");
+    await waitFor(() => expect(rollback.isConnected).toBe(false));
+  } finally {
+    confirm.mockRestore();
+  }
 });

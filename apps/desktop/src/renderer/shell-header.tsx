@@ -1,5 +1,6 @@
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
 import { gpuInfo } from "@irudd/player";
+import { generatedCreature } from "@irudd/character/creature";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { createSegmentedControlController } from "@ui-sdk/react/segmented-control";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
@@ -267,6 +268,8 @@ export function StageContext({
             }}
           />
           {(stage === "draft" || stage === "refine") &&
+            state.document &&
+            generatedCreature(state.document) &&
             commandButton(
               "body-handles",
               <>
