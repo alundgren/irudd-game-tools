@@ -8,14 +8,15 @@ Run these commands from the repository root.
 vp run @irudd/desktop#style-lab
 vp run @irudd/desktop#style-lab:contrast
 vp run @irudd/desktop#style-lab:shots
-vp run @irudd/desktop#style-lab:shots --variant bold-stages
-vp run @irudd/desktop#style-lab:shots --variant painted-top
-vp run @irudd/desktop#style-lab:shots --variant 'bold-stages,painted-top'
+vp run @irudd/desktop#style-lab:shots --scale 2
+vp run @irudd/desktop#style-lab:shots --scale 2 --variant painted-1
+vp run @irudd/desktop#style-lab:shots --scale 2 --variant painted-2
+vp run @irudd/desktop#style-lab:shots --scale 2 --variant painted-3
 ```
 
-Open the Vite URL printed by the first command and choose a screen from A through H. The lab uses the [Inkwell palette](palettes/inkwell.css), [Dusk Foundry style](styles/dusk-foundry.css) and [Workshop type](type/workshop.css). The URL hash stores the screen and any optional variants. For example, `#screen=B&variant=bold-stages,painted-top` opens the header with both overlays. `Ctrl+K` opens Everything.
+Open the Vite URL printed by the first command and choose a screen from A through H. The lab uses the [Inkwell palette](palettes/inkwell.css), [Dusk Foundry style](styles/dusk-foundry.css) and [Workshop type](type/workshop.css). The URL hash stores the screen and any optional variants. Use `#screen=B&variant=painted-2` to open the header at painted level 2. `Ctrl+K` opens Everything.
 
-The capture command builds the same Vite entry, checks palette contrast and captures with the desktop QA Electron pipeline. The hidden window uses fixed 1120 × 720 content bounds and device scale 1. Captures wait for sources, fonts and the compositor and disable animation in the fixture. The command prints the GPU status and writes `A.png` through `H.png` under `apps/desktop/dist/style-lab/<variants>/`. The folder is `baseline` when no variant is selected and uses the comma-separated IDs in registry order otherwise.
+The capture command builds the same Vite entry, checks palette contrast and captures with the desktop QA Electron pipeline. The hidden window uses fixed 1120 × 720 logical content bounds. The device scale takes a positive integer and defaults to 1. With `--scale 2` each PNG is 2240 × 1440, independent of the display size. Captures wait for sources, fonts and the compositor and disable animation in the fixture. The command prints the GPU status and writes `A.png` through `H.png` under `apps/desktop/dist/style-lab/<variants>/`. The folder is `baseline` when no variant is selected and uses the comma-separated IDs in registry order otherwise. Each run replaces the images for that variant selection.
 
 ## Design layers and overlays
 
@@ -23,8 +24,11 @@ The palette defines color roles inside `[data-palette="inkwell"]`. Write each ro
 
 Component styles use normal, unlayered CSS under `[data-style="dusk-foundry"]`. To add a variant, register a lowercase, hyphen-separated ID in [registry.ts](registry.ts), then import its CSS in [main.tsx](main.tsx) after the locked layers. Scope the stylesheet under `[data-variant~="<id>"]` so overlays can work alone or together. Use palette roles for colors and tinted effects, including gradients and shadows. You can mix palette roles or mix a role with `transparent`. Keep control cues distinct and allow space for outlines and shadows at narrow widths.
 
-- [Bold stages](variants/bold-stages.css) enlarges the stage rail in Bungee and joins the selected tab to the context bar.
-- [Painted top](variants/painted-top.css) adds stronger cel bands, ink outlines and hard shadows to primary actions, the current stage, panel frames and section headings.
+The [painted variants](variants/painted.css) share one stylesheet. Use one level for comparisons. When the hash names multiple painted levels, the strongest level takes effect.
+
+- `painted-1` adds cel bands, ink outlines and hard shadows to primary actions, the current stage, panel frames and section headings.
+- `painted-2` deepens the shadows, varies the outline widths and sharpens the highlight and shade bands on those surfaces.
+- `painted-3` adds hatching in the shade bands and extends the ink treatment to secondary actions and the viewport selection chip.
 
 ## Visual strength
 
