@@ -104,7 +104,7 @@ test("controlled menu keeps nested controls open and reports item activation", a
 
 test("Tab out of the last item closes the menu", async () => {
   render(<StoryEntry id="menu-button" />);
-  const [trigger, next] = screen.getAllByRole("button", { name: "Camera", exact: true });
+  const [trigger, next] = screen.getAllByRole("button", { name: /^Camera$/ });
   if (!trigger || !next) throw new Error("Missing camera menu samples");
   fireEvent.click(trigger);
   const last = screen.getByRole("button", { name: "Frame character" });
