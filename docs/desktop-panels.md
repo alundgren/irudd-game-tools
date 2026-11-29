@@ -295,15 +295,19 @@ Run `vp run @irudd/desktop#qa:design-system` before merging changes to shared co
 
 Run `vp run @irudd/desktop#storybook:shots` before reviewing a shared component appearance change. It catches missing or clipped samples, incorrect capture bounds and failed frame captures. Run `vp run check:bundles` after building for the renderer CSP and `vp run check:bundles --packaged $packageDirectory` after packaging to inspect the packaged renderer HTML and check that the package excludes Storybook files. Pass the Windows application directory or the `.app` directory on macOS.
 
+Run `vp run @irudd/desktop#qa:action-feedback -- $packagedExecutable $screenshotDirectory` after changing edit or export progress. Frame callbacks check the progress deadline while the renderer draws. A timer also checks it when frames pause. The gate checks the completion mark, visible progress on slow edits, stable button width, frame gaps and export cancellation.
+
 The storybook commands build the gallery and start Electron with a fresh profile on every run. These are wall times from sequential runs on Windows with hardware compositing and rasterization on an RTX 5070 Ti.
 
 | Command | Cold | Warm |
 | --- | ---: | ---: |
-| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE=1` | 5.77 s | 5.08 s |
-| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE` unset | 13.40 s | — |
+| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE=1` | 5.77 s | 4.94 s |
+| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE` unset | 13.40 s | 13.45 s |
 | `vp run @irudd/desktop#storybook:shots --record` at scale 1 | 6.10 s | 5.97 s |
 | `vp run @irudd/desktop#storybook:shots --compare` at scale 1 | 6.76 s | 6.79 s |
-| `vp test run --project desktop-ui` for contrast, tokens, shared controls and states | 50.11 s | — |
+| `vp test run --project desktop-ui` for contrast, tokens, shared controls and states | 50.11 s | 47.24 s |
 | `vp run @irudd/desktop#typecheck` for disabled reasons and the desktop type contracts | 9.92 s | 11.24 s |
+| `vp run @irudd/desktop#qa:window-shell -- $packagedExecutable $screenshotDirectory --hidden` | 202.14 s | 194.72 s |
+| `vp run check:bundles --packaged $packageDirectory` | 0.26 s | 0.30 s |
 
 The focused shared-controls check completes in under two seconds. The packaged shell gate also checks the control names, target sizes and surfaces that the stage view exposes.
