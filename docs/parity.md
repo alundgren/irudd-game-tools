@@ -215,9 +215,9 @@ run in which both builds had the reference part selected.
 | Test | 40 → 18 | 38 → 18 | 40 → 18 |
 | Export | 40 → 18 | 38 → 18 | 40 → 18 |
 
-The caps are 20, 19 and 20. Five fixture and stage combinations exceed their
-cap after the inspector changes. Feline Worker and the creature exceed their
-caps in Draft and Refine, and the adult exceeds its cap in Refine. Draft shows body-plan handles on hover, while Body plan is open, or with **H**.
+The caps are 20, 19 and 20. Feline Worker and the creature exceed their caps in
+Draft and Refine, and the adult exceeds its cap in Refine. Draft shows body-plan
+handles on hover, while Body plan is open, or with **H**.
 Clip selection sits in the transport. Export keeps its preset beside Export
 GLB and puts advanced settings in Game export.
 

@@ -64,7 +64,7 @@ export function ColorField({
       <MenuButton
         label={`Choose ${label.toLowerCase()}`}
         className="core-colour-trigger"
-        contentClassName="core-colour-popover"
+        contentClassName="shell-menu core-colour-popover"
         popupTitle={label}
         text={
           <>

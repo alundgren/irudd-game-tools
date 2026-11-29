@@ -82,7 +82,7 @@ export function AgentPresence({
       id="workshop-access"
       label={(name ?? "No agent connected") + " · Workshop presence and access"}
       className="shell-presence"
-      contentClassName="shell-access"
+      contentClassName="shell-menu shell-access"
       popupTitle="Workshop access"
       trigger={{ "data-workshop-presence-trigger": true }}
       hiddenFromAgent

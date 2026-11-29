@@ -33,7 +33,12 @@ import { verifyHumanEditing } from "./human-edit-check.js";
 import { appEnvironment } from "./electron.js";
 
 const { values } = parseArgs({
-  options: { keep: { type: "boolean" }, out: { type: "string" }, executable: { type: "string" } },
+  options: {
+    keep: { type: "boolean" },
+    hidden: { type: "boolean" },
+    out: { type: "string" },
+    executable: { type: "string" },
+  },
   args: process.argv.slice(2).filter((arg) => arg !== "--"),
 });
 const keep = values.keep === true;
@@ -77,7 +82,7 @@ const launch = () =>
     appEnvironment({ IRUDD_STATE_DIR: stateDir }),
     problems,
     undefined,
-    true,
+    !values.hidden,
   );
 
 async function waitRevision(page: Page, at: number): Promise<void> {
@@ -311,12 +316,17 @@ try {
   });
 
   await step("tailor, cut, restyle and recall outfits in the wardrobe", () =>
-    verifyWardrobe(page, join(outDir, "wardrobe")),
+    verifyWardrobe(page, join(outDir, "wardrobe"), values.hidden ? app?.capture : undefined),
   );
 
   await step("tune a new random human through the desktop panels and undo", async () => {
     assert.ok(agent);
-    await verifyHumanEditing(page, agent, join(outDir, "editing"));
+    await verifyHumanEditing(
+      page,
+      agent,
+      join(outDir, "editing"),
+      values.hidden ? app?.capture : undefined,
+    );
   });
   agent?.close();
   agent = undefined;

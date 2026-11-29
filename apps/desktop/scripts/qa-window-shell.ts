@@ -380,6 +380,13 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           stage.toLowerCase(),
         );
         assert.equal((await agent.call("session.read", {})).state.stage, stage.toLowerCase());
+        const stageLabel = page
+          .getByRole("tab", { name: stage, exact: true, selected: true })
+          .locator(":scope > span");
+        assert.ok(
+          await stageLabel.evaluate((label) => label.scrollWidth <= label.clientWidth + 1),
+          `${stage} label at ${width} px should fit`,
+        );
         if (stage === "Draft" || stage === "Export") {
           const overlapping = await page
             .getByRole("toolbar", { name: "Action deck" })
@@ -585,6 +592,8 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await expect(brandMenu.getByText(/^Graphics device/)).toBeVisible();
       await expect(brandMenu.getByRole("button", { name: "Everything drawer" })).toBeVisible();
       await expect(brandMenu.getByRole("button", { name: "Revision history" })).toBeVisible();
+      await expect(brandMenu).toHaveCSS("display", "block");
+      await picture(running, "brand-menu-1024", 1024, 700);
       await page.keyboard.press("Escape");
       await running.notifyUpdate({ phase: "unmanaged", message: "Local build" });
     }

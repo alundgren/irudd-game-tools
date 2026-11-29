@@ -94,7 +94,7 @@ export function JointHud({
           label="Choose viewport joint"
           text={name ? `Joint · ${name}` : "Pick a joint"}
           trigger={{ "aria-description": name }}
-          contentClassName="viewport-joint-menu"
+          contentClassName="shell-menu viewport-joint-menu"
           menu={{
             onAction: (value) => motion.selectJoint(value),
             onPointerLeave: () => motion.previewJoint(),

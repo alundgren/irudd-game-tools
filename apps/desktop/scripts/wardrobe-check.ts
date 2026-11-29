@@ -13,9 +13,15 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, type Page } from "@playwright/test";
-import { changedPixels, hardwareRenderer, viewportScreenshot } from "./display-check.js";
+import {
+  changedPixels,
+  hardwareRenderer,
+  viewportScreenshot,
+  workshopScreenshot,
+} from "./display-check.js";
+import type { Running } from "./editor-session.js";
 
-export async function verifyWardrobe(page: Page, directory: string) {
+export async function verifyWardrobe(page: Page, directory: string, capture?: Running["capture"]) {
   mkdirSync(directory, { recursive: true });
   console.log("Wardrobe GPU", await hardwareRenderer(page));
   const previous = await currentCharacter(page);
@@ -44,7 +50,7 @@ export async function verifyWardrobe(page: Page, directory: string) {
     assert.equal(await page.locator("[data-workshop-banner=error]:not([hidden])").count(), 0);
   }
   async function shot(name: string) {
-    const png = await viewportScreenshot(page);
+    const png = await viewportScreenshot(page, capture);
     writeFileSync(join(directory, name + ".png"), png);
     rows.push({ name, image: png.toString("base64") });
     return png;
@@ -75,7 +81,7 @@ export async function verifyWardrobe(page: Page, directory: string) {
     await section(page, "Garments");
     await select("Garment cut", kind);
     await expect(cut).toBeEnabled();
-    await edit(kind === "Cape" ? cut.click() : cut.press("Enter"));
+    await edit(cut.click());
     await section(page, "Layers");
     assert.match(
       await page.getByRole("combobox", { name: "Garment layer", exact: true }).innerText(),
@@ -138,6 +144,6 @@ export async function verifyWardrobe(page: Page, directory: string) {
   assert.match(await page.getByRole("button", { name: "Choose overdye" }).innerText(), /#cd9c55/);
   assert.equal(await get("Layer order").inputValue(), "4");
   await after("45-after-wear", bare);
-  await page.screenshot({ path: join(directory, "wardrobe.png") });
+  writeFileSync(join(directory, "wardrobe.png"), await workshopScreenshot(page, capture));
   await contactSheet(page, directory, rows);
 }

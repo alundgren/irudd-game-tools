@@ -186,7 +186,7 @@
 
 .shell-stage-rail [data-slot="tabs-list"] {
   display: grid;
-  grid-template-columns: repeat(5, 98px);
+  grid-template-columns: repeat(5, 108px);
   gap: var(--space-1);
   padding: 0;
   background: transparent;
@@ -336,7 +336,7 @@
 
 @media (width < 1280px) {
   .shell-stage-rail [data-slot="tabs-list"] {
-    grid-template-columns: repeat(5, minmax(0, 76px));
+    grid-template-columns: repeat(5, minmax(0, 88px));
   }
 
   .shell-stage-rail small {

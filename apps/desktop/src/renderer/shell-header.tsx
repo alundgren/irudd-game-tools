@@ -87,7 +87,7 @@ export function ShellHeader({
         className="shell-brand"
         label="Workshop menu"
         trigger={{ "aria-haspopup": "dialog", "data-update": update.attention }}
-        contentClassName="shell-brand-menu"
+        contentClassName="shell-menu shell-brand-menu"
         popupTitle="Irudd Workshop"
         keepMounted
         align="start"

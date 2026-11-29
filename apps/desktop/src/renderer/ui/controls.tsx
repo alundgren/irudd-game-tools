@@ -580,7 +580,7 @@ export function MenuButton({
   onOpenChange,
   trigger,
   menu,
-  contentClassName = "",
+  contentClassName,
   popupTitle,
   keepMounted = false,
   align,
@@ -637,7 +637,6 @@ export function MenuButton({
     </>
   );
   const contentProps = {
-    className: `shell-menu ${contentClassName}`,
     "aria-label": typeof popupTitle === "string" ? popupTitle : label,
     keepMounted,
     ...(align ? { align } : {}),
@@ -655,6 +654,7 @@ export function MenuButton({
           <MenuTrigger {...triggerProps}>{triggerContent}</MenuTrigger>
           <MenuContent
             {...contentProps}
+            className={contentClassName ?? "shell-menu"}
             {...(menu.onPointerLeave ? { onPointerLeave: menu.onPointerLeave } : {})}
           >
             {children}
@@ -665,7 +665,7 @@ export function MenuButton({
           <PopoverTrigger {...triggerProps}>{triggerContent}</PopoverTrigger>
           <PopoverContent
             {...contentProps}
-            className={`shell-control-menu ${contentProps.className}`}
+            className={contentClassName ?? "shell-menu shell-control-menu"}
             onClick={(event) => {
               if (!closeOnAction || !(event.target instanceof Element) || event.defaultPrevented)
                 return;
@@ -720,7 +720,7 @@ export function SplitButton({
   const sharedReasonId = useId();
   const actionReason = action.disabled ? action.reason : undefined;
   const actionReasonId = action.reasonTarget ?? sharedReasonId;
-  const triggerReason = reason ?? actionReason ?? "Add an available option first.";
+  const triggerReason = reason ?? actionReason;
   const disabled = Boolean(
     action.disabled ||
     (variants?.every((item) => item.disabled) ?? groups?.every(({ items }) => !items.length)),

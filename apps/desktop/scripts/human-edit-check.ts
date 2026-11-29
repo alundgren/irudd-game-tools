@@ -18,9 +18,20 @@ import type { Page } from "@playwright/test";
 import { decodeWith } from "@irudd/document";
 import { HumanAdultParams, measurementGroups } from "@irudd/character/human";
 import type { WorkshopClient } from "@irudd/workshop/client";
-import { changedPixels, hardwareRenderer, viewportScreenshot } from "./display-check.js";
+import {
+  changedPixels,
+  hardwareRenderer,
+  viewportScreenshot,
+  workshopScreenshot,
+} from "./display-check.js";
+import type { Running } from "./editor-session.js";
 
-export async function verifyHumanEditing(page: Page, agent: WorkshopClient, directory: string) {
+export async function verifyHumanEditing(
+  page: Page,
+  agent: WorkshopClient,
+  directory: string,
+  capture?: Running["capture"],
+) {
   mkdirSync(directory, { recursive: true });
   console.log("Human editing GPU", await hardwareRenderer(page));
   await tab(page, "Start");
@@ -63,7 +74,7 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
     return read.value;
   };
   const shot = async (name: string) => {
-    const png = await viewportScreenshot(page);
+    const png = await viewportScreenshot(page, capture);
     writeFileSync(join(directory, name + ".png"), png);
     return png;
   };
@@ -118,7 +129,7 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
   assert.equal((await current()).complexion, "Portrait Sunworn");
   await change(click("Restore source skin tone"), "07-source-skin");
   assert.equal((await current()).skin, start.skin);
-  await page.screenshot({ path: join(directory, "adult-appearance.png") });
+  writeFileSync(join(directory, "adult-appearance.png"), await workshopScreenshot(page, capture));
   await tab(page, "Wear");
   const newLook = page
     .locator('[data-slot="popover-content"]')

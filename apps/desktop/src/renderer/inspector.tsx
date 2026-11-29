@@ -209,6 +209,7 @@ export function Inspector({
                 {state.document ? (
                   <MenuButton
                     label={part ? "Rename selected part" : "Rename character"}
+                    contentClassName="shell-menu"
                     popupTitle={part ? "Rename part" : "Rename character"}
                     trigger={{ render: <ActionButton />, "aria-describedby": subjectId }}
                     closeOnAction={false}

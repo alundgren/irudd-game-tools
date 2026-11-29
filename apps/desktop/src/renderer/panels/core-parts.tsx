@@ -435,7 +435,7 @@ export function SelectionActions({
         trigger={{ "aria-keyshortcuts": outliner ? undefined : "Shift+F10" }}
         hint={outliner ? "Outliner branch actions" : "Selected part actions (Shift+F10)"}
         className="core-part-menu-trigger"
-        contentClassName="core-part-menu"
+        contentClassName="shell-menu core-part-menu"
         popupTitle="Part actions"
         text={<span aria-hidden="true">⋯</span>}
       >
@@ -909,10 +909,11 @@ export function PartBuild({ empty = false }: { empty?: boolean } = {}) {
     return (
       <MenuButton
         label={placing ? placementLabel : "Add part"}
+        contentClassName="shell-menu"
         popupTitle="New part"
         closeOnAction={false}
         trigger={{
-          render: <ActionButton tier={1} tone="primary" size="compact" />,
+          render: <ActionButton tier={2} />,
           "aria-pressed": placing,
         }}
         open={pickerOpen}
