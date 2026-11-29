@@ -24,6 +24,7 @@ import { callEditor, launchEditor, type Running } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
 import { expect, type Page } from "@playwright/test";
 import { countControls } from "./window-controls.js";
+import { auditDesign } from "./design-audit.js";
 import { generatedCreature } from "@irudd/character/creature";
 
 const args = process.argv.slice(2);
@@ -399,7 +400,15 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
             });
           assert.deepEqual(overlapping, [], `${stage} action deck at ${width}×${height}`);
         }
-        counts[stage] = (await countControls(page)).total;
+        const controls = await countControls(page, true);
+        counts[stage] = controls.total;
+        conformance.push(
+          ...(await auditDesign(
+            page,
+            `${mode} ${width}×${height} ${stage}`,
+            controls.targets ?? [],
+          )),
+        );
         if (mode === "host")
           await picture(running, `${stage.toLowerCase()}-${width}`, width, height);
         if (mode === "host" && stage === "Export") {
@@ -642,7 +651,14 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await new Promise((resolveDelay) => setTimeout(resolveDelay, 50));
     }
     assert.ok(isJsonObject(beforeShading) && isJsonObject(afterShading));
-    assert.notEqual(afterShading["shading"], beforeShading["shading"]);
+    const nextShading = { studio: "clay", clay: "silhouette", silhouette: "studio" };
+    const originalShading = beforeShading["shading"];
+    assert.ok(
+      originalShading === "studio" ||
+        originalShading === "clay" ||
+        originalShading === "silhouette",
+    );
+    assert.equal(afterShading["shading"], nextShading[originalShading]);
     await quiet(agent);
 
     const snapshotPart = await partItems(page).first().getAttribute("data-part-id");
@@ -1093,6 +1109,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
   }
 }
 
+const conformance: string[] = [];
 try {
   let running: Running | undefined;
   const problems: string[] = [];
@@ -1145,6 +1162,7 @@ try {
     try {
       await captureAtTwoX(running.page, agent);
       assert.deepEqual(problems, []);
+      assert.deepEqual(conformance, []);
     } finally {
       agent.close();
       await agent.closed;

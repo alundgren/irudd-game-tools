@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { auditDesign } from "./design-audit.js";
 import { expect, type CDPSession, type Page } from "@playwright/test";
 import {
   bounds,
@@ -314,15 +315,31 @@ async function checkPairedSignals(page: Page) {
   await openStory(page, "message-bar");
   const update = page.locator(sample("update"));
   await expect(update.getByRole("button", { name: "Review update" })).toBeVisible();
-  assert.notEqual(
-    await update.locator("[data-workshop-message-icon]").textContent(),
-    await page.locator(sample("info")).locator("[data-workshop-message-icon]").textContent(),
+  await expect(update.locator("[data-workshop-message-icon]")).toHaveText("↓");
+  await expect(page.locator(sample("info")).locator("[data-workshop-message-icon]")).toHaveText(
+    "i",
   );
   const warning = page.locator('[data-workshop-message-bar][data-tone="warning"]');
   await expect(warning.locator("[data-workshop-message-icon]")).toHaveText("!");
   const error = page.locator('[data-workshop-message-bar][data-tone="error"]');
   await expect(error.locator("[data-workshop-message-icon]")).toHaveText("×");
   await expect(error.getByRole("alert")).toBeVisible();
+
+  await openStory(page, "toggle");
+  for (const [state, property] of [
+    ["off", "insetInlineStart"],
+    ["on", "insetInlineEnd"],
+  ] as const) {
+    const glyph = page.locator(sample(state)).locator("[data-workshop-toggle-glyph]");
+    await expect(glyph).toBeVisible();
+    assert.equal(
+      await glyph.evaluate(
+        (element, property) => getComputedStyle(element, "::before")[property],
+        property,
+      ),
+      "1px",
+    );
+  }
 }
 
 async function checkBusyTime(page: Page) {
@@ -407,7 +424,11 @@ await withStorybook(
     const cdp = await cssSession(page);
     const failures: string[] = [];
     await visitStories(page, async (id) => {
-      failures.push(...(await checkFaces(page, cdp, id)), ...(await checkReasons(page, id)));
+      failures.push(
+        ...(await checkFaces(page, cdp, id)),
+        ...(await checkReasons(page, id)),
+        ...(await auditDesign(page, id)),
+      );
     });
     assert.deepEqual(failures, []);
     await cdp.detach();
