@@ -703,10 +703,14 @@ test("an agent rename stays in the amber draft diff and never becomes editable p
     assert.ok(inspect);
     store.set({ inspect: { ...inspect, proposals: [draft] } });
     expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 1 });
+    const acceptError = { proposalId: draft.id, version: 1, message: "Draft conflict" };
+    store.set({ draftAcceptErrors: [acceptError] });
     store.set({ draftGhost: null });
     store.set({ inspect: { ...inspect, revision: 2, proposals: [{ ...draft }] } });
     expect(store.read().draftGhost).toBeNull();
+    expect(store.read().draftAcceptErrors).toEqual([acceptError]);
     store.set({ inspect: { ...inspect, revision: 2, proposals: [{ ...draft, version: 2 }] } });
+    expect(store.read().draftAcceptErrors).toEqual([]);
     store.set({ draftGhost: { proposalId: draft.id, version: 1 } });
     store.set({ inspect: { ...inspect, revision: 3, proposals: [{ ...draft, version: 2 }] } });
     expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 1 });
