@@ -153,6 +153,11 @@
   border-radius: 0;
 }
 
+.timeline-mark[data-session-activity-actor]::after {
+  background: transparent;
+  border: 1px solid currentColor;
+}
+
 .timeline-replay {
   opacity: 0;
 }
