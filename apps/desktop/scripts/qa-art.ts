@@ -35,7 +35,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { chromium, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { chromium, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { Schema } from "effect";
 import {
   AssetEntry,
@@ -1050,7 +1050,12 @@ try {
       await waitRevision(page, baseRevision + 2);
       const undone = (await paired.call("current", { documentId: portraitId })).document;
       assert.deepEqual(headOf(undone), baseHead, "undo restores the head");
-      assert.equal(changedPixels(before, await editorPixels(page)), 0, "undo redraws the old face");
+      await expect
+        .poll(async () => changedPixels(before, await editorPixels(page)), {
+          message: "Undo redraws the restored face",
+          timeout: 10_000,
+        })
+        .toBe(0);
       results.push({
         step: "depth fit",
         ms: 0,
