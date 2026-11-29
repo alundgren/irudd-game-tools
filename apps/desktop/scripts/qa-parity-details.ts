@@ -319,7 +319,9 @@ try {
     assert.ok(await page.getByRole("button", { name: "Undo pose edit", exact: true }).isEnabled());
   }
   await selectJoint(/^left elbow$/i);
-  const jointToggle = page.getByRole("button", { name: "Joints (J)", exact: true });
+  const jointToggle = page
+    .getByRole("group", { name: "Stage context" })
+    .getByRole("button", { name: "Joints", exact: true });
   const view = await canvas.boundingBox();
   assert.ok(view);
   const testTab = page.getByRole("tab", { name: "Test", exact: true });
