@@ -464,15 +464,6 @@
   padding: 4px 12px;
 }
 
-.shell-update-message [data-tone="update"] [data-workshop-message-icon] {
-  font-size: 0;
-}
-
-.shell-update-message [data-tone="update"] [data-workshop-message-icon]::before {
-  content: "↓";
-  font-size: 16px;
-}
-
 .shell-tool-rail {
   z-index: 3;
   grid-area: 1 / 1;
