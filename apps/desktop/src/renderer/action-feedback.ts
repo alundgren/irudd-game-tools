@@ -45,7 +45,7 @@ export function yieldTask(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
-function paintFrame(): Promise<void> {
+export function paintFrame(): Promise<void> {
   return new Promise((resolve) => {
     const frame = requestAnimationFrame(() => {
       clearTimeout(fallback);

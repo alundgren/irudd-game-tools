@@ -574,11 +574,12 @@ export interface PaintedFace {
   readonly skinColor: readonly [number, number, number];
 }
 
-export function paintFace(
+function* paintFaceSteps(
   body: HumanBody,
   sources: HumanPaintSources,
   look: ComplexionLook,
-): PaintedFace {
+  shouldPause: () => boolean,
+): Generator<void, PaintedFace> {
   const { raster, paint, width, height } = sources;
   const { choice, skin, hair, age, seed, brow } = look;
   const cast = sources.cast.get(choice);
@@ -669,6 +670,7 @@ export function paintFace(
     gloss = new ImageData(width, height),
     bump = new ImageData(width, height);
   for (let i = 0; i < width * height * 4; i += 4) {
+    if ((i & 8191) === 0 && shouldPause()) yield;
     const pixel = i / 4,
       px = pixel % width,
       py = Math.floor(pixel / width);
@@ -1026,14 +1028,20 @@ export function paintFace(
   };
 }
 
-export function faceMaterial(
+export function* faceMaterialSteps(
   base: T.MeshStandardMaterial,
   body: HumanBody,
   sources: HumanPaintSources,
   look: ComplexionLook,
-): T.MeshStandardMaterial {
+  shouldPause: () => boolean,
+): Generator<void, T.MeshStandardMaterial> {
   const material = base.clone();
-  const { map, roughnessMap, bumpMap, headBase, skinColor } = paintFace(body, sources, look);
+  const { map, roughnessMap, bumpMap, headBase, skinColor } = yield* paintFaceSteps(
+    body,
+    sources,
+    look,
+    shouldPause,
+  );
   material.color.setRGB(headBase[0], headBase[1], headBase[2]);
   Object.assign(material, {
     map,

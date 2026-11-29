@@ -741,9 +741,7 @@ async function saveCharacter(documentId: string): Promise<CharacterFileOutcome> 
   }
 }
 
-async function openCharacter(donor = false): Promise<CharacterFileOutcome> {
-  const current = link;
-  if (!current) throw new Error("Open a project first.");
+async function pickCharacterPath(): Promise<string | undefined> {
   const options = {
     title: "Open character",
     properties: ["openFile" as const],
@@ -755,8 +753,43 @@ async function openCharacter(donor = false): Promise<CharacterFileOutcome> {
   const picked = window
     ? await dialog.showOpenDialog(window, options)
     : await dialog.showOpenDialog(options);
-  const file = picked.canceled ? undefined : picked.filePaths[0];
-  if (!file) return { ok: false, canceled: true };
+  return picked.canceled ? undefined : picked.filePaths[0];
+}
+
+let characterPick: { ticket: string; file: string; project: NonNullable<typeof link> } | undefined;
+
+async function pickCharacterFile() {
+  characterPick = undefined;
+  const project = link;
+  if (!project) throw new Error("Open a project first.");
+  const file = await pickCharacterPath();
+  if (!file || project !== link) return null;
+  const ticket = randomUUID();
+  characterPick = { ticket, file, project };
+  return { ticket, name: path.basename(file) };
+}
+
+async function importCharacterFile(ticket: unknown): Promise<CharacterFileOutcome> {
+  const pick = characterPick;
+  if (!pick || pick.ticket !== ticket || pick.project !== link)
+    throw new Error("Choose a character file in the current project.");
+  characterPick = undefined;
+  return readCharacterFile(pick.project, pick.file, false);
+}
+
+async function openCharacter(donor = false): Promise<CharacterFileOutcome> {
+  const current = link;
+  if (!current) throw new Error("Open a project first.");
+  const file = await pickCharacterPath();
+  if (!file || current !== link) return { ok: false, canceled: true };
+  return readCharacterFile(current, file, donor);
+}
+
+async function readCharacterFile(
+  current: NonNullable<typeof link>,
+  file: string,
+  donor: boolean,
+): Promise<CharacterFileOutcome> {
   try {
     if (donor) {
       const { document, revision } = await current.characterFile("document.donor", {
@@ -962,6 +995,8 @@ function registerBridge(build: string): void {
     return saveCharacter(documentId);
   });
   handle(channels.openCharacter, (donor) => openCharacter(donor === true));
+  handle(channels.pickCharacterFile, pickCharacterFile);
+  handle(channels.importCharacterFile, importCharacterFile);
   handle(channels.update, (action) => {
     if (!updater || !isUpdateAction(action)) throw new Error("Invalid update action.");
     return updater.act(action);

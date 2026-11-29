@@ -253,6 +253,24 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     const readyMessage = "A new version of Irudd Workshop is ready. Restart to use it.";
     let readyAt = 0;
     if (mode === "host") {
+      const cardLayout = await page
+        .getByRole("group", { name: "New character" })
+        .getByRole("button")
+        .evaluateAll((cards) =>
+          cards.map((card) => {
+            const box = card.getBoundingClientRect();
+            const title = card.querySelector("strong")?.getBoundingClientRect();
+            const description = card.querySelector("small")?.getBoundingClientRect();
+            return (
+              !!title &&
+              !!description &&
+              title.top >= box.top &&
+              title.bottom <= description.top &&
+              description.bottom <= box.bottom
+            );
+          }),
+        );
+      assert.deepEqual(cardLayout, [true, true, true], "Start cards contain both lines of copy");
       await picture(running, "start-empty-1440", 1440, 900);
       if (visible) {
         await page.keyboard.press("H");
@@ -276,6 +294,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       console.log(`Start empty 1440×900 ${JSON.stringify(await countControls(page))}`);
       await openExample(page, "marsh-draw-3");
       await page.locator('[data-stage="draft"]').waitFor();
+      await expect(page.locator("[data-current-character]")).toContainText("marsh-draw-3");
       await sampleViewport(running, "Start to Draft");
       assert.deepEqual(await headerBoxes(page), loadedHeader);
       const undo = page.getByRole("button", { name: "Undo", exact: true });
@@ -952,6 +971,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await page.getByLabel("Starting seed", { exact: true }).fill("42");
       await press(page, "Create creature");
       await page.locator('[data-stage="draft"]').waitFor();
+      await expect(page.locator('[data-current-character^="doc-creature-plan-"]')).not.toBeEmpty();
       await tab(page, "Body plan");
       await section(page, "Limb groups");
       await press(page, "Add limb group");
@@ -991,6 +1011,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await page.getByLabel("Starting seed").blur();
       await page.keyboard.press("Enter");
       await page.locator('[data-stage="draft"]').waitFor();
+      await expect(page.locator('[data-current-character^="doc-human-adult-"]')).not.toBeEmpty();
       await page.getByRole("tab", { name: "Refine", exact: true }).first().click();
       await partItems(page).first().waitFor({ state: "attached" });
       assert.equal(await partItems(page).count(), 52);

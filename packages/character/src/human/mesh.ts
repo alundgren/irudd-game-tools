@@ -18,7 +18,7 @@ import type { HumanBody } from "./body.js";
 import { capturedSkinNames } from "./captured.js";
 import { boneNames, capturedAxes, type BoneName } from "./catalogue.js";
 import {
-  faceMaterial,
+  faceMaterialSteps,
   fitFaceLayout,
   skinMaterial,
   type ComplexionLook,
@@ -165,6 +165,10 @@ export interface HumanRegions {
   readonly surface: SmoothSurface;
   region(bone: BoneName): T.Group;
 }
+
+type HumanRegionBuild = Omit<HumanRegions, "region"> & {
+  region(bone: BoneName): Generator<void, T.Group>;
+};
 
 export interface HumanRegionOptions {
   readonly planes?: string | undefined;
@@ -376,19 +380,47 @@ export function humanRegions(
   color: (bone: BoneName) => string,
   options: HumanRegionOptions,
 ): HumanRegions {
+  const stages = humanRegionSteps(body, measurements, color, options);
+  for (let next = stages.next(); ; next = stages.next()) {
+    if (next.done) {
+      const build = next.value;
+      return {
+        cage: build.cage,
+        surface: build.surface,
+        region(bone) {
+          const stages = build.region(bone);
+          for (let region = stages.next(); ; region = stages.next()) {
+            if (region.done) return region.value;
+          }
+        },
+      };
+    }
+  }
+}
+
+export function* humanRegionSteps(
+  body: HumanBody,
+  measurements: HumanMeasurements,
+  color: (bone: BoneName) => string,
+  options: HumanRegionOptions,
+  shouldPause: () => boolean = () => false,
+): Generator<void, HumanRegionBuild> {
   const bare = evaluateHuman(body, measurements);
   const cage = applyHeadLayer(
     body,
     correctedSurface(body, bare, options.corrections),
     options.fineHead,
   );
+  if (shouldPause()) yield;
   const s = refineFaceForm(body, smoothHumanSurface(body, cage));
+  if (shouldPause()) yield;
   const member = options.cast;
   if (member)
     return {
       cage,
       surface: s,
-      region(bone) {
+      *region(bone) {
+        if (shouldPause()) yield;
         const group = new T.Group();
         if (bone !== "head") return group;
         const origin = triple(s.joints, boneNames.indexOf(bone) * 3);
@@ -425,6 +457,7 @@ export function humanRegions(
   const adjustAccessory =
     studio && options.studio && !options.studio.familyHair ? studioAccessoryFit(studio) : undefined;
   const { worn, hidden } = dressed(body, cage, options.dress, options);
+  if (shouldPause()) yield;
   const skip = new Set<number>();
   if (hidden.size)
     for (let j = 0; j < s.quadIds.length; j += 4)
@@ -456,10 +489,10 @@ export function humanRegions(
       shades.set(colour, (found = skinShade(s, normals, new T.Color(colour), sources.paint)));
     return found;
   };
-  const regions: HumanRegions = {
+  const regions: HumanRegionBuild = {
     cage,
     surface: s,
-    region(bone) {
+    *region(bone) {
       const k = boneNames.indexOf(bone),
         group = new T.Group(),
         origin = triple(s.joints, k * 3);
@@ -520,7 +553,7 @@ export function humanRegions(
         if (paint && base instanceof T.MeshStandardMaterial) {
           if (bone === "head")
             skin = markFace(
-              faceMaterial(base, body, paint.sources, paint.look),
+              yield* faceMaterialSteps(base, body, paint.sources, paint.look, shouldPause),
               paint.sources.raster,
               body,
               paint.marks,

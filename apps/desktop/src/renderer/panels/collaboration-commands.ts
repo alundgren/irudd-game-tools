@@ -73,7 +73,9 @@ export const collaborationCommands: readonly WindowCommand[] = [
     group: "files",
     closeDrawerBeforeRun: true,
     unavailable: project,
-    run: ({ editor }) => editor?.openCharacter(),
+    run: ({ editor }) => {
+      void editor?.openCharacter();
+    },
   },
   {
     id: "export",

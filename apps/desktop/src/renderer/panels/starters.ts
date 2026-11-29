@@ -1,7 +1,7 @@
 import { isJson, isJsonArray, isJsonObject, type CreaturePlan, type Json } from "@irudd/document";
 import type { Starter } from "@irudd/workshop/wire";
 import type { CameraAngle } from "../viewport.js";
-import { describe, failure, type PanelContext } from "./context.js";
+import { describe, type PanelContext } from "./context.js";
 
 interface Study {
   id: string;
@@ -21,14 +21,18 @@ interface ShelfContents {
 
 export function createStarterShelf(
   ctx: PanelContext,
-  onStarted: (id: string) => Promise<void>,
+  createCharacter: (
+    id: string,
+    label: string,
+    create: () => Promise<void>,
+    frame: () => void,
+  ) => Promise<boolean>,
   setView: (mode: "studio" | "clay" | "silhouette", angle: CameraAngle) => void,
   revealFitting: (documentId: string) => void,
 ) {
   const { host, showBanner } = ctx;
   const listeners = new Set<() => void>();
   let shelf: ShelfContents = { starters: [], studies: [], rig: false };
-  let busy = false;
   const requested = new URLSearchParams(location.hash.slice(1));
   let initialStudy = requested.get("study");
 
@@ -38,24 +42,32 @@ export function createStarterShelf(
     label?: string,
     preset?: string,
   ): Promise<string | undefined> {
-    if (busy || !ctx.project) return;
-    const project = ctx.project;
+    if (!ctx.project) return;
     const id = `doc-${starter.replace(/[^a-z0-9-]/g, "")}-${crypto.randomUUID().slice(0, 8)}`;
-    busy = true;
-    try {
-      const { result } = await host.call("start", {
-        documentId: id,
-        requestId: "desk-" + crypto.randomUUID(),
-        starter,
-        ...(params === undefined ? {} : { params }),
-        ...(label ? { label } : {}),
-        ...(preset ? { preset } : {}),
-      });
-      if (result.kind === "rejected") throw new Error(describe(result.diagnostics));
-      if (project !== ctx.project) return;
-      await onStarted(id);
-      const study = shelf.studies.find((item) => item.starter === starter);
-      if (study) {
+    const study = shelf.studies.find((item) => item.starter === starter);
+    const entry = shelf.starters.find(({ id }) => id === starter);
+    const name =
+      label ??
+      study?.title ??
+      entry?.presets.find(({ id }) => id === preset)?.label ??
+      entry?.label ??
+      "character";
+    const started = await createCharacter(
+      id,
+      name,
+      async () => {
+        const { result } = await host.call("start", {
+          documentId: id,
+          requestId: "desk-" + crypto.randomUUID(),
+          starter,
+          ...(params === undefined ? {} : { params }),
+          ...(label ? { label } : {}),
+          ...(preset ? { preset } : {}),
+        });
+        if (result.kind === "rejected") throw new Error(describe(result.diagnostics));
+      },
+      () => {
+        if (!study) return;
         const angle = new Map<string, CameraAngle>([
           ["Front", "front"],
           ["Side", "side"],
@@ -66,15 +78,11 @@ export function createStarterShelf(
           study.mode === "Clay" ? "clay" : study.mode === "Silhouette" ? "silhouette" : "studio",
           angle.get(study.angle) ?? "threequarter",
         );
-      }
-      ctx.say(`Started ${label ?? starter}`);
-      return id;
-    } catch (error) {
-      showBanner("error", `Could not start: ${failure(error)}`);
-      return undefined;
-    } finally {
-      busy = false;
-    }
+      },
+    );
+    if (!started) return;
+    ctx.say(`Started ${label ?? starter}`);
+    return id;
   }
 
   async function loadStudies(): Promise<Study[]> {

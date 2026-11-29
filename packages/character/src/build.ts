@@ -78,7 +78,7 @@ import {
 } from "./paint/turnaround.js";
 import { isMesh } from "./mesh.js";
 import type { HumanBody } from "./human/body.js";
-import { buildHuman, isHumanDocument, type HumanBuild } from "./human/build.js";
+import { buildHumanSteps, isHumanDocument, type HumanBuild } from "./human/build.js";
 import type { HumanPaintSources } from "./human/complexion.js";
 
 export const presets = ["clay", "full", "game", "portrait"] as const;
@@ -492,6 +492,17 @@ function withHandMadeParts(
 }
 
 export function buildCharacter(doc: CharacterDocument, options: BuildOptions): BuiltCharacter {
+  const stages = characterBuildSteps(doc, options, () => false);
+  for (let next = stages.next(); ; next = stages.next()) {
+    if (next.done) return next.value;
+  }
+}
+
+function* characterBuildSteps(
+  doc: CharacterDocument,
+  options: BuildOptions,
+  shouldPause: () => boolean,
+): Generator<void, BuiltCharacter> {
   const donors = new Map<string, AdultRegionSource>();
   for (const p of doc.parts) {
     const source = humanRegionCopy.read(p.features)?.source;
@@ -500,12 +511,13 @@ export function buildCharacter(doc: CharacterDocument, options: BuildOptions): B
   if (isHumanDocument(doc) || donors.size) {
     const body = options.human;
     if (!body) throw new Error("Building adult regions needs the loaded body pack.");
-    const native = isHumanDocument(doc) ? buildHuman(doc, body, options) : undefined;
+    const native = isHumanDocument(doc)
+      ? yield* buildHumanSteps(doc, body, options, undefined, shouldPause)
+      : undefined;
     if (native && !donors.size) return withHandMadeParts(doc, native, options);
-    const regions = [
-      ...(native ? [native] : []),
-      ...Array.from(donors.values(), (source) => buildHuman(doc, body, options, source)),
-    ];
+    const regions = native ? [native] : [];
+    for (const source of donors.values())
+      regions.push(yield* buildHumanSteps(doc, body, options, source, shouldPause));
     const view = buildView(doc),
       group = new T.Group();
     const parts = new Map(regions.flatMap((r) => Array.from(r.parts)));
@@ -546,24 +558,22 @@ export function buildCharacter(doc: CharacterDocument, options: BuildOptions): B
       options,
     );
   }
-  return buildFigure(buildView(doc), options, undefined, generatedCreature(doc));
-}
-
-export async function buildCreatureInSlices(
-  doc: CharacterDocument,
-  options: BuildOptions,
-  yieldFrame: () => Promise<void>,
-): Promise<BuiltCharacter> {
-  if (isHumanDocument(doc) || doc.parts.some((part) => humanRegionCopy.read(part.features)))
-    return buildCharacter(doc, options);
-  let deadline = performance.now() + 10;
-  const stages = buildFigureSteps(
+  return yield* buildFigureSteps(
     buildView(doc),
     options,
     undefined,
     generatedCreature(doc),
-    () => performance.now() >= deadline,
+    shouldPause,
   );
+}
+
+export async function buildCharacterInSlices(
+  doc: CharacterDocument,
+  options: BuildOptions,
+  yieldFrame: () => Promise<void>,
+): Promise<BuiltCharacter> {
+  let deadline = performance.now() + 10;
+  const stages = characterBuildSteps(doc, options, () => performance.now() >= deadline);
   for (let next = stages.next(); ; next = stages.next()) {
     if (next.done) return next.value;
     await yieldFrame();
