@@ -295,7 +295,7 @@ Run `vp run @irudd/desktop#qa:design-system` before merging changes to shared co
 
 Run `vp run @irudd/desktop#storybook:shots` before reviewing a shared component appearance change. It catches missing or clipped samples, incorrect capture bounds and failed frame captures. Run `vp run check:bundles` after building for the renderer CSP and `vp run check:bundles --packaged $packageDirectory` after packaging to inspect the packaged renderer HTML and check that the package excludes Storybook files. Pass the Windows application directory or the `.app` directory on macOS.
 
-Run `vp run @irudd/desktop#qa:action-feedback -- $packagedExecutable $screenshotDirectory` after changing edit or export progress. Frame callbacks check the progress deadline while the renderer draws. A timer also checks it when frames pause. The gate checks the completion mark, visible progress on slow edits, stable button width, frame gaps and export cancellation.
+Run `vp run @irudd/desktop#qa:action-feedback -- $packagedExecutable $screenshotDirectory` in a visible window after changing edit or export progress. When work reaches one second, a frame callback commits the progress state before the next paint. A timer checks the deadline when frames pause. The gate measures click-to-progress against the first eligible frame and checks the completion mark, stable button width, frame gaps and export cancellation.
 
 The storybook commands build the gallery and start Electron with a fresh profile on every run. These are wall times from sequential runs on Windows with hardware compositing and rasterization on an RTX 5070 Ti.
 

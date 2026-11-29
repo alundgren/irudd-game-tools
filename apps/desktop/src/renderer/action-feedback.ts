@@ -1,3 +1,5 @@
+import { flushSync } from "react-dom";
+
 export interface PreparedEdit {
   command: Record<string, unknown>;
   summary: string;
@@ -141,4 +143,3 @@ export function runOperation<T>(
     }
   })();
 }
-import { flushSync } from "react-dom";
