@@ -399,6 +399,41 @@ test("a split button shares its action reason and can explain disabled variants 
   expect(screen.getByText("Select a part.").hidden).toBe(false);
 });
 
+test("the draft bar reports a failed accept and keeps its alert visible during a retry", async () => {
+  const message = "This draft no longer matches the current character.";
+  const accept = vi.fn().mockRejectedValueOnce(new Error(message)).mockResolvedValueOnce(false);
+  const reportError = vi.fn();
+  const bar = (error?: string) => (
+    <DraftBar
+      title="Draft"
+      author="Atlas"
+      summary="Rename head"
+      acceptError={error}
+      onAccept={accept}
+      onAcceptError={reportError}
+      onAdjust={() => {}}
+    />
+  );
+  const { rerender } = render(bar());
+  const draft = () => within(screen.getByRole("region", { name: "Draft from Atlas" }));
+  const button = screen.getByRole("button", { name: "Accept draft" });
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(reportError).toHaveBeenCalledWith(message);
+  rerender(bar(message));
+  const alert = draft().getByRole("alert");
+  expect(alert.textContent).toContain(message);
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(accept).toHaveBeenCalledTimes(2);
+  expect(draft().getByRole("alert")).toBe(alert);
+
+  rerender(bar());
+  expect(draft().queryByRole("alert")).toBeNull();
+});
+
 test("shown operation progress stays readable after a quick finish", async () => {
   vi.useFakeTimers();
   try {

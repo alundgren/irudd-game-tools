@@ -328,6 +328,13 @@ export function mountEditor(
         }
         const stale = result.diagnostics.some((d) => d.code === "stale-revision");
         if (stale) await loadDocument();
+        if (
+          command["type"] === "proposal.accept" &&
+          (stale || result.diagnostics.some((d) => d.code === "conflict"))
+        )
+          throw new Error(
+            "This draft no longer matches the current character. Adjust or discard the draft.",
+          );
         throw new Error(
           stale
             ? `${what} was not applied: the document changed while you worked. It now shows the latest revision.`

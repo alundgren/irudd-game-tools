@@ -574,10 +574,31 @@ async function run() {
     });
     const before = await revision(page);
     await press(page, "Accept draft");
-    await page.locator("[data-workshop-banner=error]").waitFor();
+    await page.mouse.move(0, 0);
+    const failure = page.locator("[data-workshop-draft-bar] [data-workshop-draft-accept-error]");
+    const message = failure
+      .getByRole("alert")
+      .getByText(
+        "This draft no longer matches the current character. Adjust or discard the draft.",
+        { exact: true },
+      );
+    await message.waitFor();
+    const stage = await page.locator(".workshop-shell").getAttribute("data-stage");
+    assert.ok(stage && stage !== "start");
+    await tab(page, "Start");
+    await failure.waitFor({ state: "hidden" });
+    await tab(page, stage.charAt(0).toUpperCase() + stage.slice(1));
+    await message.waitFor();
+    await failure.getByText("×", { exact: true }).waitFor();
+    const errorId = await failure.getAttribute("id");
+    const accept = page.getByRole("button", { name: "Accept draft" });
+    assert.ok(
+      errorId && (await accept.getAttribute("aria-describedby"))?.split(/\s+/).includes(errorId),
+    );
     assert.equal(await revision(page), before, "a conflicting accept commits nothing");
     await press(page, "Discard draft");
-    await page.getByRole("button", { name: "Accept draft" }).waitFor({ state: "hidden" });
+    await accept.waitFor({ state: "hidden" });
+    await failure.waitFor({ state: "hidden" });
     assert.equal(await revision(page), before, "a discard appends no revision");
     await partItem(page, "p-head")
       .and(page.getByRole("treeitem", { name: "snout", includeHidden: true }))

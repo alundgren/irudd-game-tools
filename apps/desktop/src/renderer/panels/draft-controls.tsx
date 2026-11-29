@@ -41,6 +41,9 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
       ? preview.details
       : undefined;
   const actions = editor?.proposals;
+  const acceptError = state.draftAcceptErrors.find(
+    ({ proposalId, version }) => proposalId === draft?.id && version === draft.version,
+  );
   const waiting = state.inspect?.proposals.find(({ id }) => id === state.waitingDraft?.proposalId);
   const pending = latestDraft(state);
   const yours = personPreviewOpen(state);
@@ -166,9 +169,23 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
             </>
           }
           acceptDisabled={reviewingOlder}
+          acceptError={acceptError?.message}
           onAccept={(event) => {
-            if (session.isTrusted(event.nativeEvent) && decisionAvailable(draft))
-              void actions?.accept(draft.id, draft.version, event.nativeEvent);
+            if (!session.isTrusted(event.nativeEvent) || !decisionAvailable(draft)) return;
+            return actions?.accept(draft.id, draft.version, event.nativeEvent);
+          }}
+          onAcceptError={(message) => {
+            const current = store.read();
+            if (current.project !== state.project || current.documentId !== state.documentId)
+              return;
+            store.set({
+              draftAcceptErrors: [
+                ...current.draftAcceptErrors.filter(
+                  ({ proposalId, version }) => proposalId !== draft.id || version !== draft.version,
+                ),
+                { proposalId: draft.id, version: draft.version, message },
+              ],
+            });
           }}
           actionInsteadOfAdjust={
             waiting && (
