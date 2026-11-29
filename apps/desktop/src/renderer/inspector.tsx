@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
@@ -136,6 +136,7 @@ export function Inspector({
   hidden: boolean;
   onResize?: (width: number) => void;
 }) {
+  const subjectId = useId();
   const selection = state.document?.parts.find((entry) => entry.id === state.selection);
   const sections = visibleInspectorPanels(state, panels).sort(
     (a, b) => (a.order ?? 0) - (b.order ?? 0),
@@ -211,9 +212,12 @@ export function Inspector({
                   <PopoverTrigger
                     render={<ActionButton />}
                     aria-label={part ? "Rename selected part" : "Rename character"}
+                    aria-describedby={subjectId}
                     title={part ? "Rename selected part" : "Rename character"}
                   >
-                    {part ? <PartSelectionIdentity part={part} /> : label}
+                    <span id={subjectId}>
+                      {part ? <PartSelectionIdentity part={part} /> : label}
+                    </span>
                     <Chevron />
                   </PopoverTrigger>
                   <PopoverContent className="shell-menu">
