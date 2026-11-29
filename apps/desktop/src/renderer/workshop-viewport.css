@@ -139,7 +139,7 @@
   height: 8px;
   border-radius: 50%;
   background: var(--person);
-  box-shadow: 0px 0px 0px 2px var(--ink);
+  box-shadow: 0 0 0 2px var(--ink);
 }
 
 .viewport-joint-anchor::after {

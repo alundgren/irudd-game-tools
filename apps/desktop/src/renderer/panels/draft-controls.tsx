@@ -165,7 +165,6 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
               )}
             </>
           }
-
           acceptDisabled={reviewingOlder}
           onAccept={(event) => {
             if (session.isTrusted(event.nativeEvent) && decisionAvailable(draft))

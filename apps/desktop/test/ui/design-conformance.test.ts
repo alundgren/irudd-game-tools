@@ -240,7 +240,8 @@ test("renderer styles use color tokens and hard shadows", () => {
     for (const [, property = "", value = ""] of declarations) {
       const words = value.match(/(?<![\w-])[a-z][\w-]*/gi) ?? [];
       const named = words.some((word) => {
-        if (/^(?:transparent|inherit|initial|unset|revert(?:-layer)?)$/i.test(word)) return false;
+        if (/^(?:transparent|currentcolor|inherit|initial|unset|revert(?:-layer)?)$/i.test(word))
+          return false;
         if (!colors.has(word)) {
           probe.color = "";
           probe.color = word;

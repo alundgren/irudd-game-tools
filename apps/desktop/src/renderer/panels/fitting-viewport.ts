@@ -44,8 +44,8 @@ export function referenceViewport(
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 40);
   const theme = getComputedStyle(stage);
-  const stageColor = theme.getPropertyValue("--surface-panel").trim() || "#131313";
-  const gridColor = theme.getPropertyValue("--divider").trim() || "#333333";
+  const stageColor = theme.getPropertyValue("--surface-panel").trim();
+  const gridColor = theme.getPropertyValue("--divider").trim();
   scene.background = new T.Color(stageColor);
   const light = new T.DirectionalLight(0xfffaf0, 2.1);
   scene.add(

@@ -890,16 +890,15 @@
     }
 
     [data-workshop-message-bar] {
-      --message-color: var(--control-edge);
+      --message-color: var(--text-hint);
       display: flex;
       align-items: center;
       gap: var(--space-3);
       padding: var(--space-2) var(--space-3);
-      border: 1px solid var(--control-edge);
-      border-inline-start: 5px solid var(--message-color);
-      border-radius: var(--radius-ink);
-      background: var(--painted-neutral) var(--surface-panel);
-      box-shadow: 3px 4px 0 var(--ink);
+      border: 1px solid var(--divider);
+      border-inline-start-width: 5px;
+      border-radius: var(--radius-panel);
+      background: var(--surface-panel);
       color: var(--text-secondary);
       font: 500 14px/1.35 var(--font-ui);
 
@@ -908,6 +907,10 @@
       }
       &[data-tone="error"] {
         --message-color: var(--danger);
+      }
+
+      &:is([data-tone="warning"], [data-tone="error"]) {
+        border-inline-start-color: var(--message-color);
       }
     }
 
@@ -929,18 +932,15 @@
       border: 1.5px solid var(--ink);
       border-radius: var(--radius-pill);
       background: var(--message-color);
-      box-shadow: 2px 2px 0 var(--ink);
       color: var(--ink);
       font-weight: 700;
     }
 
     .steer-messages :is(li[data-author="person"], p[data-author="agent"]) {
       padding: var(--space-2);
-      border: solid var(--control-edge);
-      border-width: 1.5px 2.5px 3px 2px;
-      border-radius: var(--radius-ink);
-      background: var(--painted-neutral) var(--surface-control);
-      box-shadow: 3px 4px 0 var(--ink);
+      border: 1px solid var(--divider);
+      border-radius: var(--radius-panel);
+      background: var(--surface-panel);
     }
 
     .steer-messages li[data-author="person"] {

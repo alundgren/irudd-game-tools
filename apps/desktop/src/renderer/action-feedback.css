@@ -38,24 +38,6 @@
   white-space: nowrap;
 }
 
-[data-slot="button"]:not([data-workshop-reserves-busy]) [data-workshop-action-busy] {
-  position: absolute;
-  inset-inline-start: 50%;
-  translate: -50% 0;
-  z-index: 1;
-  max-inline-size: none;
-  padding-inline: var(--space-1);
-  border-radius: var(--radius-control);
-  background: var(--surface-panel);
-  color: var(--text);
-  font: 600 12px/1.35 var(--font-ui);
-}
-
-[data-slot="button"]:not([data-workshop-reserves-busy]) [data-workshop-action-icon] {
-  position: absolute;
-  inset-inline-start: 2px;
-}
-
 [data-workshop-label]:has([data-workshop-action-error]) {
   position: relative;
 }
@@ -168,10 +150,10 @@
 
 @keyframes workshop-edit-pulse {
   from {
-    box-shadow: 0px 0px 0px 2px var(--accent);
+    box-shadow: 0 0 0 2px var(--accent);
   }
   to {
-    box-shadow: 0px 0px 0px 2px transparent;
+    box-shadow: 0 0 0 2px transparent;
   }
 }
 

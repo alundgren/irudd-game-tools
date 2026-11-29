@@ -86,7 +86,7 @@ export function ActionButton({
   ...props
 }: ActionButtonProps) {
   const busyLabel = workingLabel ?? "Applying\u2026";
-  const iconSlot = !!workingLabel;
+  const reservesBusy = Boolean(onClick || workingLabel);
   const unavailable = useDisabledReason(disabled, { reason, reasonTarget });
   const [indicator, setIndicator] = useState(false);
   const delay = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -121,7 +121,7 @@ export function ActionButton({
   const error = result && "error" in result ? result.error : undefined;
   const label = (content: ReactNode) => (
     <span data-workshop-label>
-      {(iconSlot || indicator || (result && "done" in result)) && (
+      {reservesBusy && (
         <span data-workshop-action-icon aria-hidden="true">
           {indicator ? (
             <span data-workshop-spinner />
@@ -132,7 +132,7 @@ export function ActionButton({
       )}
       <span
         data-workshop-action-copy
-        data-workshop-action-reserve={iconSlot ? busyLabel : undefined}
+        data-workshop-action-reserve={reservesBusy ? busyLabel : undefined}
       >
         <span data-workshop-action-idle data-busy={indicator || undefined}>
           {content}
@@ -156,7 +156,6 @@ export function ActionButton({
         {...props}
         {...unavailable.props}
         disabled={disabled ?? false}
-        data-workshop-reserves-busy={iconSlot || undefined}
         pendingAnnouncement={props.pendingAnnouncement ?? busyLabel}
         aria-describedby={unavailable.describe(props["aria-describedby"], error && errorId)}
         onClick={(event, details) => {
@@ -518,33 +517,52 @@ export function MenuButton({
 export function SplitButton({
   action,
   label,
+  reason,
   variants,
 }: {
   action: ActionButtonProps;
   label: string;
+  reason?: string;
   variants: readonly { value: string; label: string; disabled?: boolean; onSelect: () => void }[];
 }) {
+  const sharedReasonId = useId();
+  const actionReason = action.disabled ? action.reason : undefined;
+  const actionReasonId = action.reasonTarget ?? sharedReasonId;
+  const triggerReason = reason ?? actionReason;
+  const disabled = Boolean(action.disabled || variants.every((item) => item.disabled));
+  const unavailable = useDisabledReason(disabled, {
+    reason: triggerReason,
+    reasonTarget: triggerReason === actionReason ? actionReasonId : undefined,
+  });
   return (
-    <div data-workshop-split-button>
-      <ActionButton {...action} />
-      <Menu onAction={(value) => variants.find((item) => item.value === value)?.onSelect()}>
-        <MenuTrigger
-          data-workshop-menu-trigger
-          aria-label={label}
-          title={label}
-          disabled={variants.every((item) => item.disabled)}
-        >
-          <Chevron />
-        </MenuTrigger>
-        <MenuContent>
-          {variants.map(({ value, label, disabled }) => (
-            <MenuItem key={value} value={value} disabled={disabled ?? false}>
-              {label}
-            </MenuItem>
-          ))}
-        </MenuContent>
-      </Menu>
-    </div>
+    <>
+      <div data-workshop-split-button>
+        <ActionButton {...action} reasonTarget={actionReasonId} />
+        <Menu onAction={(value) => variants.find((item) => item.value === value)?.onSelect()}>
+          <MenuTrigger
+            {...unavailable.props}
+            data-workshop-menu-trigger
+            aria-label={label}
+            aria-describedby={unavailable.describe()}
+            title={label}
+            disabled={disabled}
+          >
+            <Chevron />
+          </MenuTrigger>
+          <MenuContent>
+            {variants.map(({ value, label, disabled }) => (
+              <MenuItem key={value} value={value} disabled={disabled ?? false}>
+                {label}
+              </MenuItem>
+            ))}
+          </MenuContent>
+        </Menu>
+      </div>
+      {actionReason && !action.reasonTarget && (
+        <ReasonSlot id={actionReasonId}>{actionReason}</ReasonSlot>
+      )}
+      {unavailable.slot}
+    </>
   );
 }
 

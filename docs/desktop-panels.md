@@ -221,7 +221,7 @@ Keep `<meta property="csp-nonce" />` in the renderer head. The empty marker tell
 
 Put control styles in `ui/workshop.css` and keep the values defined in the [design system foundations](design/design-system.md#foundations). Use tokens for colors and hard shadows. Style ui-sdk parts by `data-slot` and state attributes such as `data-pressed`, `data-selected` and `data-highlighted`. App hooks include `data-stage`, `data-author="person|agent"` and `data-state="draft"`.
 
-Set coordinates for pins, the agent pointer and the selection chip through CSSOM custom properties (`element.style.setProperty("--x", value)`). Use `data-workshop-motion="camera-crossfade"` on the camera overlay for the reduced-motion crossfade.
+The packaged build checks that markup carries no inline `style` attributes and that CSSOM custom properties are allowed for runtime coordinates. Set coordinates for pins, the agent pointer and the selection chip with `element.style.setProperty("--x", value)`. Use `data-workshop-motion="camera-crossfade"` on the camera overlay for the reduced-motion crossfade.
 
 ## Design-system checks
 

@@ -19,6 +19,7 @@ import {
   MenuButton,
   ReasonSlot,
   SegmentedField,
+  SplitButton,
   SwitchField,
   TextField,
   ValueSlider,
@@ -231,7 +232,7 @@ test("the toast close button dismisses a persistent toast", () => {
 });
 
 test.each([
-  "Applying",
+  "Default label",
   "Exporting",
   "Generating",
   "Shuffling",
@@ -249,10 +250,11 @@ test.each([
           finish = () => resolve(true);
         }),
     );
-    const busyLabel = label + "\u2026";
+    const customBusyLabel = label === "Default label" ? undefined : label + "\u2026";
+    const busyLabel = customBusyLabel ?? "Applying\u2026";
     render(
       <ActionButton
-        busyLabel={busyLabel}
+        {...(customBusyLabel ? { busyLabel: customBusyLabel } : {})}
         onClick={(event) => {
           void session.runEdit(work, { event: event.nativeEvent, busyLabel }, false);
         }}
@@ -261,6 +263,10 @@ test.each([
       </ActionButton>,
     );
     const button = screen.getByRole("button", { name: "Run action" });
+    const reserve = button.querySelector("[data-workshop-action-copy]");
+    const icon = button.querySelector("[data-workshop-action-icon]");
+    expect(reserve?.getAttribute("data-workshop-action-reserve")).toBe(busyLabel);
+    expect(icon).not.toBeNull();
     fireEvent(button, personEvent(createEvent.click(button)));
     const pending = screen.getByRole("button", { name: "Run action" });
     expect(pending.textContent).not.toContain(busyLabel);
@@ -273,6 +279,9 @@ test.each([
     await act(async () => vi.advanceTimersByTimeAsync(1));
     expect(store.read().operations[0]?.label).toBe(busyLabel);
     expect(pending.textContent).toContain(busyLabel);
+    expect(pending.querySelector("[data-workshop-action-copy]")).toBe(reserve);
+    expect(pending.querySelector("[data-workshop-action-icon]")).toBe(icon);
+    expect(icon?.querySelector("[data-workshop-spinner]")).not.toBeNull();
     await act(async () => finish?.());
     expect(store.read().operations).toEqual([]);
     expect(pending.hasAttribute("data-pending")).toBe(true);
@@ -350,6 +359,44 @@ test("unavailable controls describe visible reasons including an external toolba
     expect(control.hasAttribute("data-unavailable"), label).toBe(true);
     expect(screen.getByText(reason).hidden).toBe(false);
   }
+});
+
+test("a split button shares its action reason and can explain disabled variants separately", () => {
+  const onSelect = vi.fn();
+  const variant = { value: "selection", label: "Selected part", onSelect };
+  const { rerender } = render(
+    <SplitButton
+      action={{ children: "Shuffle", disabled: true, reason: "Create a character." }}
+      label="Shuffle scope"
+      variants={[variant]}
+    />,
+  );
+  const action = screen.getByRole("button", {
+    name: "Shuffle",
+    description: "Create a character.",
+  });
+  const trigger = screen.getByRole("button", {
+    name: "Shuffle scope",
+    description: "Create a character.",
+  });
+  expect(trigger).toHaveProperty("disabled", true);
+  expect(trigger.hasAttribute("data-unavailable")).toBe(true);
+  expect(trigger.getAttribute("aria-describedby")).toBe(action.getAttribute("aria-describedby"));
+  expect(screen.getByText("Create a character.").hidden).toBe(false);
+
+  rerender(
+    <SplitButton
+      action={{ children: "Shuffle" }}
+      label="Shuffle scope"
+      reason="Select a part."
+      variants={[{ ...variant, disabled: true }]}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Shuffle" })).toHaveProperty("disabled", false);
+  expect(
+    screen.getByRole("button", { name: "Shuffle scope", description: "Select a part." }),
+  ).toHaveProperty("disabled", true);
+  expect(screen.getByText("Select a part.").hidden).toBe(false);
 });
 
 test("shown operation progress stays readable after a quick finish", async () => {
