@@ -95,9 +95,12 @@ test("a newer revision aborts a character build waiting between slices", async (
   const core = await coreFixture(previous);
   const inspect = core.store.read().inspect;
   const listeners = new Set<(notice: CommitNotice) => void>();
-  const resume = Promise.withResolvers<void>();
-  const stopped = Promise.withResolvers<unknown>();
-  const yieldSlice = vi.fn(() => resume.promise);
+  let resume = () => {};
+  const paused = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const yieldSlice = vi.fn(() => paused);
+  let stopped: unknown;
   let revision = 1;
   let current = previous;
   vi.stubGlobal("fetch", async () => ({ json: async () => [] }));
@@ -134,15 +137,14 @@ test("a newer revision aborts a character build waiting between slices", async (
     await editor.ready;
     expect(core.store.read().document?.id).toBe(previous.id);
     const banner = core.store.read().banner;
-    vi.mocked(editor.viewport.prepareCharacter).mockImplementationOnce(
+    vi.spyOn(editor.viewport, "prepareCharacter").mockImplementationOnce(
       async (_doc, _studio, _paint, yieldFrame) => {
         try {
           await yieldFrame();
         } catch (error) {
-          stopped.resolve(error);
+          stopped = error;
           throw error;
         }
-        stopped.resolve(undefined);
         throw new Error("The superseded build resumed.");
       },
     );
@@ -154,15 +156,15 @@ test("a newer revision aborts a character build waiting between slices", async (
     revise(latest);
     await waitFor(() => expect(core.store.read().document?.label).toBe(latest.label));
     await act(async () => {
-      resume.resolve();
-      expect(await stopped.promise).toMatchObject({ name: "AbortError" });
+      resume();
     });
+    expect(stopped).toMatchObject({ name: "AbortError" });
     expect(core.store.read().banner).toBe(banner);
     const shown = core.store.read().document;
     expect(shown?.label).toBe(latest.label);
     expect(shown && editor.viewport.shows(shown)).toBe(true);
   } finally {
-    resume.resolve();
+    resume();
     editor.dispose();
     core.session.dispose();
     vi.unstubAllGlobals();

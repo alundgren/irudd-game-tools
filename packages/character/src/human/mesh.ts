@@ -168,7 +168,7 @@ export interface HumanRegions {
 }
 
 type HumanRegionBuild = Omit<HumanRegions, "region"> & {
-  region(bone: BoneName): Generator<void, T.Group>;
+  region(this: void, bone: BoneName): Generator<void, T.Group>;
 };
 
 export interface HumanRegionOptions {

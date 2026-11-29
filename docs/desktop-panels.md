@@ -26,14 +26,14 @@ Run `vp run @irudd/desktop#qa --executable $exe --start-only` in a visible windo
 
 | Action | First use total | First spinner paint | First longest task | Repeat total | Repeat spinner paint | Repeat longest task |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Create Creature | 1.54–1.71 s | 1.007–1.009 s | 68–82 ms | 1.46–1.83 s | 1.006–1.008 s | 61–89 ms |
-| Create Human | 3.23–3.34 s | 1.057–1.070 s | 201–206 ms | 1.86–2.18 s | 0.996–1.012 s | 134–146 ms |
-| Create Figure | 0.20–0.21 s | — | 107–117 ms | 0.11–0.18 s | — | <50–72 ms |
-| Open a recent character | 0.20–0.21 s | — | 148–154 ms | 0.20 s | — | 138–147 ms |
+| Create Creature | 1.43–1.45 s | 1.002–1.006 s | 60–91 ms | 0.98–1.44 s | 1.005 s (one run) | 58–60 ms |
+| Create Human | 2.69–3.16 s | 0.997–1.007 s | 197–291 ms | 1.44–1.72 s | 0.991–1.003 s | 121–141 ms |
+| Create Figure | 0.19–0.21 s | — | 99–112 ms | 0.10–0.15 s | — | <50 to 56 ms |
+| Open a recent character | 0.19–0.24 s | — | 141–190 ms | 0.17–0.19 s | — | 125–138 ms |
 
-Two visible packaged runs used an RTX 5070 Ti with ANGLE and Direct3D 11 at 125% display scaling on a shared Windows workstation. Chromium reports main-thread tasks of at least 50 ms. Figure and Recent finished within 1 s. Creature and Human showed the spinner, and both first-use Human runs crossed the 3 s threshold for the phase label.
+Three visible packaged runs used an RTX 5070 Ti with ANGLE and Direct3D 11 at 125% display scaling on a shared Windows workstation. Chromium reports main-thread tasks of at least 50 ms. Figure and Recent finished within 1 s. The Creature repeat finished before the spinner painted in two runs. One first-use Human run crossed the 3 s threshold for the phase label.
 
-Packaging took 10.9 s. The visible gate took 19.5 s per run with a fresh profile and project.
+Packaging took 12.1 s. The visible gate took 17.0–17.5 s per run with a fresh profile and project. The first blank Draft frame took 262 ms in the full gate and 96–109 ms in the Start-only runs. The full first-frame check took 359 ms including the shortcuts.
 
 ## Edits and permissions
 
