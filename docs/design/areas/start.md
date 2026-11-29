@@ -1,36 +1,38 @@
 # Start
 
-Start answers one question: **What are you making?** The launchpad replaces the viewport, and the tool rail and inspector are hidden. With a character open, Start is still a launchpad, and Escape or any other stage returns to the character.
+Start asks **What are you making?** beside the workshop mark. The launchpad replaces the viewport and hides the tool rail and inspector. With a character open, Escape or another stage returns to the character.
 
 ## Create
 
-Three create cards come first: **Creature**, **Human** and **Figure**. Each card is a toggle with an icon, a title and a description on its own line. C, H and F choose a card from the keyboard.
+The **Creature**, **Human** and **Figure** cards come first. Each has an icon and separate lines for its title and description. C, H and F choose a card from the keyboard.
 
-Before a choice, the launchpad has no primary action. Choosing a card reveals its options beside the cards and one primary **Create** action. Enter creates.
+Start opens with all three cards unpressed. Choose a card to reveal its options beside the cards and the primary **Create** action. Enter creates. Press the chosen card again to clear it, or choose another card to switch options.
 
 | Card | Options |
 | --- | --- |
-| Creature | Family, biome, colour range and seed. Creatures are dealt from the plan builder's family deck and biomes, so a seed gives the same creature everywhere |
-| Human | Archetype, colour range and seed |
-| Figure | Form and seed, for a poseable figure or hybrid |
+| Creature | Creature family, biome, colour range and starting seed. A seed with the same options gives the same creature anywhere |
+| Human | Adult archetype, adult colour range and starting seed |
+| Figure | Figure form, figure archetype, colour range and starting seed. Choose Hybrid to also pick a creature family |
 
-Creating clears the previous character from the viewport, moves to Draft and shows [loading feedback](../design-system.md#loading-feedback) until the new character is ready. The old character never shows under the new title.
+Creating clears the previous character and selection, then moves to Draft. On longer waits, a character-shaped placeholder and **Creating** appear in the viewport. The title appears when the new character has rendered. If creation fails, Start shows an error and restores the previous character. See [loading feedback](../design-system.md#loading-feedback) for the timing.
 
 ## Open existing work
 
-Below a divider, quieter cards open existing work: **Open character…** and **Open project…**. **Recent characters** and **Recent projects** list what was opened before.
+Below a divider, **Open character…** opens a character file and **Open project…** opens a folder that holds characters. Open or create a project to enable **Open character…**. **Recent characters** and **Recent projects** appear when there are entries.
+
+Opening a character clears the current character and selection. A recent character opens in its saved stage. A character file opens in its saved stage when one is available, or in Draft. A longer wait shows **Opening** in the viewport. The title appears once the character has rendered.
 
 ## Starters and studies
 
-A collapsible **Starters and studies** shelf holds example forms and reference studies, grouped as Studies and Example forms. The studies include body scan studies, a measured torso, editable body fits and a head scan study. Each opens with its own display mode and camera.
+A collapsible **Starters and studies** shelf follows existing work. Choose from **Example forms** or **Reference study**, then open the selection in Draft. The studies include body scans, a measured torso, editable body fits and a head scan study. Each opens with its own display mode and camera.
 
-A study card's ⋯ menu has **View the original scan** and **Compare with a rigged reference**. The comparison opens in its own [rig comparison window](workbenches.md#rig-comparison-window). A study opened from the command line opens on the launchpad, and a 3D comparison opens the [Fitting room](workbenches.md#fitting-room).
+Studies show **View original scan** or **Compare with a rigged reference** when a source or rig is available. The comparison opens in its own [rig comparison window](workbenches.md#rig-comparison-window). A 3D comparison requested from the command line opens the [Fitting room](workbenches.md#fitting-room).
 
 **Trace from artwork** sits beside the shelf and opens the [Trace workbench](workbenches.md#trace-workbench).
 
 ## Variations and alternates
 
-A collapsible **Variations and alternates** section lists saved variations and alternates kept from drafts. Each has **Compare**, which compares it with the open character, and **Remove**, which asks for confirmation because it can't be undone.
+A collapsible **Variations and alternates** section follows the shelf. **Keep current variation** saves a named variation. Each saved item has **Compare**, which compares it with the open character, and **Remove**, which asks for confirmation because removal is permanent.
 
 ## File menu
 

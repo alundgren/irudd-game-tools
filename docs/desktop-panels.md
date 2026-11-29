@@ -16,6 +16,23 @@ Use `useWorkshopCommands(registry, entries)` with a stable array. Give each comm
 
 A deck command requires `tier: 1`, a stage and `deck: { order, primary }`. The registry rejects a fourth move or a second primary for the same stage. The palette ranks real commands ahead of temporary feature-home entries. Invoke a command through `runCommand` with its triggering event.
 
+## Creating and opening characters
+
+Person-initiated Create, the starter shelf and character opens use the editor's character replacement flow. It clears the viewport, selection and published document before the host work begins. Create and starters enter Draft. Recent characters enter their saved stage, and a file open restores its saved stage when the import returns its document ID. The editor publishes the character and its title after `viewport.afterFrame`. Failed changes return to Start, restore the previous character and show an error message bar.
+
+The `viewportOverlay` slot shows the character placeholder after 1 s and retains it for at least 400 ms. The slot can show a step after 3 s when one is available. The current host API returns a single completion result for start and open.
+
+Use `vp run @irudd/desktop#qa --executable $exe --start-only --hidden` to measure first use and repeat use in a packaged app. The test starts from an existing example character, holds the seed at 4242 and measures from the old title clearing to the new title appearing after a rendered frame. The full gate checks that the first Draft frame only draws the floor and backdrop when Create replaces a character.
+
+| Action | First use | Repeat use | Feedback observed |
+| --- | ---: | ---: | --- |
+| Create Creature | 4.92 s | 3.68 s | Spinner and Creating |
+| Create Human | 6.42 s | 3.40 s | Spinner and Creating |
+| Create Figure | 0.66 s | 0.47 s | Under 1 s |
+| Open a recent character | 0.74 s | 0.69 s | Under 1 s |
+
+These measurements are from Windows with an RTX 5070 Ti using ANGLE and Direct3D 11. First use is the first invocation of each action after launching the packaged app and loading the example. Repeat use runs in the same window with its caches warmed.
+
 ## Edits and permissions
 
 Use `look` for UI changes, `draft` for character edits and `person` for reserved actions such as files, pairing or accepting a draft. Use `yoursOnly` for the reserved controls. A command whose edits use a legacy handler sets `legacy: true` and stays out of the agent's view.
