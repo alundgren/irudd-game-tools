@@ -39,8 +39,11 @@ export async function verifyHumanEditing(
   await choose(page, "Adult archetype", "Androgynous");
   await choose(page, "Adult colour range", "Natural");
   const seed = page.getByLabel("Starting seed", { exact: true });
-  await seed.fill("491");
-  await seed.blur();
+  await page.getByRole("option", { name: "Natural", exact: true }).waitFor({ state: "hidden" });
+  await seed.focus();
+  await seed.press("Control+a");
+  await seed.pressSequentially("491");
+  await seed.press("Tab");
   await expect(seed).toHaveValue("491");
   const previous = await currentCharacter(page);
   await press(page, "Create human");
