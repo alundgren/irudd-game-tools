@@ -27,7 +27,7 @@ const required: Record<StoryId, readonly string[]> = {
     "pending",
     "done",
   ],
-  "split-button": [...control, "open"],
+  "split-button": [...control, "open", "grouped-draft"],
   dropdown: [...control, "open", "highlighted-item", "selected-item", "disabled-item", "draft"],
   "menu-button": [...control, "open", "controlled", "nested-controls"],
   toggle: [...control, "on", "off", "toolbar"],

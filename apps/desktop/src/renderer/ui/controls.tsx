@@ -16,7 +16,17 @@ import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import {
+  Menu,
+  MenuContent,
+  MenuGroupLabel,
+  MenuItem,
+  MenuItemIndicator,
+  MenuRadioGroup,
+  MenuRadioItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@ui-sdk/react/menu";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import {
   Select,
@@ -586,24 +596,40 @@ export function MenuButton({
   );
 }
 
+type SplitChoice = { value: string; label: string };
+type SplitVariant = SplitChoice & { disabled?: boolean; onSelect: () => void };
+type SplitChoiceGroup = {
+  label: string;
+  value: string;
+  draft?: boolean;
+  items: readonly SplitChoice[];
+  onChange: NonNullable<ComponentProps<typeof MenuRadioGroup>["onValueChange"]>;
+};
+export type SplitButtonOptions = {
+  label: string;
+  reason?: string;
+  defaultOpen?: boolean;
+} & (
+  | { variants: readonly SplitVariant[]; groups?: never }
+  | { variants?: never; groups: readonly SplitChoiceGroup[] }
+);
+
 export function SplitButton({
   action,
   label,
   reason,
   defaultOpen,
   variants,
-}: {
-  action: ActionButtonProps;
-  label: string;
-  reason?: string;
-  defaultOpen?: boolean;
-  variants: readonly { value: string; label: string; disabled?: boolean; onSelect: () => void }[];
-}) {
+  groups,
+}: { action: ActionButtonProps } & SplitButtonOptions) {
   const sharedReasonId = useId();
   const actionReason = action.disabled ? action.reason : undefined;
   const actionReasonId = action.reasonTarget ?? sharedReasonId;
   const triggerReason = reason ?? actionReason;
-  const disabled = Boolean(action.disabled || variants.every((item) => item.disabled));
+  const disabled = Boolean(
+    action.disabled ||
+    (variants?.every((item) => item.disabled) ?? groups?.every(({ items }) => !items.length)),
+  );
   const unavailable = useDisabledReason(disabled, {
     reason: triggerReason,
     reasonTarget: triggerReason === actionReason ? actionReasonId : undefined,
@@ -614,7 +640,7 @@ export function SplitButton({
         <ActionButton {...action} reasonTarget={actionReasonId} />
         <Menu
           {...(defaultOpen === undefined ? {} : { defaultOpen })}
-          onAction={(value) => variants.find((item) => item.value === value)?.onSelect()}
+          onAction={(value) => variants?.find((item) => item.value === value)?.onSelect()}
         >
           <MenuTrigger
             {...unavailable.props}
@@ -626,11 +652,14 @@ export function SplitButton({
           >
             <Chevron />
           </MenuTrigger>
-          <MenuContent>
-            {variants.map(({ value, label, disabled }) => (
+          <MenuContent {...(groups ? { "data-workshop-split-options": "" } : {})}>
+            {variants?.map(({ value, label, disabled }) => (
               <MenuItem key={value} value={value} disabled={disabled ?? false}>
                 {label}
               </MenuItem>
+            ))}
+            {groups?.map((group, index) => (
+              <SplitRadioOptions key={group.label} group={group} separated={index > 0} />
             ))}
           </MenuContent>
         </Menu>
@@ -639,6 +668,36 @@ export function SplitButton({
         <ReasonSlot id={actionReasonId}>{actionReason}</ReasonSlot>
       )}
       {unavailable.slot}
+    </>
+  );
+}
+
+function SplitRadioOptions({ group, separated }: { group: SplitChoiceGroup; separated: boolean }) {
+  return (
+    <>
+      {separated && <MenuSeparator />}
+      <MenuRadioGroup
+        name={group.label}
+        aria-label={group.label}
+        value={group.value}
+        onValueChange={group.onChange}
+      >
+        <MenuGroupLabel>
+          {group.label}
+          {group.draft && <span data-workshop-split-draft>Draft</span>}
+        </MenuGroupLabel>
+        {group.items.map(({ value, label }) => (
+          <MenuRadioItem
+            key={value}
+            value={value}
+            closeOnSelect
+            data-state={group.draft && value === group.value ? "draft" : undefined}
+          >
+            <MenuItemIndicator />
+            {label}
+          </MenuRadioItem>
+        ))}
+      </MenuRadioGroup>
     </>
   );
 }

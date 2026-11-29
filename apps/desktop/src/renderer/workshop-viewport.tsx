@@ -122,6 +122,7 @@ export function WorkshopViewport({
     viewport,
     state.stage,
     state.documentId,
+    state.selection,
     state.shapeMode,
     state.detailPlacement,
     pending?.id,
@@ -239,7 +240,8 @@ export function WorkshopViewport({
             !(event.target instanceof HTMLCanvasElement)
           )
             return;
-          previewPart(viewport?.surfaceHit(event.clientX, event.clientY, true, true)?.id);
+          const hit = viewport?.surfaceHit(event.clientX, event.clientY, true, true)?.id;
+          previewPart(hit === part?.id ? undefined : hit);
         }}
         onPointerLeave={() => previewPart()}
       />

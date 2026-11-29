@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState, type ComponentProps } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { CharacterDocument } from "@irudd/document";
 import type { PreparedEdit } from "./action-feedback.js";
-import { ActionButton, SplitButton, type ActionButtonProps } from "./ui/controls.js";
+import {
+  ActionButton,
+  SplitButton,
+  type ActionButtonProps,
+  type SplitButtonOptions,
+} from "./ui/controls.js";
 
-export type EditButtonSplit = Omit<ComponentProps<typeof SplitButton>, "action">;
 export interface EditPreview {
   predictEdit(
     command: Record<string, unknown>,
@@ -30,7 +34,7 @@ export function EditButton({
   previewVersion?: number | undefined;
   prepare?: (() => PreparedEdit | undefined) | undefined;
   run: (event: Event, edit?: PreparedEdit) => unknown;
-  split?: EditButtonSplit | undefined;
+  split?: SplitButtonOptions | undefined;
 }) {
   const source = useRef(Symbol("edit preview"));
   const outlined = useRef(false);
@@ -104,7 +108,7 @@ export function EditButton({
     ...props,
     ...(prepare && !props.busyLabel ? { busyLabel: "Applying…" } : {}),
     disabled: disabled || current?.unchanged === true,
-    reason: reason ?? (disabled || current?.unchanged ? "Change an edit value first." : undefined),
+    reason: reason ?? (current?.unchanged ? "Change an edit value first." : undefined),
     title: current?.label ?? title,
     "data-workshop-edit-preview": current?.label ? "" : undefined,
     onPointerEnter: () => update("pointer", true),

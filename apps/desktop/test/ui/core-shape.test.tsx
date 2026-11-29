@@ -261,7 +261,7 @@ test("Face explains a blocked figure selection and stays findable for a creature
     });
     const card = await screen.findByRole("option", { name: /Sculpt face/ });
     expect(card.hasAttribute("data-unavailable")).toBe(true);
-    expect(card.textContent).toContain(faceReason);
+    expect(card.textContent).toContain("This character has no figure head or traced face.");
   } finally {
     core.session.dispose();
     cleanup();

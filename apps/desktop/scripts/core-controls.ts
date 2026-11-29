@@ -25,9 +25,14 @@ export async function pinInspectorWidth(page: Page) {
 }
 
 export async function choose(page: Page, name: string, label: string | RegExp) {
-  if (name === "Export preset" || name === "Shuffle scope") {
+  if (name === "Export preset" || name === "Shuffle scope and strength") {
     await page.getByRole("button", { name, exact: true }).click();
-    await page.getByRole("menuitem", { name: label, exact: typeof label === "string" }).click();
+    await page
+      .getByRole(name === "Export preset" ? "menuitem" : "menuitemradio", {
+        name: label,
+        exact: typeof label === "string",
+      })
+      .click();
     return;
   }
   await page.getByRole("combobox", { name, exact: true }).click();

@@ -100,7 +100,7 @@ export function MotionClips() {
   return (
     <div className="core-fields">
       <MenuButton label="Playback settings" text="Playback">
-        <div className="core-playback-options" onClick={(event) => event.stopPropagation()}>
+        <div className="core-playback-options">
           <SwitchField
             label="Loop"
             aria-label="Loop"
@@ -225,13 +225,17 @@ export function PoseJoints() {
         <>
           <ChoiceField
             label="Joint adjustment"
-            items={poseTools.filter(({ value }) =>
-              value === "reach"
-                ? playback.choice?.canReach
-                : value === "tip"
-                  ? playback.choice?.canTip
-                  : true,
-            )}
+            items={poseTools.map((item) => {
+              if (item.value === "reach" && !playback.choice?.canReach)
+                return {
+                  ...item,
+                  disabled: true,
+                  reason: "Select a joint that can guide a wrist.",
+                };
+              if (item.value === "tip" && !playback.choice?.canTip)
+                return { ...item, disabled: true, reason: "Select a joint in a limb chain." };
+              return item;
+            })}
             value={playback.tool}
             onChange={(value) => {
               motion.tool(value);

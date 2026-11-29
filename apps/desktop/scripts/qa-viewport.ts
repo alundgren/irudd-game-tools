@@ -262,7 +262,7 @@ try {
     for (const identity of await identities.all()) {
       await identity.waitFor();
       assert.equal(await identity.locator("strong").innerText(), name);
-      assert.equal(await identity.getByText("· Part", { exact: true }).innerText(), "· Part");
+      assert.equal(await identity.getByText("Part", { exact: true }).innerText(), "Part");
       assert.equal(
         await identity.locator("[data-workshop-selection-count]").innerText(),
         "1 selected",
@@ -289,6 +289,17 @@ try {
       }),
       "The name button is raised and shows a chevron.",
     );
+    const quickActions = page.locator("[data-part-chip] .core-selection-actions button[data-tier]");
+    assert.equal(await quickActions.count(), 2);
+    for (const quick of await quickActions.all()) {
+      assert.ok(
+        await quick.evaluate((button) => {
+          const face = getComputedStyle(button);
+          return face.borderTopWidth === "1px" && face.boxShadow !== "none";
+        }),
+        "The chip's quick action has a raised toolbar face.",
+      );
+    }
   };
   const snap = async (name: string) => writeFileSync(join(shots, name), await app.capture(size));
 

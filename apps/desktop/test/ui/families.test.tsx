@@ -1220,7 +1220,10 @@ test("the inspector names the active scope and edits the selected wing group", a
     core.store.set({ stage: "draft", tab: "part", selection: wing.id });
     core.render(<RegisteredInspector includeScale />);
     expect(screen.getByText("Your selection")).toBeDefined();
-    const nameButton = screen.getByRole("button", { name: "Rename selected part" });
+    const nameButton = screen.getByRole("button", {
+      name: "Rename selected part",
+      description: "Outer wing Part 1 selected",
+    });
     expect(nameButton.querySelector("[data-workshop-selection-identity] strong")?.textContent).toBe(
       "Outer wing",
     );

@@ -38,6 +38,7 @@ import {
 } from "../commands.js";
 import { ActionButton, Chevron, ChoiceField, ReasonSlot } from "../ui/controls.js";
 import { SelectionIdentity, SelectionMark } from "../ui/feedback.js";
+import { shortcutText } from "../command-palette.js";
 import { NumberField, randomSeed } from "./core-fields.js";
 
 const axes = ["X", "Y", "Z"] as const;
@@ -308,7 +309,7 @@ export const partCommands: readonly SelectionCommand[] = [
 export type { SelectionCommand };
 
 export function PartSelectionIdentity({ part }: { part: Part }) {
-  return <SelectionIdentity name={part.label} kind="· Part" count={1} />;
+  return <SelectionIdentity name={part.label} kind="Part" count={1} />;
 }
 
 export function AgentSelectionLabel({ author }: { author: Actor }) {
@@ -342,6 +343,7 @@ export function PartCommandButton({
 }) {
   const context = useWorkshopWindow();
   const reason = command.unavailable?.(context);
+  const shortcut = command.shortcut && shortcutText(command.shortcut);
   return (
     <ActionButton
       {...(small ? { size: "hud" as const, render: <ToolbarButton /> } : {})}
@@ -353,14 +355,14 @@ export function PartCommandButton({
       aria-keyshortcuts={small ? command.shortcut : undefined}
       disabled={!!reason}
       reason={reason}
-      title={command.shortcut}
+      title={shortcut}
       onClick={(event) =>
         void runCommand(command, context, context.session, { event: event.nativeEvent })
       }
     >
       {protectedPart && <span className="core-lock-icon" aria-hidden="true" />}
       {label ?? command.label}
-      {small && command.shortcut && <kbd aria-hidden="true">{command.shortcut}</kbd>}
+      {small && shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
     </ActionButton>
   );
 }
@@ -382,7 +384,9 @@ export function SelectionActions({
   );
   const [localOpen, setOpen] = useState(false);
   const open = menuOpen ?? localOpen;
-  const available = entries.filter((entry) => entry.chip && (entry.applies?.(state) ?? true));
+  const available = entries.filter(
+    (entry) => entry.chip && (entry.applies ? entry.applies(state) : !entry.unavailable?.(context)),
+  );
   const quick = available.filter(({ chip: placement }) => placement === "quick");
   const part = selection(state);
   const locked = !!part && !!editor?.isProtected(part.id);
@@ -474,7 +478,7 @@ function PartMenuItem({
       aria-label={command.label}
       aria-keyshortcuts={shortcut?.replace("Mod+", "Control+")}
       aria-describedby={reason ? reasonId : undefined}
-      data-shortcut={shortcut?.replace("Mod+", "Ctrl+")}
+      data-shortcut={shortcut && shortcutText(shortcut)}
       data-danger={command.id === "part-remove" || undefined}
       data-agent-hidden={command.exposure === "person" || undefined}
       disabled={!!reason}
@@ -585,7 +589,9 @@ export function Outliner() {
             data-part={part.id}
             data-indent={Math.min(depth, 3)}
             title={part.label}
-            onPointerEnter={() => editor?.viewport.previewAffectedParts([part.id], hoverPreview)}
+            onPointerEnter={() => {
+              if (!selected) editor?.viewport.previewAffectedParts([part.id], hoverPreview);
+            }}
             onPointerLeave={() => editor?.viewport.previewAffectedParts([], hoverPreview)}
           >
             {children ? (

@@ -84,14 +84,22 @@ export function sculptAvailability(
       : { applies: false, reason: "Open a character with a body to shape." };
   }
   const matches = { Face: facePart, Cloth: clothPart, Spine: spinePart }[mode];
-  const applies = document.parts.some(matches);
-  if (part && matches(part)) return { applies };
+  if (!document.parts.some(matches))
+    return {
+      applies: false,
+      reason: {
+        Face: "This character has no figure head or traced face.",
+        Cloth: "This character has no swept part or cut garment.",
+        Spine: "This character has no swept part.",
+      }[mode],
+    };
+  if (part && matches(part)) return { applies: true };
   const reason = {
     Face: "Select a figure head or traced face.",
     Cloth: "Select a swept part or cut garment.",
     Spine: "Select a swept part.",
   }[mode];
-  return { applies, reason };
+  return { applies: true, reason };
 }
 
 export function SculptModeChoices({

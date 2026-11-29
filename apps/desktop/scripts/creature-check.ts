@@ -148,10 +148,10 @@ export async function verifyCreatures(
   await choose(page, "Variation range", "Subtle");
   await page.getByRole("button", { name: "Draw variation", exact: true }).click();
   await tab(page, "Body plan");
-  await choose(page, "Shuffle scope", "Head");
+  await choose(page, "Shuffle scope and strength", "Head");
   await compare("22-shuffle-head", () => edit(() => click("Shuffle body")));
   for (const scope of ["Equipment", "Worn layers"]) {
-    await choose(page, "Shuffle scope", scope);
+    await choose(page, "Shuffle scope and strength", scope);
     await edit(() => click("Shuffle body"));
   }
   await tab(page, "Refine");

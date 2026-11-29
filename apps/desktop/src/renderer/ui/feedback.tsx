@@ -103,8 +103,7 @@ export function SelectionIdentity({
   return (
     <span data-workshop-selection-identity>
       <SelectionMark />
-      <strong>{name}</strong>
-      <span>{kind}</span>
+      <strong>{name}</strong> <span aria-hidden="true">·</span> <span>{kind}</span>{" "}
       <span data-workshop-selection-count>{count} selected</span>
     </span>
   );

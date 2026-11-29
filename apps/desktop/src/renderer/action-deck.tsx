@@ -3,19 +3,19 @@ import { creatureScopes, generatedCreature } from "@irudd/character/creature";
 import { humanAdultId } from "@irudd/character/human";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { runCommand, type CommandContext, type WindowCommand } from "./commands.js";
-import { EditButton, type EditButtonSplit } from "./edit-button.js";
+import { EditButton } from "./edit-button.js";
 import { LookDirection } from "./panels/core-registration.js";
 import { presets } from "./panels/export-settings.js";
-import { ActionButton, Chevron, ReasonSlot } from "./ui/controls.js";
+import { ActionButton, Chevron, ReasonSlot, type SplitButtonOptions } from "./ui/controls.js";
 import type { WorkshopSlot } from "./panel-registry.js";
-import type { WindowSession } from "./window-session.js";
+import type { ActionSource, WindowSession } from "./window-session.js";
 
 const unsubscribe = () => () => {};
 const zero = () => 0;
 const strengths = [
-  { value: "subtle", label: "Subtle strength" },
-  { value: "exploratory", label: "Exploratory strength" },
-  { value: "radical", label: "Radical strength" },
+  { value: "subtle", label: "Subtle" },
+  { value: "exploratory", label: "Exploratory" },
+  { value: "radical", label: "Radical" },
 ] as const;
 
 export function ActionDeck({
@@ -156,22 +156,43 @@ function DeckMove({
     );
 
   const exporting = command.id === "export";
-  let split: EditButtonSplit | undefined;
+  let split: SplitButtonOptions | undefined;
+  let shuffleDescription: string | undefined;
+  let draftOptions = false;
   if (command.id === "shuffle") {
-    const choiceSource = () => ({ source: session.isAgentExecuting() ? "agent" : "person" });
+    const { scope = "Whole creature", strength = "exploratory" } = choices?.get() ?? {};
+    const scopeDraft = choices?.isDraft("scope") ?? false;
+    const strengthDraft = choices?.isDraft("strength") ?? false;
+    const strengthLabel = strengths.find(({ value }) => value === strength)?.label ?? strength;
+    draftOptions = scopeDraft || strengthDraft;
+    shuffleDescription = `${scope} · ${strengthLabel} strength${draftOptions ? " · Draft" : ""}`;
+    const choose = (
+      update: Parameters<NonNullable<typeof choices>["set"]>[0],
+      source: ActionSource,
+    ) => choices?.set(update, source, session);
     split = {
-      label: "Shuffle scope",
-      variants: [
-        ...creatureScopes.map((scope) => ({
+      label: "Shuffle scope and strength",
+      groups: [
+        {
+          label: "Scope",
           value: scope,
-          label: scope,
-          onSelect: () => choices?.set({ scope }, choiceSource(), session),
-        })),
-        ...strengths.map(({ value, label }) => ({
-          value,
-          label,
-          onSelect: () => choices?.set({ strength: value }, choiceSource(), session),
-        })),
+          draft: scopeDraft,
+          items: creatureScopes.map((value) => ({ value, label: value })),
+          onChange: (value, details) => {
+            const scope = creatureScopes.find((scope) => scope === value);
+            if (scope) choose({ scope }, details);
+          },
+        },
+        {
+          label: "Strength",
+          value: strength,
+          draft: strengthDraft,
+          items: strengths,
+          onChange: (value, details) => {
+            const strength = strengths.find((item) => item.value === value)?.value;
+            if (strength) choose({ strength }, details);
+          },
+        },
       ],
     };
   } else if (exporting) {
@@ -187,27 +208,39 @@ function DeckMove({
   }
 
   return (
-    <EditButton
-      id={exporting ? "export" : undefined}
-      tier={1}
-      {...tone}
-      yoursOnly={command.exposure === "person" && !exporting}
-      {...(exporting
-        ? { "data-agent-hidden": "", "aria-description": "Saves a GLB to a local folder" }
-        : {})}
-      disabled={!!reason}
-      reason={reason}
-      title={command.shortcut}
-      {...(command.busyLabel ? { busyLabel: command.busyLabel } : {})}
-      editor={editor}
-      character={state.document}
-      previewLabel={command.id === "generate-coat" ? "Coat" : undefined}
-      previewVersion={previewVersion}
-      prepare={command.prepare && (() => command.prepare?.(runtime))}
-      run={(event, prepared) => runCommand(command, runtime, session, { event }, prepared)}
-      split={split}
-    >
-      {command.label}
-    </EditButton>
+    <>
+      <EditButton
+        id={exporting ? "export" : undefined}
+        tier={1}
+        {...tone}
+        yoursOnly={command.exposure === "person" && !exporting}
+        {...(exporting
+          ? { "data-agent-hidden": "", "aria-description": "Saves a GLB to a local folder" }
+          : {})}
+        disabled={!!reason}
+        reason={reason}
+        aria-describedby={shuffleDescription ? `${reasonId}-options` : undefined}
+        title={command.shortcut}
+        {...(command.busyLabel ? { busyLabel: command.busyLabel } : {})}
+        editor={editor}
+        character={state.document}
+        previewLabel={command.id === "generate-coat" ? "Coat" : undefined}
+        previewVersion={previewVersion}
+        prepare={command.prepare && (() => command.prepare?.(runtime))}
+        run={(event, prepared) => runCommand(command, runtime, session, { event }, prepared)}
+        split={split}
+      >
+        {command.label}
+      </EditButton>
+      {shuffleDescription && (
+        <small
+          id={`${reasonId}-options`}
+          className="shell-shuffle-options"
+          data-state={draftOptions ? "draft" : undefined}
+        >
+          {shuffleDescription}
+        </small>
+      )}
+    </>
   );
 }

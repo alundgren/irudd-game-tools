@@ -20,11 +20,12 @@ import {
   SelectionActions,
 } from "../../src/renderer/panels/core-parts.js";
 import { SurfacePanel } from "../../src/renderer/panels/core-surface.js";
+import { familyCommands } from "../../src/renderer/panels/family-registration.js";
 import { ActionButton } from "../../src/renderer/ui/controls.js";
 import { ActionDeck } from "../../src/renderer/action-deck.js";
 import { useWorkshopWindow } from "../../src/renderer/workshop-context.js";
 import assert from "node:assert/strict";
-import { act, cleanup, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vite-plus/test";
 import { character, generatedCharacter, viewportFixture, coreFixture } from "./core-fixture.js";
 
@@ -297,6 +298,59 @@ test("surface materials and markings on a figure draft through the bridge", asyn
   }
 }, 30_000);
 
+test("a figure's part menu shows commands that apply in the current stage", async () => {
+  const core = await coreFixture(character("figure-42"));
+  core.registry.register(familyCommands);
+  try {
+    core.store.switchStage("draft");
+    core.render(<SelectionActions />);
+    const trigger = screen.getByRole("button", { name: "Selected part actions" });
+    fireEvent.click(trigger);
+    const menu = await screen.findByRole("menu", { name: "Selected part actions" });
+    const labels = () =>
+      within(menu)
+        .getAllByRole("menuitem")
+        .map((item) => item.getAttribute("aria-label"));
+    expect(labels()).toEqual([
+      "Nudge",
+      "Keep shape in AI edits",
+      "Add a part",
+      "Duplicate branch",
+      "Mirror branch",
+      "Remove branch",
+      "Seat or release",
+      "Release seated surface",
+      "Choose a graft source",
+      "Pin selection",
+    ]);
+    act(() => core.store.switchStage("refine"));
+    expect(labels()).toEqual([
+      "Keep shape in AI edits",
+      "Add a part",
+      "Duplicate branch",
+      "Mirror branch",
+      "Remove branch",
+      "Seat or release",
+      "Release seated surface",
+      "Choose a graft source",
+      "Pin selection",
+      "Cut garment here",
+      "Painted edit",
+    ]);
+    expect(
+      within(menu)
+        .getByRole("menuitem", {
+          name: "Release seated surface",
+          description: "Seat this surface first.",
+        })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+});
+
 test("deck and selection commands draft on a generated creature", async () => {
   const doc = generatedCharacter(
     character("creature-42").id,
@@ -338,13 +392,13 @@ test("deck and selection commands draft on a generated creature", async () => {
     expect(deck.querySelectorAll('[data-tone="primary"]')).toHaveLength(1);
     expect(
       screen
-        .getByRole("button", { name: "Shuffle scope" })
+        .getByRole("button", { name: "Shuffle scope and strength" })
         .querySelector("[data-workshop-chevron]"),
     ).toBeTruthy();
     const [shuffle] = await core.driveAct(
       [
-        { ref: "Shuffle scope", action: "setOpen", args: [true] },
-        { ref: "Shuffle scope", action: "press", args: ["Head"] },
+        { ref: "Shuffle scope and strength", action: "setOpen", args: [true] },
+        { ref: "Shuffle scope and strength", action: "press", args: ["Head"] },
         { ref: "Shuffle body", action: "press" },
       ],
       1,

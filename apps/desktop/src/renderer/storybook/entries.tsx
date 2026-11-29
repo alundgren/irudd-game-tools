@@ -153,6 +153,37 @@ function SplitButtons() {
           variants={variants}
         />
       </Sample>
+      <Sample state="grouped-draft">
+        <SplitButton
+          defaultOpen
+          label="Shuffle scope and strength"
+          action={{
+            children: "Shuffle body",
+            "aria-description": "Head · Exploratory strength · Draft",
+          }}
+          groups={[
+            {
+              label: "Scope",
+              value: "head",
+              draft: true,
+              items: [
+                { value: "whole", label: "Whole creature" },
+                { value: "head", label: "Head" },
+              ],
+              onChange: noop,
+            },
+            {
+              label: "Strength",
+              value: "exploratory",
+              items: [
+                { value: "subtle", label: "Subtle" },
+                { value: "exploratory", label: "Exploratory" },
+              ],
+              onChange: noop,
+            },
+          ]}
+        />
+      </Sample>
     </ControlSamples>
   );
 }
