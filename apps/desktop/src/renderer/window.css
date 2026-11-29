@@ -359,7 +359,7 @@
   }
   .skin-brush-ring {
     border: 1.5px solid var(--control-edge);
-    box-shadow: 0 0 0 1px var(--paint-light);
+    box-shadow: 0px 0px 0px 1px var(--paint-light);
   }
   .branch-anchor {
     width: 12px;
@@ -826,7 +826,7 @@
   height: 12px;
   border: 2px solid var(--paint-light);
   border-radius: 50%;
-  box-shadow: 0 0 0 1px var(--ink);
+  box-shadow: 0px 0px 0px 1px var(--ink);
 }
 
 .core-colour-popover input {
