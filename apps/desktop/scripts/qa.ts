@@ -402,7 +402,7 @@ try {
     });
     const before = await revision(page);
     await press(page, "Accept draft");
-    await page.locator("#pending-draft [data-workshop-action-error]").waitFor();
+    await page.locator("[data-workshop-banner=error]").waitFor();
     assert.equal(await revision(page), before, "a conflicting accept commits nothing");
     await press(page, "Discard draft");
     await page.getByRole("button", { name: "Accept draft" }).waitFor({ state: "hidden" });
