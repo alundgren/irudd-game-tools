@@ -112,13 +112,6 @@ rmSync(join(dist, "update"), { recursive: true, force: true });
 await bundleNode("activate", join(appDir, "src/main/update/activate.ts"), join(dist, "update"));
 timings["clients bundle"] = Math.round(performance.now() - clientsAt);
 
-time("bundle check", () =>
-  execFileSync(process.execPath, [join(repository, "tools/static/bundles.ts"), "--packaged"], {
-    cwd: repository,
-    stdio: "inherit",
-  }),
-);
-
 const stamp: unknown = JSON.parse(readFileSync(join(dist, "build.json"), "utf8"));
 const buildId =
   typeof stamp === "object" && stamp !== null && "build" in stamp && typeof stamp.build === "string"
@@ -187,6 +180,17 @@ time("assemble", () => {
     ) + "\n",
   );
 });
+
+time("bundle check", () =>
+  execFileSync(
+    process.execPath,
+    [join(repository, "tools/static/bundles.ts"), "--packaged", bundle],
+    {
+      cwd: repository,
+      stdio: "inherit",
+    },
+  ),
+);
 
 time("launchers", () => {
   if (mac) {

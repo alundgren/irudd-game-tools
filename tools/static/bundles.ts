@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { isBuiltin } from "node:module";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,7 +51,30 @@ function checkRendererCsp(html: string): void {
     );
 }
 
-function check(probe: BundleProbe, packaged: boolean): void {
+function checkPackagedRenderer(bundle: string): void {
+  const resources = [
+    resolve(bundle, "resources/app"),
+    resolve(bundle, "Contents/Resources/app"),
+  ].find((directory) => existsSync(join(directory, "package.json")));
+  if (!resources) throw new Error(`expected packaged application resources in ${bundle}`);
+  const contents = readdirSync(resources, { recursive: true, withFileTypes: true });
+  if (contents.some((file) => /^storybook(?:[.-]|$)/i.test(file.name)))
+    throw new Error("the package contains Storybook files");
+  const directory = join(resources, "dist", "renderer");
+  const entries = readdirSync(directory, { recursive: true, withFileTypes: true })
+    .filter((file) => file.isFile() && file.name.endsWith(".html"))
+    .map((file) => relative(directory, join(file.parentPath, file.name)).replaceAll("\\", "/"))
+    .sort();
+  const expected = ["index.html", "review/review.html"];
+  if (JSON.stringify(entries) !== JSON.stringify(expected))
+    throw new Error(
+      `expected packaged renderer HTML entries ${expected.join(", ")}, got ${entries.join(", ")}`,
+    );
+  checkRendererCsp(readFileSync(join(directory, "index.html"), "utf8"));
+  console.log(`packaged renderer HTML entries: ${entries.join(", ")}`);
+}
+
+function check(probe: BundleProbe): void {
   const output = resolve(root, probe.output);
   const file = statSync(output);
   if (!file.isFile() || file.size === 0) throw new Error(`empty artifact ${basename(output)}`);
@@ -72,19 +95,6 @@ function check(probe: BundleProbe, packaged: boolean): void {
     throw new Error("missing or invalid bundle inventory");
   if (!inventory.inputs.includes(probe.entry))
     throw new Error(`missing source entry ${probe.entry}`);
-  if (probe.name === "renderer" && packaged) {
-    const directory = dirname(output);
-    const entries = readdirSync(directory, { recursive: true, withFileTypes: true })
-      .filter((file) => file.isFile() && file.name.endsWith(".html"))
-      .map((file) => relative(directory, join(file.parentPath, file.name)).replaceAll("\\", "/"))
-      .sort();
-    const expected = ["index.html", "review/review.html"];
-    if (JSON.stringify(entries) !== JSON.stringify(expected))
-      throw new Error(
-        `expected renderer HTML entries ${expected.join(", ")}, got ${entries.join(", ")}`,
-      );
-    console.log(`renderer HTML entries: ${entries.join(", ")}`);
-  }
   for (const [style, bundles] of bundledStyles) {
     if (bundles.includes(probe.name) && !inventory.inputs.includes(style))
       throw new Error(`missing shared stylesheet ${style}`);
@@ -127,13 +137,22 @@ function check(probe: BundleProbe, packaged: boolean): void {
   );
 }
 
-const { values } = parseArgs({ options: { packaged: { type: "boolean" } } });
-const probes = values.packaged ? [...bundleProbes, ...packagedBundleProbes] : bundleProbes;
+const { values } = parseArgs({ options: { packaged: { type: "string" } } });
+const probes =
+  values.packaged === undefined ? bundleProbes : [...bundleProbes, ...packagedBundleProbes];
 for (const probe of probes) {
   try {
-    check(probe, values.packaged ?? false);
+    check(probe);
   } catch (error) {
     console.error(`${probe.name}: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+  }
+}
+if (values.packaged !== undefined) {
+  try {
+    checkPackagedRenderer(values.packaged);
+  } catch (error) {
+    console.error(`packaged renderer: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
   }
 }

@@ -467,11 +467,24 @@ export function PanelTabs<T extends string>({
     reason?: string;
   }[];
 }) {
+  const id = useId();
+  const tabs = pages.map((page, index) => ({
+    ...page,
+    reasonId: page.disabled && page.reason ? `${id}-${index}` : undefined,
+  }));
   return (
     <Tabs<T> {...props} data-workshop-panel-tabs>
       <TabsList aria-label={label}>
-        {pages.map(({ value, title, disabled, reason }) => (
-          <PanelTab key={value} value={value} title={title} disabled={disabled} reason={reason} />
+        {tabs.map(({ value, title, disabled, reasonId }) => (
+          <TabsTab
+            key={value}
+            value={value}
+            disabled={disabled ?? false}
+            data-unavailable={reasonId ? "" : undefined}
+            aria-describedby={reasonId}
+          >
+            {title}
+          </TabsTab>
         ))}
       </TabsList>
       {pages.map(({ value, content }) => (
@@ -479,34 +492,14 @@ export function PanelTabs<T extends string>({
           {content}
         </TabsPanel>
       ))}
+      {tabs.map(({ value, reason, reasonId }) =>
+        reasonId ? (
+          <ReasonSlot key={value} id={reasonId}>
+            {reason}
+          </ReasonSlot>
+        ) : null,
+      )}
     </Tabs>
-  );
-}
-
-function PanelTab({
-  value,
-  title,
-  disabled,
-  reason,
-}: {
-  value: string;
-  title: ReactNode;
-  disabled: boolean | undefined;
-  reason: string | undefined;
-}) {
-  const unavailable = useDisabledReason(disabled, { reason });
-  return (
-    <>
-      <TabsTab
-        value={value}
-        disabled={disabled ?? false}
-        {...unavailable.props}
-        aria-describedby={unavailable.describe()}
-      >
-        {title}
-      </TabsTab>
-      {unavailable.slot}
-    </>
   );
 }
 
@@ -552,16 +545,7 @@ export function MenuButton({
   const unavailable = useDisabledReason(disabled, { reason, reasonTarget });
   return (
     <>
-      <Popover
-        open={open}
-        onOpenChange={(next, details) => {
-          if (details.reason === "focus-out" || details.reason === "window-blur") {
-            details.cancel();
-            return;
-          }
-          setOpen(next);
-        }}
-      >
+      <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger
           {...(inToolbar ? { render: <ToolbarButton /> } : {})}
           {...unavailable.props}

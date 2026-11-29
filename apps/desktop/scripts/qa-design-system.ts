@@ -73,11 +73,13 @@ async function checkKeyboard(page: Page) {
   await openStory(page, "menu-button");
   const playback = page.getByRole("button", { name: "Playback", exact: true });
   const controls = page.getByRole("dialog", { name: "Playback", exact: true });
-  await controls.getByRole("combobox", { name: "Surface finish" }).click();
-  await page.getByRole("option", { name: "Chalk" }).click();
-  await expect(controls.getByRole("combobox", { name: "Surface finish" })).toHaveText("Chalk", {
-    useInnerText: true,
-  });
+  const finish = controls.getByRole("combobox", { name: "Surface finish" });
+  await finish.press("ArrowDown");
+  await expect(finish).toHaveAttribute("aria-expanded", "true");
+  await expect(playback).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(finish).toHaveText("Chalk", { useInnerText: true });
   await expect(playback).toHaveAttribute("aria-expanded", "true");
   await page.keyboard.press("Escape");
   await expect(playback).toHaveAttribute("aria-expanded", "false");
@@ -85,6 +87,35 @@ async function checkKeyboard(page: Page) {
   await expect(playback).toHaveAttribute("aria-expanded", "true");
   await page.mouse.click(4, 4);
   await expect(playback).toHaveAttribute("aria-expanded", "false");
+  const camera = defaultPart(page).getByRole("button", { name: "Camera" });
+  await camera.press("Enter");
+  await expect(camera).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("button", { name: "Frame character" }).press("Tab");
+  await expect(page.locator(sample("hover")).getByRole("button", { name: "Camera" })).toBeFocused();
+  await expect(camera).toHaveAttribute("aria-expanded", "false");
+
+  await openStory(page, "dropdown");
+  const choice = defaultPart(page).getByRole("combobox", { name: "Surface finish" });
+  const label = defaultPart(page).locator('[data-slot="select-label"]');
+  const [triggerBounds, labelBounds] = await Promise.all([
+    choice.boundingBox(),
+    label.boundingBox(),
+  ]);
+  assert.ok(
+    triggerBounds && labelBounds && triggerBounds.y - (labelBounds.y + labelBounds.height) > 5,
+    "the 2 px focus outline at a 3 px offset clears the choice label",
+  );
+
+  await openStory(page, "pin");
+  const disabledPin = page.locator(sample("disabled"));
+  const [pin, note] = await Promise.all([
+    disabledPin.locator("[data-workshop-pin]").boundingBox(),
+    disabledPin.locator("[data-workshop-reason]").boundingBox(),
+  ]);
+  assert.ok(
+    pin && note && Math.abs(note.x - pin.x) < 1 && note.y > pin.y + pin.height,
+    "the disabled reason is anchored below the pin",
+  );
 
   await openStory(page, "toast");
   const dismiss = page.getByRole("button", { name: "Dismiss View restored" });

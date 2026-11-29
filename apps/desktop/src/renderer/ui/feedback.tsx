@@ -256,20 +256,24 @@ type PinProps = Omit<ComponentProps<typeof Button>, "children" | "aria-label"> &
 
 export function Pin({ number, label, reason, reasonTarget, ...props }: PinProps) {
   const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
+  const pin = (
+    <Button
+      {...props}
+      {...unavailable.props}
+      aria-label={`Pin ${number}: ${label}`}
+      aria-describedby={unavailable.describe(props["aria-describedby"])}
+      data-workshop-pin
+      data-author="agent"
+    >
+      <span aria-hidden="true">{number}</span>
+    </Button>
+  );
+  if (!unavailable.slot) return pin;
   return (
-    <>
-      <Button
-        {...props}
-        {...unavailable.props}
-        aria-label={`Pin ${number}: ${label}`}
-        aria-describedby={unavailable.describe(props["aria-describedby"])}
-        data-workshop-pin
-        data-author="agent"
-      >
-        <span aria-hidden="true">{number}</span>
-      </Button>
+    <span data-workshop-pin-with-reason>
+      {pin}
       {unavailable.slot}
-    </>
+    </span>
   );
 }
 

@@ -70,11 +70,7 @@ body {
 
 .story-pin-line {
   position: relative;
-  min-block-size: var(--size-primary);
-}
-
-.story-pin-line [data-workshop-reason] {
-  margin-block-start: var(--size-primary);
+  min-block-size: calc(var(--size-primary) + var(--space-4));
 }
 
 .story-sample-content .shell-operation-progress {

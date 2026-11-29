@@ -5,6 +5,10 @@ import { ActionButton, minimumBusyTime } from "./controls.js";
 
 type StripProgress = OperationProgress & { readonly value?: number | undefined };
 
+function progressKey({ id, startedAt }: StripProgress) {
+  return `${id}:${startedAt}`;
+}
+
 function OperationLabel({ label, startedAt }: Pick<OperationProgress, "label" | "startedAt">) {
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -39,10 +43,11 @@ export function OperationStrip({ operations }: { operations: readonly StripProgr
   }
 
   useEffect(() => {
-    if (painted.size === visible.length && visible.every(({ id }) => painted.has(id))) return;
+    const keys = visible.map(progressKey);
+    if (painted.size === keys.length && keys.every((key) => painted.has(key))) return;
     const record = () => {
       const at = performance.now();
-      setPainted(new Map(visible.map(({ id }) => [id, painted.get(id) ?? at])));
+      setPainted(new Map(keys.map((key) => [key, painted.get(key) ?? at])));
     };
     const frame = requestAnimationFrame(() => {
       clearTimeout(fallback);
@@ -60,15 +65,16 @@ export function OperationStrip({ operations }: { operations: readonly StripProgr
 
   useEffect(() => {
     const active = new Set(operations.map(({ id }) => id));
-    const deadline = (id: string) => (painted.get(id) ?? Infinity) + minimumBusyTime;
-    const expiry = Math.min(
-      ...visible.filter(({ id }) => !active.has(id)).map(({ id }) => deadline(id)),
-    );
+    const deadline = (progress: StripProgress) =>
+      (painted.get(progressKey(progress)) ?? Infinity) + minimumBusyTime;
+    const expiry = Math.min(...visible.filter(({ id }) => !active.has(id)).map(deadline));
     if (!Number.isFinite(expiry)) return;
     const timer = setTimeout(
       () => {
         const now = performance.now();
-        setVisible((previous) => previous.filter(({ id }) => active.has(id) || now < deadline(id)));
+        setVisible((previous) =>
+          previous.filter((progress) => active.has(progress.id) || now < deadline(progress)),
+        );
       },
       Math.ceil(Math.max(0, expiry - performance.now())),
     );

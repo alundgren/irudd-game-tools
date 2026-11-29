@@ -462,3 +462,22 @@ test("shown operation progress stays readable after a quick finish", async () =>
     vi.useRealTimers();
   }
 });
+
+test("a restarted operation gets its own minimum visible time", async () => {
+  vi.useFakeTimers();
+  try {
+    const progress = { id: "preview", label: "Preparing preview", startedAt: 0, shownAt: 0 };
+    const { rerender } = render(<OperationStrip operations={[progress]} />);
+    await act(() => vi.advanceTimersToNextFrame());
+    await act(async () => vi.advanceTimersByTimeAsync(256));
+    rerender(<OperationStrip operations={[{ ...progress, startedAt: performance.now() }]} />);
+    await act(() => vi.advanceTimersToNextFrame());
+    rerender(<OperationStrip operations={[]} />);
+    await act(async () => vi.advanceTimersByTimeAsync(399));
+    expect(screen.getByRole("progressbar", { name: "Preparing preview" })).toBeTruthy();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});

@@ -754,8 +754,12 @@
         font-weight: 700;
       }
 
-      &:hover:not([data-disabled]) {
+      &:hover:not([data-disabled], [data-checked]) {
         background-color: var(--surface-control);
+      }
+
+      &[data-checked]:hover:not([data-disabled]) {
+        color: var(--accent-text);
       }
     }
 
@@ -797,6 +801,10 @@
       align-items: center;
       justify-content: space-between;
       gap: var(--space-2);
+    }
+
+    .core-choice > [data-workshop-choice-trigger] {
+      margin-block-start: var(--space-2);
     }
 
     [data-workshop-choice-trigger] {
@@ -1269,6 +1277,24 @@
         &::before {
           content: none;
         }
+      }
+    }
+
+    [data-workshop-pin-with-reason] {
+      display: contents;
+      anchor-scope: --workshop-pin;
+
+      > [data-workshop-pin] {
+        anchor-name: --workshop-pin;
+      }
+
+      > [data-workshop-reason] {
+        position: absolute;
+        z-index: 3;
+        top: calc(anchor(--workshop-pin bottom) + var(--space-2));
+        left: anchor(--workshop-pin left);
+        inline-size: max-content;
+        max-inline-size: 24ch;
       }
     }
 
