@@ -209,7 +209,7 @@ try {
   await createHuman(page, 491);
   await page.locator('[data-stage="draft"]').waitFor();
   await tab(page, "Refine");
-  await page.getByRole("button", { name: "Shading", exact: true }).waitFor();
+  await page.getByRole("radiogroup", { name: "Shading", exact: true }).waitFor();
   if (adultWardrobeParams(await loadedDocument())?.outfit !== "Anatomy")
     await afterEdit(() => page.locator("#viewport").press("Shift+b"));
   await camera(page, "Front");
@@ -335,10 +335,7 @@ try {
   await page.keyboard.press("j");
   assert.equal(await jointToggle.getAttribute("aria-pressed"), "true");
   const cameraMenu = page.getByRole("button", { name: "Camera angles", exact: true });
-  await page.getByRole("button", { name: "Shading", exact: true }).focus();
-  await page.keyboard.press("ArrowRight");
-  assert.equal(await cameraMenu.evaluate((button) => document.activeElement === button), true);
-  await cameraMenu.click();
+  await cameraMenu.press("Enter");
   assert.equal(await cameraMenu.getAttribute("aria-expanded"), "true");
   await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2);
   await page.keyboard.press("j");

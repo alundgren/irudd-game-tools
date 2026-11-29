@@ -83,6 +83,9 @@ export async function createCreature(page: Page, seed: number, family?: string) 
   if (family) await choose(page, "Creature family", new RegExp(family, "i"));
   await page.locator('input[aria-label="Starting seed"]').fill(String(seed));
   await press(page, "Create creature");
+  await page
+    .locator('[data-stage="draft"] [data-current-character]:not([data-current-character=""])')
+    .waitFor();
 }
 
 export async function selectPart(page: Page, id: string) {
@@ -161,8 +164,9 @@ export async function tint(page: Page, name: string, value: string) {
 }
 
 export async function setShading(page: Page, name: string) {
-  await press(page, "Shading");
-  await press(page, name);
+  const shading = page.getByRole("radiogroup", { name: "Shading", exact: true });
+  await shading.getByRole("radio", { name, exact: true }).click();
+  await shading.getByRole("radio", { name, exact: true, checked: true }).waitFor();
 }
 
 export async function camera(page: Page, name: string) {
@@ -186,7 +190,9 @@ export async function createHuman(page: Page, seed: number) {
   if (await human.count()) await human.click();
   await page.locator('input[aria-label="Starting seed"]').fill(String(seed));
   await press(page, "Create human");
-  await page.locator('[data-stage="draft"]').waitFor();
+  await page
+    .locator('[data-stage="draft"] [data-current-character]:not([data-current-character=""])')
+    .waitFor();
 }
 
 export const saveCharacter = (page: Page) => page.keyboard.press("Control+s");
