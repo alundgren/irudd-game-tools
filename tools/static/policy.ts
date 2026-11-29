@@ -219,7 +219,7 @@ export const projects: readonly ProjectPolicy[] = [
       {
         tsconfig: "tsconfig.renderer.json",
         jsx: "react-jsx",
-        entries: ["src/renderer/main.tsx"],
+        entries: ["src/renderer/main.tsx", "style-lab/main.tsx"],
         lib: esAndDom,
         types: [],
         ambient: "dom",

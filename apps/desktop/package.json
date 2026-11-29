@@ -28,6 +28,9 @@
     "test:recovery": "node --import ../../packages/document/test/support/register.ts --test \"qa/recovery/*.test.ts\"",
     "package": "node --import ../../packages/document/test/support/register.ts scripts/package.ts",
     "rehearse": "node --import ../../packages/document/test/support/register.ts scripts/rehearse.ts",
+    "style-lab": "vp dev --config scripts/style-lab-vite.ts",
+    "style-lab:shots": "node --import ../../packages/document/test/support/register.ts scripts/style-lab-shots.ts",
+    "style-lab:contrast": "node scripts/style-lab-contrast.ts",
     "typecheck": "tsc -p tsconfig.main.json && tsc -p tsconfig.preload.json && tsc -p tsconfig.renderer.json && tsc -p scripts/tsconfig.json && tsc -p qa/tsconfig.json && tsc -p tsconfig.ui-test.json"
   },
   "dependencies": {

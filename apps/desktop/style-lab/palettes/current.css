@@ -1,0 +1,23 @@
+[data-palette="current"] {
+  --void: #040605;
+  --bg: #080c0b;
+  --s1: #0e1412;
+  --s2: #151d1a;
+  --s3: #1e2925;
+  --line: #26332e;
+  --edge: #657a71;
+  --text: #ecf4f0;
+  --text-2: #adbdb6;
+  --text-3: #8a9c95;
+  --accent: #4dff9a;
+  --accent-fill: #35b56f;
+  --accent-text: #4dff9a;
+  --on-accent: #04120a;
+  --you: #38e2ff;
+  --agent: #ff5cdb;
+  --draft: #ffc53d;
+  --danger: #ff5f52;
+  --ink: #000;
+  --paint-light: #fff;
+  --paint-shade: #000;
+}

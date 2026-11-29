@@ -1,0 +1,23 @@
+[data-palette="example-muted"] {
+  --void: #11131b;
+  --bg: #191c26;
+  --s1: #222634;
+  --s2: #2b3141;
+  --s3: #363f51;
+  --line: #50596a;
+  --edge: #929cb0;
+  --text: #f4efe4;
+  --text-2: #d6cfe0;
+  --text-3: #b9b7c9;
+  --accent: #b7d9ec;
+  --accent-fill: #a8c9dd;
+  --accent-text: #c2deec;
+  --on-accent: #151c2c;
+  --you: #b3d5c5;
+  --agent: #dfbedc;
+  --draft: #dfc484;
+  --danger: #f6b1ab;
+  --ink: #0e1018;
+  --paint-light: #f8e5cd;
+  --paint-shade: #171623;
+}
