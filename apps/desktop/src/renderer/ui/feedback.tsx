@@ -267,6 +267,7 @@ export function Pin({ number, label, reason, reasonTarget, ...props }: PinProps)
     <Button
       {...props}
       disabled={props.disabled ?? false}
+      title={props.title ?? `Pin ${number}: ${label}`}
       {...unavailable.props}
       aria-label={`Pin ${number}: ${label}`}
       aria-describedby={unavailable.describe(props["aria-describedby"])}

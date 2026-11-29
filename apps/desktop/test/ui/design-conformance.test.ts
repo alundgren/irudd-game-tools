@@ -32,11 +32,11 @@ const filePickers = new Map([
   ["panels/draft-controls.tsx:file", "Import a saved refinement reply."],
   ["panels/fitting-room.tsx:file", "Choose a local 3D mesh for the fitting room."],
   ["panels/marking-picture.tsx:file", "Choose a reference picture to mark up."],
-  ["panels/reference-tools.tsx:file", "Choose reference pictures or a 3D reference mesh."],
+  ["panels/reference-tools.tsx:file:Reference pictures", "Choose one or more reference pictures."],
+  ["panels/reference-tools.tsx:file:3D reference file", "Choose an OBJ or GLB reference mesh."],
 ]);
 
 const pointerRoles = new Set([
-  "application",
   "button",
   "checkbox",
   "combobox",
@@ -98,13 +98,15 @@ test("renderer actions use the shared controls", () => {
             ts.isJsxExpression(ref) &&
             ref.expression &&
             ts.isIdentifier(ref.expression) &&
-            filePickers.has(`${path}:${ref.expression.text}`);
+            (filePickers.has(`${path}:${ref.expression.text}`) ||
+              filePickers.has(`${path}:${ref.expression.text}:${literal("aria-label")}`));
           const pointer = [...attributes.keys()].some((name) =>
             /^on(?:Click|DoubleClick|Pointer[A-Z])/.test(name),
           );
           const accessible =
             tag === "summary" ||
             (tag === "a" && attributes.has("href")) ||
+            (tag === "canvas" && literal("role") === "application") ||
             pointerRoles.has(literal("role") ?? "");
           const line = source.text.slice(0, node.getStart(source)).split("\n").length;
           if (["button", "select", "textarea"].includes(tag) || (tag === "input" && !picker))
