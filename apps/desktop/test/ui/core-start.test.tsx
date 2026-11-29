@@ -118,6 +118,22 @@ test("Start offers create choices before files and reveals one matching Create",
     });
     expect(container.querySelector("[data-tone=primary]")).toBeNull();
     expect(screen.queryByLabelText("Starting seed")).toBeNull();
+    for (const [key, label] of [
+      ["c", "Creature"],
+      ["h", "Human"],
+      ["f", "Figure"],
+    ] as const) {
+      const shortcut = core.personEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+      act(() => {
+        screen.getByRole("region", { name: "Open existing work" }).dispatchEvent(shortcut);
+      });
+      expect(shortcut.defaultPrevented).toBe(true);
+      expect(
+        screen.getByRole("button", { name: `Choose ${label}` }).getAttribute("aria-pressed"),
+      ).toBe("true");
+    }
     act(() => {
       core.store.set({ project: null });
     });

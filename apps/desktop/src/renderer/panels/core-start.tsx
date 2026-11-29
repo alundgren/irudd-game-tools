@@ -1,7 +1,7 @@
 import { useActInput } from "../act-field.js";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { useCoreEdit } from "./core-edit.js";
-import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   colourRanges,
   creatureGenerator,
@@ -22,6 +22,7 @@ import { creatureFamilies, isJson } from "@irudd/document";
 import { ActionButton, ChoiceField } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { useWorkshopCommands, type WindowCommand } from "../commands.js";
+import { hasOpenModal } from "../project-confirmation.js";
 import type { DocumentCommit } from "../window-session.js";
 import { NumberField, randomSeed } from "./core-fields.js";
 import { TraceTools } from "./trace-workbench.js";
@@ -117,7 +118,7 @@ const familyChoices = (["Any", ...creatureFamilies] as const).map((value) => ({
 }));
 
 export function Launchpad() {
-  const { editor, state, session, registry } = useWorkshopWindow();
+  const { editor, state, store, session, registry } = useWorkshopWindow();
   const { edit } = useCoreEdit();
   const [card, setCard] = useState<(typeof forms)[number]["id"]>();
   const [family, setFamily, familyDraft] = useActInput<(typeof creatureFamilies)[number] | "Any">(
@@ -234,6 +235,38 @@ export function Launchpad() {
     [],
   );
   useWorkshopCommands(registry, shortcuts);
+  useEffect(() => {
+    function pickForm(event: KeyboardEvent) {
+      const pressed = event.key.toLowerCase();
+      const choice = forms.find(({ shortcut }) => shortcut.toLowerCase() === pressed);
+      const current = store.read();
+      if (
+        !choice ||
+        current.stage !== "start" ||
+        current.session?.pendingConfirm ||
+        event.defaultPrevented ||
+        event.isComposing ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        !session.isTrusted(event) ||
+        hasOpenModal()
+      )
+        return;
+      if (
+        event.target instanceof Element &&
+        event.target.closest(
+          "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [role=listbox], [role=menu], [aria-haspopup][aria-expanded=true]",
+        )
+      )
+        return;
+      event.preventDefault();
+      setCard(choice.id);
+    }
+    document.addEventListener("keydown", pickForm, true);
+    return () => document.removeEventListener("keydown", pickForm, true);
+  }, [session, store]);
 
   return (
     <section className="core-launch-layout" aria-labelledby="start-title">
