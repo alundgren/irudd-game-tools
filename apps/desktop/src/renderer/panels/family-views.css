@@ -10,11 +10,11 @@
   max-height: 94dvh;
   overflow: auto;
   padding: 16px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--divider);
   border-radius: 12px;
-  background: var(--s1);
+  background: var(--surface-panel);
   color: var(--text-1);
-  box-shadow: 0 12px 44px #0008;
+  box-shadow: 6px 8px 0 var(--ink);
 }
 .family-dialog h2,
 .family-dialog h3,
@@ -48,7 +48,7 @@
   max-width: 100%;
   max-height: 45dvh;
   min-height: 0;
-  background: var(--s2);
+  background: var(--surface-control);
   cursor: crosshair;
 }
 .reference-drop {
@@ -56,16 +56,16 @@
   gap: 6px;
   justify-items: start;
   padding: 12px;
-  border: 1px dashed var(--line);
+  border: 1px dashed var(--divider);
   border-radius: 8px;
 }
 .reference-drop[data-drag-over],
 #hfit-stage.hfit-drop {
-  outline: 2px solid var(--you);
+  outline: 2px solid var(--person);
 }
 .reference-drop p {
   margin: 0;
-  color: var(--text-2);
+  color: var(--text-secondary);
 }
 .reference-picture {
   display: grid;
@@ -106,13 +106,13 @@
   position: relative;
   height: 100%;
   min-height: 0;
-  background: var(--s1);
+  background: var(--surface-panel);
   border-radius: 4px;
   overflow: hidden;
   touch-action: none;
 }
 #hfit-stage.hfit-drop {
-  outline: 3px dashed var(--you);
+  outline: 3px dashed var(--person);
   outline-offset: -6px;
 }
 #hfit-canvas {
@@ -123,7 +123,7 @@
 #hfit-wipe-line {
   position: absolute;
   inset: 0 auto 0 50%;
-  border-left: 1px solid #33483d80;
+  border-left: 1px solid var(--divider);
   pointer-events: none;
 }
 #hfit-labels {
@@ -133,8 +133,8 @@
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   text-align: center;
-  font: 600 0.72rem var(--f-mono);
-  color: var(--text-2);
+  font: 600 0.72rem var(--font-mono);
+  color: var(--text-secondary);
   pointer-events: none;
 }
 #hfit-labels span {
@@ -145,15 +145,15 @@
   left: 12px;
   bottom: 10px;
   width: min(330px, calc(100% - 24px));
-  font: 0.68rem var(--f-mono);
-  color: var(--text-2);
+  font: 0.68rem var(--font-mono);
+  color: var(--text-secondary);
   pointer-events: none;
 }
 #hfit-legend i {
   display: block;
   height: 9px;
-  border: 1px solid #7d8f84;
-  background: linear-gradient(to right, #2f6fb3, #e9e6dc, #c6452d);
+  border: 1px solid var(--control-edge);
+  background: linear-gradient(to right, var(--accent-fill), var(--text), var(--danger));
 }
 #hfit-legend div {
   display: flex;
@@ -167,12 +167,12 @@
   padding: 0 16px;
   text-align: center;
   font-size: 0.84rem;
-  color: var(--text-2);
+  color: var(--text-secondary);
   pointer-events: none;
 }
 .hfit-panel section {
   padding: 11px 0;
-  border-bottom: 1px solid var(--line, #cdd2c8);
+  border-bottom: 1px solid var(--divider);
 }
 .hfit-panel section:first-child {
   padding-top: 0;
@@ -193,7 +193,7 @@
 }
 #hfit-facts dt {
   font-weight: 650;
-  color: var(--text-2);
+  color: var(--text-secondary);
 }
 #hfit-facts dd {
   margin: 0;
@@ -223,7 +223,7 @@
 #hfit-table td {
   padding: 3px 4px;
   text-align: right;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--divider);
   font-weight: 450;
 }
 #hfit-table th:first-child {
@@ -231,7 +231,7 @@
 }
 #hfit-table thead th {
   font-weight: 650;
-  color: var(--text-2);
+  color: var(--text-secondary);
 }
 #hfit-table tbody tr:first-child th,
 #hfit-table tbody tr:first-child td {

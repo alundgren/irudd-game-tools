@@ -27,10 +27,16 @@ import {
 } from "@irudd/character/human";
 import { useState } from "react";
 import { useActField, useActInput } from "../act-field.js";
-import { ActionButton, SwitchField, ValueSlider } from "../ui/controls.js";
+import {
+  ActionButton,
+  SwitchField,
+  ValueSlider,
+  ChoiceField,
+  type ChoiceOption,
+} from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import type { ActionSource, DocumentCommit } from "../window-session.js";
-import { ChoiceField, ColorField, randomSeed, type Choice } from "./core-fields.js";
+import { ColorField, randomSeed } from "./core-fields.js";
 import { useCoreEdit } from "./core-edit.js";
 const styleLabels = {
   faceFamily: "Face family",
@@ -101,7 +107,7 @@ function AdultChoice({
 }: {
   label: string;
   value: string;
-  items: readonly Choice[];
+  items: readonly ChoiceOption[];
   disabled?: boolean;
   change: (value: string, source: ActionSource) => void;
 }) {

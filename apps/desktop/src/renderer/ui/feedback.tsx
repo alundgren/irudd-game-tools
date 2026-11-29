@@ -13,6 +13,43 @@ import {
 import { ActionButton, type ActionButtonProps } from "./controls.js";
 import type { WindowState } from "../window-state.js";
 
+type MessageTone = "update" | "info" | "warning" | "error";
+
+const messageIcons: Record<MessageTone, string> = {
+  update: "i",
+  info: "i",
+  warning: "!",
+  error: "\u00d7",
+};
+
+export function MessageBar({
+  tone = "info",
+  title,
+  message,
+  action,
+  children,
+}: {
+  tone?: MessageTone;
+  title: string;
+  message: ReactNode;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div data-workshop-message-bar data-tone={tone}>
+      <span data-workshop-message-icon aria-hidden="true">
+        {messageIcons[tone]}
+      </span>
+      <div data-workshop-message-copy role={tone === "error" ? "alert" : "status"}>
+        <strong>{title}</strong>
+        <div>{message}</div>
+        {children}
+      </div>
+      {action && <div data-workshop-message-action>{action}</div>}
+    </div>
+  );
+}
+
 export function WorkshopBanner({
   banner,
   dismiss,
@@ -21,29 +58,55 @@ export function WorkshopBanner({
   dismiss: () => void;
 }) {
   return (
-    <div
-      className={`banner${banner?.kind === "error" ? " error" : ""}`}
-      data-workshop-banner={banner?.kind ?? ""}
-      hidden={!banner}
-    >
+    <div className="banner" data-workshop-banner={banner?.kind ?? ""} hidden={!banner}>
       {banner && (
-        <>
-          <div role={banner.kind === "error" ? "alert" : "status"}>
-            {banner.message}
-            {banner.details.length > 0 && (
-              <ul className="problems">
-                {banner.details.map((detail, index) => (
-                  <li key={index}>{detail}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <ActionButton data-agent-hidden onClick={dismiss}>
-            Dismiss
-          </ActionButton>
-        </>
+        <MessageBar
+          tone={banner.kind}
+          title={banner.kind === "error" ? "Workshop error" : "Workshop notice"}
+          message={banner.message}
+          action={
+            <ActionButton data-agent-hidden onClick={dismiss}>
+              Dismiss
+            </ActionButton>
+          }
+        >
+          {banner.details.length > 0 && (
+            <ul className="problems">
+              {banner.details.map((detail, index) => (
+                <li key={index}>{detail}</li>
+              ))}
+            </ul>
+          )}
+        </MessageBar>
       )}
     </div>
+  );
+}
+
+export function SelectionMark() {
+  return (
+    <svg data-workshop-selection-mark viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M6 2H2v4m8-4h4v4m0 4v4h-4m-4 0H2v-4" />
+    </svg>
+  );
+}
+
+export function SelectionIdentity({
+  name,
+  kind,
+  count,
+}: {
+  name: string;
+  kind: string;
+  count: number;
+}) {
+  return (
+    <span data-workshop-selection-identity>
+      <SelectionMark />
+      <strong>{name}</strong>
+      <span>{kind}</span>
+      <span data-workshop-selection-count>{count} selected</span>
+    </span>
   );
 }
 
@@ -79,7 +142,6 @@ export type DraftBarProps = {
   compareHint?: ReactNode;
   menu?: ReactNode;
   conflict?: ReactNode;
-  reveal?: boolean;
 };
 
 export function DraftBar({
@@ -98,16 +160,10 @@ export function DraftBar({
   compareHint,
   menu,
   conflict,
-  reveal,
 }: DraftBarProps) {
   const titleId = useId();
   return (
-    <section
-      aria-labelledby={titleId}
-      data-workshop-draft-bar
-      data-state="draft"
-      data-workshop-motion={reveal ? "ink" : undefined}
-    >
+    <section aria-labelledby={titleId} data-workshop-draft-bar data-state="draft">
       <div data-workshop-draft-copy>
         <h2 id={titleId}>
           {title}{" "}
@@ -182,18 +238,11 @@ export function PresenceChip({ name, author, state }: PresenceChipProps) {
 type PinProps = Omit<ComponentProps<typeof Button>, "children" | "aria-label"> & {
   number: number;
   label: string;
-  reveal?: boolean;
 };
 
-export function Pin({ number, label, reveal, ...props }: PinProps) {
+export function Pin({ number, label, ...props }: PinProps) {
   return (
-    <Button
-      {...props}
-      aria-label={`Pin ${number}: ${label}`}
-      data-workshop-pin
-      data-author="agent"
-      data-workshop-motion={reveal ? "ink" : undefined}
-    >
+    <Button {...props} aria-label={`Pin ${number}: ${label}`} data-workshop-pin data-author="agent">
       <span aria-hidden="true">{number}</span>
     </Button>
   );

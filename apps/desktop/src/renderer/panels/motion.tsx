@@ -6,9 +6,9 @@ import { humanAdultId } from "@irudd/character/human";
 import { motionHold, motionPoses } from "@irudd/document";
 import { runCommand } from "../commands.js";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
-import { ActionButton, SwitchField, TextField, ValueSlider } from "../ui/controls.js";
+import { ActionButton, SwitchField, TextField, ValueSlider, ChoiceField } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ChoiceField, ColorField, NumberField } from "./core-fields.js";
+import { ColorField, NumberField } from "./core-fields.js";
 import { jointNames } from "../joint-names.js";
 
 const poseTools = [

@@ -1,0 +1,41 @@
+html[data-workshop-theme],
+html[data-workshop-theme] body {
+  background: var(--surface-canvas);
+  color: var(--text);
+  font: 400 14px/1.35 var(--font-ui);
+}
+
+html[data-workshop-theme] body {
+  display: block;
+}
+
+#root,
+.workshop-shell {
+  height: 100%;
+}
+
+.workshop-shell {
+  --pl-text: var(--text);
+  --pl-muted: var(--text-hint);
+  --pl-border: var(--divider);
+  display: grid;
+  grid-template-rows: 56px 30px minmax(0, 1fr) 60px;
+  position: relative;
+  overflow: hidden;
+}
+
+.workshop-shell [hidden] {
+  display: none !important;
+}
+
+.workshop-shell .entries li.selected {
+  background: color-mix(in srgb, var(--person) 16%, var(--surface-control));
+}
+
+.workshop-shell :is(button, input, select, textarea) {
+  min-height: 28px;
+}
+
+.workshop-shell :is(button, input, select, textarea):not([data-slot]) {
+  border-color: var(--control-edge);
+}

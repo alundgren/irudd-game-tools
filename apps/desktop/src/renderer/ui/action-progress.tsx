@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Progress, ProgressLabel, ProgressTrack, ProgressIndicator } from "@ui-sdk/react/progress";
 import type { OperationProgress } from "../action-feedback.js";
-import { ActionButton } from "./controls.js";
+import { ActionButton, minimumBusyTime } from "./controls.js";
 
 function OperationLabel({ label, startedAt }: Pick<OperationProgress, "label" | "startedAt">) {
   const [elapsed, setElapsed] = useState(0);
@@ -22,10 +22,43 @@ function OperationLabel({ label, startedAt }: Pick<OperationProgress, "label" | 
 }
 
 export function OperationStrip({ operations }: { operations: readonly OperationProgress[] }) {
-  if (!operations.length) return null;
+  const [visible, setVisible] = useState(operations);
+  const [previousOperations, setPreviousOperations] = useState(operations);
+  if (operations !== previousOperations) {
+    setPreviousOperations(operations);
+    const active = new Set(operations.map(({ id }) => id));
+    setVisible((previous) => [
+      ...operations,
+      ...previous.flatMap(({ id, label, startedAt, shownAt }) =>
+        active.has(id) ? [] : [{ id, label, startedAt, shownAt }],
+      ),
+    ]);
+  }
+
+  useEffect(() => {
+    const active = new Set(operations.map(({ id }) => id));
+    const expiry = Math.min(
+      ...visible
+        .filter(({ id }) => !active.has(id))
+        .map(({ shownAt }) => shownAt + minimumBusyTime),
+    );
+    if (!Number.isFinite(expiry)) return;
+    const timer = setTimeout(
+      () => {
+        const now = performance.now();
+        setVisible((previous) =>
+          previous.filter(({ id, shownAt }) => active.has(id) || now < shownAt + minimumBusyTime),
+        );
+      },
+      Math.ceil(Math.max(0, expiry - performance.now())),
+    );
+    return () => clearTimeout(timer);
+  }, [operations, visible]);
+
+  if (!visible.length) return null;
   return (
     <div className="shell-operation-progress">
-      {operations.map(({ id, label, cancel, startedAt }) => (
+      {visible.map(({ id, label, cancel, startedAt }) => (
         <div key={id}>
           <Progress value={null}>
             <OperationLabel key={startedAt} label={label} startedAt={startedAt} />

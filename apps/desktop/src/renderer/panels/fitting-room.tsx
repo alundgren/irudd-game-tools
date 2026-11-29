@@ -5,7 +5,7 @@ import { definePrimitive } from "@ui-sdk/core";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { OperationStrip } from "../ui/action-progress.js";
-import { ActionButton, SwitchField } from "../ui/controls.js";
+import { ActionButton, SwitchField, ChoiceField, type ChoiceOption } from "../ui/controls.js";
 import type { ActionSource } from "../window-session.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import {
@@ -13,7 +13,7 @@ import {
   type FittingOpening,
   type FittingReferences,
 } from "./fitting-session.js";
-import { ChoiceField, NumberField, type Choice } from "./core-fields.js";
+import { NumberField } from "./core-fields.js";
 import { CoreSection } from "./core-form-model.js";
 import { useCoreEdit } from "./core-edit.js";
 
@@ -308,7 +308,7 @@ function useRoomFields(room: Room, actions: RoomActions) {
   function update<K extends keyof Values>(key: K, value: Values[K], source: ActionSource) {
     actions.stage(source, () => room.update(key, value), key);
   }
-  function choice(key: Keys<string>, label: string, items: readonly Choice[]) {
+  function choice(key: Keys<string>, label: string, items: readonly ChoiceOption[]) {
     return (
       <ChoiceField
         label={label}

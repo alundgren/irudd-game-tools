@@ -3,8 +3,15 @@ import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react
 import { EditButton, type EditPreview } from "../edit-button.js";
 import type { CharacterDocument } from "@irudd/document";
 import type { PreparedEdit } from "../action-feedback.js";
-import { ActionButton, SwitchField, TextField, ValueSlider } from "../ui/controls.js";
-import { ChoiceField, NumberField, randomSeed, type Choice } from "./core-fields.js";
+import {
+  ActionButton,
+  SwitchField,
+  TextField,
+  ValueSlider,
+  ChoiceField,
+  type ChoiceOption,
+} from "../ui/controls.js";
+import { NumberField, randomSeed } from "./core-fields.js";
 import { ColorField } from "./core-fields.js";
 import type { ActionSource, WindowSession } from "../window-session.js";
 
@@ -63,7 +70,7 @@ export function makeFields(
   };
   function choose<T extends string>(
     name: string,
-    options: readonly Choice<T>[],
+    options: readonly ChoiceOption<T>[],
     initial: T,
     changed?: (next: T, source: ActionSource) => void,
   ) {

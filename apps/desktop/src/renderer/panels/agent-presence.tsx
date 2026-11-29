@@ -4,6 +4,7 @@ import type { AgentRegistrationAction, AgentRegistrationStatus } from "../../sha
 import { useWorkshopWindow } from "../workshop-context.js";
 import type { WindowState } from "../window-state.js";
 import { ActionButton, SwitchField } from "../ui/controls.js";
+import { Chevron } from "../ui/controls.js";
 import { PresenceChip } from "../ui/feedback.js";
 import { failure } from "./context.js";
 
@@ -95,6 +96,7 @@ export function AgentPresence({
         id="workshop-access"
         aria-label={(name ?? "No agent connected") + " · Workshop presence and access"}
         className="shell-presence"
+        data-workshop-presence-trigger
         data-agent-hidden
       >
         {connected ? (
@@ -106,7 +108,7 @@ export function AgentPresence({
         ) : (
           "No agent connected"
         )}
-        <span aria-hidden="true">⌄</span>
+        <Chevron />
       </PopoverTrigger>
       <PopoverContent className="shell-menu shell-access" keepMounted data-agent-hidden>
         <PopoverTitle>Workshop access</PopoverTitle>

@@ -139,11 +139,28 @@ try {
               ),
               (element) => element.getBoundingClientRect(),
             ).filter((box) => box.width > 0 && box.height > 0);
-        let cyan = 0;
-        let amber = 0;
-        let magenta = 0;
-        const cyanBounds = [image.width, image.height, 0, 0];
-        const magentaBounds = [image.width, image.height, 0, 0];
+        const theme = getComputedStyle(document.documentElement);
+        const tokenPixel = (token: string) => {
+          const sampler = new OffscreenCanvas(1, 1).getContext("2d");
+          if (!sampler) throw new Error("Cannot resolve viewport colors.");
+          const value = theme.getPropertyValue(token).trim();
+          if (!value) throw new Error("Missing viewport color " + token);
+          sampler.fillStyle = value;
+          sampler.fillRect(0, 0, 1, 1);
+          return sampler.getImageData(0, 0, 1, 1).data.slice(0, 3);
+        };
+        const personColor = tokenPixel("--person");
+        const agentColor = tokenPixel("--agent");
+        const draftColor = tokenPixel("--draft");
+        const closeTo = (offset: number, color: Uint8ClampedArray, tolerance: number) =>
+          color.every(
+            (channel, index) => Math.abs(channel - (pixels[offset + index] ?? 0)) <= tolerance,
+          );
+        let personPixels = 0;
+        let draftPixels = 0;
+        let agentPixels = 0;
+        const personBounds = [image.width, image.height, 0, 0];
+        const agentBounds = [image.width, image.height, 0, 0];
         const expand = (bounds: number[], offset: number) => {
           const x = (offset / 4) % image.width;
           const y = Math.floor(offset / 4 / image.width);
@@ -153,13 +170,10 @@ try {
           bounds[3] = Math.max(bounds[3] ?? y, y);
         };
         for (let i = 0; i < pixels.length; i += 4) {
-          const r = pixels[i] ?? 0;
-          const g = pixels[i + 1] ?? 0;
-          const b = pixels[i + 2] ?? 0;
-          const cyanEdge = r < 75 && g > 199 && b > 220;
-          const magentaEdge = r > 220 && g < 145 && b > 177;
-          const hatch = r > 225 && g > 135 && g < 219 && b < 155;
-          if (!cyanEdge && !magentaEdge && !hatch) continue;
+          const personEdge = closeTo(i, personColor, 16);
+          const agentEdge = closeTo(i, agentColor, 16);
+          const hatch = closeTo(i, draftColor, 20);
+          if (!personEdge && !agentEdge && !hatch) continue;
           const x = viewport.left + ((i / 4) % image.width) * (viewport.width / image.width);
           const y =
             viewport.top + Math.floor(i / 4 / image.width) * (viewport.height / image.height);
@@ -170,17 +184,17 @@ try {
             )
           )
             continue;
-          if (cyanEdge) {
-            cyan++;
-            expand(cyanBounds, i);
+          if (personEdge) {
+            personPixels++;
+            expand(personBounds, i);
           }
-          if (hatch) amber++;
-          if (magentaEdge) {
-            magenta++;
-            expand(magentaBounds, i);
+          if (hatch) draftPixels++;
+          if (agentEdge) {
+            agentPixels++;
+            expand(agentBounds, i);
           }
         }
-        return { cyan, amber, magenta, cyanBounds, magentaBounds };
+        return { personPixels, draftPixels, agentPixels, personBounds, agentBounds };
       },
       { data: image.toString("base64"), sceneOnly },
     );
@@ -279,7 +293,7 @@ try {
     .locator("[data-part-chip][data-author=agent]")
     .getByText("Viewport QA selected")
     .waitFor();
-  const { magenta, magentaBounds } = await outline(true);
+  const { agentPixels, agentBounds } = await outline(true);
   await snap("agent-selection-chip.png");
   assert.ok(!(await read()).state.activity.some(({ actor }) => actor.id === "viewport-qa"));
   const credited = (await personState()).activity.filter(
@@ -308,20 +322,20 @@ try {
   assert.deepEqual(personView, agentView);
   assert.equal(agentView.selection, tailId);
   await page.locator("[data-part-chip][data-author=person]").waitFor();
-  const { cyan, cyanBounds } = await outline(true);
-  assert.ok(cyan > 5 && magenta > 5, JSON.stringify({ cyan, magenta }));
+  const { personPixels, personBounds } = await outline(true);
+  assert.ok(personPixels > 5 && agentPixels > 5, JSON.stringify({ personPixels, agentPixels }));
   assert.ok(
-    cyanBounds.every((value, index) => Math.abs(value - (magentaBounds[index] ?? 0)) <= 6),
-    JSON.stringify({ cyanBounds, magentaBounds }),
+    personBounds.every((value, index) => Math.abs(value - (agentBounds[index] ?? 0)) <= 6),
+    JSON.stringify({ personBounds, agentBounds }),
   );
   console.log(
     "same-handlers",
     JSON.stringify({
       stable: agentView,
-      cyan,
-      magenta,
-      cyanBounds,
-      magentaBounds,
+      personPixels,
+      agentPixels,
+      personBounds,
+      agentBounds,
       credited: credited.map(({ label }) => label),
     }),
   );
@@ -339,7 +353,7 @@ try {
     element.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
   });
   assert.equal(await shade(), "silhouette");
-  assert.ok((await outline()).cyan > 5);
+  assert.ok((await outline()).personPixels > 5);
   await page.keyboard.up("v");
   await page.keyboard.up("Shift");
   assert.equal(await shade(), "studio");
@@ -519,11 +533,11 @@ try {
   assert.ok(draft["content"]);
   await page.locator("[data-workshop-draft-bar]").waitFor();
   await completed([["showDraft", null]]);
-  const baseline = (await outline()).amber;
+  const baseline = (await outline()).draftPixels;
   await completed([["showDraft", "prop-viewport-ghost"]]);
-  const amber = (await outline()).amber;
-  assert.ok(amber > baseline + 40, JSON.stringify({ baseline, amber }));
-  assert.ok(amber < baseline + 10_000, "unchanged character is outside the hatch mask");
+  const draftPixels = (await outline()).draftPixels;
+  assert.ok(draftPixels > baseline + 40, JSON.stringify({ baseline, draftPixels }));
+  assert.ok(draftPixels < baseline + 10_000, "unchanged character is outside the hatch mask");
   await page.waitForFunction(() =>
     Array.from(document.querySelectorAll(".hudbar .viewport-hud-button")).every(
       (button) => button.scrollWidth <= button.clientWidth,
@@ -531,10 +545,10 @@ try {
   );
   await snap("changed-part-draft-ghost.png");
   await completed([["showDraft", null]]);
-  const restored = (await outline()).amber;
+  const restored = (await outline()).draftPixels;
   assert.ok(
-    Math.abs(restored - baseline) <= Math.min(40, (amber - baseline) * 0.1),
-    JSON.stringify({ baseline, amber, restored }),
+    Math.abs(restored - baseline) <= Math.min(40, (draftPixels - baseline) * 0.1),
+    JSON.stringify({ baseline, draftPixels, restored }),
   );
   await app.sizeWindow(1024, 700);
   await page.locator("#viewport").focus();
@@ -561,7 +575,11 @@ try {
   });
   console.log(
     "overlays",
-    JSON.stringify({ hatchPixelsBefore: baseline, hatchPixelsAfter: amber, screenshots: shots }),
+    JSON.stringify({
+      hatchPixelsBefore: baseline,
+      hatchPixelsAfter: draftPixels,
+      screenshots: shots,
+    }),
   );
 
   const liveStarted = performance.now();

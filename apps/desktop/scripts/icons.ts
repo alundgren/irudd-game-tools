@@ -110,7 +110,7 @@ try {
     ["ic10", 512, 2],
   ] as const;
   const plate =
-    '<rect x="100" y="116" width="824" height="824" rx="184" fill="#040605" opacity=".28"/><rect x="100" y="100" width="824" height="824" rx="184" fill="#0e1412"/><rect x="104" y="104" width="816" height="816" rx="180" fill="none" stroke="#34453d" stroke-width="8"/>';
+    '<rect x="100" y="116" width="824" height="824" rx="184" fill="#050505" opacity=".28"/><rect x="100" y="100" width="824" height="824" rx="184" fill="#131313"/><rect x="104" y="104" width="816" height="816" rx="180" fill="none" stroke="#34453d" stroke-width="8"/>';
   const mac = [];
   for (const [type, points, scale] of slots) {
     const size = points * scale;
@@ -126,7 +126,7 @@ try {
 
   for (const [theme, ink] of [
     ["light", "#17241c"],
-    ["dark", "#ecf4f0"],
+    ["dark", "#e3e3e3"],
   ] as const) {
     const words = lettering.replaceAll("currentColor", ink);
     const lockup = image(master, 0, 0, 76) + image(words, 83, 10, 148, 58);

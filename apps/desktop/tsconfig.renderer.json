@@ -5,5 +5,5 @@
     "lib": ["ES2024", "DOM", "DOM.Iterable"],
     "types": []
   },
-  "include": ["src/renderer", "src/shared", "style-lab"]
+  "include": ["src/renderer", "src/shared"]
 }

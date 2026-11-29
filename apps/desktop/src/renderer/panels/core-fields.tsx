@@ -11,57 +11,6 @@ import {
 } from "@ui-sdk/react/color-picker";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
-import {
-  Select,
-  SelectContent,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@ui-sdk/react/select";
-
-export type Choice<T extends string = string> = T | { value: T; label: string; disabled?: boolean };
-
-export function ChoiceField<T extends string>({
-  label,
-  items,
-  value,
-  onChange,
-  disabled,
-  draft,
-  placeholder,
-}: {
-  label: string;
-  items: readonly Choice<T>[];
-  value: T;
-  onChange: (
-    value: T,
-    details: Parameters<NonNullable<ComponentProps<typeof Select<T>>["onValueChange"]>>[1],
-  ) => void;
-  disabled?: boolean | undefined;
-  draft?: "draft" | undefined;
-  placeholder?: string;
-}) {
-  return (
-    <div className="core-choice">
-      <Select<T>
-        value={value}
-        disabled={disabled ?? false}
-        items={[...items]}
-        onValueChange={(next, details) => {
-          if (next !== null) onChange(next, details);
-          else details.cancel();
-        }}
-      >
-        <SelectLabel>{label}</SelectLabel>
-        <SelectTrigger data-state={draft}>
-          <SelectValue {...(placeholder ? { placeholder } : {})} />
-        </SelectTrigger>
-        <SelectContent />
-      </Select>
-    </div>
-  );
-}
-
 export function NumberField({
   label,
   draft,

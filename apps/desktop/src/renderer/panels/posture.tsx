@@ -12,8 +12,8 @@ import {
   type Posture,
 } from "@irudd/character/human";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton, ValueSlider } from "../ui/controls.js";
-import { ChoiceField, randomSeed } from "./core-fields.js";
+import { ActionButton, ValueSlider, ChoiceField } from "../ui/controls.js";
+import { randomSeed } from "./core-fields.js";
 import type { ActionSource, DocumentCommit } from "../window-session.js";
 
 const labels = {

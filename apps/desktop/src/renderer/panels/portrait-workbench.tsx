@@ -22,11 +22,11 @@ import {
 } from "@irudd/document";
 import { useActInput } from "../act-field.js";
 import { stagePicture } from "../art-files.js";
-import { ActionButton } from "../ui/controls.js";
+import { ActionButton, ChoiceField } from "../ui/controls.js";
 import type { EditorViewport } from "../viewport.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { useCoreEdit } from "./core-edit.js";
-import { ChoiceField, NumberField } from "./core-fields.js";
+import { NumberField } from "./core-fields.js";
 import { MarkingPicture, useMarkingPicture } from "./marking-picture.js";
 
 const modes = [

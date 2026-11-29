@@ -34,8 +34,8 @@ import {
 import { FileInput, FileInputTrigger } from "@ui-sdk/react/file-input";
 import { readImageChunks, stagePicture } from "../art-files.js";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton, SwitchField, TextField } from "../ui/controls.js";
-import { ChoiceField, NumberField } from "./core-fields.js";
+import { ActionButton, SwitchField, TextField, ChoiceField } from "../ui/controls.js";
+import { NumberField } from "./core-fields.js";
 import { importTurnaround, quadrants } from "./sheet-tools.js";
 import { agentTraceMap } from "./trace-agent.js";
 import { TraceGuides, type TraceOutlines } from "./trace-guides.js";

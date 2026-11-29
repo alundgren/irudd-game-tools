@@ -19,11 +19,11 @@ import {
   randomDressedAdult,
 } from "@irudd/character/human";
 import { creatureFamilies, isJson } from "@irudd/document";
-import { ActionButton } from "../ui/controls.js";
+import { ActionButton, ChoiceField } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { useWorkshopCommands, type WindowCommand } from "../commands.js";
 import type { DocumentCommit } from "../window-session.js";
-import { ChoiceField, NumberField, randomSeed } from "./core-fields.js";
+import { NumberField, randomSeed } from "./core-fields.js";
 import { TraceTools } from "./trace-workbench.js";
 import type { StarterShelf as StarterShelfService } from "./starters.js";
 

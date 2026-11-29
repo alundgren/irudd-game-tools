@@ -38,6 +38,7 @@ export function buildDraftGhost(
   original: CharacterDocument,
   document: CharacterDocument,
   options: BuildOptions,
+  draftColor: T.Color,
 ) {
   const changed = changedGhostParts(original, document);
   if (!changed.size) return;
@@ -48,16 +49,20 @@ export function buildDraftGhost(
     const existing = materials.get(original);
     if (existing) return existing;
     const ink = original.clone();
+    ink.toneMapped = false;
     ink.onBeforeCompile = (shader, renderer) => {
       original.onBeforeCompile(shader, renderer);
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <opaque_fragment>",
-        [
-          "if (mod(gl_FragCoord.x + gl_FragCoord.y, 10.0) > 3.0) discard;",
-          "outgoingLight = mix(outgoingLight, vec3(1.0, 0.56, 0.047), 0.76);",
+      shader.uniforms["draftColor"] = { value: draftColor };
+      shader.fragmentShader =
+        "uniform vec3 draftColor;\n" +
+        shader.fragmentShader.replace(
           "#include <opaque_fragment>",
-        ].join("\n"),
-      );
+          [
+            "if (mod(gl_FragCoord.x + gl_FragCoord.y, 10.0) > 3.0) discard;",
+            "outgoingLight = mix(outgoingLight, draftColor, 0.94);",
+            "#include <opaque_fragment>",
+          ].join("\n"),
+        );
     };
     ink.customProgramCacheKey = () => original.customProgramCacheKey() + ":draft-hatch";
     materials.set(original, ink);

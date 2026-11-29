@@ -15,6 +15,11 @@ import axe from "axe-core";
 import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
   ActionButton,
+  ChoiceField,
+  MenuButton,
+  ReasonSlot,
+  SegmentedField,
+  SplitButton,
   SwitchField,
   TextField,
   ValueSlider,
@@ -22,6 +27,7 @@ import {
 import { sessionFixture } from "./session-fixture.js";
 import { character } from "./core-fixture.js";
 import { DraftBar, Pin, PresenceChip, WorkshopToasts } from "../../src/renderer/ui/feedback.js";
+import { OperationStrip } from "../../src/renderer/ui/action-progress.js";
 import "../../src/renderer/ui/workshop.css";
 
 const agent = createAgent();
@@ -226,7 +232,7 @@ test("the toast close button dismisses a persistent toast", () => {
 });
 
 test.each([
-  "Applying",
+  "Default label",
   "Exporting",
   "Generating",
   "Shuffling",
@@ -244,10 +250,11 @@ test.each([
           finish = () => resolve(true);
         }),
     );
-    const busyLabel = label + "\u2026";
+    const customBusyLabel = label === "Default label" ? undefined : label + "\u2026";
+    const busyLabel = customBusyLabel ?? "Applying\u2026";
     render(
       <ActionButton
-        busyLabel={busyLabel}
+        {...(customBusyLabel ? { busyLabel: customBusyLabel } : {})}
         onClick={(event) => {
           void session.runEdit(work, { event: event.nativeEvent, busyLabel }, false);
         }}
@@ -256,18 +263,31 @@ test.each([
       </ActionButton>,
     );
     const button = screen.getByRole("button", { name: "Run action" });
+    const reserve = button.querySelector("[data-workshop-action-copy]");
+    const icon = button.querySelector("[data-workshop-action-icon]");
+    expect(reserve?.getAttribute("data-workshop-action-reserve")).toBe(busyLabel);
+    expect(icon).not.toBeNull();
     fireEvent(button, personEvent(createEvent.click(button)));
     const pending = screen.getByRole("button", { name: "Run action" });
-    expect(pending.textContent).toContain(busyLabel);
+    expect(pending.textContent).not.toContain(busyLabel);
     expect(pending.hasAttribute("data-pending")).toBe(true);
     fireEvent.click(pending);
     expect(work).toHaveBeenCalledOnce();
-    await act(async () => vi.advanceTimersByTimeAsync(399));
+    await act(async () => vi.advanceTimersByTimeAsync(999));
     expect(store.read().operations).toEqual([]);
+    expect(pending.textContent).not.toContain(busyLabel);
     await act(async () => vi.advanceTimersByTimeAsync(1));
     expect(store.read().operations[0]?.label).toBe(busyLabel);
+    expect(pending.textContent).toContain(busyLabel);
+    expect(pending.querySelector("[data-workshop-action-copy]")).toBe(reserve);
+    expect(pending.querySelector("[data-workshop-action-icon]")).toBe(icon);
+    expect(icon?.querySelector("[data-workshop-spinner]")).not.toBeNull();
     await act(async () => finish?.());
     expect(store.read().operations).toEqual([]);
+    expect(pending.hasAttribute("data-pending")).toBe(true);
+    expect(pending.textContent).toContain(busyLabel);
+    await act(async () => vi.advanceTimersByTimeAsync(400));
+    expect(pending.textContent).not.toContain(busyLabel);
     expect(
       screen.getByRole("button", { name: "Run action" }).querySelector("[data-workshop-done]"),
     ).not.toBeNull();
@@ -294,5 +314,115 @@ test("opening a panel or drawing direction does not show completion", async () =
     expect(button.querySelector("[data-workshop-done]")).toBeNull();
   } finally {
     session.dispose();
+  }
+});
+
+test("unavailable controls describe visible reasons including an external toolbar slot", () => {
+  render(
+    <>
+      <ChoiceField
+        label="Colour"
+        items={["Blue"]}
+        value="Blue"
+        onChange={() => {}}
+        disabled
+        reason="Create a character."
+      />
+      <SwitchField label="Mirror" disabled reason="Select a part." />
+      <TextField label="Name" disabled reason="Open a file." />
+      <ValueSlider label="Width" disabled reason="Choose a body plan." />
+      <SegmentedField
+        label="Shading"
+        items={["Studio", "Clay"]}
+        disabled
+        reason="Load a character."
+      />
+      <MenuButton label="Camera" disabled reason="Open the viewport.">
+        <ActionButton>Front</ActionButton>
+      </MenuButton>
+      <ActionButton disabled reasonTarget="export-reason" reason="Save the project.">
+        Export GLB
+      </ActionButton>
+      <ReasonSlot id="export-reason">Save the project.</ReasonSlot>
+    </>,
+  );
+  for (const [role, label, reason] of [
+    ["combobox", "Colour", "Create a character."],
+    ["switch", "Mirror", "Select a part."],
+    ["textbox", "Name", "Open a file."],
+    ["slider", "Width", "Choose a body plan."],
+    ["radiogroup", "Shading", "Load a character."],
+    ["button", "Camera", "Open the viewport."],
+    ["button", "Export GLB", "Save the project."],
+  ] as const) {
+    const control = screen.getByRole(role, { name: label, description: reason });
+    expect(control.hasAttribute("data-unavailable"), label).toBe(true);
+    expect(screen.getByText(reason).hidden).toBe(false);
+  }
+});
+
+test("a split button shares its action reason and can explain disabled variants separately", () => {
+  const onSelect = vi.fn();
+  const variant = { value: "selection", label: "Selected part", onSelect };
+  const { rerender } = render(
+    <SplitButton
+      action={{ children: "Shuffle", disabled: true, reason: "Create a character." }}
+      label="Shuffle scope"
+      variants={[variant]}
+    />,
+  );
+  const action = screen.getByRole("button", {
+    name: "Shuffle",
+    description: "Create a character.",
+  });
+  const trigger = screen.getByRole("button", {
+    name: "Shuffle scope",
+    description: "Create a character.",
+  });
+  expect(trigger).toHaveProperty("disabled", true);
+  expect(trigger.hasAttribute("data-unavailable")).toBe(true);
+  expect(trigger.getAttribute("aria-describedby")).toBe(action.getAttribute("aria-describedby"));
+  expect(screen.getByText("Create a character.").hidden).toBe(false);
+
+  rerender(
+    <SplitButton
+      action={{ children: "Shuffle" }}
+      label="Shuffle scope"
+      reason="Select a part."
+      variants={[{ ...variant, disabled: true }]}
+    />,
+  );
+  expect(screen.getByRole("button", { name: "Shuffle" })).toHaveProperty("disabled", false);
+  expect(
+    screen.getByRole("button", { name: "Shuffle scope", description: "Select a part." }),
+  ).toHaveProperty("disabled", true);
+  expect(screen.getByText("Select a part.").hidden).toBe(false);
+});
+
+test("shown operation progress stays readable after a quick finish", async () => {
+  vi.useFakeTimers();
+  try {
+    const { rerender } = render(
+      <OperationStrip
+        operations={[
+          {
+            id: "test-operation",
+            label: "Preparing fit",
+            startedAt: performance.now(),
+            shownAt: performance.now(),
+            cancel: vi.fn(),
+          },
+        ]}
+      />,
+    );
+    expect(screen.getByRole("progressbar", { name: "Preparing fit" })).toBeTruthy();
+    rerender(<OperationStrip operations={[]} />);
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(399));
+    expect(screen.getByRole("progressbar", { name: "Preparing fit" })).toBeTruthy();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  } finally {
+    vi.useRealTimers();
   }
 });

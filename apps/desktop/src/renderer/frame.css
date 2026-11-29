@@ -1,5 +1,5 @@
 .shell-backdrop {
-  background: rgb(0 0 0 / 0.64);
+  background: color-mix(in srgb, var(--surface-deep) 64%, transparent);
 }
 
 :is(.shell-palette, .shell-confirm):is(
@@ -8,9 +8,9 @@
 ) {
   width: min(580px, calc(100vw - 32px));
   max-width: none;
-  border: 1px solid var(--edge);
-  background: var(--s1);
-  border-radius: var(--r-drawer);
+  border: 1px solid var(--control-edge);
+  background: var(--surface-panel);
+  border-radius: var(--radius-drawer);
   box-shadow: 6px 6px var(--ink);
 }
 
@@ -46,34 +46,34 @@
   align-items: start;
   gap: 6px;
   min-height: 58px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r-control);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
   padding: 8px;
 }
 
 .shell-palette [data-slot="command-item"][data-navigation] {
-  background: color-mix(in srgb, var(--s3) 90%, var(--you));
-  border-color: var(--you);
+  background: color-mix(in srgb, var(--surface-hover) 90%, var(--person));
+  border-color: var(--person);
 }
 
 .shell-command-destination {
   grid-column: 2 / -1;
   justify-self: end;
   color: var(--text);
-  background: var(--s1);
-  border: 1px solid var(--edge);
-  border-radius: var(--r-control);
+  background: var(--surface-panel);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
   padding: 2px 5px;
   font-size: 11px;
 }
 
 .shell-palette [data-highlighted] {
-  outline: 2px solid var(--you);
-  outline-offset: -2px;
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 .shell-command-icon {
-  color: var(--you);
+  color: var(--person);
   font-size: 16px;
   line-height: 1.1;
 }
@@ -88,7 +88,7 @@
 
 .shell-command-copy small {
   display: block;
-  color: var(--text-3);
+  color: var(--text-hint);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -96,7 +96,7 @@
 }
 
 .shell-palette [data-unavailable] {
-  color: var(--text-3);
+  color: var(--text-hint);
 }
 
 .shell-confirm .row-actions {

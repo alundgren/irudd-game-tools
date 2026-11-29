@@ -1,0 +1,43 @@
+.shell-deck {
+  position: absolute;
+  inset: auto 12px 14px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.shell-deck > * {
+  pointer-events: auto;
+}
+
+.shell-deck:has(> .shell-moves[aria-label="Action deck"]) {
+  left: calc(var(--viewport-safe-left, 0px) + 12px);
+  right: auto;
+  width: calc(var(--viewport-safe-width, 100%) - 24px);
+  grid-template-columns: minmax(0, 1fr);
+
+  > .shell-moves {
+    max-width: 100%;
+  }
+}
+
+@media (width < 1280px) {
+  .shell-viewport:has(.shell-handle-help)
+    .shell-deck:has(> .shell-moves[aria-label="Action deck"]) {
+    bottom: 40px;
+  }
+}
+
+.shell-moves {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.shell-split-move {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
