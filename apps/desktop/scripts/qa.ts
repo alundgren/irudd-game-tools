@@ -331,18 +331,22 @@ async function observeCharacterChange(
         documentId: id,
       };
       if (!taskObserver) result.resolve(observation);
-      else
-        setTimeout(() => {
-          tasks.push(...taskObserver.takeRecords());
-          taskObserver.disconnect();
-          const longestTaskMs = Math.max(
-            0,
-            ...tasks
-              .filter((task) => task.startTime <= now && task.startTime + task.duration >= start)
-              .map((task) => task.duration),
-          );
-          result.resolve({ ...observation, longestTaskMs: Math.round(longestTaskMs) });
-        }, 0);
+      else {
+        const collectTasks = () =>
+          setTimeout(() => {
+            tasks.push(...taskObserver.takeRecords());
+            taskObserver.disconnect();
+            const longestTaskMs = Math.max(
+              0,
+              ...tasks
+                .filter((task) => task.startTime <= now && task.startTime + task.duration >= start)
+                .map((task) => task.duration),
+            );
+            result.resolve({ ...observation, longestTaskMs: Math.round(longestTaskMs) });
+          }, 50);
+        if (document.hidden) collectTasks();
+        else requestAnimationFrame(collectTasks);
+      }
     });
     observer.observe(shell, { attributes: true, childList: true, subtree: true });
     window.qaCharacterChange = result.promise;

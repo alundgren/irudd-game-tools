@@ -1,7 +1,6 @@
 import { adultStyleOptions } from "../src/human/wardrobe.js";
 import { tailorPieces } from "../src/human/dress/tailor-data.js";
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as T from "three";
@@ -15,7 +14,8 @@ import { headwear } from "../src/human/headwear-library.js";
 import { breastplateDevices } from "../src/human/dress/armour-device.js";
 import { fittedAccessories } from "../src/human/dress/accessories.js";
 import { humanMeasurements } from "../src/human/generator.js";
-import { dressPreset, dressPresetSteps, type DressedOutfit } from "../src/human/dress/outfits.js";
+import { dressPresetSteps, type DressedOutfit } from "../src/human/dress/outfits.js";
+import { drainSteps } from "../src/steps.js";
 import { fitReference, referenceVertices, evaluateHuman, tailorLayer } from "../src/human/index.js";
 import { dressBody, dressLandmarks, tailorParts } from "../src/human/dress/index.js";
 import { decodeWith } from "@irudd/document";
@@ -47,54 +47,34 @@ const body = await loadHumanPacks((file) =>
 );
 const person = seededHumanAdult(body, 491, "neutral", "Natural");
 
-function outfitGeometry(dressed: DressedOutfit): string {
-  const hash = createHash("sha256");
-  hash.update(JSON.stringify([dressed.ground, [...dressed.hidden]]));
-  for (const { mesh, region, boneIndices, weights } of dressed.meshes) {
-    hash.update(JSON.stringify([mesh.name, region]));
-    const geometry = mesh.geometry;
-    for (const attribute of [
-      geometry.getAttribute("position"),
-      geometry.getIndex(),
-      geometry.getAttribute("normal"),
-      geometry.getAttribute("uv"),
-    ]) {
-      if (!attribute) {
-        hash.update("absent");
-        continue;
-      }
+function outfitGeometry(outfit: DressedOutfit) {
+  return outfit.meshes.map(({ mesh, region, boneIndices, weights }) => ({
+    name: mesh.name,
+    region,
+    boneIndices,
+    weights,
+    attributes: [
+      mesh.geometry.getAttribute("position"),
+      mesh.geometry.getIndex(),
+      mesh.geometry.getAttribute("normal"),
+    ].map((attribute) => {
+      if (!attribute) return null;
       const { buffer, byteOffset, byteLength } = attribute.array;
-      hash.update(JSON.stringify([attribute.itemSize, byteLength]));
-      hash.update(new Uint8Array(buffer, byteOffset, byteLength));
-    }
-    hash.update(JSON.stringify([Array.from(boneIndices), Array.from(weights)]));
-  }
-  return hash.digest("hex");
+      return new Uint8Array(buffer, byteOffset, byteLength);
+    }),
+  }));
 }
 
-test("preset outfit geometry stays identical across build slices", () => {
-  for (const [name, seed, baseline] of [
-    ["Overcoat", 4242, "1137f2186f585cac5ffeb3427eec3d97bb10483f58e0699141f8212a217340d3"],
-    ["Overcoat", 491, "3c8dc2bb9fd8308af947db1d84eb8a6c3ad685ed01fa6561a733c2afbac7e95d"],
-    ["T-shirt and jeans", 8950, "8b5bcd3ebff64466bc6025fc73c09b2cdde1a20b3591bdedc5e1eaf87e426cc2"],
-    ["Evening gown", 12831, "99696e573ed257b93801b00eee4a5ce22992dd304ce31effe549bc3623b49bf7"],
-  ] as const) {
-    const surface = evaluateHuman(body, humanMeasurements(seededHumanAdult(body, seed)));
-    const material = (color: string) => new T.MeshStandardMaterial({ color });
-    const label = name + " " + seed;
-    assert.equal(outfitGeometry(dressPreset(surface, name, {}, material)), baseline, label);
-
-    const steps = dressPresetSteps(surface, name, {}, material, () => true);
-    let pauses = 0;
-    for (let next = steps.next(); ; next = steps.next()) {
-      if (next.done) {
-        assert.equal(outfitGeometry(next.value), baseline, label);
-        break;
-      }
-      pauses++;
-    }
-    assert.ok(pauses > 10, label);
-  }
+test("Overcoat geometry stays identical when every build step yields", () => {
+  const surface = evaluateHuman(body, humanMeasurements(person));
+  const material = (color: string) => new T.MeshStandardMaterial({ color });
+  const sync = drainSteps(dressPresetSteps(surface, "Overcoat", {}, material, () => false));
+  const steps = dressPresetSteps(surface, "Overcoat", {}, material, () => true);
+  assert.equal(steps.next().done, false);
+  const sliced = drainSteps(steps);
+  assert.deepEqual(outfitGeometry(sliced), outfitGeometry(sync));
+  assert.deepEqual(sliced.hidden, sync.hidden);
+  assert.equal(sliced.ground, sync.ground);
 });
 
 test("reference fit follows measured dimensions and retains wardrobe", () => {

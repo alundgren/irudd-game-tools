@@ -1,4 +1,5 @@
 import * as T from "three";
+import { drainSteps } from "../../steps.js";
 import { meet, raycaster as gridRaycaster, type Ray } from "../../game/raycast.js";
 import { boneNames } from "../catalogue.js";
 import type { HumanSurface } from "../surface.js";
@@ -566,10 +567,7 @@ export interface RelaxOptions {
 }
 
 export function relax(s: Shell, options: RelaxOptions = {}): Shell {
-  const steps = relaxSteps(s, options, () => false);
-  for (let next = steps.next(); ; next = steps.next()) {
-    if (next.done) return next.value;
-  }
+  return drainSteps(relaxSteps(s, options, () => false));
 }
 
 export function* relaxSteps(

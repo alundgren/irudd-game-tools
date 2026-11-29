@@ -1,4 +1,5 @@
 import type { Ray } from "../../game/raycast.js";
+import { drainSteps } from "../../steps.js";
 import { crease, type CreaseOptions } from "./folds.js";
 import {
   Envelope,
@@ -290,10 +291,7 @@ export interface Garment extends Edges {
 }
 
 export function garment(body: DressBody, m: Landmarks, o: GarmentOptions = {}): Garment {
-  const steps = garmentSteps(body, m, () => false, o);
-  for (let next = steps.next(); ; next = steps.next()) {
-    if (next.done) return next.value;
-  }
+  return drainSteps(garmentSteps(body, m, () => false, o));
 }
 
 export function* garmentSteps(

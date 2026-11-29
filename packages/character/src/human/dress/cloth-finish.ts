@@ -1,5 +1,6 @@
 import * as T from "three";
 import type { Raster } from "../../raster.js";
+import { drainSteps } from "../../steps.js";
 import { tailoredClothDesigns } from "./styles.js";
 import type { Landmarks } from "./kit.js";
 
@@ -752,17 +753,6 @@ function* weaveSteps(
   mesh.material = material;
 }
 
-export function finishCloth(
-  raster: Raster,
-  mesh: T.Mesh,
-  outfit: string,
-  style: ClothStyle,
-  m: Landmarks,
-): void {
-  const steps = finishClothSteps(raster, mesh, outfit, style, m, () => false);
-  for (let next = steps.next(); !next.done; next = steps.next()) continue;
-}
-
 export function* finishClothSteps(
   raster: Raster,
   mesh: T.Mesh,
@@ -795,16 +785,6 @@ export function finishTailored(
   style: ClothStyle,
   m: Landmarks,
 ): void {
-  const steps = finishTailoredSteps(raster, meshes, style, m);
-  for (let next = steps.next(); !next.done; next = steps.next()) continue;
-}
-
-function* finishTailoredSteps(
-  raster: Raster,
-  meshes: ReadonlyArray<T.Mesh>,
-  style: ClothStyle,
-  m: Landmarks,
-): Generator<void, void> {
   const design = style.clothDesign,
     second = style.secondDesign;
   if (!design || design === "Plain cloth" || design === "Outfit swatch") return;
@@ -823,17 +803,19 @@ function* finishTailoredSteps(
         : second && second !== "Plain cloth" && mesh.userData["styleRegion"] === "pelvis"
           ? second
           : "Quiet weave";
-    yield* weaveSteps(
-      raster,
-      mesh,
-      fabric,
-      pattern,
-      mesh === outer ? (style.clothAccent ?? null) : null,
-      null,
-      m,
-      1,
-      () => false,
-      style.brocade,
+    drainSteps(
+      weaveSteps(
+        raster,
+        mesh,
+        fabric,
+        pattern,
+        mesh === outer ? (style.clothAccent ?? null) : null,
+        null,
+        m,
+        1,
+        () => false,
+        style.brocade,
+      ),
     );
   }
 }

@@ -2027,28 +2027,16 @@ function cover(body: DressBody, s: Shell, margin: number): Uint8Array {
   return over;
 }
 
-export function concealed(
-  body: DressBody,
-  pieces: ReadonlyArray<Piece>,
-  margin = 0.04,
-): Set<number> {
-  const steps = concealedSteps(body, pieces, () => false, margin);
-  for (let next = steps.next(); ; next = steps.next()) {
-    if (next.done) return next.value;
-  }
-}
-
 function* concealedSteps(
   body: DressBody,
   pieces: ReadonlyArray<Piece>,
   shouldPause: () => boolean,
-  margin = 0.04,
 ): Generator<void, Set<number>> {
   const hidden = new Set<number>();
   for (const piece of pieces)
     for (const s of piece.shells) {
       if (shouldPause()) yield;
-      const over = cover(body, s, margin * body.scale);
+      const over = cover(body, s, 0.04 * body.scale);
       for (let v = 0; v < body.count; v++) if (over[v]) hidden.add(body.surface.ids[v] ?? -1);
     }
   return hidden;
@@ -2066,27 +2054,9 @@ export interface DressedOutfit {
   readonly landmarks: Landmarks;
 }
 
-export interface OutfitFinish {
-  readonly raster: Raster;
-  readonly cloth?: (mesh: T.Mesh, m: Landmarks) => void;
-}
-
 interface OutfitFinishSteps {
   readonly raster: Raster;
   readonly clothSteps: (mesh: T.Mesh, m: Landmarks) => Generator<void, void>;
-}
-
-export function dressPreset(
-  surface: HumanSurface,
-  name: OutfitPattern,
-  style: Parameters<typeof outfitPalette>[0],
-  material: (tone: string, type: string) => T.Material,
-  finish?: OutfitFinish,
-): DressedOutfit {
-  const steps = dressPresetSteps(surface, name, style, material, () => false, finish);
-  for (let next = steps.next(); ; next = steps.next()) {
-    if (next.done) return next.value;
-  }
 }
 
 export function* dressPresetSteps(
@@ -2095,7 +2065,7 @@ export function* dressPresetSteps(
   style: Parameters<typeof outfitPalette>[0],
   material: (tone: string, type: string) => T.Material,
   shouldPause: () => boolean,
-  finish?: OutfitFinish | OutfitFinishSteps,
+  finish?: OutfitFinishSteps,
 ): Generator<void, DressedOutfit> {
   if (shouldPause()) yield;
   const body = analyse(surface),
@@ -2114,8 +2084,7 @@ export function* dressPresetSteps(
     made.mesh.userData["styleType"] = p.type;
     if (finish) {
       finishFootwear(finish.raster, made.mesh, p.piece.shoeUV);
-      if ("clothSteps" in finish) yield* finish.clothSteps(made.mesh, m);
-      else finish.cloth?.(made.mesh, m);
+      yield* finish.clothSteps(made.mesh, m);
       if (p.piece.draped) {
         const own = made.mesh.material === base ? base.clone() : made.mesh.material;
         if (!Array.isArray(own)) {

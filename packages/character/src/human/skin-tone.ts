@@ -111,18 +111,6 @@ function* skinReliefSteps(
   return local;
 }
 
-export function skinShade(
-  surface: SmoothSurface,
-  normals: ArrayLike<number>,
-  skin: T.Color,
-  paint: HumanPaint,
-): Float32Array {
-  const steps = skinShadeSteps(surface, normals, skin, paint, () => false);
-  for (let next = steps.next(); ; next = steps.next()) {
-    if (next.done) return next.value;
-  }
-}
-
 export function* skinShadeSteps(
   surface: SmoothSurface,
   normals: ArrayLike<number>,

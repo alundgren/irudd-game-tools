@@ -1,5 +1,6 @@
 import * as T from "three";
 import { context2d, type Raster } from "../raster.js";
+import { drainSteps } from "../steps.js";
 import { capturedSkinNames } from "./captured.js";
 import { capturedAxes } from "./catalogue.js";
 import { randomStream } from "./identity.js";
@@ -95,18 +96,14 @@ function stromaSampler(map: Uint8Array, rotation: number) {
 }
 
 export function irisSwatch(paint: HumanPaint, name: string): T.Color {
-  const side = 32;
-  const steps = irisPixelsSteps(paint, name, 0, side, () => false);
-  for (let next = steps.next(); ; next = steps.next()) {
-    if (!next.done) continue;
-    const pixels = next.value,
-      i = (side * 16 + Math.round(side * 0.76)) * 4;
-    return new T.Color(
-      (pixels[i] ?? 0) / 255,
-      (pixels[i + 1] ?? 0) / 255,
-      (pixels[i + 2] ?? 0) / 255,
-    );
-  }
+  const side = 32,
+    pixels = drainSteps(irisPixelsSteps(paint, name, 0, side, () => false)),
+    i = (side * 16 + Math.round(side * 0.76)) * 4;
+  return new T.Color(
+    (pixels[i] ?? 0) / 255,
+    (pixels[i + 1] ?? 0) / 255,
+    (pixels[i + 2] ?? 0) / 255,
+  );
 }
 
 function* irisPixelsSteps(
@@ -232,19 +229,6 @@ function cached(paint: HumanPaint, key: string, make: () => T.CanvasTexture): T.
   let found = cache.get(key);
   if (!found) cache.set(key, (found = make()));
   return found;
-}
-
-export function eyeTexture(
-  raster: Raster,
-  paint: HumanPaint,
-  name: string,
-  seed: number,
-  complexion: string | undefined,
-): T.CanvasTexture {
-  const steps = eyeTextureSteps(raster, paint, name, seed, complexion, () => false);
-  for (let next = steps.next(); ; next = steps.next()) {
-    if (next.done) return next.value;
-  }
 }
 
 export function* eyeTextureSteps(

@@ -1,4 +1,5 @@
 import { applyFacePlanes } from "./face-planes.js";
+import { drainSteps } from "../steps.js";
 import { fittedHeadwear } from "./dress/headwear.js";
 import { correctedSurface } from "./brush.js";
 import { applyHeadLayer } from "./fine-head.js";
@@ -387,22 +388,10 @@ export function humanRegions(
   color: (bone: BoneName) => string,
   options: HumanRegionOptions,
 ): HumanRegions {
-  const stages = humanRegionSteps(body, measurements, color, options);
-  for (let next = stages.next(); ; next = stages.next()) {
-    if (next.done) {
-      const build = next.value;
-      return {
-        cage: build.cage,
-        surface: build.surface,
-        region(bone) {
-          const stages = build.region(bone);
-          for (let region = stages.next(); ; region = stages.next()) {
-            if (region.done) return region.value;
-          }
-        },
-      };
-    }
-  }
+  const { cage, surface, region } = drainSteps(
+    humanRegionSteps(body, measurements, color, options),
+  );
+  return { cage, surface, region: (bone) => drainSteps(region(bone)) };
 }
 
 export function* humanRegionSteps(

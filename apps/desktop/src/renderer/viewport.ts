@@ -828,6 +828,7 @@ export class EditorViewport {
     studio: Parameters<EditorViewport["characterOptions"]>[0],
     humanPaint: BuildOptions["humanPaint"],
     yieldFrame: () => Promise<void>,
+    checkCurrent: () => void,
   ) {
     const built = await buildCharacterInSlices(
       doc,
@@ -835,6 +836,7 @@ export class EditorViewport {
       yieldFrame,
     );
     try {
+      checkCurrent();
       if (
         !this.doc &&
         !this.disposed &&
@@ -842,6 +844,7 @@ export class EditorViewport {
         this.renderer.extensions.has("KHR_parallel_shader_compile")
       )
         await this.renderer.compileAsync(built.group, this.camera, this.scene);
+      checkCurrent();
       return built;
     } catch (error) {
       built.dispose();
