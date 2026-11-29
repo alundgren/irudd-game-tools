@@ -2,10 +2,9 @@ import { useState, useSyncExternalStore } from "react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import type { RecipientRoute, RecipientView } from "@irudd/workshop/wire";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton, TextField } from "../ui/controls.js";
+import { ActionButton, TextField, ChoiceField } from "../ui/controls.js";
 import { describeRoute, hostNames, time } from "../steering.js";
 import { failure } from "./context.js";
-import { Choice } from "./choice.js";
 import type { ArtworkController } from "../art.js";
 
 export function Agents() {
@@ -228,7 +227,8 @@ function RouteForm({
 
   return (
     <div className="steer-bind collab-fields">
-      <Choice
+      <ChoiceField
+        compact
         label="How to reach the conversation"
         value={transport}
         onChange={setTransport}
@@ -238,7 +238,8 @@ function RouteForm({
         ]}
       />
       {transport === "inbox" ? (
-        <Choice
+        <ChoiceField
+          compact
           label="Host"
           value={host}
           onChange={setHost}
@@ -249,7 +250,8 @@ function RouteForm({
           ]}
         />
       ) : agent.channels.length ? (
-        <Choice
+        <ChoiceField
+          compact
           label="Connected Claude Code session"
           value={instance}
           items={agent.channels.map(({ instance: value, server, client, since }) => ({

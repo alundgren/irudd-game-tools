@@ -1,6 +1,8 @@
 import * as T from "three";
 import { partOwner } from "./viewport-paint.js";
 
+type OutlineColors = Record<"person" | "agent" | "draft" | "accent" | "ink", T.Color>;
+
 type MeshEntry = { mesh: T.Mesh; id: string | undefined };
 
 function isMesh(object: T.Object3D): object is T.Mesh {
@@ -29,6 +31,11 @@ export class ViewportOutline {
       flash: this.flashing,
       solid: { value: false },
       solidColor: { value: new T.Color() },
+      personColor: { value: new T.Color() },
+      agentColor: { value: new T.Color() },
+      draftColor: { value: new T.Color() },
+      accentColor: { value: new T.Color() },
+      inkColor: { value: new T.Color() },
     },
     depthTest: false,
     depthWrite: false,
@@ -45,6 +52,11 @@ export class ViewportOutline {
       uniform bool flash;
       uniform bool solid;
       uniform vec3 solidColor;
+      uniform vec3 personColor;
+      uniform vec3 agentColor;
+      uniform vec3 draftColor;
+      uniform vec3 accentColor;
+      uniform vec3 inkColor;
       varying vec2 uvMask;
       vec3 tagAt(vec2 shift) { return texture2D(mask, uvMask + shift * pixel).rgb; }
       vec3 spread(float radius) {
@@ -61,19 +73,19 @@ export class ViewportOutline {
         float glow = max(spread(3.0).g - here.g, 0.0);
         float horizontal = abs(tagAt(vec2(1, 0)).r - tagAt(vec2(-1, 0)).r);
         float axis = horizontal > 0.1 ? gl_FragCoord.y : gl_FragCoord.x;
-        float cyan = edge.r * (solid ? 1.0 : step(1.8, mod(axis, 6.0)));
-        vec3 color = vec3(0.004, 0.006, 0.005);
-        if (cyan > 0.5) color = solid ? solidColor : vec3(0.0395, 0.761, 1.0);
-        if (edge.g > 0.5) color = vec3(1.0, 0.107, 0.708);
+        float selection = edge.r * (solid ? 1.0 : step(1.8, mod(axis, 6.0)));
+        vec3 color = inkColor;
+        if (selection > 0.5) color = solid ? solidColor : personColor;
+        if (edge.g > 0.5) color = agentColor;
         float alpha = max(max(halo.r, halo.g), glow * 0.42);
-        if (alpha > 0.0 && alpha < 0.5) color = vec3(1.0, 0.107, 0.708);
+        if (alpha > 0.0 && alpha < 0.5) color = agentColor;
         float previewEdge = max(spread(4.0).b - spread(2.0).b, 0.0);
         float previewHorizontal = abs(tagAt(vec2(3, 0)).b - tagAt(vec2(-3, 0)).b);
         float previewAxis = previewHorizontal > 0.1 ? gl_FragCoord.y : gl_FragCoord.x;
         float dashed = previewEdge * step(3.0, mod(previewAxis, 8.0));
         float overlay = flash ? max(halo.b, here.b * 0.19) : dashed;
         if (alpha <= 0.0 && overlay > 0.0)
-          color = flash ? vec3(0.6, 1.0, 0.3) : vec3(1.0, 0.58, 0.08);
+          color = flash ? accentColor : draftColor;
         alpha = max(alpha, overlay);
         if (alpha <= 0.0) discard;
         gl_FragColor = vec4(color, alpha);
@@ -87,7 +99,10 @@ export class ViewportOutline {
   private meshes: MeshEntry[] = [];
   private readonly clear = new T.Color();
 
-  constructor() {
+  constructor(colors: OutlineColors) {
+    for (const [role, value] of Object.entries(colors)) {
+      this.material.uniforms[role + "Color"] = { value };
+    }
     this.quad.frustumCulled = false;
     this.scene.add(this.quad);
   }

@@ -62,7 +62,7 @@ app.whenReady().then(async () => {
   const problems: string[] = [];
   running = await launchEditor(
     electronExecutable(),
-    [],
+    ["--force-device-scale-factor=1"],
     join(scratch, "profile"),
     appEnvironment(),
     problems,
@@ -94,8 +94,16 @@ app.whenReady().then(async () => {
   assert.deepEqual(fonts, Array<string>(8).fill("loaded"));
 
   const grid = page.getByRole("switch", { name: "Show grid" });
+  const thumb = grid.locator('[data-slot="switch-thumb"]');
+  const resting = await thumb.boundingBox();
   await grid.press("Space");
   assert.equal(await grid.getAttribute("aria-checked"), "true");
+  assert.ok(resting);
+  await thumb.evaluate(async (element) => {
+    await Promise.all(element.getAnimations().map((animation) => animation.finished));
+  });
+  const checkedThumb = await thumb.boundingBox();
+  assert.ok(checkedThumb && checkedThumb.x > resting.x, "checked switch moves its thumb");
   const wireframe = page.getByRole("button", { name: "Wireframe" });
   await wireframe.press("Space");
   assert.equal(await wireframe.getAttribute("aria-pressed"), "true");
@@ -117,16 +125,52 @@ app.whenReady().then(async () => {
     return pin !== null && getComputedStyle(pin).clipPath === "none";
   });
 
+  const disabled = page.getByRole("button", { name: "Export GLB" });
+  assert.ok(await disabled.isDisabled());
+  assert.ok((await disabled.getAttribute("data-unavailable")) !== null);
+  const disabledFace = await disabled.evaluate((control) => {
+    const face = getComputedStyle(control);
+    return {
+      border: face.borderTopStyle,
+      hatched: face.backgroundImage.includes("repeating-linear-gradient"),
+    };
+  });
+  assert.deepEqual(disabledFace, { border: "dashed", hatched: true });
+  const reason = page.getByText("Create a character first.", { exact: true });
+  assert.ok(await reason.isVisible());
+  assert.equal(await disabled.getAttribute("aria-describedby"), await reason.getAttribute("id"));
+  assert.equal(await reason.evaluate((node) => getComputedStyle(node).fontSize), "12px");
+  for (const trigger of await page
+    .locator("[data-workshop-choice-trigger], [data-workshop-menu-trigger]")
+    .all())
+    assert.ok(await trigger.locator("[data-workshop-chevron]").isVisible());
+
   const visual = await page.evaluate(() => {
     function style(selector: string, pseudo?: string) {
       const target = document.querySelector(selector);
       if (!target) throw new Error(`Missing ${selector}`);
       return getComputedStyle(target, pseudo);
     }
+    const probe = document.createElement("span");
+    document.body.append(probe);
+    const resolve = (value: string) => {
+      probe.style.color = value;
+      return getComputedStyle(probe).color;
+    };
+    const theme = {
+      edge: resolve("var(--control-edge)"),
+      text: resolve("var(--text)"),
+      fill: resolve("var(--accent-fill)"),
+      hover: resolve("var(--surface-hover)"),
+      accent: resolve("var(--accent)"),
+      transparent: resolve("transparent"),
+    };
+    probe.remove();
     const moves = '[data-slot="button"][data-tier="1"]';
     const detail = '[data-slot="button"][data-tier="3"]';
     const pin = document.querySelector("[data-workshop-pin]");
     return {
+      theme,
       heights: [
         style(`${moves}[data-tone="primary"]`).height,
         style(`${moves}:not([data-tone])`).height,
@@ -150,17 +194,18 @@ app.whenReady().then(async () => {
       pinClip: style("[data-workshop-pin]").clipPath,
     };
   });
-  assert.deepEqual(visual, {
+  const { theme, ...appearance } = visual;
+  assert.deepEqual(appearance, {
     heights: ["56px", "44px", "30px", "28px"],
-    outline: "rgb(101, 122, 113)",
-    secondaryText: "rgb(236, 244, 240)",
-    primaryFill: "rgb(53, 181, 111)",
-    pressedFill: "rgb(53, 181, 111)",
-    checkedFill: "rgb(53, 181, 111)",
-    detailBorder: "rgba(0, 0, 0, 0)",
+    outline: theme.edge,
+    secondaryText: theme.text,
+    primaryFill: theme.fill,
+    pressedFill: theme.hover,
+    checkedFill: theme.fill,
+    detailBorder: theme.transparent,
     draftInput: "dashed",
-    track: "8px",
-    thumb: "18px",
+    track: "10px",
+    thumb: "24px",
     draftGhost: "dashed",
     chip: "34px",
     pulse: "workshop-pulse",
@@ -174,39 +219,46 @@ app.whenReady().then(async () => {
   await secondary.hover();
   assert.equal(
     await secondary.evaluate((element) => getComputedStyle(element).borderTopColor),
-    "rgb(77, 255, 154)",
+    theme.accent,
   );
   await page.mouse.move(0, 0);
   await secondary.press("Tab");
   await page.keyboard.press("Shift+Tab");
   assert.equal(
     await secondary.evaluate(
-      (element) => element.matches(":focus-visible") && getComputedStyle(element).borderTopColor,
+      (element) => element.matches(":focus-visible") && getComputedStyle(element).outlineColor,
     ),
-    "rgb(77, 255, 154)",
+    theme.accent,
   );
-  const largeNeonFills = await page.evaluate(() => {
-    const probe = document.createElement("span");
-    probe.style.color = "var(--phosphor)";
-    document.body.append(probe);
-    const phosphor = getComputedStyle(probe).color;
-    probe.remove();
-    const large = (width: number, height: number) => width * height > 2_000;
-    return [...document.querySelectorAll("*")].flatMap((element) => {
-      const { width, height } = element.getBoundingClientRect();
-      if (!width || !height) return [];
-      const label = element.getAttribute("data-slot") ?? element.tagName.toLowerCase();
-      return [null, "::before", "::after"].flatMap((pseudo) => {
-        const style = getComputedStyle(element, pseudo);
-        const hasLargeFill = pseudo
-          ? style.content !== "none" &&
-            large(Number.parseFloat(style.width), Number.parseFloat(style.height))
-          : large(width, height);
-        return hasLargeFill && style.backgroundColor === phosphor ? [label + (pseudo ?? "")] : [];
-      });
+  await page.keyboard.press("Tab");
+  const focusFailures = await page.evaluate((accent) => {
+    const controls = document.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), input:not([type=hidden], :disabled), [tabindex="0"]',
+    );
+    return [...controls].flatMap((control) => {
+      if (!control.getClientRects().length) return [];
+      control.focus({ preventScroll: true });
+      if (document.activeElement !== control) return [];
+      const outline = getComputedStyle(control);
+      return control.matches(":focus-visible") &&
+        outline.outlineColor === accent &&
+        outline.outlineWidth === "2px" &&
+        outline.outlineOffset === "3px" &&
+        outline.outlineStyle === "solid"
+        ? []
+        : [
+            {
+              part: control.getAttribute("data-slot") ?? control.tagName,
+              visible: control.matches(":focus-visible"),
+              color: outline.outlineColor,
+              width: outline.outlineWidth,
+              offset: outline.outlineOffset,
+              style: outline.outlineStyle,
+            },
+          ];
     });
-  });
-  assert.deepEqual(largeNeonFills, [], "Phosphor backgrounds may cover up to 2,000 square pixels");
+  }, theme.accent);
+  assert.deepEqual(focusFailures, []);
   assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
   const crossfade = await page.locator("#camera").evaluate((camera) => {
     camera.setAttribute("data-workshop-motion", "camera-crossfade");

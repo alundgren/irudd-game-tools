@@ -10,10 +10,9 @@ import type { ArtKind, ArtRequestView, AttachmentRole, TraceIntent } from "@irud
 import { artKindsShown, briefNeeds, rolesShown, type BriefDraft } from "../art-files.js";
 import type { ArtworkController, CaptureView } from "../art.js";
 import { sheetViews } from "../art-views.js";
-import { ActionButton, SwitchField, ValueSlider } from "../ui/controls.js";
+import { ActionButton, SwitchField, ValueSlider, ChoiceField } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import type { WindowState } from "../window-state.js";
-import { Choice } from "./choice.js";
 import { failure } from "./context.js";
 import { ArtCard } from "./artwork-card.js";
 
@@ -377,7 +376,8 @@ function ArtComposer({
   return (
     <fieldset className="art-compose collab-fields" disabled={working}>
       <legend>{seed.paint ? "Painted edit brief" : "Artwork brief"}</legend>
-      <Choice
+      <ChoiceField
+        compact
         label="Paired agent"
         yoursOnly
         value={recipient?.agent ?? null}
@@ -391,7 +391,8 @@ function ArtComposer({
         }}
       />
       {!seed.paint && (
-        <Choice
+        <ChoiceField
+          compact
           label="Kind of artwork"
           value={kind}
           items={artKindsShown.map(({ kind: value, label }) => ({ value, label }))}
@@ -415,7 +416,8 @@ function ArtComposer({
         onValueChange={setDirection}
       />
       {kind === "turnaround" && (
-        <Choice
+        <ChoiceField
+          compact
           label="Painted edit"
           value={paint ?? "repaint"}
           items={paintChoices}
@@ -428,7 +430,8 @@ function ArtComposer({
       )}
       {paint && <p>{paint === "whole" ? "Whole character" : selected?.label}</p>}
       {kind === "trace" && (
-        <Choice
+        <ChoiceField
+          compact
           label="Trace intent"
           value={intent}
           items={fitIntents}
@@ -441,7 +444,8 @@ function ArtComposer({
       {!paint && (
         <section className="art-parts" aria-label="Target parts">
           {fit ? (
-            <Choice
+            <ChoiceField
+              compact
               label="Part to fit"
               value={chosen[0] ?? null}
               items={choices.map(({ id, label }) => ({ value: id, label }))}
@@ -561,7 +565,8 @@ function ArtComposer({
           Capture measured views
         </ActionButton>
       )}
-      <Choice
+      <ChoiceField
+        compact
         label="Attachment role"
         value={role}
         items={rolesShown.map((value) => ({ value, label: value }))}

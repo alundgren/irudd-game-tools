@@ -44,8 +44,8 @@ export function referenceViewport(
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 40);
   const theme = getComputedStyle(stage);
-  const stageColor = theme.getPropertyValue("--s1").trim() || "#0e1412";
-  const gridColor = theme.getPropertyValue("--line").trim() || "#26332e";
+  const stageColor = theme.getPropertyValue("--surface-panel").trim() || "#131313";
+  const gridColor = theme.getPropertyValue("--divider").trim() || "#333333";
   scene.background = new T.Color(stageColor);
   const light = new T.DirectionalLight(0xfffaf0, 2.1);
   scene.add(
@@ -233,9 +233,9 @@ export function referenceViewport(
       const area = mask ? vertexAreas(s.positions, indices) : undefined;
       const p = new T.Vector3(),
         shade = new T.Color(),
-        cool = new T.Color(0x2f6fb3),
-        even = new T.Color(0xe9e6dc),
-        warm = new T.Color(0xc6452d);
+        cool = new T.Color(theme.getPropertyValue("--accent-fill").trim()),
+        even = new T.Color(theme.getPropertyValue("--text").trim()),
+        warm = new T.Color(theme.getPropertyValue("--danger").trim());
       const colors = new Float32Array(s.positions.length);
       const distances = new Float64Array(s.positions.length / 3).fill(NaN);
       const excluded = new Uint8Array(distances.length);

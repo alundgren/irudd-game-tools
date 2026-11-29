@@ -26,7 +26,7 @@ import {
 import { useActField, useActInput } from "../act-field.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { activeDraft } from "../window-state.js";
-import { ChoiceField } from "./core-fields.js";
+import { ChoiceField } from "../ui/controls.js";
 import { useCoreEdit } from "./core-edit.js";
 import { useCoreForm } from "./core-form.js";
 import { CoreSection } from "./core-form-model.js";

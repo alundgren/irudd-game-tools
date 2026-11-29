@@ -3,9 +3,8 @@ import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/reac
 import type { ArtRequestView, ArtSubmissionView } from "@irudd/workshop/wire";
 import { artKindsShown, extensionOf, undelivered } from "../art-files.js";
 import { downloadArtworkJson, type ArtworkController } from "../art.js";
-import { ActionButton, TextField } from "../ui/controls.js";
+import { ActionButton, TextField, ChoiceField } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { Choice } from "./choice.js";
 import { failure } from "./context.js";
 
 export function ArtCard({
@@ -401,7 +400,8 @@ function ImportArtwork({
           </label>
         )}
         {request.brief.paintAction === "wear" && (
-          <Choice
+          <ChoiceField
+            compact
             label="Garment coverage"
             value={coverage}
             onChange={setCoverage}

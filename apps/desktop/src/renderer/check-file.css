@@ -30,8 +30,8 @@
   width: 100%;
   min-width: 0;
   padding: 8px;
-  background: var(--void);
-  border-block-start: 1px solid var(--line);
+  background: var(--surface-deep);
+  border-block-start: 1px solid var(--divider);
 }
 
 .shell-export-preset {
@@ -39,7 +39,7 @@
   gap: 4px;
   text-align: start;
   padding: 4px 8px;
-  color: var(--text-2);
+  color: var(--text-secondary);
   font-size: 0.875rem;
 }
 
@@ -48,7 +48,7 @@
 }
 
 .shell-game-preflight > summary {
-  color: var(--you);
+  color: var(--person);
   cursor: pointer;
 }
 
@@ -62,9 +62,9 @@
   margin-block: 0 12px;
   padding: 12px;
   color: var(--text);
-  background: var(--s1);
-  border: 1px solid var(--edge);
-  border-radius: var(--r-drawer);
+  background: var(--surface-panel);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-drawer);
 }
 
 .shell-export-result-heading {
@@ -79,7 +79,7 @@
   max-width: 65ch;
   overflow-wrap: anywhere;
   margin-block: 6px 10px;
-  color: var(--text-2);
+  color: var(--text-secondary);
 }
 
 .shell-check-file {
@@ -88,7 +88,7 @@
   min-height: 0;
   grid-template-columns: minmax(120px, 1fr) minmax(0, 2.6fr) minmax(196px, 1.35fr);
   grid-template-rows: auto minmax(0, 1fr);
-  background: var(--s1);
+  background: var(--surface-panel);
   color: var(--text);
 }
 
@@ -99,7 +99,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--divider);
 }
 
 .shell-check-heading :is(h2, p) {
@@ -108,7 +108,7 @@
 
 .shell-check-heading p {
   margin-block-start: 4px;
-  color: var(--text-2);
+  color: var(--text-secondary);
 }
 
 .shell-check-file > .panel {
@@ -141,7 +141,7 @@
 }
 
 .shell-check-file .entries .selected .muted {
-  color: var(--text-2);
+  color: var(--text-secondary);
 }
 
 .shell-file-preview {
@@ -150,8 +150,8 @@
   grid-template-rows: auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  border-inline: 1px solid var(--line);
-  background: var(--void);
+  border-inline: 1px solid var(--divider);
+  background: var(--surface-deep);
 }
 
 .shell-file-preview h3,

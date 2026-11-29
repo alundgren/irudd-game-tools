@@ -13,7 +13,8 @@ import {
 import { useActField, useActInput } from "../act-field.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import type { ActionSource } from "../window-session.js";
-import { ChoiceField, ColorField, NumberField, randomSeed } from "./core-fields.js";
+import { ColorField, NumberField, randomSeed } from "./core-fields.js";
+import { ChoiceField } from "../ui/controls.js";
 import { useCoreEdit } from "./core-edit.js";
 import { useCoreForm } from "./core-form.js";
 import { CoreSection } from "./core-form-model.js";

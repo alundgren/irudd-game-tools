@@ -181,6 +181,7 @@ export function Inspector({
     >
       {exportResult}
       <Tabs<InspectorTab>
+        data-workshop-panel-tabs
         value={tab ?? null}
         onValueChange={(next) => {
           if (next) store.set({ tab: next, inspectorSection: null });

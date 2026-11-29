@@ -1,8 +1,8 @@
 .hudbar {
   padding: 3px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r-hud);
-  background: var(--s1);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
+  background: var(--surface-panel);
   box-shadow: 3px 3px var(--ink);
 }
 
@@ -22,8 +22,8 @@
 }
 
 .hudbar .viewport-hud-button[aria-pressed="true"] {
-  border-color: var(--you);
-  color: var(--you);
+  border-color: var(--accent);
+  color: var(--accent-text);
 }
 
 .viewport-hud-icon {
@@ -31,28 +31,28 @@
   width: 15px;
   height: 15px;
   fill: none;
-  stroke: currentColor;
+  stroke: var(--text-secondary);
   stroke-width: 1.8;
   stroke-linejoin: round;
   vertical-align: middle;
 }
 
 .hudbar kbd {
-  color: var(--text-2);
-  font: 600 11px/1 var(--f-mono);
+  color: var(--text-secondary);
+  font: 600 11px/1 var(--font-mono);
 }
 
 .viewport-camera-help {
   margin: 0;
   padding: 6px 8px;
   color: var(--text);
-  font: 12px/1.4 var(--f-ui);
+  font: 12px/1.4 var(--font-ui);
 }
 
 .viewport-camera-hint {
-  border-inline-start: 1px solid var(--edge);
+  border-inline-start: 1px solid var(--control-edge);
   padding-inline-start: 5px;
-  color: var(--text-2);
+  color: var(--text-secondary);
 }
 
 .shell-hud {
@@ -72,13 +72,13 @@
 
 .shell-crumb {
   padding: 6px 10px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r-hud);
-  background: var(--s1);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
+  background: var(--surface-panel);
 }
 
 .shell-crumb span {
-  color: var(--you);
+  color: var(--text-hint);
 }
 
 .shell-view-controls {

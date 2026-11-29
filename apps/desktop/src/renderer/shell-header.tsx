@@ -5,7 +5,7 @@ import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import { shortcutText } from "./command-palette.js";
 import type { Editor } from "./editor.js";
-import { ActionButton } from "./ui/controls.js";
+import { ActionButton, Chevron } from "./ui/controls.js";
 import { isStage, stages, type Stage, type WindowState, type WindowStore } from "./window-state.js";
 import type { WindowSession } from "./window-session.js";
 import { WorkshopUpdates, type useWorkshopUpdates } from "./workshop-updates.js";
@@ -89,6 +89,7 @@ export function ShellHeader({
         <Popover open={brandOpen} onOpenChange={setBrandOpen}>
           <PopoverTrigger
             className="shell-brand"
+            data-workshop-menu-trigger
             aria-label="Workshop menu"
             data-update={announcement}
           >
@@ -101,6 +102,7 @@ export function ShellHeader({
             <span>
               Irudd<small>Workshop</small>
             </span>
+            <Chevron />
           </PopoverTrigger>
           <PopoverContent className="shell-menu" keepMounted>
             <PopoverTitle>Irudd Workshop</PopoverTitle>

@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { adultWardrobeParams, referenceGlb } from "@irudd/character";
 import { fitReference, referenceVertices } from "@irudd/character/human";
-import { ActionButton } from "../ui/controls.js";
+import { ActionButton, ChoiceField } from "../ui/controls.js";
 import { useActInput } from "../act-field.js";
 import type { WindowSession } from "../window-session.js";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ChoiceField } from "./core-fields.js";
 import { useCoreEdit } from "./core-edit.js";
 import { FittingRoom } from "./fitting-room.js";
 import type { FittingOpening, FittingReferences } from "./fitting-session.js";

@@ -267,10 +267,17 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
             .locator(":scope > [data-slot=tree-label]")
             .evaluate((row) => {
               const { outlineColor, backgroundColor } = getComputedStyle(row);
-              return { outlineColor, backgroundColor };
+              const probe = document.createElement("span");
+              row.append(probe);
+              probe.style.color = "var(--person)";
+              const person = getComputedStyle(probe).color;
+              probe.style.color = "var(--surface-hover)";
+              const hover = getComputedStyle(probe).color;
+              probe.remove();
+              return { outlineColor, backgroundColor, person, hover };
             });
-          assert.equal(highlight.outlineColor, "rgb(56, 226, 255)");
-          assert.notEqual(highlight.backgroundColor, "rgb(75, 58, 29)");
+          assert.equal(highlight.outlineColor, highlight.person);
+          assert.equal(highlight.backgroundColor, highlight.hover);
           await page.getByRole("button", { name: "Sculpt tools" }).click();
           await page.getByRole("button", { name: "Pull", exact: true }).click();
           await page
@@ -606,7 +613,13 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       const canvas = document.querySelector<HTMLCanvasElement>("#viewport canvas");
       const context = canvas?.getContext("webgl2");
       const debug = context?.getExtension("WEBGL_debug_renderer_info");
+      const probe = document.createElement("span");
+      probe.style.color = "var(--accent)";
+      document.body.append(probe);
+      const accent = getComputedStyle(probe).color;
+      probe.remove();
       return {
+        accent,
         body: pick("body").fontFamily,
         rail: pick(".shell-stage-rail [aria-selected=true]").fontFamily,
         inspector: pick(".shell-inspector [aria-selected=true]").fontFamily,
@@ -626,7 +639,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.match(fonts.rail, /^Bungee\b/);
     assert.match(fonts.inspector, /Barlow Condensed/);
     assert.match(fonts.console, /JetBrains Mono/);
-    assert.equal(fonts.selected, "rgb(53, 181, 111)");
+    assert.equal(fonts.selected, fonts.accent);
     for (const family of ["Barlow", "Bungee", "Barlow Condensed", "JetBrains Mono"])
       assert.ok(fonts.loaded.includes(family), JSON.stringify(fonts));
     assert.equal(fonts.canvasCount, 1);

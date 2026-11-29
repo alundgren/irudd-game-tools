@@ -216,7 +216,7 @@ export function WorkshopViewport({
             <kbd>H</kbd> · handles
           </span>
         )}
-      {showing && <div className="shell-view-finish" key={state.stage} aria-hidden="true" />}
+      {showing && <div className="shell-view-finish" aria-hidden="true" />}
       <ViewportControls
         runtime={runtime}
         stageName={stageName}
@@ -242,6 +242,7 @@ export function WorkshopViewport({
             <div
               className="viewport-part-chip"
               data-part-chip={part.id}
+              data-workshop-motion="chip"
               data-author={agentSelected ? "agent" : "person"}
             >
               <span aria-hidden="true" />

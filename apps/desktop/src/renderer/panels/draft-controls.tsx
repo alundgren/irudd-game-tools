@@ -9,8 +9,7 @@ import { Textarea } from "@ui-sdk/react/textarea";
 import type { Proposal } from "@irudd/document";
 import type { GameInspection } from "@irudd/character/proposal-export";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ShellMenu } from "../shell-menu.js";
-import { ActionButton, SwitchField } from "../ui/controls.js";
+import { ActionButton, SwitchField, MenuButton } from "../ui/controls.js";
 import { DraftBar } from "../ui/feedback.js";
 import { failure } from "./context.js";
 
@@ -149,12 +148,7 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
             <>
               {details?.proposal.summary ?? (earlier ? "" : draft.summary)}
               {replacement && !waiting && (
-                <div
-                  key={replacement}
-                  role="status"
-                  className="collab-draft-waiting"
-                  data-workshop-motion="glitch"
-                >
+                <div key={replacement} role="status" className="collab-draft-waiting">
                   {replacement}
                 </div>
               )}
@@ -171,7 +165,7 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
               )}
             </>
           }
-          reveal
+
           acceptDisabled={reviewingOlder}
           onAccept={(event) => {
             if (session.isTrusted(event.nativeEvent) && decisionAvailable(draft))
@@ -222,7 +216,7 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
             )
           }
           menu={
-            <ShellMenu label="Draft options" text="⋯">
+            <MenuButton label="Draft options" text="⋯">
               <ActionButton
                 tier={3}
                 yoursOnly
@@ -345,7 +339,7 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
               >
                 Import refinement
               </ActionButton>
-            </ShellMenu>
+            </MenuButton>
           }
         />
         <input

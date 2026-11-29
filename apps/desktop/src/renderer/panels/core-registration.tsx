@@ -27,8 +27,8 @@ import {
 } from "./motion.js";
 import { TraceTools } from "./trace-workbench.js";
 import { PostureFields } from "./posture.js";
-import { ActionButton } from "../ui/controls.js";
-import { ChoiceField, randomSeed } from "./core-fields.js";
+import { ActionButton, ChoiceField } from "../ui/controls.js";
+import { randomSeed } from "./core-fields.js";
 
 const subscribeNone = () => () => {};
 const empty = [] as const;

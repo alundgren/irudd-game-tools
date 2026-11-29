@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { ShellMenu } from "./shell-menu.js";
-import { ActionButton } from "./ui/controls.js";
+import { ActionButton, MenuButton } from "./ui/controls.js";
 import { cameraPresets, displayModes, type CameraAngle, type DisplayMode } from "./viewport.js";
 import { runCommand, type CommandContext, type CommandRegistry } from "./commands.js";
 import type { WindowSession } from "./window-session.js";
@@ -57,7 +56,7 @@ export function ViewportControls({
         {state.document?.label ?? "Workshop"} <span>›</span> {stageName}
       </div>
       <Toolbar className="shell-view-controls hudbar" aria-label="Viewport controls">
-        <ShellMenu
+        <MenuButton
           id="display"
           inToolbar
           className="shell-menu-trigger viewport-hud-button"
@@ -86,8 +85,8 @@ export function ViewportControls({
               {shadingNames[mode]}
             </ActionButton>
           ))}
-        </ShellMenu>
-        <ShellMenu
+        </MenuButton>
+        <MenuButton
           inToolbar
           className="shell-menu-trigger viewport-hud-button"
           label="Camera angles"
@@ -119,7 +118,7 @@ export function ViewportControls({
                 Focus view <kbd>F</kbd>
               </>,
             )}
-        </ShellMenu>
+        </MenuButton>
         {!pending &&
           commandButton(
             "focus-selection",

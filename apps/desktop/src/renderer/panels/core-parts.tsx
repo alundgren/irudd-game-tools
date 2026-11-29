@@ -35,8 +35,8 @@ import {
   type WindowCommand,
   useWorkshopCommands,
 } from "../commands.js";
-import { ActionButton } from "../ui/controls.js";
-import { ChoiceField, NumberField, randomSeed } from "./core-fields.js";
+import { ActionButton, ChoiceField } from "../ui/controls.js";
+import { NumberField, randomSeed } from "./core-fields.js";
 
 const axes = ["X", "Y", "Z"] as const;
 const units: Record<(typeof axes)[number], Vec3> = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] };

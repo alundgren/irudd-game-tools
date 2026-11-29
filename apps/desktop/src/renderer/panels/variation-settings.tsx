@@ -1,10 +1,9 @@
 import { useState, useSyncExternalStore } from "react";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton, SwitchField, TextField } from "../ui/controls.js";
+import { ActionButton, SwitchField, TextField, ChoiceField } from "../ui/controls.js";
 import { fillVariationBrief } from "./variation-brief.js";
 import { strengths } from "../direction.js";
-import { ChoiceField } from "./core-fields.js";
 import { CoreSection } from "./core-form-model.js";
 import { useCoreEdit } from "./core-edit.js";
 import type { createVariation } from "./variation.js";

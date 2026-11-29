@@ -1,5 +1,5 @@
 .shell-inspector [data-slot="tabs-tab"] {
-  font: 700 11px/1.35 var(--f-cond);
+  font: 700 11px/1.35 var(--font-label);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -16,8 +16,8 @@
 
 .shell-inspector {
   overflow: auto;
-  background: var(--s1);
-  border-left: 1px solid var(--line);
+  background: var(--surface-panel);
+  border-left: 1px solid var(--divider);
   padding: 16px;
   min-height: 0;
   z-index: 2;
@@ -25,7 +25,7 @@
 
 .shell-inspector .shell-policy {
   min-height: 28px;
-  color: var(--text-2);
+  color: var(--text-secondary);
 }
 
 .shell-inspector-top {
@@ -34,21 +34,21 @@
   z-index: 2;
   margin: -16px -16px 14px;
   padding: 16px 16px 8px;
-  background: var(--s1);
+  background: var(--surface-panel);
 }
 
 .shell-draft-changes {
   margin-block: 10px;
   padding: 8px;
   border: 1px solid var(--draft);
-  border-radius: var(--r-control);
-  background: var(--s2);
+  border-radius: var(--radius-control);
+  background: var(--surface-control);
 }
 
 .shell-draft-changes h3 {
   margin: 0;
   color: var(--draft);
-  font: 700 14px var(--f-cond);
+  font: 700 14px var(--font-label);
 }
 
 .shell-draft-changes dl {
@@ -59,14 +59,14 @@
 
 .shell-draft-changes dl > div {
   padding: 4px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--divider);
 }
 
 .shell-draft-changes dd {
   margin: 0;
   overflow-wrap: anywhere;
-  font: 500 11px var(--f-mono);
-  color: var(--text-2);
+  font: 500 11px var(--font-mono);
+  color: var(--text-secondary);
 }
 
 .shell-draft-changes output {
@@ -81,19 +81,19 @@
 .shell-inspector header small {
   display: flex;
   justify-content: space-between;
-  color: var(--you);
-  font: 700 11px/1.4 var(--f-cond);
+  color: var(--person);
+  font: 700 11px/1.4 var(--font-label);
   text-transform: uppercase;
   letter-spacing: 0.12em;
 }
 
 .shell-inspector header small span {
-  color: var(--text-3);
+  color: var(--text-hint);
 }
 
 .shell-inspector h2 {
   margin: 3px 0 0;
-  font: 400 18px/1.25 var(--f-display);
+  font: 400 18px/1.25 var(--font-display);
   color: var(--text);
   overflow-wrap: anywhere;
 }
@@ -101,16 +101,11 @@
 .shell-inspector [data-slot="tabs-list"] {
   display: flex;
   flex-wrap: wrap;
-  background: var(--s2);
+  background: var(--surface-control);
 }
 
 .shell-inspector [data-slot="tabs-tab"] {
   padding: 4px 6px;
-}
-
-.shell-inspector [aria-selected="true"][data-slot="tabs-tab"] {
-  color: var(--on-bright);
-  background: var(--accent-fill);
 }
 
 .shell-name-edit {
@@ -139,15 +134,7 @@
 }
 
 .shell-inspector [data-inspector-scope="part"] h2 {
-  font: 700 1.35rem/1.25 var(--f-ui);
-}
-
-.shell-inspector input {
-  background: var(--s1);
-}
-
-.shell-inspector [data-slot="button"][data-tier="2"]:not([data-tone]):not(:disabled) {
-  background: var(--s3);
+  font: 700 1.35rem/1.25 var(--font-ui);
 }
 
 .shell-inspector [data-workshop-slider-label] {
@@ -158,14 +145,14 @@
 .inspector-selected-surface h3 {
   margin: 0 0 0.25rem;
   color: var(--text);
-  font: 700 1rem/1.25 var(--f-ui);
+  font: 700 1rem/1.25 var(--font-ui);
 }
 
 [data-body-card] > .core-section {
-  border: 1px solid var(--line);
-  border-radius: var(--r-control);
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
   padding: 0.5rem 0.65rem;
-  background: var(--s2);
+  background: var(--surface-control);
 }
 
 [data-body-card] > .core-section > h3 > [data-slot="collapsible-trigger"] {
@@ -181,8 +168,8 @@
 
 .inspector-card-summary {
   grid-column: 2;
-  color: var(--text-2);
-  font: 500 0.875rem/1.2 var(--f-ui);
+  color: var(--text-secondary);
+  font: 500 0.875rem/1.2 var(--font-ui);
 }
 
 .core-section [data-slot="collapsible-trigger"] {
@@ -195,7 +182,7 @@
   background: transparent;
   color: var(--text);
   padding-inline: 0.35rem;
-  font: 700 1rem/1.2 var(--f-ui);
+  font: 700 1rem/1.2 var(--font-ui);
   text-align: left;
 }
 
@@ -221,7 +208,7 @@
 
 [data-section-tier="3"]:not([data-body-card]) > .core-section {
   border: 0;
-  border-bottom: 1px solid var(--edge);
+  border-bottom: 1px solid var(--control-edge);
   border-radius: 0;
   background: transparent;
 }
@@ -230,11 +217,11 @@
 .shell-inspector h4 {
   margin: 0;
   color: var(--text);
-  font: 700 1rem/1.25 var(--f-ui);
+  font: 700 1rem/1.25 var(--font-ui);
 }
 
 [data-section-tier="2"] > section > h3 {
-  color: var(--phosphor);
+  color: var(--accent);
   margin-block-end: 0.7rem;
 }
 

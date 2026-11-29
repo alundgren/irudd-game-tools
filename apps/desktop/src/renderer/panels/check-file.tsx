@@ -15,8 +15,7 @@ import {
 } from "@irudd/player";
 import type { LibraryEntry, LibraryFile } from "../../shared/api.js";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton, ValueSlider } from "../ui/controls.js";
-import { Choice } from "./choice.js";
+import { ActionButton, ValueSlider, ChoiceField } from "../ui/controls.js";
 import { toBase64 } from "../art-files.js";
 import { GameExportInspection } from "./export-settings.js";
 import { failure } from "./context.js";
@@ -329,7 +328,8 @@ export function CheckFile() {
                   : `No workshop recipe in this file${info.summary.generator ? ` (made by ${info.summary.generator})` : ""}.`}
               </p>
               {info.summary.scenes.length > 1 && (
-                <Choice
+                <ChoiceField
+                  compact
                   label="Scene"
                   value={String(info.scene)}
                   onChange={(value) => player.showScene(Number(value))}
@@ -339,7 +339,8 @@ export function CheckFile() {
                   }))}
                 />
               )}
-              <Choice
+              <ChoiceField
+                compact
                 label="Camera"
                 value={model.view ?? "free"}
                 onChange={(value) => {
@@ -378,7 +379,8 @@ export function CheckFile() {
                   />
                 </div>
               )}
-              <Choice
+              <ChoiceField
+                compact
                 label="Surface"
                 value={surface}
                 items={surfaces}
@@ -405,7 +407,8 @@ export function CheckFile() {
                 </div>
               )}
               {info.expressions.length > 0 && (
-                <Choice
+                <ChoiceField
+                  compact
                   label="Facial expression"
                   value={model.morph ?? "rest"}
                   onChange={(value) => player.setMorph(value === "rest" ? null : value)}
@@ -420,7 +423,8 @@ export function CheckFile() {
               )}
               {info.clips.length > 0 && (
                 <>
-                  <Choice
+                  <ChoiceField
+                    compact
                     label="Clip"
                     value={model.clip ?? "rest"}
                     onChange={(value) => player.setClip(value === "rest" ? null : value)}

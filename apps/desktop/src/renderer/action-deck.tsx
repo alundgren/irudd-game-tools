@@ -5,7 +5,7 @@ import { runCommand, type CommandContext, type WindowCommand } from "./commands.
 import { EditButton } from "./edit-button.js";
 import { LookDirection, DraftDrawOptions } from "./panels/core-registration.js";
 import { ExportPreset } from "./panels/export-settings.js";
-import { ActionButton } from "./ui/controls.js";
+import { ActionButton, Chevron } from "./ui/controls.js";
 import type { WorkshopSlot } from "./panel-registry.js";
 import type { WindowSession } from "./window-session.js";
 
@@ -108,7 +108,7 @@ export function ActionDeck({
                   {button}
                   <Popover>
                     <PopoverTrigger aria-label="Shuffle options" title="Shuffle options">
-                      ⌄
+                      <Chevron />
                     </PopoverTrigger>
                     <PopoverContent className="shell-menu">
                       <PopoverTitle>Shuffle options</PopoverTitle>

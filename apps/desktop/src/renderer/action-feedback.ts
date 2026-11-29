@@ -15,6 +15,7 @@ export interface OperationProgress {
   readonly id: string;
   readonly label: string;
   readonly startedAt: number;
+  readonly shownAt: number;
   readonly cancel?: () => void;
 }
 
@@ -34,7 +35,7 @@ export function actionObserver(event?: Event | null) {
   return event ? controls.get(event) : undefined;
 }
 
-export const revealProgressAfter = 400;
+export const revealProgressAfter = 1000;
 
 export function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
@@ -65,7 +66,7 @@ export function runOperation<T>(
   const id = crypto.randomUUID();
   const controller = new AbortController();
   let visible = false;
-  let progress: OperationProgress = { id, label, startedAt: performance.now() };
+  let progress: OperationProgress = { id, label, startedAt: performance.now(), shownAt: 0 };
   function update(next: OperationProgress) {
     progress = next;
     if (visible) publish(progress, true);
@@ -73,6 +74,7 @@ export function runOperation<T>(
   function reveal() {
     if (visible) return;
     visible = true;
+    progress = { ...progress, shownAt: performance.now() };
     publish(progress, true);
   }
   const timer = setTimeout(reveal, revealProgressAfter);
@@ -81,7 +83,6 @@ export function runOperation<T>(
     async paint(label) {
       if (label) progress = { ...progress, label, startedAt: performance.now() };
       if (visible) publish(progress, true);
-      else reveal();
       await paintFrame();
       await paintFrame();
     },
@@ -90,12 +91,23 @@ export function runOperation<T>(
         ...progress,
         cancel: () => {
           controller.abort();
-          update({ id, label: stoppingLabel, startedAt: performance.now() });
+          update({
+            id,
+            label: stoppingLabel,
+            startedAt: performance.now(),
+            shownAt: progress.shownAt,
+          });
         },
       });
       return controller.signal;
     },
-    stopOfferingCancel: () => update({ id, label: progress.label, startedAt: progress.startedAt }),
+    stopOfferingCancel: () =>
+      update({
+        id,
+        label: progress.label,
+        startedAt: progress.startedAt,
+        shownAt: progress.shownAt,
+      }),
   };
   return (async () => {
     try {

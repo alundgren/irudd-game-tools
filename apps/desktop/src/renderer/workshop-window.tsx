@@ -29,7 +29,6 @@ import { CommandPalette, shortcutText } from "./command-palette.js";
 import { runCommand, type CommandRegistry } from "./commands.js";
 import type { Editor } from "./editor.js";
 import type { DisplayMode } from "./viewport.js";
-import { ShellMenu } from "./shell-menu.js";
 import { Inspector } from "./inspector.js";
 import { ShellHeader, stageNames } from "./shell-header.js";
 import { ActionDeck } from "./action-deck.js";
@@ -42,7 +41,7 @@ import { AgentPresence } from "./panels/agent-presence.js";
 import { hasOpenModal, ProjectConfirmation } from "./project-confirmation.js";
 import { FamilyPanels } from "./panels/family-registration.js";
 import { OperationStrip } from "./ui/action-progress.js";
-import { ActionButton } from "./ui/controls.js";
+import { ActionButton, MenuButton } from "./ui/controls.js";
 import { WorkshopBanner, WorkshopStatus, WorkshopToasts } from "./ui/feedback.js";
 import type { WindowSession } from "./window-session.js";
 import {
@@ -480,7 +479,7 @@ export function WorkshopWindow({
           >
             {showingCharacter && state.document && (
               <>
-                <ShellMenu
+                <MenuButton
                   inToolbar
                   label="Transform tools"
                   hint={`${transformTool.label} (${transformTool.shortcut})`}
@@ -493,10 +492,10 @@ export function WorkshopWindow({
                       state.tool === tool && state.shapeMode === "Select",
                     ),
                   )}
-                </ShellMenu>
+                </MenuButton>
                 {activeStage === "refine" &&
                   (slot("toolRail") ?? (
-                    <ShellMenu
+                    <MenuButton
                       inToolbar
                       label="Sculpt tools"
                       hint={`${sculptTool.label} (${sculptTool.shortcut})`}
@@ -505,12 +504,12 @@ export function WorkshopWindow({
                       {sculptTools.map(({ id, label }) =>
                         commandButton(id, undefined, state.shapeMode === label),
                       )}
-                    </ShellMenu>
+                    </MenuButton>
                   ))}
-                <ShellMenu inToolbar label="Workshop panels" text="▤">
+                <MenuButton inToolbar label="Workshop panels" text="▤">
                   {commandButton("outliner-toggle", "Outliner", state.outlinerOpen)}
                   {commandButton("inspector-toggle", "Inspector", state.inspectorOpen)}
-                </ShellMenu>
+                </MenuButton>
               </>
             )}
           </Toolbar>

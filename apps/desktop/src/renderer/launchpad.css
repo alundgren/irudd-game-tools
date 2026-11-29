@@ -8,13 +8,13 @@
   gap: 16px;
   overflow: auto;
   padding: 24px;
-  background: radial-gradient(ellipse at center, var(--s3), var(--bg) 76%);
+  background: radial-gradient(ellipse at center, var(--surface-hover), var(--surface-canvas) 76%);
 }
 
 .shell-launchpad h1 {
   margin: 0;
   color: var(--text);
-  font: 400 clamp(22px, 4vw, 48px)/1.1 var(--f-display);
+  font: 400 clamp(22px, 4vw, 48px)/1.1 var(--font-display);
   text-transform: uppercase;
 }
 
@@ -24,7 +24,7 @@
   width: 36px;
   height: 4px;
   margin-top: 10px;
-  background: var(--phosphor);
+  background: var(--accent);
 }
 
 .core-launch-layout {
@@ -58,7 +58,7 @@
   text-align: left;
   align-items: start;
   border-width: 2px;
-  background: var(--s2);
+  background: var(--surface-control);
 }
 
 .core-launch-cards button[aria-pressed="true"] {
@@ -72,7 +72,7 @@
 }
 
 .core-launch-cards strong {
-  font: 700 21px/1 var(--f-cond);
+  font: 700 21px/1 var(--font-label);
 }
 
 .core-launch-cards span:not([data-workshop-label]) {
@@ -80,7 +80,7 @@
 }
 
 .core-launch-art {
-  color: var(--phosphor);
+  color: var(--accent);
   font-size: 35px;
   line-height: 1;
 }
@@ -100,15 +100,15 @@
 }
 
 .core-launch-shelf {
-  background: var(--s1);
+  background: var(--surface-panel);
   padding: 14px;
-  border: 1px solid var(--edge);
-  border-radius: var(--r-drawer);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-drawer);
 }
 
 .core-launch-shelf h2 {
   margin: 0;
-  font: 700 19px/1 var(--f-cond);
+  font: 700 19px/1 var(--font-label);
 }
 
 .core-launch-layout [data-slot="select-trigger"],
@@ -116,12 +116,12 @@
   width: 100%;
 }
 
-.core-launch-layout :is([data-slot="number-input-control"], [data-slot="select-trigger"]) {
+.core-launch-layout [data-slot="number-input-control"] {
   min-height: 29px;
-  border: 1px solid var(--edge);
-  background: var(--s2);
+  border: 1px solid var(--control-edge);
+  background: var(--surface-control);
   color: var(--text);
-  border-radius: var(--r-control);
+  border-radius: var(--radius-control);
   padding: 4px 7px;
 }
 
@@ -148,12 +148,12 @@
 .shell-start-files {
   width: min(1040px, 100%);
   padding: 12px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--divider);
 }
 
 .shell-start-files h2 {
   margin-block: 10px 6px;
-  font: 700 15px/1.15 var(--f-cond);
+  font: 700 15px/1.15 var(--font-label);
 }
 
 .shell-recent-files {

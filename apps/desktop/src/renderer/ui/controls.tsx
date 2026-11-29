@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
-import { withControlAction } from "../action-feedback.js";
+import { revealProgressAfter, withControlAction } from "../action-feedback.js";
 import { Button } from "@ui-sdk/react/button";
 import { Field, FieldDescription, FieldError, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
@@ -14,10 +14,58 @@ import {
 } from "@ui-sdk/react/slider";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 
-export type ActionButtonProps = ComponentProps<typeof Button> & {
-  yoursOnly?: boolean;
-  busyLabel?: string;
-} & (
+import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectItemIndicator,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@ui-sdk/react/select";
+import {
+  SegmentedControl,
+  SegmentedControlIndicator,
+  SegmentedControlItem,
+} from "@ui-sdk/react/segmented-control";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
+import { Toggle } from "@ui-sdk/react/toggle";
+import { ToolbarButton } from "@ui-sdk/react/toolbar";
+
+export const minimumBusyTime = 400;
+
+type ReasonProps = {
+  reason?: string | undefined;
+  reasonTarget?: string | undefined;
+};
+
+export function ReasonSlot({ id, children }: { id: string; children?: ReactNode }) {
+  return (
+    <small id={id} data-workshop-reason hidden={!children}>
+      {children}
+    </small>
+  );
+}
+
+function useDisabledReason(disabled: boolean | undefined, { reason, reasonTarget }: ReasonProps) {
+  const id = useId();
+  const shown = disabled && Boolean(reason);
+  return {
+    props: { "data-unavailable": shown ? "" : undefined },
+    describe: (...descriptions: (string | false | undefined)[]) =>
+      [...descriptions, shown && (reasonTarget ?? id)].filter(Boolean).join(" ") || undefined,
+    slot: shown && !reasonTarget ? <ReasonSlot id={id}>{reason}</ReasonSlot> : null,
+  };
+}
+
+export type ActionButtonProps = ComponentProps<typeof Button> &
+  ReasonProps & {
+    yoursOnly?: boolean;
+    busyLabel?: string;
+  } & (
     | { tier: 1; tone?: "primary" | "danger"; size?: "compact" }
     | { tier?: 2; tone?: "danger"; size?: "hud" }
     | { tier: 3; tone?: "danger"; size?: never }
@@ -28,6 +76,9 @@ export function ActionButton({
   tone,
   size,
   yoursOnly,
+  reason,
+  reasonTarget,
+  disabled,
   busyLabel: workingLabel,
   children,
   onClick,
@@ -36,16 +87,43 @@ export function ActionButton({
 }: ActionButtonProps) {
   const busyLabel = workingLabel ?? "Applying\u2026";
   const iconSlot = !!workingLabel;
+  const unavailable = useDisabledReason(disabled, { reason, reasonTarget });
+  const [indicator, setIndicator] = useState(false);
+  const delay = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [result, setResult] = useState<{ done: true } | { error: string }>();
   const reset = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const errorId = useId();
-  useEffect(() => () => clearTimeout(reset.current), []);
+  useEffect(
+    () => () => {
+      clearTimeout(delay.current);
+      clearTimeout(reset.current);
+    },
+    [],
+  );
+
+  async function showWhile(work: Promise<unknown>) {
+    let shownAt: number | undefined;
+    delay.current = setTimeout(() => {
+      shownAt = performance.now();
+      setIndicator(true);
+    }, revealProgressAfter);
+    try {
+      return await work;
+    } finally {
+      clearTimeout(delay.current);
+      if (shownAt !== undefined) {
+        const remaining = minimumBusyTime - (performance.now() - shownAt);
+        if (remaining > 0) await new Promise((done) => setTimeout(done, remaining));
+        setIndicator(false);
+      }
+    }
+  }
   const error = result && "error" in result ? result.error : undefined;
-  const label = (content: ReactNode, pending: boolean) => (
+  const label = (content: ReactNode) => (
     <span data-workshop-label>
-      {(iconSlot || pending || (result && "done" in result)) && (
+      {(iconSlot || indicator || (result && "done" in result)) && (
         <span data-workshop-action-icon aria-hidden="true">
-          {pending ? (
+          {indicator ? (
             <span data-workshop-spinner />
           ) : result && "done" in result ? (
             <span data-workshop-done>{"\u2713"}</span>
@@ -56,10 +134,10 @@ export function ActionButton({
         data-workshop-action-copy
         data-workshop-action-reserve={iconSlot ? busyLabel : undefined}
       >
-        <span data-workshop-action-idle data-busy={pending || undefined}>
+        <span data-workshop-action-idle data-busy={indicator || undefined}>
           {content}
         </span>
-        {pending && (
+        {indicator && (
           <span data-workshop-action-busy aria-hidden="true">
             {busyLabel}
           </span>
@@ -73,87 +151,103 @@ export function ActionButton({
     </span>
   );
   return (
-    <Button
-      {...props}
-      pendingAnnouncement={props.pendingAnnouncement ?? busyLabel}
-      aria-describedby={
-        [props["aria-describedby"], error && errorId].filter(Boolean).join(" ") || undefined
-      }
-      onClick={(event, details) => {
-        if (!onClick) return;
-        if (details.source === "agent") return onClick(event, details);
-        clearTimeout(reset.current);
-        setResult(undefined);
-        let work: Promise<unknown> | undefined;
-        try {
-          const value = withControlAction(
-            event.nativeEvent,
-            (pending) => {
-              work = pending;
-            },
-            () => onClick(event, details),
+    <>
+      <Button
+        {...props}
+        {...unavailable.props}
+        disabled={disabled ?? false}
+        data-workshop-reserves-busy={iconSlot || undefined}
+        pendingAnnouncement={props.pendingAnnouncement ?? busyLabel}
+        aria-describedby={unavailable.describe(props["aria-describedby"], error && errorId)}
+        onClick={(event, details) => {
+          if (!onClick) return;
+          if (details.source === "agent") return onClick(event, details);
+          clearTimeout(reset.current);
+          setResult(undefined);
+          let work: Promise<unknown> | undefined;
+          try {
+            const value = withControlAction(
+              event.nativeEvent,
+              (pending) => {
+                work = pending;
+              },
+              () => onClick(event, details),
+            );
+            if (
+              !work &&
+              value &&
+              typeof value === "object" &&
+              "then" in value &&
+              typeof value.then === "function"
+            )
+              work = Promise.resolve(value);
+          } catch (failure) {
+            work = Promise.reject(failure);
+          }
+          return (
+            work &&
+            showWhile(work).then(
+              (value) => {
+                if (value === false || value === undefined || value === null) return;
+                setResult({ done: true });
+                reset.current = setTimeout(() => setResult(undefined), 900);
+              },
+              (failure: unknown) => {
+                setResult({ error: failure instanceof Error ? failure.message : String(failure) });
+              },
+            )
           );
-          if (
-            !work &&
-            value &&
-            typeof value === "object" &&
-            "then" in value &&
-            typeof value.then === "function"
-          )
-            work = Promise.resolve(value);
-        } catch (failure) {
-          work = Promise.reject(failure);
+        }}
+        {...(yoursOnly ? { "data-agent-hidden": "" } : {})}
+        aria-description={
+          yoursOnly ? [description, "Only you"].filter(Boolean).join(". ") : description
         }
-        return work?.then(
-          (value) => {
-            if (value === false || value === undefined || value === null) return;
-            setResult({ done: true });
-            reset.current = setTimeout(() => setResult(undefined), 900);
-          },
-          (failure: unknown) => {
-            setResult({ error: failure instanceof Error ? failure.message : String(failure) });
-          },
-        );
-      }}
-      {...(yoursOnly ? { "data-agent-hidden": "" } : {})}
-      aria-description={
-        yoursOnly ? [description, "Only you"].filter(Boolean).join(". ") : description
-      }
-      data-tier={tier}
-      data-tone={tone}
-      data-size={size}
-    >
-      {(state) => label(typeof children === "function" ? children(state) : children, state.pending)}
-    </Button>
+        data-tier={tier}
+        data-tone={tone}
+        data-size={size}
+      >
+        {(state) => label(typeof children === "function" ? children(state) : children)}
+      </Button>
+      {unavailable.slot}
+    </>
   );
 }
 
-type TextFieldProps = Omit<ComponentProps<typeof Input>, "children"> & {
-  label: string;
-  hint?: ReactNode;
-  error?: string;
-};
+type TextFieldProps = Omit<ComponentProps<typeof Input>, "children"> &
+  ReasonProps & {
+    label: string;
+    hint?: ReactNode;
+    error?: string;
+  };
 
-export function TextField({ label, hint, error, ...props }: TextFieldProps) {
+export function TextField({ label, hint, error, reason, reasonTarget, ...props }: TextFieldProps) {
+  const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
   return (
     <Field {...(error ? { invalid: true } : {})}>
       <FieldLabel>{label}</FieldLabel>
-      <Input {...props} />
+      <Input
+        {...props}
+        {...unavailable.props}
+        aria-describedby={unavailable.describe(props["aria-describedby"])}
+      />
       {hint && <FieldDescription>{hint}</FieldDescription>}
       {error && <FieldError match>{error}</FieldError>}
+      {unavailable.slot}
     </Field>
   );
 }
 
 type ValueSliderProps = SliderOptions<number> &
+  ReasonProps &
   Omit<ComponentProps<typeof Slider<number>>, keyof SliderOptions<number> | "children"> & {
     label: string;
   };
 
-export function ValueSlider({ label, ...props }: ValueSliderProps) {
+export function ValueSlider({ label, reason, reasonTarget, ...props }: ValueSliderProps) {
   const labelId = useId();
+  const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
   return (
-    <Slider<number> {...props} aria-labelledby={labelId}>
+    <Slider<number> {...props} {...unavailable.props} aria-labelledby={labelId}>
       <div data-workshop-slider-label>
         <span id={labelId}>{label}</span>
         <SliderValue aria-label={`${label} value`} />
@@ -161,22 +255,317 @@ export function ValueSlider({ label, ...props }: ValueSliderProps) {
       <SliderControl>
         <SliderTrack>
           <SliderIndicator />
-          <SliderThumb aria-labelledby={labelId} />
+          <SliderThumb
+            {...unavailable.props}
+            aria-labelledby={labelId}
+            ref={(thumb) => {
+              thumb
+                ?.querySelector("input")
+                ?.toggleAttribute(
+                  "data-unavailable",
+                  unavailable.props["data-unavailable"] !== undefined,
+                );
+            }}
+            aria-describedby={unavailable.describe(props["aria-describedby"])}
+          />
         </SliderTrack>
       </SliderControl>
+      {unavailable.slot}
     </Slider>
   );
 }
 
-type SwitchFieldProps = Omit<ComponentProps<typeof Switch>, "children"> & { label: string };
+type SwitchFieldProps = Omit<ComponentProps<typeof Switch>, "children"> &
+  ReasonProps & { label: string };
 
-export function SwitchField({ label, ...props }: SwitchFieldProps) {
+export function SwitchField({ label, reason, reasonTarget, ...props }: SwitchFieldProps) {
+  const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
   return (
-    <label data-workshop-switch-label>
-      <Switch {...props}>
-        <SwitchThumb />
-      </Switch>
+    <>
+      <label data-workshop-switch-label>
+        <Switch
+          {...props}
+          {...unavailable.props}
+          aria-describedby={unavailable.describe(props["aria-describedby"])}
+        >
+          <SwitchThumb />
+        </Switch>
+        {label}
+      </label>
+      {unavailable.slot}
+    </>
+  );
+}
+
+export type ChoiceOption<T extends string = string> =
+  | T
+  | { value: T; label: string; disabled?: boolean };
+
+export function ChoiceField<T extends string>({
+  label,
+  items,
+  value,
+  onChange,
+  disabled,
+  draft,
+  placeholder,
+  compact,
+  yoursOnly,
+  id,
+  reason,
+  reasonTarget,
+}: ReasonProps & {
+  label: string;
+  items: readonly ChoiceOption<T>[];
+  value: T | null;
+  onChange: (
+    value: T,
+    details: Parameters<NonNullable<ComponentProps<typeof Select<T>>["onValueChange"]>>[1],
+  ) => void;
+  disabled?: boolean | undefined;
+  draft?: "draft" | undefined;
+  placeholder?: string;
+  compact?: boolean;
+  yoursOnly?: boolean;
+  id?: string;
+}) {
+  const unavailable = useDisabledReason(disabled, { reason, reasonTarget });
+  const emptyLabel = placeholder ?? (compact ? label : undefined);
+  const options = items.map((item) =>
+    typeof item === "string" ? { value: item, label: item } : item,
+  );
+  const content = (
+    <>
+      <Select<T>
+        value={value}
+        items={options}
+        disabled={disabled ?? false}
+        onValueChange={(next, details) => {
+          if (
+            next === null ||
+            (yoursOnly && (details.source === "agent" || !details.event?.isTrusted))
+          ) {
+            details.cancel();
+            return;
+          }
+          onChange(next, details);
+        }}
+      >
+        {!compact && <SelectLabel>{label}</SelectLabel>}
+        <SelectTrigger
+          {...unavailable.props}
+          id={id}
+          aria-label={compact ? label : undefined}
+          aria-describedby={unavailable.describe()}
+          data-state={draft}
+          data-workshop-choice-trigger
+          {...(yoursOnly ? { "data-agent-hidden": "", "aria-description": "Only you" } : {})}
+        >
+          <SelectValue {...(emptyLabel ? { placeholder: emptyLabel } : {})} />
+          <Chevron />
+        </SelectTrigger>
+        <SelectContent {...(yoursOnly ? { "data-agent-hidden": "" } : {})}>
+          {options.map((item) => (
+            <SelectItem
+              key={item.value}
+              value={item.value}
+              disabled={item.disabled ?? false}
+              data-choice={item.value}
+            >
+              {item.label}
+              <SelectItemIndicator />
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {unavailable.slot}
+    </>
+  );
+  return compact ? content : <div className="core-choice">{content}</div>;
+}
+
+export function SegmentedField<T extends string>({
+  label,
+  items,
+  reason,
+  reasonTarget,
+  ...props
+}: Omit<ComponentProps<typeof SegmentedControl<T>>, "children"> &
+  ReasonProps & {
+    label: string;
+    items: readonly ChoiceOption<T>[];
+  }) {
+  const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
+  return (
+    <>
+      <SegmentedControl<T>
+        {...props}
+        {...unavailable.props}
+        aria-label={label}
+        aria-describedby={unavailable.describe(props["aria-describedby"])}
+      >
+        <SegmentedControlIndicator />
+        {items.map((entry) => {
+          const item = typeof entry === "string" ? { value: entry, label: entry } : entry;
+          return (
+            <SegmentedControlItem
+              key={item.value}
+              value={item.value}
+              disabled={item.disabled ?? false}
+              {...unavailable.props}
+              aria-describedby={unavailable.describe()}
+            >
+              {item.label}
+            </SegmentedControlItem>
+          );
+        })}
+      </SegmentedControl>
+      {unavailable.slot}
+    </>
+  );
+}
+
+export function PanelTabs<T extends string>({
+  label,
+  pages,
+  ...props
+}: Omit<ComponentProps<typeof Tabs<T>>, "children"> & {
+  label: string;
+  pages: readonly { value: T; title: ReactNode; content: ReactNode; disabled?: boolean }[];
+}) {
+  return (
+    <Tabs<T> {...props} data-workshop-panel-tabs>
+      <TabsList aria-label={label}>
+        {pages.map(({ value, title, disabled }) => (
+          <TabsTab key={value} value={value} disabled={disabled ?? false}>
+            {title}
+          </TabsTab>
+        ))}
+      </TabsList>
+      {pages.map(({ value, content }) => (
+        <TabsPanel key={value} value={value}>
+          {content}
+        </TabsPanel>
+      ))}
+    </Tabs>
+  );
+}
+
+export function Chevron() {
+  return <span data-workshop-chevron aria-hidden="true" />;
+}
+
+export function MenuButton({
+  label,
+  text,
+  children,
+  hiddenFromAgent,
+  id,
+  className,
+  hint,
+  inToolbar,
+  disabled,
+  reason,
+  reasonTarget,
+}: ReasonProps & {
+  label: string;
+  text?: ReactNode;
+  children: ReactNode;
+  hiddenFromAgent?: boolean;
+  id?: string;
+  className?: string;
+  hint?: string;
+  inToolbar?: boolean;
+  disabled?: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const unavailable = useDisabledReason(disabled, { reason, reasonTarget });
+  return (
+    <>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          {...(inToolbar ? { render: <ToolbarButton /> } : {})}
+          {...unavailable.props}
+          data-workshop-menu-trigger
+          disabled={disabled ?? false}
+          aria-describedby={unavailable.describe()}
+          aria-label={label}
+          title={hint ?? label}
+          id={id}
+          className={className ?? "shell-menu-trigger"}
+          {...(hiddenFromAgent ? { "data-agent-hidden": "" } : {})}
+        >
+          {text ?? label}
+          <Chevron />
+        </PopoverTrigger>
+        <PopoverContent
+          className="shell-menu shell-control-menu"
+          aria-label={label}
+          onClick={(event) => {
+            if (event.target instanceof Element && event.target.closest("button")) setOpen(false);
+          }}
+          {...(hiddenFromAgent ? { "data-agent-hidden": "" } : {})}
+        >
+          <PopoverTitle data-workshop-sr-only>{label}</PopoverTitle>
+          {children}
+        </PopoverContent>
+      </Popover>
+      {unavailable.slot}
+    </>
+  );
+}
+
+export function SplitButton({
+  action,
+  label,
+  variants,
+}: {
+  action: ActionButtonProps;
+  label: string;
+  variants: readonly { value: string; label: string; disabled?: boolean; onSelect: () => void }[];
+}) {
+  return (
+    <div data-workshop-split-button>
+      <ActionButton {...action} />
+      <Menu onAction={(value) => variants.find((item) => item.value === value)?.onSelect()}>
+        <MenuTrigger
+          data-workshop-menu-trigger
+          aria-label={label}
+          title={label}
+          disabled={variants.every((item) => item.disabled)}
+        >
+          <Chevron />
+        </MenuTrigger>
+        <MenuContent>
+          {variants.map(({ value, label, disabled }) => (
+            <MenuItem key={value} value={value} disabled={disabled ?? false}>
+              {label}
+            </MenuItem>
+          ))}
+        </MenuContent>
+      </Menu>
+    </div>
+  );
+}
+
+export function CheckboxField({
+  label,
+  ...props
+}: Omit<ComponentProps<typeof Checkbox>, "children"> & { label: string }) {
+  return (
+    <label data-workshop-checkbox-label>
+      <Checkbox {...props}>
+        <CheckboxIndicator />
+      </Checkbox>
       {label}
     </label>
   );
+}
+
+export function Chip(props: ComponentProps<typeof Toggle>) {
+  return <Toggle {...props} data-workshop-chip />;
+}
+
+export function StaticTag({ children }: { children: ReactNode }) {
+  return <span data-workshop-static-tag>{children}</span>;
 }

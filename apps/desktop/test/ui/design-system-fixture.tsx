@@ -1,11 +1,16 @@
 import { useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
-import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { createToaster } from "@ui-sdk/react/toast";
-import { Toggle } from "@ui-sdk/react/toggle";
 import {
   ActionButton,
+  CheckboxField,
+  ChoiceField,
+  Chip,
+  MenuButton,
+  PanelTabs,
+  SegmentedField,
+  SplitButton,
   SwitchField,
   TextField,
   ValueSlider,
@@ -30,26 +35,54 @@ function Fixture() {
         </ActionButton>
         <ActionButton size="hud">Focus</ActionButton>
         <ActionButton tier={3}>Reset seed</ActionButton>
+        <ActionButton disabled reason="Create a character first.">
+          Export GLB
+        </ActionButton>
       </div>
       <TextField label="Character name" defaultValue="Mosswing" data-state="draft" />
       <ValueSlider label="Wingspan" defaultValue={32} data-state="draft" />
       <div>
-        <SwitchField label="Show grid" /> <Toggle>Wireframe</Toggle>
+        <SwitchField label="Show grid" /> <Chip>Wireframe</Chip>
       </div>
-      <Tabs defaultValue="body">
-        <TabsList aria-label="Inspector views">
-          <TabsTab value="body">Body</TabsTab>
-          <TabsTab value="surface">Surface</TabsTab>
-        </TabsList>
-        <TabsPanel value="body">Body plan</TabsPanel>
-        <TabsPanel value="surface">Surface finish</TabsPanel>
-      </Tabs>
+      <div>
+        <ChoiceField
+          label="Shading"
+          compact
+          value="studio"
+          items={[
+            { value: "studio", label: "Studio" },
+            { value: "clay", label: "Clay", disabled: true },
+          ]}
+          onChange={() => {}}
+        />
+        <MenuButton label="Camera">
+          <ActionButton>Frame character</ActionButton>
+        </MenuButton>
+        <SplitButton
+          label="Shuffle scope"
+          action={{ children: "Shuffle selected part" }}
+          variants={[{ value: "whole", label: "Whole character", onSelect: () => {} }]}
+        />
+      </div>
+      <CheckboxField label="Mirror edits" defaultChecked="indeterminate" />
+      <SegmentedField
+        label="Camera direction"
+        items={["Front", "Side", "Back"]}
+        defaultValue="Front"
+      />
+      <PanelTabs
+        label="Inspector views"
+        defaultValue="body"
+        pages={[
+          { value: "body", title: "Body", content: "Body plan" },
+          { value: "surface", title: "Surface", content: "Surface finish" },
+        ]}
+      />
       <DraftBar
         title="Draft ready"
         author="Atlas"
         summary="Wider wings"
         conflict="One locked part"
-        reveal
         onAccept={() => {}}
         onAdjust={() => {}}
         onDiscard={() => {}}
@@ -66,7 +99,6 @@ function Fixture() {
       <Pin
         number={1}
         label="Wing tip"
-        reveal
         ref={(element) => {
           element?.style.setProperty("--x", "82px");
           element?.style.setProperty("--y", "550px");

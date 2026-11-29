@@ -33,16 +33,7 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 8px;
-}
-
-.shell-moves [data-tier="1"] {
-  transform: skewX(-7deg);
-}
-
-.shell-moves [data-tier="1"] > [data-workshop-label] {
-  display: inline-flex;
-  transform: skewX(7deg);
+  gap: 10px;
 }
 
 .shell-split-move {
