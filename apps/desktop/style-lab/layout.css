@@ -98,11 +98,17 @@
     background: var(--s1);
     box-shadow: 4px 4px var(--ink);
   }
-  [data-lab-switcher] [data-slot="collapsible-trigger"] {
-    width: 100%;
-    justify-content: space-between;
+  [data-lab-switcher]:not([data-open]) {
+    width: auto;
+    padding: 6px;
   }
-  [data-lab-switcher] [data-slot="collapsible-panel"] {
+  [data-lab="switcher-header"] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  [data-lab="switcher-body"] {
     max-height: 65vh;
     overflow: auto;
   }

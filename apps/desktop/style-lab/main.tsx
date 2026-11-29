@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { Toggle } from "@ui-sdk/react/toggle";
 import { ActionButton } from "../src/renderer/ui/controls.js";
 import "../src/renderer/ui/workshop.css";
@@ -11,6 +10,20 @@ import { isScreen, ScreenFixture, screens, type Screen } from "./screens.js";
 
 const layerNames: Layer[] = ["palette", "style", "type"];
 const capture = new URLSearchParams(location.hash.slice(1)).has("capture");
+
+function readOpen(): boolean {
+  try {
+    return localStorage.getItem("style-lab-switcher") !== "closed";
+  } catch {
+    return true;
+  }
+}
+
+function writeOpen(open: boolean) {
+  try {
+    localStorage.setItem("style-lab-switcher", open ? "open" : "closed");
+  } catch {}
+}
 
 type LabState = { screen: Screen; left: Combination; right: Combination; compare: boolean };
 
@@ -118,12 +131,14 @@ function Preview({
 
 function App() {
   const [state, setState] = useState(readHash);
+  const [open, setOpen] = useState(readOpen);
   const { screen, left, right, compare } = state;
   const navigate = (screen: Screen) => setState((previous) => ({ ...previous, screen }));
   const configure = (side: "left" | "right", combination: Combination) =>
     setState((previous) => ({ ...previous, [side]: combination }));
 
   useEffect(() => writeHash(state), [state]);
+  useEffect(() => writeOpen(open), [open]);
   useEffect(() => {
     document.body.dataset["ready"] = "true";
     const read = () => setState(readHash());
@@ -142,7 +157,12 @@ function App() {
         )
       )
         return;
-      if (!/^Digit[1-4]$/.test(event.code)) return;
+      if (event.code === "KeyS" && !event.shiftKey) {
+        event.preventDefault();
+        setOpen((previous) => !previous);
+        return;
+      }
+      if (!/^Digit[1-9]$/.test(event.code)) return;
       const layer = event.shiftKey ? "style" : "palette";
       const id = layers[layer][Number(event.code.slice(-1)) - 1];
       if (!id) return;
@@ -201,52 +221,65 @@ function App() {
       {!capture && (
         <aside
           data-lab-switcher
+          data-open={open || undefined}
           data-workshop-theme
           data-palette="current"
           data-type="workshop"
           aria-label="Style switcher"
         >
-          <Collapsible defaultOpen>
-            <CollapsibleTrigger>Style switcher</CollapsibleTrigger>
-            <CollapsiblePanel>
-              <LayerChoices
-                prefix={compare ? "Left " : ""}
-                value={left}
-                onChange={(value) => configure("left", value)}
-              />
-              {compare && (
-                <LayerChoices
-                  prefix="Right "
-                  value={right}
-                  onChange={(value) => configure("right", value)}
-                />
-              )}
-              <div data-lab="switcher-actions">
-                <ActionButton
-                  onClick={() =>
-                    setState((previous) => ({
-                      ...previous,
-                      left: randomize(previous.left),
-                      right: previous.compare ? randomize(previous.right) : previous.right,
-                    }))
-                  }
-                >
-                  Randomize
+          {open ? (
+            <>
+              <div data-lab="switcher-header">
+                <strong>Style switcher</strong>
+                <ActionButton aria-expanded="true" onClick={() => setOpen(false)}>
+                  Hide <kbd>S</kbd>
                 </ActionButton>
-                <Toggle
-                  pressed={compare}
-                  onPressedChange={(pressed) =>
-                    setState((previous) => ({ ...previous, compare: pressed }))
-                  }
-                >
-                  Compare
-                </Toggle>
               </div>
-              <small data-lab="shortcut-hint">
-                <kbd>1–4</kbd> Palette <kbd>Shift+1–4</kbd> Component style
-              </small>
-            </CollapsiblePanel>
-          </Collapsible>
+              <div data-lab="switcher-body">
+                <LayerChoices
+                  prefix={compare ? "Left " : ""}
+                  value={left}
+                  onChange={(value) => configure("left", value)}
+                />
+                {compare && (
+                  <LayerChoices
+                    prefix="Right "
+                    value={right}
+                    onChange={(value) => configure("right", value)}
+                  />
+                )}
+                <div data-lab="switcher-actions">
+                  <ActionButton
+                    onClick={() =>
+                      setState((previous) => ({
+                        ...previous,
+                        left: randomize(previous.left),
+                        right: previous.compare ? randomize(previous.right) : previous.right,
+                      }))
+                    }
+                  >
+                    Randomize
+                  </ActionButton>
+                  <Toggle
+                    pressed={compare}
+                    onPressedChange={(pressed) =>
+                      setState((previous) => ({ ...previous, compare: pressed }))
+                    }
+                  >
+                    Compare
+                  </Toggle>
+                </div>
+                <small data-lab="shortcut-hint">
+                  <kbd>1–9</kbd> Palette <kbd>Shift+1–9</kbd> Component style <kbd>S</kbd> Hide or
+                  show
+                </small>
+              </div>
+            </>
+          ) : (
+            <ActionButton aria-expanded="false" onClick={() => setOpen(true)}>
+              Style: {left.palette} / {left.style} <kbd>S</kbd>
+            </ActionButton>
+          )}
         </aside>
       )}
     </>
