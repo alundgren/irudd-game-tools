@@ -57,12 +57,13 @@ function compare(page: Page, before: Buffer, after: Buffer) {
       const columns = Math.ceil(width / tile);
       const rows = Math.ceil(height / tile);
       const changedByTile = new Uint32Array(columns * rows);
+      const channels = [0, 1, 2, 3] as const;
       let changed = 0;
       for (let y = 0; y < height; y++) {
         for (let x = 0; x < width; x++) {
           const offset = 4 * (y * width + x);
           if (
-            ![0, 1, 2, 3].some(
+            !channels.some(
               (channel) =>
                 Math.abs((data[offset + channel] ?? 0) - (expected.data[offset + channel] ?? 0)) >
                 8,

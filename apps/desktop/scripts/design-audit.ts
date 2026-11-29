@@ -91,9 +91,9 @@ export async function auditDesign(page: Page, context: string, hitTested?: reado
             failures.push(`${description(element)} "${value}": ${size}px ${font}`);
         }
         for (const control of document.querySelectorAll<HTMLElement>(
-          "button, input:not([type=hidden]), select, textarea, a[href], [tabindex]",
+          'button, input:not([type=hidden]), select, textarea, a[href], [role=option], [role=menuitem], [role=menuitemradio], [tabindex]:not([tabindex="-1"])',
         )) {
-          if (!visible(control) || control.matches(":disabled") || control.tabIndex < 0) continue;
+          if (!visible(control) || control.matches(":disabled")) continue;
           const surface = control.closest('[data-slot="slider-thumb"]') ?? control;
           const { width, height } = surface.getBoundingClientRect();
           if (width < 24 || height < 24)
