@@ -30,9 +30,7 @@ This document describes how the workshop's interface looks and behaves, independ
 | R11 | An icon-only button MUST have an accessible name and a tooltip. | Accessible names |
 | R12 | Panels, cards, bars, menus, dialogs and toasts MUST use neutral surfaces. Hue appears only in marks, edges, indicators and the primary face. | Neutral surfaces |
 | R13 | When the subject changes, the previous subject MUST be cleared before the new one loads. The screen never shows stale content as if it were current. | Review |
-| R14 | Animation MUST NOT delay a response to input or move layout during a drag, and MUST follow `prefers-reduced-motion`. | Neutral surfaces | Coloured backgrounds on panels, cards, bars, menus, dialogs and toasts (R12) |
-| Primary actions | The window-shell gate warns when a view shows more than one primary action |
-| Reduced motion |
+| R14 | Animation MUST NOT delay a response to input or move layout during a drag, and MUST follow `prefers-reduced-motion`. | Reduced motion |
 | R15 | A loading indicator, once shown, MUST stay at least 400 ms. | Required states |
 | R16 | Copy MUST NOT show internal jargon such as commit hashes, file-system IDs or stack traces as the main message. | Review |
 
