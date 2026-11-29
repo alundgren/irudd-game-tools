@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useState } from "react";
-import { paintFrame, yieldTask } from "../action-feedback.js";
+import { yieldTask } from "../action-feedback.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 
 export function CharacterLoading() {
@@ -13,16 +13,17 @@ export function CharacterLoading() {
   useLayoutEffect(() => {
     if (!visible || loading?.shownAt !== null) return;
     let active = true;
-    void (async () => {
-      await paintFrame();
+    const frame = requestAnimationFrame(() => {
       const firstFrameAt = performance.now();
-      await yieldTask();
-      const current = store.read().characterLoading;
-      if (active && current?.shownAt === null && current.startedAt === startedAt)
-        store.set({ characterLoading: { ...current, shownAt: firstFrameAt } });
-    })();
+      void yieldTask().then(() => {
+        const current = store.read().characterLoading;
+        if (active && current?.shownAt === null && current.startedAt === startedAt)
+          store.set({ characterLoading: { ...current, shownAt: firstFrameAt } });
+      });
+    });
     return () => {
       active = false;
+      cancelAnimationFrame(frame);
     };
   }, [visible, loading?.shownAt, startedAt, store]);
   useEffect(() => {

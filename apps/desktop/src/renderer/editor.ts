@@ -1052,6 +1052,7 @@ export function mountEditor(
   }
 
   let refreshAfterLoad = false;
+  let loadingTimer: ReturnType<typeof setTimeout> | undefined;
 
   function loadingStep(step: string) {
     const current = store.read().characterLoading;
@@ -1067,6 +1068,7 @@ export function mountEditor(
   async function letLoadingPaint() {
     const current = store.read().characterLoading;
     if (
+      loadingTimer === undefined ||
       !current ||
       current.shownAt != null ||
       performance.now() - current.startedAt < revealProgressAfter
@@ -1119,7 +1121,7 @@ export function mountEditor(
     });
     if (options.savedId) store.restoreStage(options.savedId, "draft");
     else store.switchStage("draft", false);
-    const loadingTimer = setTimeout(
+    loadingTimer = setTimeout(
       revealLoading,
       Math.max(0, revealProgressAfter - (performance.now() - loading.startedAt)),
     );
@@ -1139,6 +1141,7 @@ export function mountEditor(
       };
     } finally {
       clearTimeout(loadingTimer);
+      loadingTimer = undefined;
     }
     const shownAt = store.read().characterLoading?.shownAt;
     if (shownAt === null) store.set({ characterLoading: loading });

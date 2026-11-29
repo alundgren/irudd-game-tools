@@ -176,9 +176,14 @@ test("Start offers create choices before files and reveals one matching Create",
   }
 });
 
-test.each([100, 1100, 3100])(
-  "Create clears the current character during a %d ms host wait",
-  async (delay) => {
+test.each([
+  [100, true],
+  [1100, true],
+  [3100, true],
+  [1100, false],
+] as const)(
+  "Create clears the current character during a %d ms host wait (animation frames: %s)",
+  async (delay, animationFrames) => {
     const previous = { ...character("figure-42"), label: "Juniper Fen" };
     delete previous.generation;
     const core = await coreFixture(previous);
@@ -240,7 +245,7 @@ test.each([100, 1100, 3100])(
       core.render(<View />);
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
       vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
-        setTimeout(() => callback(performance.now()), 16),
+        animationFrames ? setTimeout(() => callback(performance.now()), 16) : 0,
       );
       vi.stubGlobal("cancelAnimationFrame", clearTimeout);
       if (delay === 100) {
@@ -298,7 +303,10 @@ test.each([100, 1100, 3100])(
         }
       }
       const shownAt = core.store.read().characterLoading?.shownAt;
-      if (delay > 1000) expect(typeof shownAt).toBe("number");
+      if (delay > 1000) {
+        if (animationFrames) expect(typeof shownAt).toBe("number");
+        else expect(shownAt).toBeNull();
+      }
       hasNewCharacter = true;
       for (const notify of commitListeners)
         notify({
