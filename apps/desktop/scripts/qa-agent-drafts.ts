@@ -916,7 +916,7 @@ run: try {
         "--allowedTools",
         "mcp__irudd__*",
         "--",
-        "Work in the connected Irudd Workshop. Follow its MCP instructions.",
+        "Work in the connected Irudd Workshop and follow its MCP instructions. Read the window with session_read and capture enabled, then wait for steering with session_wait. When steering arrives, make the edit through session_act with draft intent, report the result, and return to session_wait.",
       ],
       { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
     );
