@@ -1,4 +1,9 @@
-# Irudd Workshop
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/media/workshop-logo-dark.png">
+    <img src="docs/media/workshop-logo-light.png" width="231" height="76" alt="Irudd Workshop">
+  </picture>
+</h1>
 
 Irudd Workshop is a desktop app for shaping 3D game characters and exporting rigged, animated GLBs. You can edit a character by hand, pair an agent to propose changes in the same project, and open the result in the built-in player.
 

@@ -545,7 +545,15 @@ export function WorkshopWindow({
               aria-label="Workshop menu"
               data-update={announcement}
             >
-              Irudd<span>Workshop</span>
+              <img
+                src={new URL("../../brand/pivot-small.svg", import.meta.url).href}
+                width="28"
+                height="28"
+                alt=""
+              />
+              <span>
+                Irudd<small>Workshop</small>
+              </span>
             </PopoverTrigger>
             <PopoverContent className="shell-menu" keepMounted>
               <PopoverTitle>Irudd Workshop</PopoverTitle>

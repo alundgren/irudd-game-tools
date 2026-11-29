@@ -140,12 +140,14 @@ time("assemble", () => {
   if (mac) {
     execFileSync("/usr/bin/ditto", [resolve(runtime, "../.."), bundle]);
     renameSync(join(bundle, "Contents", "MacOS", "Electron"), executable);
+    copyFileSync(join(appDir, "installer", "icon.icns"), join(resourcesDir, "Workshop.icns"));
     const plist = join(bundle, "Contents", "Info.plist");
     for (const [key, value] of Object.entries({
       CFBundleName: appName,
       CFBundleDisplayName: appName,
       CFBundleExecutable: appName,
       CFBundleIdentifier: "com.irudd.workshop",
+      CFBundleIconFile: "Workshop.icns",
     }))
       execFileSync("/usr/bin/plutil", ["-replace", key, "-string", value, plist]);
   } else {

@@ -468,15 +468,15 @@ html[data-workshop-theme] body {
 
 .shell-brand {
   position: relative;
-}
-
-.shell-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--phosphor);
   font: 400 18px/0.95 var(--f-display);
   text-transform: uppercase;
 }
 
-.shell-brand span {
+.shell-brand small {
   display: block;
   color: var(--text);
   font: 700 11px/1.1 var(--f-cond);

@@ -5,6 +5,7 @@
   "type": "module",
   "main": "dist/main/main.js",
   "scripts": {
+    "icons": "node --import ../../packages/document/test/support/register.ts scripts/icons.ts",
     "build": "node --import ../../packages/document/test/support/register.ts scripts/build.ts",
     "start": "node --import ../../packages/document/test/support/register.ts scripts/build.ts && node --import ../../packages/document/test/support/register.ts scripts/launch.ts",
     "launch": "node --import ../../packages/document/test/support/register.ts scripts/launch.ts",
