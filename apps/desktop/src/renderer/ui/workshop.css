@@ -1515,7 +1515,7 @@
     outline-offset: 3px;
   }
 
-  [data-workshop-choice-card][aria-pressed="true"] {
+  [data-workshop-theme] [data-workshop-choice-card][aria-pressed="true"] {
     border-color: var(--accent);
     background: var(--surface-hover);
     box-shadow:

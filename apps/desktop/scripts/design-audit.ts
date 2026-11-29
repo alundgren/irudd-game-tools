@@ -144,7 +144,7 @@ export async function auditDesign(page: Page, context: string, hitTested?: reado
               `${description(control)} hit box: ${width.toFixed(1)} × ${height.toFixed(1)}`,
             );
         }
-        if (!control.matches("button, [role=button]"))
+        if (!control.matches("button:not([role]), [role=button]"))
           return { path: path(control), label: description(control) };
         const copy = document.createTreeWalker(control, NodeFilter.SHOW_TEXT);
         let hasText = false;
