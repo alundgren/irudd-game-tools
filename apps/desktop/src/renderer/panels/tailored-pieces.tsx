@@ -120,8 +120,14 @@ export function TailoredPieces({ params }: { params: HumanAdultParams }) {
     select(String(to));
     set(next, "Reorder tailored layers");
   }
-  changes.action("Wear earlier", () => move(-1), selected > 0);
-  changes.action("Wear later", () => move(1), selected < layers.length - 1);
+  changes.action("Wear earlier", () => move(-1), {
+    enabled: selected > 0,
+    reason: "This piece is already worn first.",
+  });
+  changes.action("Wear later", () => move(1), {
+    enabled: selected < layers.length - 1,
+    reason: "This piece is already worn last.",
+  });
   changes.action("Remove piece", () =>
     set(
       layers.filter((_, i) => i !== selected),
@@ -139,7 +145,7 @@ export function TailoredPieces({ params }: { params: HumanAdultParams }) {
       select(String(layers.length));
       set([...layers, tailorLayer(kind())], "Add " + kind());
     },
-    layers.length < tailorLimit,
+    { enabled: layers.length < tailorLimit, reason: "Remove a piece to add another." },
   );
   changes.action("Remove tailored pieces", () => set([], "Remove tailored pieces"));
   return (

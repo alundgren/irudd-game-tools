@@ -131,9 +131,7 @@ function SurfaceFields({ group }: { group: keyof typeof groups }) {
           ...blendParts(bodyParts, true, joined),
           appearance(),
         ]),
-      bodyParts.length >= 2,
-      false,
-      "Add at least two joinable body surfaces first.",
+      { enabled: bodyParts.length >= 2, reason: "Add at least two joinable body surfaces first." },
     );
     if (p && b && blendable(b))
       f.action(b.blend ? "Leave shared skin" : "Join shared skin", () =>
@@ -142,19 +140,14 @@ function SurfaceFields({ group }: { group: keyof typeof groups }) {
           appearance(),
         ]),
       );
-    f.commit(
-      "Apply skin appearance",
-      () => edit("Adjust shared skin", () => [appearance()]),
-      joined.length > 0,
-      [],
-      "Join body surfaces first.",
-    );
+    f.commit("Apply skin appearance", () => edit("Adjust shared skin", () => [appearance()]), {
+      enabled: joined.length > 0,
+      reason: "Join body surfaces first.",
+    });
     f.action(
       "Separate surfaces",
       () => edit("Separate organic surfaces", () => blendParts(joined, false)),
-      joined.length > 0,
-      false,
-      "Join body surfaces first.",
+      { enabled: joined.length > 0, reason: "Join body surfaces first." },
     );
   }
 

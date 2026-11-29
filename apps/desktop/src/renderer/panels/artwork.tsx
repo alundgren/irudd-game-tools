@@ -10,7 +10,13 @@ import type { ArtKind, ArtRequestView, AttachmentRole, TraceIntent } from "@irud
 import { artKindsShown, briefNeeds, rolesShown, type BriefDraft } from "../art-files.js";
 import type { ArtworkController, CaptureView } from "../art.js";
 import { sheetViews } from "../art-views.js";
-import { ActionButton, SwitchField, ValueSlider, ChoiceField } from "../ui/controls.js";
+import {
+  ActionButton,
+  SwitchField,
+  ValueSlider,
+  ChoiceField,
+  useDisabledReason,
+} from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import type { WindowState } from "../window-state.js";
 import { failure } from "./context.js";
@@ -169,7 +175,9 @@ function ArtComposer({
   const [nudge, setNudge] = useState<Record<string, number>>({ ...source?.nudge?.amounts });
   const [measurement, setMeasurement] = useState(() => ({ revision, height: source?.height }));
   const [agent, setAgent] = useState(seed.request?.agent ?? controller.selectedAgent());
-  const [working, setWorking] = useState(false);
+  const [working, setWorking] = useState<"preparing" | "sending">();
+  const sending = working === "sending";
+  const sendAvailability = useDisabledReason(sending, { reason: "Wait for the brief to send." });
   const [note, setNote] = useState(
     source ? `Preparing a brief for revision ${revision}. Add fresh pictures before sending.` : "",
   );
@@ -313,9 +321,13 @@ function ArtComposer({
     ]);
   }
 
-  async function perform(action: () => Promise<void | boolean>, label = "Preparing artwork\u2026") {
+  async function perform(
+    action: () => Promise<void | boolean>,
+    label = "Preparing artwork\u2026",
+    phase: "preparing" | "sending" = "preparing",
+  ) {
     if (working) return;
-    setWorking(true);
+    setWorking(phase);
     setNote("");
     try {
       return await session.perform(label, action);
@@ -323,7 +335,7 @@ function ArtComposer({
       setNote(failure(error));
       return false;
     } finally {
-      setWorking(false);
+      setWorking(undefined);
     }
   }
 
@@ -374,8 +386,15 @@ function ArtComposer({
     return true;
   }
   return (
-    <fieldset className="art-compose collab-fields" aria-busy={working || undefined}>
+    <fieldset
+      className="art-compose collab-fields"
+      aria-busy={!!working || undefined}
+      disabled={sending}
+      {...sendAvailability.props}
+      aria-describedby={sendAvailability.describe()}
+    >
       <legend>{seed.paint ? "Painted edit brief" : "Artwork brief"}</legend>
+      {sendAvailability.slot}
       <ChoiceField
         compact
         label="Paired agent"
@@ -528,6 +547,9 @@ function ArtComposer({
               <ValueSlider
                 key={axis}
                 label={axis}
+                disabled={sending}
+                reason="Wait for the brief to send."
+                reasonTarget={sendAvailability.describe()}
                 min={-40}
                 max={40}
                 step={1}
@@ -670,7 +692,7 @@ function ArtComposer({
           }
           onClick={(event) => {
             return session.isTrusted(event.nativeEvent)
-              ? perform(() => send(false), "Sending brief\u2026")
+              ? perform(() => send(false), "Sending brief\u2026", "sending")
               : undefined;
           }}
         >
@@ -687,7 +709,7 @@ function ArtComposer({
           }
           onClick={(event) => {
             return session.isTrusted(event.nativeEvent)
-              ? perform(() => send(true), "Preparing brief\u2026")
+              ? perform(() => send(true), "Preparing brief\u2026", "sending")
               : undefined;
           }}
         >

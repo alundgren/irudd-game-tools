@@ -131,15 +131,20 @@ export async function auditDesign(page: Page, context: string, hitTested?: reado
             bounds.left >= innerWidth)
         )
           continue;
-        const reason = control
-          .getAttribute("aria-describedby")
-          ?.split(/\s+/)
-          .some((id) => {
-            const node = document.getElementById(id);
-            return node?.textContent?.trim() && node.hasAttribute("data-workshop-reason");
-          });
+        const fieldset = control.closest("fieldset:disabled");
+        const reason = [control, fieldset].some((source) =>
+          source
+            ?.getAttribute("aria-describedby")
+            ?.split(/\s+/)
+            .some((id) => {
+              const node = document.getElementById(id);
+              return node?.textContent?.trim() && node.hasAttribute("data-workshop-reason");
+            }),
+        );
         const tooltip =
-          control.title || control.closest('[data-slot="slider-thumb"]')?.getAttribute("title");
+          control.title ||
+          control.closest('[data-slot="slider-thumb"]')?.getAttribute("title") ||
+          fieldset?.getAttribute("title");
         if (!reason || !tooltip)
           failures.push(`${description(control)} disabled reason and tooltip`);
       }

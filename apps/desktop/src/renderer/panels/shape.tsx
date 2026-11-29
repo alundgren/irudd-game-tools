@@ -991,8 +991,7 @@ export function mountShape(
           })
           .catch((e) => ctx.showBanner("error", failure(e)));
       },
-      true,
-      true,
+      { person: true },
     );
     if (donor && p) {
       const selected = donor;

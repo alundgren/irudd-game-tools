@@ -230,8 +230,12 @@ export function CreatureFields({
             "Edit creature " + title,
           );
         },
-        true,
-        [...(partRegion !== "tail" ? [face] : []), ...(partRegion !== "head" ? [tailFields] : [])],
+        {
+          related: [
+            ...(partRegion !== "tail" ? [face] : []),
+            ...(partRegion !== "head" ? [tailFields] : []),
+          ],
+        },
       );
       return (
         <div className="core-fields" data-creature-section={region}>
@@ -440,7 +444,7 @@ export function CreatureFields({
           "Edit creature coat and colours",
         );
       };
-      coat.commit("Apply coat and colours", applyCoat, true, [colours, patterns, markings]);
+      coat.commit("Apply coat and colours", applyCoat, { related: [colours, patterns, markings] });
       coat.action("Redraw creature coat", () =>
         apply(shuffleCreature(p, "Coat", seed(), direction()), "Generate creature coat"),
       );
@@ -494,7 +498,10 @@ export function CreatureFields({
             selectGroup(String(p.limbs.length));
             apply({ ...p, limbs: [...p.limbs, limbGroup(kind, seed())] }, "Add " + kind + " group");
           },
-          p.limbs.length < 8,
+          {
+            enabled: p.limbs.length < 8,
+            reason: "Remove a limb group to add another (eight at most).",
+          },
         );
       }
       if (!selected) return <div className="core-fields">{groupActions.rows}</div>;
@@ -534,8 +541,7 @@ export function CreatureFields({
             },
             "Edit " + limb.kind + " group",
           ),
-        true,
-        [groupFields, attachment, ...(layout ? [layout] : [])],
+        { related: [groupFields, attachment, ...(layout ? [layout] : [])] },
       );
       if (!partRegion)
         groupActions.action(region === "wings" ? "Remove wing group" : "Remove limb group", () =>

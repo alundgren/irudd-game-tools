@@ -9,6 +9,7 @@ import {
   TextField,
   ValueSlider,
   ChoiceField,
+  disabledWith,
   type ChoiceOption,
 } from "../ui/controls.js";
 import { NumberField, randomSeed } from "./core-fields.js";
@@ -247,18 +248,19 @@ export function makeFields(
     );
     return read;
   }
+  type Availability =
+    | { enabled?: undefined; reason?: never }
+    | { enabled: boolean; reason: string };
+
   function action(
     name: string,
     run: () => void,
-    enabled = true,
-    person = false,
-    reason = "Select a part that supports this action.",
+    { enabled, reason, person = false }: Availability & { person?: boolean } = {},
   ) {
     rows.push(
       <ActionButton
         key={name}
-        disabled={!enabled}
-        reason={reason}
+        {...disabledWith(enabled === false ? reason : undefined)}
         yoursOnly={person}
         {...(/^(Remove|Clear)/.test(name) ? { tone: "danger" as const } : {})}
         onClick={(event) => invoke(event.nativeEvent, run)}
@@ -270,17 +272,15 @@ export function makeFields(
   function commit(
     name: string,
     run: () => void,
-    enabled = true,
-    related: Fields[] = [],
-    reason = "Select a part that supports this edit.",
+    { enabled, reason, related = [] }: Availability & { related?: Fields[] } = {},
   ) {
     const modified = dirty.size > 0 || related.some((fields) => fields.modified());
     rows.push(
       <EditButton
         key={name}
-        disabled={!enabled || !modified}
-        reason={enabled ? "Change an edit value first." : reason}
-        title={!modified ? "No changes to apply" : undefined}
+        {...disabledWith(
+          enabled === false ? reason : modified ? undefined : "Change an edit value first.",
+        )}
         editor={editPreview?.editor}
         character={editPreview?.character}
         previewVersion={editPreview?.version}

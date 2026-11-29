@@ -12,6 +12,7 @@ import {
 } from "@ui-sdk/react/toast";
 import {
   ActionButton,
+  disabledWith,
   useDisabledReason,
   type ActionButtonProps,
   type DisabledProps,
@@ -136,7 +137,7 @@ export type DraftBarProps = {
   actionInsteadOfAdjust?: ReactNode;
   author: string;
   summary: ReactNode;
-  acceptDisabled?: boolean;
+  acceptReason?: string | undefined;
   acceptError?: string | undefined;
   onAccept: NonNullable<ActionButtonProps["onClick"]>;
   onAcceptError?: (message: string) => void;
@@ -144,7 +145,7 @@ export type DraftBarProps = {
   onDiscard?: NonNullable<ActionButtonProps["onClick"]>;
   discardYoursOnly?: boolean;
   discardAgentHidden?: boolean;
-  discardDisabled?: boolean;
+  discardReason?: string | undefined;
   compareHint?: ReactNode;
   menu?: ReactNode;
   conflict?: ReactNode;
@@ -156,7 +157,7 @@ export function DraftBar({
   personPreview,
   actionInsteadOfAdjust,
   summary,
-  acceptDisabled,
+  acceptReason,
   acceptError,
   onAccept,
   onAcceptError,
@@ -164,7 +165,7 @@ export function DraftBar({
   onDiscard,
   discardYoursOnly,
   discardAgentHidden,
-  discardDisabled,
+  discardReason,
   compareHint,
   menu,
   conflict,
@@ -202,10 +203,7 @@ export function DraftBar({
           busyLabel={"Applying draft\u2026"}
           size="compact"
           yoursOnly
-          disabled={acceptDisabled ?? false}
-          reason={
-            acceptError ?? "Resolve the draft conflict or wait for the current edit to finish."
-          }
+          {...disabledWith(acceptReason)}
           aria-describedby={acceptError ? acceptErrorId : undefined}
           onClick={onAccept}
           onActionError={onAcceptError}
@@ -217,8 +215,7 @@ export function DraftBar({
           <ActionButton
             tier={3}
             tone="danger"
-            disabled={discardDisabled ?? false}
-            reason="Wait for the draft edit to finish."
+            {...disabledWith(discardReason)}
             yoursOnly={discardYoursOnly ?? false}
             {...(discardAgentHidden ? { "data-agent-hidden": "" } : {})}
             onClick={onDiscard}

@@ -44,6 +44,12 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
   const yours = personPreviewOpen(state);
   const reviewingOlder =
     earlier || !!state.waitingDraft || draft?.id !== state.draftGhost?.proposalId;
+  const awaitingLatest =
+    !!state.waitingDraft &&
+    (!pending ||
+      pending.id !== state.waitingDraft.proposalId ||
+      pending.version < state.waitingDraft.version);
+  const waitReason = awaitingLatest ? "Wait for the agent's latest draft." : undefined;
   const latest = useRef(pending);
   const [replacement, setReplacement] = useState("");
   useEffect(() => {
@@ -163,7 +169,9 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
               )}
             </>
           }
-          acceptDisabled={reviewingOlder}
+          acceptReason={
+            waitReason ?? (reviewingOlder ? "Show the latest draft to accept it." : undefined)
+          }
           acceptError={acceptError?.message}
           onAccept={(event) => {
             if (!session.isTrusted(event.nativeEvent) || !decisionAvailable(draft)) return;
@@ -206,7 +214,9 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
             if (session.isTrusted(event.nativeEvent) && decisionAvailable(draft))
               void actions?.discard(draft.id, draft.version, event.nativeEvent);
           }}
-          discardDisabled={reviewingOlder}
+          discardReason={
+            waitReason ?? (reviewingOlder ? "Show the latest draft to discard it." : undefined)
+          }
           discardYoursOnly
           compareHint={
             waiting ? (
