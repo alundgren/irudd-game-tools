@@ -1,31 +1,32 @@
 import type { HistoryItem } from "@irudd/workshop/contract";
 import type { PanelContext } from "./context.js";
 
-export function personHistory({ commit, say }: Pick<PanelContext, "commit" | "say">) {
-  const last = (items: readonly HistoryItem[], redo: boolean) => {
-    const newest = [...items]
-      .reverse()
-      .filter(
-        (item) =>
-          item.actor.kind === "human" &&
-          item.author.kind === "human" &&
-          item.author.id === item.actor.id &&
-          !["create", "upgrade"].includes(item.kind),
-      );
-    const latestEdit = newest.find((item) => item.kind !== "undo")?.revision ?? 0;
-    if (!redo) return newest.find((item) => item.kind !== "undo" && !item.undone);
-    const byRevision = new Map(items.map((item) => [item.revision, item]));
-    return newest.find(
+export function personHistoryTarget(items: readonly HistoryItem[], redo: boolean) {
+  const newest = [...items]
+    .reverse()
+    .filter(
       (item) =>
-        item.kind === "undo" &&
-        !item.undone &&
-        item.revision > latestEdit &&
-        item.undoes !== undefined &&
-        byRevision.get(item.undoes)?.kind !== "undo",
+        item.actor.kind === "human" &&
+        item.author.kind === "human" &&
+        item.author.id === item.actor.id &&
+        !["create", "upgrade"].includes(item.kind),
     );
-  };
+  const latestEdit = newest.find((item) => item.kind !== "undo")?.revision ?? 0;
+  if (!redo) return newest.find((item) => item.kind !== "undo" && !item.undone);
+  const byRevision = new Map(items.map((item) => [item.revision, item]));
+  return newest.find(
+    (item) =>
+      item.kind === "undo" &&
+      !item.undone &&
+      item.revision > latestEdit &&
+      item.undoes !== undefined &&
+      byRevision.get(item.undoes)?.kind !== "undo",
+  );
+}
+
+export function personHistory({ commit, say }: Pick<PanelContext, "commit" | "say">) {
   return async (redo: boolean, items: readonly HistoryItem[] = [], event?: Event) => {
-    const item = last(items, redo);
+    const item = personHistoryTarget(items, redo);
     if (!item) {
       say(redo ? "Nothing of yours to redo." : "Nothing of yours to undo.");
       return;

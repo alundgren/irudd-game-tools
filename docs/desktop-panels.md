@@ -72,9 +72,15 @@ vp run @irudd/desktop#qa:window-shell -- $packagedExecutable $screenshotDirector
 vp run @irudd/desktop#qa:viewport -- $packagedExecutable $screenshotDirectory
 ```
 
-The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, counts hit-tested controls in every stage, and samples the same viewport canvas at Start → Draft and draft arrival. Counts distinguish the fixed shell from the inspector and launchpad interiors. It also verifies CSP, bundled fonts, guarded stages and the draft path. A separate window launched at device scale 2 checks that the composed viewport PNG preserves its aspect ratio and caps the long edge at 1568 pixels.
+The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, compares fixed header slots during loading and in every stage, and counts hit-tested controls. It verifies that stage switches keep the header, tool rail and canvas mounted, and samples three viewport frames after each switch into a character stage. The visible gate checks that the default camera refits as the inspector changes width, including a viewport where width constrains the framing. The ready update bar must persist for 30 seconds and across stage changes. The gate also verifies CSP, bundled fonts and the draft path. A separate window at device scale 2 checks that the composed viewport PNG preserves its aspect ratio and caps the long edge at 1568 pixels.
 
-On Windows with an RTX 5070 Ti, the cold shell run took 98.5 seconds including build and packaging. The gate command took 65.4 seconds. A warm run reused the package with a fresh profile and project and took 58.2 seconds.
+The header, context bar and tool rail have the same visible control counts at both widths. These counts are for an example form without a generated body plan, include disabled buttons and count each shading option once. A generated creature adds Handles in Draft and Refine.
+
+| Stage | Start | Draft | Refine | Test | Export |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Controls | 7 | 14 | 15 | 15 | 14 |
+
+On Windows with an RTX 5070 Ti, building and packaging took 11.9 seconds. Measured in sequence against the package with fresh profiles and projects, the hidden shell gate took 210.7 seconds and the visible shell gate took 185.5 seconds. The cold hidden run including packaging took 222.6 seconds.
 
 Run `qa:viewport` after viewport, session-action or capture changes. The visible packaged gate compares real MCP acts with mouse input to catch handler drift. It also interrupts an in-flight camera move with trusted input to catch takeover regressions and checks selection and capture while minimized.
 
@@ -114,7 +120,7 @@ The pointer transform callback keeps the trusted pointer-up event until Three.js
 
 The UI coverage runs the Start, Parts and Surface, Shape and Trace, and Display and Test fixtures in separate workers. It checks visible names, captured edit requests and the absence of person commits for agent steps. The Start fixture loads the real adult pack. Run the focused UI file during edits to its controls and the full suite after changing session attribution or command registration.
 
-Use `qa:window-shell` after changes to keyboard routing, panel layout or the docked frame. It counts hit-tested controls at 1440×900 and 1024×700 and checks the 100-entry snapshot limit. The 52-part human produced 27 snapshot entries with branches collapsed and 28 with branches expanded. The Parts Tree entry described all 52 rows. In stage order from Start through Export, the fixed frame has 11, 19, 19, 18 and 18 controls at both sizes. The total counts at 1440×900 are 26, 25, 47, 27 and 27. At 1024×700 they are 26, 25, 43, 27 and 27. Totals include the visible part chip, body handles and toasts when present.
+Use `qa:window-shell` after changes to keyboard routing, panel layout or the docked frame. The gate reports hit-tested totals at 1440×900 and 1024×700, including the visible part chip, body handles and messages. See [Local verification](#local-verification) for the fixed frame counts. The gate checks the 100-entry snapshot limit. The 52-part human produced 20 snapshot entries with branches collapsed and 20 with branches expanded. The Parts Tree entry described all 52 rows.
 
 ## Artwork requests and refinements
 

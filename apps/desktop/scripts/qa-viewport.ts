@@ -222,9 +222,10 @@ try {
 
   await camera("Front");
   await page.locator(".hudbar").getByText("Front").waitFor();
-  await page.getByRole("button", { name: "Shading", exact: true }).click();
-  await page.getByRole("button", { name: "Clay", exact: true }).click();
-  await page.locator(".hudbar #display").getByText("Clay").waitFor();
+  const shading = page.getByRole("radiogroup", { name: "Shading", exact: true });
+  const clay = shading.getByRole("radio", { name: "Clay", exact: true });
+  await clay.click();
+  await clay.and(shading.getByRole("radio", { checked: true })).waitFor();
   await page.getByRole("button", { name: "Camera angles", exact: true }).click();
   assert.equal(
     await page
@@ -238,8 +239,9 @@ try {
   );
   await snap("viewport-hud.png");
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Shading", exact: true }).click();
-  await page.getByRole("button", { name: "Colour", exact: true }).click();
+  const colour = shading.getByRole("radio", { name: "Colour", exact: true });
+  await colour.click();
+  await colour.and(shading.getByRole("radio", { checked: true })).waitFor();
   await quiet();
   const initial = await read();
   await page.evaluate(async () => {
