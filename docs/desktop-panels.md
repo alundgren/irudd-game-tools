@@ -33,6 +33,8 @@ Run `vp run @irudd/desktop#qa --executable $exe --start-only --hidden` after cha
 
 These measurements use hardware graphics on Windows with an RTX 5070 Ti. Figure and Recent finished within 1 s. Creature and Human showed the spinner and Creating. The first Human run exceeded the 3 s threshold for the phase label. The first-frame check took 0.49 s.
 
+The cold gate took 98.4 s including packaging and 71.8 s with the new executable. A warm run reused the package with a fresh profile and project and took 66.8 s.
+
 These measurements are from Windows with an RTX 5070 Ti using ANGLE and Direct3D 11. First use is the first invocation of each action after launching the packaged app and loading the example. Repeat use runs in the same window with its caches warmed.
 
 ## Edits and permissions
