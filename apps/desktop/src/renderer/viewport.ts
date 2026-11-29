@@ -824,13 +824,33 @@ export class EditorViewport {
 
   human: HumanBody | undefined;
 
-  prepareCharacter(
+  async prepareCharacter(
     doc: CharacterDocument,
     studio: Parameters<EditorViewport["characterOptions"]>[0],
     humanPaint: BuildOptions["humanPaint"],
     yieldFrame: () => Promise<void>,
+    checkCurrent: () => void,
   ) {
-    return buildCharacterInSlices(doc, this.characterOptions(studio, humanPaint), yieldFrame);
+    const built = await buildCharacterInSlices(
+      doc,
+      this.characterOptions(studio, humanPaint),
+      yieldFrame,
+    );
+    try {
+      checkCurrent();
+      if (
+        !this.doc &&
+        !this.disposed &&
+        this.mode === "studio" &&
+        this.renderer.extensions.has("KHR_parallel_shader_compile")
+      )
+        await this.renderer.compileAsync(built.group, this.camera, this.scene);
+      checkCurrent();
+      return built;
+    } catch (error) {
+      built.dispose();
+      throw error;
+    }
   }
 
   show(

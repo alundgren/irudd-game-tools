@@ -1,4 +1,5 @@
 import { applyRadialFit, finishEar, suctionCups } from "./surfaces/study-details.js";
+import { drainSteps } from "./steps.js";
 import * as T from "three";
 import { generatedCreature } from "./creature/generator.js";
 import {
@@ -492,10 +493,7 @@ function withHandMadeParts(
 }
 
 export function buildCharacter(doc: CharacterDocument, options: BuildOptions): BuiltCharacter {
-  const stages = characterBuildSteps(doc, options, () => false);
-  for (let next = stages.next(); ; next = stages.next()) {
-    if (next.done) return next.value;
-  }
+  return drainSteps(characterBuildSteps(doc, options, () => false));
 }
 
 function* characterBuildSteps(
@@ -576,7 +574,12 @@ export async function buildCharacterInSlices(
   const stages = characterBuildSteps(doc, options, () => performance.now() >= deadline);
   for (let next = stages.next(); ; next = stages.next()) {
     if (next.done) return next.value;
-    await yieldFrame();
+    try {
+      await yieldFrame();
+    } catch (error) {
+      stages.throw(error);
+      throw error;
+    }
     deadline = performance.now() + 10;
   }
 }
@@ -587,10 +590,7 @@ function buildFigure(
   host?: BuiltCharacter,
   generatedDress = false,
 ): BuiltCharacter {
-  const stages = buildFigureSteps(view, options, host, generatedDress, () => false);
-  for (let next = stages.next(); ; next = stages.next()) {
-    if (next.done) return next.value;
-  }
+  return drainSteps(buildFigureSteps(view, options, host, generatedDress));
 }
 
 function* buildFigureSteps(

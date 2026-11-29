@@ -14,6 +14,8 @@ import { headwear } from "../src/human/headwear-library.js";
 import { breastplateDevices } from "../src/human/dress/armour-device.js";
 import { fittedAccessories } from "../src/human/dress/accessories.js";
 import { humanMeasurements } from "../src/human/generator.js";
+import { dressPresetSteps, type DressedOutfit } from "../src/human/dress/outfits.js";
+import { drainSteps } from "../src/steps.js";
 import { fitReference, referenceVertices, evaluateHuman, tailorLayer } from "../src/human/index.js";
 import { dressBody, dressLandmarks, tailorParts } from "../src/human/dress/index.js";
 import { decodeWith } from "@irudd/document";
@@ -44,6 +46,36 @@ const body = await loadHumanPacks((file) =>
   readFileSync(new URL("../assets/human/" + file, import.meta.url)),
 );
 const person = seededHumanAdult(body, 491, "neutral", "Natural");
+
+function outfitGeometry(outfit: DressedOutfit) {
+  return outfit.meshes.map(({ mesh, region, boneIndices, weights }) => ({
+    name: mesh.name,
+    region,
+    boneIndices,
+    weights,
+    attributes: [
+      mesh.geometry.getAttribute("position"),
+      mesh.geometry.getIndex(),
+      mesh.geometry.getAttribute("normal"),
+    ].map((attribute) => {
+      if (!attribute) return null;
+      const { buffer, byteOffset, byteLength } = attribute.array;
+      return new Uint8Array(buffer, byteOffset, byteLength);
+    }),
+  }));
+}
+
+test("Overcoat geometry stays identical when every build step yields", () => {
+  const surface = evaluateHuman(body, humanMeasurements(person));
+  const material = (color: string) => new T.MeshStandardMaterial({ color });
+  const sync = drainSteps(dressPresetSteps(surface, "Overcoat", {}, material, () => false));
+  const steps = dressPresetSteps(surface, "Overcoat", {}, material, () => true);
+  assert.equal(steps.next().done, false);
+  const sliced = drainSteps(steps);
+  assert.deepEqual(outfitGeometry(sliced), outfitGeometry(sync));
+  assert.deepEqual(sliced.hidden, sync.hidden);
+  assert.equal(sliced.ground, sync.ground);
+});
 
 test("reference fit follows measured dimensions and retains wardrobe", () => {
   const target = evaluateHuman(body, { height: 1.5, weight: 1, muscle: 1, frame: 1 });

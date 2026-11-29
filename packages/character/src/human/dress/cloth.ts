@@ -1,4 +1,5 @@
 import type { Ray } from "../../game/raycast.js";
+import { drainSteps } from "../../steps.js";
 import { crease, type CreaseOptions } from "./folds.js";
 import {
   Envelope,
@@ -19,6 +20,7 @@ import {
   raycaster,
   reach2,
   relax,
+  relaxSteps,
   smooth,
   sub,
   unit,
@@ -289,6 +291,16 @@ export interface Garment extends Edges {
 }
 
 export function garment(body: DressBody, m: Landmarks, o: GarmentOptions = {}): Garment {
+  return drainSteps(garmentSteps(body, m, () => false, o));
+}
+
+export function* garmentSteps(
+  body: DressBody,
+  m: Landmarks,
+  shouldPause: () => boolean,
+  o: GarmentOptions = {},
+): Generator<void, Garment> {
+  if (shouldPause()) yield;
   const k = m.k,
     {
       sleeve = 0.55,
@@ -331,6 +343,7 @@ export function garment(body: DressBody, m: Landmarks, o: GarmentOptions = {}): 
       ? cut(s, (i) => leg - s.value("leg", i))
       : cut(s, (i) => y(i) - low + 10 * s.value("wArm", i));
   s = connected(s, waist === null ? m.chest : m.pelvis);
+  if (shouldPause()) yield;
   const room = (i: number) =>
     (ease +
       sleeveEase * smooth(0.3, 0.8, s.value("wArm", i)) +
@@ -345,9 +358,14 @@ export function garment(body: DressBody, m: Landmarks, o: GarmentOptions = {}): 
         smooth(m.neck[1] - 0.02 * k, m.neck[1] - 0.08 * k, py) *
         smooth(-0.02 * k, 0.03 * k, pz - m.chest[2]);
   const front = (i: number) => chest(y(i), at(s.anc, i * 3 + 2), s.value("wArm", i));
-  if (soft) relax(s, { passes: soft, gap: -1, edge: 0, alongNormal: true });
+  if (soft)
+    yield* relaxSteps(s, { passes: soft, gap: -1, edge: 0, alongNormal: true }, shouldPause);
   if (soft && waist === null)
-    relax(s, { passes: chestSoft, gap: -1, edge: 0, hold: front, alongNormal: true });
+    yield* relaxSteps(
+      s,
+      { passes: chestSoft, gap: -1, edge: 0, hold: front, alongNormal: true },
+      shouldPause,
+    );
   const figure = s.pos.slice();
   for (let i = 0; i < s.count; i++) {
     const n = s.normal(i),
@@ -415,6 +433,7 @@ export function garment(body: DressBody, m: Landmarks, o: GarmentOptions = {}): 
   );
   if (sleeveFall !== null && waist === null)
     for (const side of ["l", "r"]) {
+      if (shouldPause()) yield;
       const root = body.joint("upperarm_" + side),
         end = body.joint("hand_" + side),
         points: Vec[] = [],
@@ -438,6 +457,7 @@ export function garment(body: DressBody, m: Landmarks, o: GarmentOptions = {}): 
     }
   if (low === null)
     for (const side of ["l", "r"]) {
+      if (shouldPause()) yield;
       const root = body.joint("thigh_" + side),
         end = body.joint("foot_" + side),
         w = body.weight(new RegExp("^(thigh|calf)_" + side)),
@@ -470,18 +490,27 @@ export function garment(body: DressBody, m: Landmarks, o: GarmentOptions = {}): 
       far = Math.hypot(x, z) || 1;
     return (at(s.nrm, i * 3) * x + at(s.nrm, i * 3 + 2) * z) / far < 0.75;
   };
-  relax(s, {
-    passes,
-    gap: (i) => (bridged(i) ? -1 : Math.max(gap * k * (1 - 0.6 * front(i)), at(rest, i) * keep)),
-    apart: true,
-  });
-  relax(s, {
-    passes: 3,
-    strength: 0.4,
-    gap: (i) =>
-      bridged(i) ? -1 : Math.max(gap * k * (1 - 0.6 * front(i)), at(rest, i) * keep * 0.9),
-    apart: true,
-  });
+  yield* relaxSteps(
+    s,
+    {
+      passes,
+      gap: (i) => (bridged(i) ? -1 : Math.max(gap * k * (1 - 0.6 * front(i)), at(rest, i) * keep)),
+      apart: true,
+    },
+    shouldPause,
+  );
+  yield* relaxSteps(
+    s,
+    {
+      passes: 3,
+      strength: 0.4,
+      gap: (i) =>
+        bridged(i) ? -1 : Math.max(gap * k * (1 - 0.6 * front(i)), at(rest, i) * keep * 0.9),
+      apart: true,
+    },
+    shouldPause,
+  );
+  if (shouldPause()) yield;
   const creases: CreaseOptions = typeof folds === "number" ? { amount: folds } : folds;
   if ((creases.amount ?? 1) > 0) {
     s.f["calm"] = Array.from({ length: s.count }, (_, i) => front(i));
