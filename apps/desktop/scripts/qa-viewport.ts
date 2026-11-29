@@ -383,8 +383,8 @@ try {
     .getByText("Viewport QA selected")
     .waitFor();
   await checkSelectionIdentity(agentView.chip);
-  const agentSelection = await outline(true);
   await snap("agent-selection-chip.png");
+  const agentSelection = await outline(true);
   assert.ok(!(await read()).state.activity.some(({ actor }) => actor.id === "viewport-qa"));
   const credited = (await personState()).activity.filter(
     ({ actor, label }) => actor.id === "viewport-qa" && label !== "Looked at your view",
