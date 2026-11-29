@@ -148,8 +148,7 @@ export function Inspector({
   const scope = inspectorScope(tab);
   const part = scope === "part" ? selection : undefined;
   const author = state.selectionAuthor;
-  const label =
-    scope === "part" ? (part?.label ?? "Parts") : (state.document?.label ?? "Character");
+  const label = scope === "part" ? part?.label : (state.document?.label ?? "Character");
   const draft = state.inspect?.proposals.find((proposal) => proposal.status === "draft");
   const area = `${state.stage}:${tab}`;
   const request = state.inspectorSection;
@@ -206,37 +205,39 @@ export function Inspector({
                 "No part selected"
               )}
             </small>
-            <h2>
-              {state.document && (scope === "character" || part) ? (
-                <Popover>
-                  <PopoverTrigger
-                    render={<ActionButton />}
-                    aria-label={part ? "Rename selected part" : "Rename character"}
-                    aria-describedby={subjectId}
-                    title={part ? "Rename selected part" : "Rename character"}
-                  >
-                    <span id={subjectId}>
-                      {part ? <PartSelectionIdentity part={part} /> : label}
-                    </span>
-                    <Chevron />
-                  </PopoverTrigger>
-                  <PopoverContent className="shell-menu">
-                    <PopoverTitle>{part ? "Rename part" : "Rename character"}</PopoverTitle>
-                    <NameEdit
-                      key={`${part?.id ?? state.document.id}:${label}`}
-                      partId={part?.id}
-                      label={label}
-                      session={session}
-                      store={store}
-                      disabled={state.inspect?.access.mode !== "writable"}
-                      pending={!!draft}
-                    />
-                  </PopoverContent>
-                </Popover>
-              ) : (
-                label
-              )}
-            </h2>
+            {label && (
+              <h2>
+                {state.document ? (
+                  <Popover>
+                    <PopoverTrigger
+                      render={<ActionButton />}
+                      aria-label={part ? "Rename selected part" : "Rename character"}
+                      aria-describedby={subjectId}
+                      title={part ? "Rename selected part" : "Rename character"}
+                    >
+                      <span id={subjectId}>
+                        {part ? <PartSelectionIdentity part={part} /> : label}
+                      </span>
+                      <Chevron />
+                    </PopoverTrigger>
+                    <PopoverContent className="shell-menu">
+                      <PopoverTitle>{part ? "Rename part" : "Rename character"}</PopoverTitle>
+                      <NameEdit
+                        key={`${part?.id ?? state.document.id}:${label}`}
+                        partId={part?.id}
+                        label={label}
+                        session={session}
+                        store={store}
+                        disabled={state.inspect?.access.mode !== "writable"}
+                        pending={!!draft}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                ) : (
+                  label
+                )}
+              </h2>
+            )}
           </header>
           <TabsList aria-label="Inspector tabs">
             {tabs.map((entry) => (
