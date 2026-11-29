@@ -17,7 +17,7 @@ import {
 } from "./editor-session.js";
 import assert from "node:assert/strict";
 import { portraitContactSheet } from "./contact-sheet.js";
-import { viewportScreenshot } from "./display-check.js";
+import { hardwareRenderer, viewportScreenshot } from "./display-check.js";
 import { envelope } from "@irudd/workshop/client";
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -503,6 +503,7 @@ try {
 
   await step("start feline-worker", async () => {
     await openExample(page, "feline-worker");
+    console.log("Artwork GPU", await hardwareRenderer(page));
     await tab(page, "Refine");
     await page.getByRole("tree", { name: "Parts", exact: true }).waitFor();
     await waitRevision(page, 1);

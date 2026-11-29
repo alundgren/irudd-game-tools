@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Page } from "@playwright/test";
 import { createCreature, section, tab } from "./core-controls.js";
+import { hardwareRenderer } from "./display-check.js";
 import { launchEditor, waitForEditor } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
 
@@ -63,6 +64,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
   await waitForEditor(page);
   await createCreature(page, 1042, "Glider");
+  console.log("Action feedback GPU", await hardwareRenderer(page));
   await page.locator('[data-stage="draft"].workshop-shell').waitFor({ timeout: 30_000 });
   await page.evaluate(() => {
     const random = crypto.getRandomValues.bind(crypto);

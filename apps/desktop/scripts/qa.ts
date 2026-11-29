@@ -13,6 +13,7 @@ import {
   tab,
 } from "./core-controls.js";
 import assert from "node:assert/strict";
+import { hardwareRenderer } from "./display-check.js";
 import {
   copyFileSync,
   cpSync,
@@ -386,11 +387,7 @@ async function verifyFirstDraftFrame(page: Page) {
 async function measureStart(page: Page) {
   const original = await currentCharacter(page);
   await tab(page, "Refine");
-  const gpu = await page.locator("#viewport canvas").evaluate((canvas: HTMLCanvasElement) => {
-    const gl = canvas.getContext("webgl2");
-    const ext = gl?.getExtension("WEBGL_debug_renderer_info");
-    return gl && ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "unavailable";
-  });
+  const gpu = await hardwareRenderer(page);
   results.push({ step: "Start renderer", ms: 0, detail: gpu });
   for (const phase of ["first use", "repeat"]) {
     const forms = ["Human", "Figure", "Creature"] as const;
@@ -454,6 +451,7 @@ async function run() {
     await waitRevision(page, 1);
   });
   if (values["start-only"]) return measureStart(page);
+  console.log("Workshop GPU", await hardwareRenderer(page));
   await step("open the marsh-draw-3 form in Refine", async () => {
     await page.getByRole("tab", { name: "Refine", exact: true }).click();
     await partItems(page).first().waitFor({ state: "attached" });

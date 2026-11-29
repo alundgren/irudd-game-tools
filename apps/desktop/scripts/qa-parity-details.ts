@@ -32,7 +32,7 @@ import {
 } from "./core-controls.js";
 import { appEnvironment } from "./electron.js";
 import { callEditor, launchEditor } from "./editor-session.js";
-import { changedPixels, viewportScreenshot } from "./display-check.js";
+import { changedPixels, hardwareRenderer, viewportScreenshot } from "./display-check.js";
 
 function isMesh(node: Object3D): node is Mesh {
   return node instanceof Mesh;
@@ -97,6 +97,7 @@ try {
   await page.keyboard.press("Escape");
   console.log(`PASS 66a all ${studies.length} bundled studies are available in the catalogue`);
   await createCreature(page, 4242, "glider");
+  console.log("Parity details GPU", await hardwareRenderer(page));
   await page.locator('[data-stage="draft"]').waitFor();
   await camera(page, "Side");
   await page.locator("#viewport").press("h");
