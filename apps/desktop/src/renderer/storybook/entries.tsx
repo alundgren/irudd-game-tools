@@ -477,8 +477,10 @@ function Notification({ type, title }: { type: keyof typeof notifications; title
     [type],
   );
   useEffect(() => {
+    if (!container) return;
     toaster(title, { type, duration: Infinity });
-  }, [toaster, title, type]);
+    return () => toaster.dismiss();
+  }, [container, toaster, title, type]);
   return (
     <div className="story-notification" ref={anchor}>
       {container && <WorkshopToasts toaster={toaster} container={container} aria-label={title} />}

@@ -61,6 +61,7 @@ const interactive = new Set([
   "link",
   "listbox",
   "menuitem",
+  "menuitemradio",
   "option",
   "radio",
   "slider",
