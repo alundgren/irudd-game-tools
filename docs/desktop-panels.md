@@ -33,7 +33,7 @@ Run `vp run @irudd/desktop#qa --executable $exe --start-only` in a visible windo
 
 Three visible packaged runs used an RTX 5070 Ti with ANGLE and Direct3D 11 at 125% display scaling on a shared Windows workstation. Chromium reports main-thread tasks of at least 50 ms. Figure and Recent finished within 1 s. The Creature repeat finished before the spinner painted in two runs. One first-use Human run crossed the 3 s threshold for the phase label.
 
-Packaging took 12.1 s. The visible gate took 17.0–17.5 s per run with a fresh profile and project. The first blank Draft frame took 262 ms in the full gate and 96–109 ms in the Start-only runs. The full first-frame check took 359 ms including the shortcuts.
+Packaging took 12.1 s. The visible gate took 17.0–17.5 s per run with a fresh profile and project. The first-frame check measured 262 ms from title clear to publish in the full gate and 96–109 ms in the Start-only runs. The full check took 359 ms including the shortcuts.
 
 ## Edits and permissions
 
