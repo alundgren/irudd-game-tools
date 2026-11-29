@@ -1,5 +1,6 @@
 import type { WindowCommand, CommandContext } from "../commands.js";
 import { fillSteering } from "../workshop-commands.js";
+import { personHistoryTarget } from "./person-history.js";
 
 const character = ({ state }: CommandContext) =>
   state.document ? undefined : "Open a character first.";
@@ -114,7 +115,11 @@ export const collaborationCommands: readonly WindowCommand[] = [
     exposure: "person",
     shortcut: "Mod+Z",
     tier: 2,
-    unavailable: character,
+    unavailable: (context) =>
+      character(context) ??
+      (personHistoryTarget(context.state.inspect?.history ?? [], false)
+        ? undefined
+        : "No edits to undo."),
     run: ({ editor, event }) => editor?.undo(event),
   },
   {
@@ -126,7 +131,11 @@ export const collaborationCommands: readonly WindowCommand[] = [
     exposure: "person",
     shortcut: "Mod+Shift+Z",
     tier: 2,
-    unavailable: character,
+    unavailable: (context) =>
+      character(context) ??
+      (personHistoryTarget(context.state.inspect?.history ?? [], true)
+        ? undefined
+        : "No edits to redo."),
     run: ({ editor, event }) => editor?.redo(event),
   },
   {
