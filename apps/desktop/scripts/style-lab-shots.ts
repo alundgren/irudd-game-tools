@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { expect, type Page } from "@playwright/test";
 import { build } from "vite-plus";
-import { lockedLook, parseVariants, variantIds } from "../style-lab/registry.js";
+import { lockedLook } from "../style-lab/registry.js";
 import { launchEditor, type Running } from "./editor-session.js";
 import { appDir, appEnvironment, ensureElectron } from "./electron.js";
 import { checkPalette } from "./style-lab-contrast.js";
@@ -20,23 +20,17 @@ async function verifyLab(page: Page) {
   await expect(scene).toHaveAttribute("data-screen", "A");
   for (const [attribute, id] of Object.entries(lockedLook))
     await expect(scene).toHaveAttribute(attribute, id);
-  await expect(scene).not.toHaveAttribute("data-variant");
   await expect(page.locator("[data-lab-switcher]")).toHaveCount(0);
   await page.keyboard.press("Digit1");
   await page.keyboard.press("Shift+Digit1");
   await page.keyboard.press("KeyS");
-  await expect(scene).not.toHaveAttribute("data-variant");
   await expect(page.locator("[data-lab-switcher]")).toHaveCount(0);
 
-  await page.goto(new URL("#screen=A&variant=painted-3,unknown,painted-1", page.url()).href);
-  await expect(scene).toHaveAttribute("data-variant", "painted-1 painted-3");
   await screenPicker.click();
   await page.getByRole("option", { name: "B · Header" }).click();
   await expect(scene).toHaveAttribute("data-screen", "B");
-  await expect(scene).toHaveAttribute("data-variant", "painted-1 painted-3");
   await page.reload();
   await expect(scene).toHaveAttribute("data-screen", "B");
-  await expect(scene).toHaveAttribute("data-variant", "painted-1 painted-3");
 
   await page.keyboard.press("Control+k");
   await expect(scene).toHaveAttribute("data-screen", "G");
@@ -81,29 +75,18 @@ async function verifyHeader(page: Page) {
 }
 
 const { values } = parseArgs({
-  options: { variant: { type: "string" }, scale: { type: "string", default: "1" } },
+  options: { scale: { type: "string", default: "1" } },
 });
 const scale = Number(values.scale);
 assert.ok(Number.isSafeInteger(scale) && scale >= 1, "--scale must be a positive integer");
-const requested = values.variant ?? "";
-const variants = parseVariants(requested);
-if (values.variant !== undefined) {
-  for (const id of requested.split(",").map((id) => id.trim())) {
-    assert.ok(
-      variantIds.some((variant) => variant === id),
-      `Unknown style lab variant: ${id}`,
-    );
-  }
-}
 const hash = new URLSearchParams({ screen: "A", capture: "1" });
-if (variants.length) hash.set("variant", variants.join(","));
 
 checkPalette();
 
 const bounds = { x: 0, y: 0, width: 1120, height: 720 };
 const scratch = mkdtempSync(join(tmpdir(), "irudd-style-lab-"));
 const renderer = join(scratch, "dist", "renderer");
-const output = join(appDir, "dist", "style-lab", variants.join(",") || "baseline");
+const output = join(appDir, "dist", "style-lab", "baseline");
 const failures: string[] = [];
 let running: Running | undefined;
 try {
@@ -176,7 +159,6 @@ app.whenReady().then(async () => {
     await scene.waitFor();
     for (const [attribute, id] of Object.entries(lockedLook))
       assert.equal(await scene.getAttribute(attribute), id);
-    assert.equal(await scene.getAttribute("data-variant"), variants.join(" ") || null);
     if (screen === "E") await page.getByText("View restored", { exact: true }).waitFor();
     await page.evaluate(async () => {
       await document.fonts.ready;

@@ -9,32 +9,25 @@ vp run @irudd/desktop#style-lab
 vp run @irudd/desktop#style-lab:contrast
 vp run @irudd/desktop#style-lab:shots
 vp run @irudd/desktop#style-lab:shots --scale 2
-vp run @irudd/desktop#style-lab:shots --scale 2 --variant painted-1
-vp run @irudd/desktop#style-lab:shots --scale 2 --variant painted-2
-vp run @irudd/desktop#style-lab:shots --scale 2 --variant painted-3
 ```
 
-Open the Vite URL printed by the first command and choose a screen from A through H. The lab uses the [Inkwell palette](palettes/inkwell.css), [Dusk Foundry style](styles/dusk-foundry.css) and [Workshop type](type/workshop.css). The URL hash stores the screen and any optional variants. Use `#screen=B&variant=painted-2` to open the header at painted level 2. `Ctrl+K` opens Everything.
+Open the Vite URL printed by the first command and choose a screen from A through H. The lab uses the [Inkwell palette](palettes/inkwell.css), painted [Dusk Foundry style](styles/dusk-foundry.css) and [Workshop type](type/workshop.css). The URL hash stores the screen. Use `#screen=B` to open the header. `Ctrl+K` opens Everything.
 
-The capture command builds the same Vite entry, checks palette contrast and captures with the desktop QA Electron pipeline. The hidden window uses fixed 1120 × 720 logical content bounds. The device scale takes a positive integer and defaults to 1. With `--scale 2` each PNG is 2240 × 1440, independent of the display size. Captures wait for sources, fonts and the compositor and disable animation in the fixture. The command prints the GPU status and writes `A.png` through `H.png` under `apps/desktop/dist/style-lab/<variants>/`. The folder is `baseline` when no variant is selected and uses the comma-separated IDs in registry order otherwise. Each run replaces the images for that variant selection.
+The capture command builds the same Vite entry, checks palette contrast and captures with the desktop QA Electron pipeline. The hidden window uses fixed 1120 × 720 logical content bounds. The device scale takes a positive integer and defaults to 1. With `--scale 2` each PNG is 2240 × 1440, independent of the display size. Captures wait for sources, fonts and the compositor and disable animation in the fixture. The command prints the GPU status and replaces `A.png` through `H.png` in `apps/desktop/dist/style-lab/baseline/`.
 
-## Design layers and overlays
+## Design layers
 
 The palette defines color roles inside `[data-palette="inkwell"]`. Write each role once as a three- or six-digit opaque sRGB hex color so the contrast task can verify the file without launching a browser. The type layer defines `--f-display`, `--f-ui`, `--f-cond` and `--f-mono` inside `[data-type="workshop"]`. The [renderer](../src/renderer/fonts/fonts.css) bundles the fonts.
 
-Component styles use normal, unlayered CSS under `[data-style="dusk-foundry"]`. To add a variant, register a lowercase, hyphen-separated ID in [registry.ts](registry.ts), then import its CSS in [main.tsx](main.tsx) after the locked layers. Scope the stylesheet under `[data-variant~="<id>"]` so overlays can work alone or together. Use palette roles for colors and tinted effects, including gradients and shadows. You can mix palette roles or mix a role with `transparent`. Keep control cues distinct and allow space for outlines and shadows at narrow widths.
-
-The [painted variants](variants/painted.css) share one stylesheet. Use one level for comparisons. When the hash names multiple painted levels, the strongest level takes effect.
-
-- `painted-1` adds cel bands, ink outlines and hard shadows to primary actions, the current stage, panel frames and section headings.
-- `painted-2` deepens the shadows, varies the outline widths and sharpens the highlight and shade bands on those surfaces.
-- `painted-3` adds hatching in the shade bands and extends the ink treatment to secondary actions and the viewport selection chip.
+Component styles use normal, unlayered CSS under `[data-style="dusk-foundry"]`. Use palette roles for colors and tinted effects, including gradients and shadows. You can mix palette roles or mix a role with `transparent`. Keep control cues distinct and allow space for outlines and shadows at narrow widths.
 
 ## Visual strength
 
 A view gives its one primary action the strongest outline, largest shadow offset, highest fill contrast and most generous size. The primary action can use a full accent fill. The current stage comes next, with a strong outline and a distinct neutral face. A narrow accent marker reinforces its selection. Other main navigation items and secondary buttons use clear neutral outlines, smaller offsets and quieter fills. In the header, the stage rail leads the Everything, Undo and Redo group.
 
-Context toolbar controls come next. Keep the mode selector, view and display dropdowns, and toggles such as Guides compact, with thin outlines, minimal lift and low-contrast neutral fills. Raised surfaces still indicate actions, the segmented control marks its checked segment, dropdowns keep their chevron, and toggles visibly distinguish on from off. Tertiary actions use legible text and an underline without a raised face. Static text and tags use plain, container-free type. Reserve accent for the primary action, small selection cues and visible keyboard focus. Keep semantic and identity colors in their assigned roles. Use neutral surface steps and depth to maintain the order across the locked look and overlays.
+Context toolbar controls come next. Keep the mode selector, view and display dropdowns, and toggles such as Guides compact, with thin outlines, minimal lift and low-contrast neutral fills. Raised surfaces still indicate actions, the segmented control marks its checked segment, dropdowns keep their chevron, and toggles visibly distinguish on from off. Tertiary actions use legible text and an underline without a raised face. Static text and tags use plain, container-free type. Reserve accent for the primary action, small selection cues and visible keyboard focus. Keep semantic and identity colors in their assigned roles. Use neutral surface steps and depth to maintain the order.
+
+Reserve the strongest painted treatment for the top two rungs, the primary action and the current stage. Use crisp diagonal bands of highlight, base color and shade, with uneven ink outlines, inset bevels and hard offset shadows. Give panel frames the same inked edges and hard shadows, with a painted rim on the gallery panels and viewport. The inspector header and section headings use neutral painted bands. Keep the lower rungs and the viewport selection chip quieter so they recede behind those surfaces.
 
 ## Palette roles
 
@@ -66,7 +59,7 @@ The fast check requires 4.5:1 for text on neutral and colored surfaces, and 3:1 
 
 ## Component hooks
 
-Each preview has `[data-lab-scene]` and `[data-screen="A"]` through `[data-screen="H"]`. The three layer attributes and the optional space-separated `data-variant` list live on that same element. Style the controls by `data-slot` and the surrounding parts by the `data-lab` or `data-workshop-*` hooks below. In the tables, slot names stand for `[data-slot="<name>"]` and lab names stand for `[data-lab="<name>"]`. The low-priority [layout CSS](layout.css) supplies the fallback geometry and surface treatment.
+Each preview has `[data-lab-scene]` and `[data-screen="A"]` through `[data-screen="H"]`. The three layer attributes live on that same element. Style the controls by `data-slot` and the surrounding parts by the `data-lab` or `data-workshop-*` hooks below. In the tables, slot names stand for `[data-slot="<name>"]` and lab names stand for `[data-lab="<name>"]`. The low-priority [layout CSS](layout.css) supplies the fallback geometry and surface treatment.
 
 ### Controls
 
@@ -91,7 +84,7 @@ Every unavailable command stays visible and disabled, with a readable reason. Th
 
 ### Screen parts
 
-| Screen             | Parts and variants                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Screen             | Parts and states                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A · Gallery        | `gallery`, `gallery-block`, `gallery-columns`, `row`, `state-grid`, `state-sample`, `static-tag` and the controls above.                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | B · Header         | `header-demo`, `workshop-header`, `brand-trigger`, `wordmark`, `character-title`, `stage-rail`, `header-actions`, `context-bar`, `context-mode`, `context-subject`, `context-display`, `header-stage`, and `kbd` for the shortcut.                                                                                                                                                                                                                                                                                                                                                                |
