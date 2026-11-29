@@ -6,7 +6,7 @@ Start asks **What are you making?** beside the workshop mark. The launchpad repl
 
 The **Creature**, **Human** and **Figure** cards come first. Each has an icon and separate lines for its title and description. C, H and F choose a card from the keyboard.
 
-Start opens with all three cards unpressed. Choose a card to reveal its options beside the cards and the primary **Create** action. Enter creates. Press the chosen card again to clear it, or choose another card to switch options.
+Start opens with all three cards unpressed. Choose a card to reveal its options beside the cards and the primary **Create** action. Tab enters the card group and arrow keys move between cards. Enter or Space picks the focused card. With focus outside the cards, Enter creates. Press the chosen card again to clear it, or choose another card to switch options.
 
 | Card | Options |
 | --- | --- |
@@ -14,7 +14,7 @@ Start opens with all three cards unpressed. Choose a card to reveal its options 
 | Human | Adult archetype, adult colour range and starting seed |
 | Figure | Figure form, figure archetype, colour range and starting seed. Choose Hybrid to also pick a creature family |
 
-Creating clears the previous character and selection, then moves to Draft. On longer waits, a character-shaped placeholder and **Creating** appear in the viewport. The title appears when the new character has rendered. If creation fails, Start shows an error and restores the previous character. See [loading feedback](../design-system.md#loading-feedback) for the timing.
+Creating clears the previous character and selection, then moves to Draft. On longer waits, a character-shaped placeholder and **Creating** appear in the viewport. The title appears when the new character has rendered. If creation fails, the workshop shows an error and restores the previous character. If the project was empty and an agent created a character while Create was running, the workshop opens that character. See [loading feedback](../design-system.md#loading-feedback) for the timing.
 
 ## Open existing work
 
