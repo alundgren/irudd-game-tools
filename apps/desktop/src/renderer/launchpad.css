@@ -1,0 +1,166 @@
+.shell-launchpad {
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: safe center;
+  justify-items: center;
+  gap: 16px;
+  overflow: auto;
+  padding: 24px;
+  background: radial-gradient(ellipse at center, var(--s3), var(--bg) 76%);
+}
+
+.shell-launchpad h1 {
+  margin: 0;
+  color: var(--text);
+  font: 400 clamp(22px, 4vw, 48px)/1.1 var(--f-display);
+  text-transform: uppercase;
+}
+
+.shell-launchpad h1::after {
+  content: "";
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin-top: 10px;
+  background: var(--phosphor);
+}
+
+.core-launch-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(180px, 1fr);
+  align-items: start;
+  gap: 26px;
+  width: min(1040px, 100%);
+}
+
+.core-launch-layout > div,
+.core-launch-shelf {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-width: 0;
+}
+
+.core-launch-layout h1 {
+  margin-bottom: 10px;
+}
+
+.core-launch-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.core-launch-cards button {
+  min-height: 144px;
+  text-align: left;
+  align-items: start;
+  border-width: 2px;
+  background: var(--s2);
+}
+
+.core-launch-cards button[aria-pressed="true"] {
+  border-color: var(--accent-fill);
+}
+
+.core-launch-cards [data-workshop-label] {
+  display: grid;
+  gap: 5px;
+  align-items: start;
+}
+
+.core-launch-cards strong {
+  font: 700 21px/1 var(--f-cond);
+}
+
+.core-launch-cards span:not([data-workshop-label]) {
+  white-space: normal;
+}
+
+.core-launch-art {
+  color: var(--phosphor);
+  font-size: 35px;
+  line-height: 1;
+}
+
+.core-launch-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.core-launch-options > .core-choice {
+  align-self: center;
+}
+
+.core-launch-layout > div > [data-tier="1"] {
+  justify-self: start;
+}
+
+.core-launch-shelf {
+  background: var(--s1);
+  padding: 14px;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-drawer);
+}
+
+.core-launch-shelf h2 {
+  margin: 0;
+  font: 700 19px/1 var(--f-cond);
+}
+
+.core-launch-layout [data-slot="select-trigger"],
+.core-launch-layout [data-slot="number-input-control"] {
+  width: 100%;
+}
+
+.core-launch-layout :is([data-slot="number-input-control"], [data-slot="select-trigger"]) {
+  min-height: 29px;
+  border: 1px solid var(--edge);
+  background: var(--s2);
+  color: var(--text);
+  border-radius: var(--r-control);
+  padding: 4px 7px;
+}
+
+:is(.core-fields, .core-launch-layout) [data-slot="select-label"] {
+  display: block;
+  margin-bottom: 3px;
+}
+
+.core-starter-options {
+  display: grid;
+  gap: 8px;
+}
+
+@media (max-width: 1050px) {
+  .core-launch-layout {
+    gap: 14px;
+  }
+
+  .core-launch-cards button {
+    min-height: 118px;
+  }
+}
+
+.shell-start-files {
+  width: min(1040px, 100%);
+  padding: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.shell-start-files h2 {
+  margin-block: 10px 6px;
+  font: 700 15px/1.15 var(--f-cond);
+}
+
+.shell-recent-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
