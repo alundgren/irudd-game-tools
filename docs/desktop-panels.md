@@ -1,4 +1,8 @@
-# Workshop window panel integration
+# Desktop panel integration
+
+This guide explains how renderer code adds content to the desktop window. The [area documents](design/areas/README.md) describe what each area shows and how it behaves, and the [design system](design/design-system.md) describes the look.
+
+## Panels and sections
 
 Register panel content with `workshopPanels.register(entries)` from the module that owns it. Use `useWorkshopPanels(registry, entries)` for content whose lifetime follows a mounted component. Pass a stable array. The registration returns cleanup for the entries it accepted.
 
@@ -14,7 +18,7 @@ A deck command requires `tier: 1`, a stage and `deck: { order, primary }`. The r
 
 ## Edits and permissions
 
-Use `look` for UI changes, `draft` for character edits and `person` for reserved actions such as files, pairing or accepting a draft. Use `yoursOnly` for the reserved controls. A compatibility command whose edits still use a legacy handler uses `legacy: true` and stays out of the agent's view until ported.
+Use `look` for UI changes, `draft` for character edits and `person` for reserved actions such as files, pairing or accepting a draft. Use `yoursOnly` for the reserved controls. A command whose edits use a legacy handler sets `legacy: true` and stays out of the agent's view.
 
 Use the `commit` supplied to a registered command. A standalone click handler uses `session.runEdit((commit) => …, { event: event.nativeEvent })`. A field uses `session.runDraftValue((commit) => …, details)` for an agent-sourced change. The latter keeps the field's local value and returns the edit as a document request. Keep asynchronous preparation and the commit inside the callback and return its promise.
 
@@ -122,7 +126,7 @@ The renderer sends a refinement with `art.request` and an `ArtBrief` whose `kind
 
 Keep the shared provider in `workshop-context.ts`, including its `api` field. Start owns recent characters and projects. The `startFiles` slot holds saved variations and alternates. Electron’s native File menu invokes the renderer’s project and character actions through the preload API. The `exportResult` and `checkFile` slots sit inside Export. Leaving Export closes the file check.
 
-Register `collaborationCommands` and `collaborationPanels` once in the renderer entry. `SteeringChat`, `WorkshopUpdates`, `DraftControls`, `Timeline` and `RevisionHistory`, `Agents`, and `VariationSettings` replace the legacy mounts `mountSteering`, `mountUpdates`, `mountProposals`, `mountHistory`, `mountAgents`, and `mountVariation`. The editor owns `createArtwork`, `createProposalReview`, `createVariation`, and `personHistory` for its lifetime. Keep those controllers when removing legacy mounts. The Library player is scoped to the workshop window and pauses while its panel is hidden.
+Register `collaborationCommands` and `collaborationPanels` once in the renderer entry. They mount `SteeringChat`, `WorkshopUpdates`, `DraftControls`, `Timeline` and `RevisionHistory`, `Agents` and `VariationSettings`. The editor owns `createArtwork`, `createProposalReview`, `createVariation` and `personHistory` for its lifetime. The Library player is scoped to the workshop window and pauses while its panel is hidden.
 
 ## Draft review
 
@@ -164,7 +168,7 @@ vp run @irudd/desktop#qa:player --packaged $packagedExecutable --screenshots $sc
 
 Here `$packageDirectory` is the directory containing the Windows executable. Run the art gate for changes to artwork requests, previews, acceptance, refinement, files or undo. Run the review gate for exporter changes. It checks revision pinning, image repeatability, the isolated review worker, wardrobe scenes and recovery after a worker exits. Run the player gate for Library changes. It checks camera, surface, sheet rendering and twenty visits after loading a GLB produced by the real host. Both the editor and player canvases and their GPU contexts must survive. The standalone portion also tests portrait views, gaze and motion.
 
-The review reruns used Windows x64 with an RTX 5070 Ti and hardware rendering. Packaging took 15.31 seconds. All packaged gates launched fresh profiles. The Artwork gate compares scene-only samples through the live host so chat and inspector placement cannot change the pixel comparison.
+The timings used Windows x64 with an RTX 5070 Ti and hardware rendering. Packaging took 15.31 seconds. All packaged gates launched fresh profiles. The Artwork gate compares scene-only samples through the live host so chat and inspector placement cannot change the pixel comparison.
 
 | Gate | Prepared package | Including packaging |
 | --- | ---: | ---: |
@@ -195,9 +199,9 @@ Run Character QA after changing character geometry, controls, rendering or expor
 
 Run the UI suite separately from the GPU gates to keep action deadlines steady. A fitting step uses the same hardware renderer as the live viewport and draws the original and fitted shapes side by side.
 
-The desktop UI suite passed 55 tests with two workers in 72.72 seconds on the first merged run and 71.64 seconds on the repeat. The family fixture opens all 27 registered sections and drives six chip commands through the Inspector or chat.
+The desktop UI suite runs 55 tests with two workers in 72.72 seconds cold and 71.64 seconds warm. The family fixture opens all 27 registered sections and drives six chip commands through the Inspector or chat.
 
-The review gates ran on Windows x64 with an RTX 5070 Ti, ANGLE and fresh projects and profiles. The cold budget includes the measured desktop build of 7.03 seconds and package of 10.02 seconds. Reference Parity also includes 1.23 seconds to build the browser workshop. Several visible GPU gates overlapped during measurement.
+The gates ran on Windows x64 with an RTX 5070 Ti, ANGLE and fresh projects and profiles. The cold budget includes the measured desktop build of 7.03 seconds and package of 10.02 seconds. Reference Parity also includes 1.23 seconds to build the browser workshop. Several visible GPU gates overlapped during measurement.
 
 | Packaged gate | Warm package | Cold budget |
 | --- | ---: | ---: |
@@ -210,3 +214,13 @@ The review gates ran on Windows x64 with an RTX 5070 Ti, ANGLE and fresh project
 | Adult, including wardrobe and human editing | 212.89 s | 229.94 s |
 | Portraits | 114.75 s | 131.80 s |
 | Reference Parity, 67 cases | 588.71 s | 606.99 s |
+
+## Styling within the CSP
+
+Keep `<meta property="csp-nonce" />` in the renderer head. The empty marker tells ui-sdk to use constructed stylesheets for its behaviour rules under `style-src 'self'`.
+
+The renderer CSP is `style-src 'self'`, so markup carries no `style` attributes. Styles target ui-sdk `data-slot` and state attributes (`data-pressed`, `data-selected`, `data-open`, `data-highlighted`), plus app attributes: `data-stage` on the root, `data-author="person|agent"` on timeline marks and messages, `data-state="draft"` on drafted controls and `data-agent-sees` on tools. Positions that follow the 3D view, such as pins, the agent pointer and the selection chip, are set as CSS custom properties through the CSSOM (`element.style.setProperty('--x', …)` from a ref). That is not an inline style attribute, so the CSP allows it. Check this in the packaged build. Use `data-workshop-motion="camera-crossfade"` on the camera overlay for the reduced-motion crossfade.
+
+## Design-system checks
+
+Run `vp test run --project desktop-ui` during control edits. It checks accessible names, agent actions and cancellation, and loads the theme through Vite. Before merging changes to shared styles, fonts or the renderer CSP, run `vp run @irudd/desktop#build` and `vp run @irudd/desktop#qa:design-system`. The Electron gate uses the built window's CSP to verify local fonts, keyboard interaction, reduced motion and a rendered frame. `vp run check:bundles` also checks the built CSP.

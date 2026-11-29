@@ -2,8 +2,8 @@
 
 This is the coverage map for the React workshop. The stages and breadcrumbs in
 the table start from the loaded character unless the home is on the Start
-launchpad. Fixtures are public examples. The [design specification](design/workshop-ui.md#6-where-everything-went)
-also maps the desktop's common surfaces, including history, pairing, policy and
+launchpad. Fixtures are public examples. The [area documents](design/areas/README.md)
+describe the desktop's common surfaces, including history, pairing, policy and
 the player in Export.
 
 Every capability is reachable from its tab or the palette.

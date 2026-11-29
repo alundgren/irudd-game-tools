@@ -15,7 +15,7 @@ Keep character recipes, generated assets and export formats distinct. Keep chara
 Keep explanations in documentation. Code must pass the repository-wide no-comments rule (`vp run check:comments`). Preserve interpreter directives and required legal notices.
 See [Check a change](docs/desktop-install.md#check-a-change) for the local checks.
 
-Read the [design system](docs/design/design-system.md) before any UI work. The style lab in `apps/desktop/style-lab/` is its reference implementation.
+Read the [design system](docs/design/design-system.md) before any UI work. The [area documents](docs/design/areas/README.md) describe each part of the window, and the [journeys](docs/design/journeys.md) follow people through them.
 
 ## Tests, documentation and distribution
 
