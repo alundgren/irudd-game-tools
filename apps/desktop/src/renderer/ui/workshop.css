@@ -1254,8 +1254,17 @@
         }
       }
 
+      &:active:not([data-disabled], [disabled]) {
+        translate: calc(-50% + 1px) calc(-50% + 1px);
+
+        &::before {
+          box-shadow: 1px 1px 0 var(--ink);
+        }
+      }
+
       &[data-disabled] {
         translate: -50% -50%;
+        color: var(--text-hint);
 
         &::before {
           content: none;

@@ -193,15 +193,14 @@ async function checkReasons(page: Page, id: string) {
         const reason = control
           .getAttribute("aria-describedby")
           ?.split(/\s+/)
-          .some((id) => {
-            const node = document.getElementById(id);
-            return (
+          .map((id) => document.getElementById(id))
+          .find(
+            (node) =>
               node?.hasAttribute("data-workshop-reason") &&
               node.textContent?.trim() &&
               node.getClientRects().length &&
-              getComputedStyle(node).visibility === "visible"
-            );
-          });
+              getComputedStyle(node).visibility === "visible",
+          );
         const name = control.getAttribute("data-slot") ?? control.tagName;
         const part = control.matches("input[type=range]")
           ? control.closest('[data-slot="slider-thumb"]')
@@ -218,6 +217,8 @@ async function checkReasons(page: Page, id: string) {
             !style.backgroundImage.includes("repeating-linear-gradient")
           )
             return [`${name}: missing dashed, hatched disabled face`];
+          if (part.matches("[data-workshop-pin]") && style.color !== getComputedStyle(reason).color)
+            return [`${name}: the disabled pin number must use the reason text color`];
         }
         return [];
       }),
