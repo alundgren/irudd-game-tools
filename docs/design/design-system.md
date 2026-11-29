@@ -1,6 +1,6 @@
 # Irudd Workshop design system
 
-This document describes how the workshop's interface looks and behaves, independent of any one screen. The [area documents](areas/README.md) describe each part of the window, and the [journeys](journeys.md) follow people through them.
+This document describes how the workshop's interface looks and behaves, independent of any one screen. The [area documents](areas/index.md) describe each part of the window, and the [journeys](journeys.md) follow people through them.
 
 **Rules** have no exceptions, and most have an automated check. **Guidelines** are the default. They say what to weigh, and a departure from one needs a stated reason.
 

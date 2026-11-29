@@ -1,6 +1,6 @@
 # Desktop panel integration
 
-This guide explains how renderer code adds content to the desktop window. The [area documents](design/areas/README.md) describe what each area shows and how it behaves, and the [design system](design/design-system.md) describes the look.
+This guide explains how renderer code adds content to the desktop window. The [area documents](design/areas/index.md) describe what each area shows and how it behaves, and the [design system](design/design-system.md) describes the look.
 
 ## Panels and sections
 

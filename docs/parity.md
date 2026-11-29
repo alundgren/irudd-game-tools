@@ -2,7 +2,7 @@
 
 This is the coverage map for the React workshop. The stages and breadcrumbs in
 the table start from the loaded character unless the home is on the Start
-launchpad. Fixtures are public examples. The [area documents](design/areas/README.md)
+launchpad. Fixtures are public examples. The [area documents](design/areas/index.md)
 describe the desktop's common surfaces, including history, pairing, policy and
 the player in Export.
 

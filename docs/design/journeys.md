@@ -2,7 +2,7 @@
 
 *Draft: these personas and journeys are a first pass for review.*
 
-These journeys follow three kinds of people through the workshop, from opening the app to a finished result. Each step names what the person does, what they know at that point, where they might get stuck and which [area document](areas/README.md) covers it. Use them to check that a change still serves the whole path, not just one screen.
+These journeys follow three kinds of people through the workshop, from opening the app to a finished result. Each step names what the person does, what they know at that point, where they might get stuck and which [area document](areas/index.md) covers it. Use them to check that a change still serves the whole path, not just one screen.
 
 ## Personas
 
