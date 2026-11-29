@@ -265,7 +265,7 @@ export interface DesktopApi extends SessionApi {
   saveCharacter(documentId: string): Promise<CharacterFileOutcome>;
   pickCharacterFile(): Promise<{ ticket: string; name: string } | null>;
   importCharacterFile(ticket: string): Promise<CharacterFileOutcome>;
-  openCharacter(donor?: boolean): Promise<CharacterFileOutcome>;
+  openCharacterDonor(): Promise<CharacterFileOutcome>;
   update(action: UpdateAction): Promise<UpdateStatus>;
   onUpdate(listener: (status: UpdateStatus) => void): () => void;
 }
@@ -338,7 +338,7 @@ export const channels = {
   revealExport: "workshop:reveal-export",
   saveInspection: "workshop:save-inspection",
   saveCharacter: "workshop:save-character",
-  openCharacter: "workshop:open-character",
+  openCharacterDonor: "workshop:open-character-donor",
   pickCharacterFile: "workshop:pick-character-file",
   importCharacterFile: "workshop:import-character-file",
   update: "workshop:update",

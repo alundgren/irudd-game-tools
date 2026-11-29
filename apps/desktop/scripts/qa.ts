@@ -246,6 +246,7 @@ async function decodeInPage(
 interface CharacterChangeSample {
   elapsed: number;
   spinner: number | null;
+  spinnerFirstShown: number | null;
   spinnerFirstPaint: number | null;
   triangles: number | null;
   title: string;
@@ -263,70 +264,78 @@ async function observeCharacterChange(
   action: () => Promise<void>,
   sampleDraft = false,
 ): Promise<CharacterChangeSample> {
-  const previous = await page.evaluate((sample) => {
-    const viewport = document.querySelector<HTMLCanvasElement>("#viewport canvas");
-    const title = document.querySelector<HTMLElement>("[data-current-character]");
-    const shell = document.querySelector<HTMLElement>(".workshop-shell");
-    const gl = viewport?.getContext("webgl2");
-    if (!title || !shell || !gl) throw new Error("Start QA needs the editor and its WebGL canvas.");
-    const before = title.dataset["currentCharacter"];
-    const result = Promise.withResolvers<CharacterChangeSample>();
-    let begun: number | undefined;
-    let spinner: number | undefined;
-    let triangles: number | null = null;
-    const drawElements = gl.drawElements.bind(gl);
-    const drawArrays = gl.drawArrays.bind(gl);
-    function sampleDraw(mode: GLenum, count: number) {
-      if (
-        shell?.dataset["stage"] !== "draft" ||
-        gl?.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) !== null
-      )
-        return;
-      if (triangles === null) {
-        triangles = 0;
-        queueMicrotask(restore);
+  const previous = await page.evaluate(
+    ({ sample, hidden }) => {
+      const viewport = document.querySelector<HTMLCanvasElement>("#viewport canvas");
+      const title = document.querySelector<HTMLElement>("[data-current-character]");
+      const shell = document.querySelector<HTMLElement>(".workshop-shell");
+      const gl = viewport?.getContext("webgl2");
+      if (!title || !shell || !gl)
+        throw new Error("Start QA needs the editor and its WebGL canvas.");
+      const before = title.dataset["currentCharacter"];
+      const result = Promise.withResolvers<CharacterChangeSample>();
+      let begun: number | undefined;
+      let shown: number | undefined;
+      let paintedAt: number | undefined;
+      let triangles: number | null = null;
+      const drawElements = gl.drawElements.bind(gl);
+      const drawArrays = gl.drawArrays.bind(gl);
+      function sampleDraw(mode: GLenum, count: number) {
+        if (
+          shell?.dataset["stage"] !== "draft" ||
+          gl?.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) !== null
+        )
+          return;
+        if (triangles === null) {
+          triangles = 0;
+          queueMicrotask(restore);
+        }
+        if (mode === gl?.TRIANGLES) triangles += count / 3;
       }
-      if (mode === gl?.TRIANGLES) triangles += count / 3;
-    }
-    function restore() {
-      if (!sample || !gl) return;
-      gl.drawElements = drawElements;
-      gl.drawArrays = drawArrays;
-    }
-    if (sample) {
-      gl.drawElements = (mode, count, type, offset) => {
-        sampleDraw(mode, count);
-        drawElements(mode, count, type, offset);
-      };
-      gl.drawArrays = (mode, first, count) => {
-        sampleDraw(mode, count);
-        drawArrays(mode, first, count);
-      };
-    }
-    const observer = new MutationObserver(() => {
-      const id = title.dataset["currentCharacter"];
-      const now = performance.now();
-      if (!id) begun ??= now;
-      const painted = document
-        .querySelector("[data-character-loading-painted]")
-        ?.getAttribute("data-character-loading-painted");
-      if (painted) spinner ??= Number(painted);
-      if (begun === undefined || !id || id === before) return;
-      observer.disconnect();
-      restore();
-      result.resolve({
-        elapsed: Math.round(now - begun),
-        spinner: spinner === undefined ? null : Math.round(now - spinner),
-        spinnerFirstPaint: spinner === undefined ? null : Math.round(spinner - begun),
-        triangles,
-        title: title.textContent ?? "",
-        documentId: id,
+      function restore() {
+        if (!sample || !gl) return;
+        gl.drawElements = drawElements;
+        gl.drawArrays = drawArrays;
+      }
+      if (sample) {
+        gl.drawElements = (mode, count, type, offset) => {
+          sampleDraw(mode, count);
+          drawElements(mode, count, type, offset);
+        };
+        gl.drawArrays = (mode, first, count) => {
+          sampleDraw(mode, count);
+          drawArrays(mode, first, count);
+        };
+      }
+      const observer = new MutationObserver(() => {
+        const id = title.dataset["currentCharacter"];
+        const now = performance.now();
+        if (!id) begun ??= now;
+        const indicator = document.querySelector("[data-character-loading]");
+        if (indicator) shown ??= now;
+        const painted = indicator?.getAttribute("data-character-loading-painted");
+        if (painted) paintedAt ??= Number(painted);
+        if (begun === undefined || !id || id === before) return;
+        observer.disconnect();
+        restore();
+        const spinner = hidden ? shown : paintedAt;
+        result.resolve({
+          elapsed: Math.round(now - begun),
+          spinner: spinner === undefined ? null : Math.round(now - spinner),
+          spinnerFirstShown: shown === undefined ? null : Math.round(shown - begun),
+          spinnerFirstPaint:
+            hidden || paintedAt === undefined ? null : Math.round(paintedAt - begun),
+          triangles,
+          title: title.textContent ?? "",
+          documentId: id,
+        });
       });
-    });
-    observer.observe(shell, { attributes: true, childList: true, subtree: true });
-    window.qaCharacterChange = result.promise;
-    return before;
-  }, sampleDraft);
+      observer.observe(shell, { attributes: true, childList: true, subtree: true });
+      window.qaCharacterChange = result.promise;
+      return before;
+    },
+    { sample: sampleDraft, hidden: values.hidden === true },
+  );
   await action();
   await page.waitForFunction(
     (before) => {
@@ -340,7 +349,8 @@ async function observeCharacterChange(
   );
   const result = await page.evaluate(() => window.qaCharacterChange);
   assert.ok(result?.title);
-  if (typeof result.spinner === "number") assert.ok(result.spinner >= 399, JSON.stringify(result));
+  if (!values.hidden && typeof result.spinner === "number")
+    assert.ok(result.spinner >= 399, JSON.stringify(result));
   if (result.elapsed < 1000) assert.equal(result.spinner, null);
   return result;
 }

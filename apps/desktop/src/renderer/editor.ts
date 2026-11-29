@@ -34,7 +34,7 @@ import {
   type HumanPaintSources,
 } from "@irudd/character/human/paint";
 import type { ApplyResult, InspectView } from "@irudd/workshop/contract";
-import type { AppInfo, DesktopApi, ProjectState } from "../shared/api.js";
+import type { AppInfo, CommitNotice, DesktopApi, ProjectState } from "../shared/api.js";
 import { workshop } from "./bridge.js";
 import { createArtwork } from "./art.js";
 import { readImageChunks, type BriefDraft } from "./art-files.js";
@@ -1053,6 +1053,7 @@ export function mountEditor(
   }
 
   let refreshAfterLoad = false;
+  const commitsDuringLoad: CommitNotice[] = [];
   let loadingTimer: ReturnType<typeof setTimeout> | undefined;
 
   function loadingStep(step: string) {
@@ -1207,7 +1208,12 @@ export function mountEditor(
     }
     if (refreshAfterLoad) {
       refreshAfterLoad = false;
-      await loadDocuments(documentId ?? null).catch((error: unknown) => say(failure(error)));
+      const notices = commitsDuringLoad.splice(0);
+      await loadDocuments().catch((error: unknown) => say(failure(error)));
+      for (const notice of notices.filter((entry) => entry.documentId === documentId)) {
+        announceAgentCommit(notice);
+        showAgentEditFeedback(notice);
+      }
     }
     return outcome === true;
   }
@@ -1372,9 +1378,38 @@ export function mountEditor(
     }
   }
 
+  function announceAgentCommit(notice: CommitNotice) {
+    if (notice.actor.kind !== "agent") return;
+    const action =
+      notice.command === "proposal.create"
+        ? "drafted a change"
+        : notice.command === "proposal.refine"
+          ? "revised its draft"
+          : notice.command === "proposal.discard"
+            ? "withdrew its draft"
+            : notice.command === "document.create"
+              ? "created the character"
+              : "edited the character";
+    say(`${notice.actor.name ?? notice.actor.id} ${action}`);
+  }
+
+  function showAgentEditFeedback(notice: CommitNotice) {
+    if (
+      notice.actor.kind !== "agent" ||
+      !notice.affectedParts ||
+      documentId !== notice.documentId ||
+      view?.revision !== notice.revision
+    )
+      return;
+    viewport.rememberComparison();
+    store.set({ editComparison: false });
+    editFeedback(notice.revision, notice.affectedParts);
+  }
+
   api.onCommit((notice) => {
     if (store.read().characterLoading) {
       refreshAfterLoad = true;
+      if (notice.actor.kind === "agent") commitsDuringLoad.push(notice);
       return;
     }
     if (dragBase && notice.documentId === dragBase.documentId && viewport.cancelDrag()) {
@@ -1387,32 +1422,9 @@ export function mountEditor(
       );
     }
     if (notice.documentId === documentId) {
-      if (notice.actor.kind === "agent") {
-        const action =
-          notice.command === "proposal.create"
-            ? "drafted a change"
-            : notice.command === "proposal.refine"
-              ? "revised its draft"
-              : notice.command === "proposal.discard"
-                ? "withdrew its draft"
-                : "edited the character";
-        say(`${notice.actor.name ?? notice.actor.id} ${action}`);
-      }
-      if (!busy) {
-        const parts = notice.affectedParts;
-        void loadDocument(notice.command === "edit").then(() => {
-          if (
-            notice.actor.kind === "agent" &&
-            parts &&
-            documentId === notice.documentId &&
-            view?.revision === notice.revision
-          ) {
-            viewport.rememberComparison();
-            store.set({ editComparison: false });
-            editFeedback(notice.revision, parts);
-          }
-        });
-      }
+      announceAgentCommit(notice);
+      if (!busy)
+        void loadDocument(notice.command === "edit").then(() => showAgentEditFeedback(notice));
     }
     if (notice.command === "document.create" || notice.command === "document.open")
       void loadDocuments();

@@ -332,7 +332,7 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
           return core.store.read().selection;
         },
         part: (id) => core.store.read().document?.parts.find((part) => part.id === id),
-        api: { bundledImage: unused, openCharacter: openDonor },
+        api: { bundledImage: unused, openCharacterDonor: openDonor },
         host: { call: unused },
         showBanner: (_kind, status) =>
           core.store.set({
