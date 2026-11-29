@@ -247,6 +247,7 @@ interface CharacterChangeSample {
   elapsed: number;
   spinner: number | null;
   spinnerFirstPaint: number | null;
+  longestTaskMs?: number;
   triangles: number | null;
   title: string;
   documentId: string;
@@ -263,7 +264,8 @@ async function observeCharacterChange(
   action: () => Promise<void>,
   sampleDraft = false,
 ): Promise<CharacterChangeSample> {
-  const previous = await page.evaluate((sample) => {
+  const measurement = { sample: sampleDraft, measureTasks: values["start-only"] === true };
+  const previous = await page.evaluate(({ sample, measureTasks }) => {
     const viewport = document.querySelector<HTMLCanvasElement>("#viewport canvas");
     const title = document.querySelector<HTMLElement>("[data-current-character]");
     const shell = document.querySelector<HTMLElement>(".workshop-shell");
@@ -274,6 +276,11 @@ async function observeCharacterChange(
     let begun: number | undefined;
     let spinner: number | undefined;
     let triangles: number | null = null;
+    const tasks: PerformanceEntry[] = [];
+    const taskObserver = measureTasks
+      ? new PerformanceObserver((list) => tasks.push(...list.getEntries()))
+      : undefined;
+    taskObserver?.observe({ type: "longtask" });
     const drawElements = gl.drawElements.bind(gl);
     const drawArrays = gl.drawArrays.bind(gl);
     function sampleDraw(mode: GLenum, count: number) {
@@ -314,19 +321,37 @@ async function observeCharacterChange(
       if (begun === undefined || !id || id === before) return;
       observer.disconnect();
       restore();
-      result.resolve({
+      const start = begun;
+      const observation = {
         elapsed: Math.round(now - begun),
         spinner: spinner === undefined ? null : Math.round(now - spinner),
         spinnerFirstPaint: spinner === undefined ? null : Math.round(spinner - begun),
         triangles,
         title: title.textContent ?? "",
         documentId: id,
-      });
+      };
+      if (!taskObserver) result.resolve(observation);
+      else {
+        const collectTasks = () =>
+          setTimeout(() => {
+            tasks.push(...taskObserver.takeRecords());
+            taskObserver.disconnect();
+            const longestTaskMs = Math.max(
+              0,
+              ...tasks
+                .filter((task) => task.startTime <= now && task.startTime + task.duration >= start)
+                .map((task) => task.duration),
+            );
+            result.resolve({ ...observation, longestTaskMs: Math.round(longestTaskMs) });
+          }, 50);
+        if (document.hidden) collectTasks();
+        else requestAnimationFrame(collectTasks);
+      }
     });
     observer.observe(shell, { attributes: true, childList: true, subtree: true });
     window.qaCharacterChange = result.promise;
     return before;
-  }, sampleDraft);
+  }, measurement);
   await action();
   await page.waitForFunction(
     (before) => {

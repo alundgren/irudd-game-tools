@@ -3,6 +3,7 @@ import { CharacterLoading } from "../../src/renderer/panels/character-loading.js
 import { Launchpad, StartExamples } from "../../src/renderer/panels/core-start.js";
 import { StartFiles } from "../../src/renderer/panels/start-files.js";
 import { mountEditor } from "../../src/renderer/editor.js";
+import type { EditorViewport } from "../../src/renderer/viewport.js";
 import { WorkshopPanelContext } from "../../src/renderer/workshop-context.js";
 import { WorkshopBanner } from "../../src/renderer/ui/feedback.js";
 import type { CallOutcome, CommitNotice, DesktopApi } from "../../src/shared/api.js";
@@ -21,6 +22,7 @@ vi.mock("../../src/renderer/viewport.js", async (load) => {
       resolution = { width: 640, height: 480 };
       selection: string | null = null;
       character: CharacterDocument | undefined;
+      prepareCharacter = vi.fn<EditorViewport["prepareCharacter"]>();
       select = (part: string | null) => {
         this.selection = part;
       };
@@ -86,6 +88,89 @@ function mountStartEditor(
     core.session,
   );
 }
+
+test("a newer revision aborts a character build waiting between slices", async () => {
+  const previous = character("figure-42");
+  const creature = { ...character("six-legged-crawler"), id: previous.id };
+  const core = await coreFixture(previous);
+  const inspect = core.store.read().inspect;
+  const listeners = new Set<(notice: CommitNotice) => void>();
+  let resume = () => {};
+  const paused = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  const yieldSlice = vi.fn(() => paused);
+  let stopped: unknown;
+  let revision = 1;
+  let current = previous;
+  vi.stubGlobal("fetch", async () => ({ json: async () => [] }));
+  vi.stubGlobal("scheduler", { yield: yieldSlice });
+  const editor = mountStartEditor(core, {
+    onCommit: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    call: async (method) => {
+      if (method === "documents")
+        return { ok: true, value: [{ documentId: current.id, label: current.label, revision }] };
+      if (method === "inspect")
+        return {
+          ok: true,
+          value: { ...inspect, revision, document: current, documentDigest: null },
+        };
+      return { ok: true, value: method === "recipient.list" ? [] : { starters: [] } };
+    },
+  });
+  const revise = (next: CharacterDocument) => {
+    revision++;
+    current = next;
+    for (const listener of listeners)
+      listener({
+        documentId: next.id,
+        revision,
+        sequence: revision,
+        command: "document.generate",
+        actor: { kind: "human", id: "other-editor" },
+      });
+  };
+  try {
+    await editor.ready;
+    expect(core.store.read().document?.id).toBe(previous.id);
+    const banner = core.store.read().banner;
+    vi.spyOn(editor.viewport, "prepareCharacter").mockImplementationOnce(
+      async (_doc, _studio, _paint, yieldFrame) => {
+        try {
+          await yieldFrame();
+        } catch (error) {
+          stopped = error;
+          throw error;
+        }
+        throw new Error("The superseded build resumed.");
+      },
+    );
+    revise(creature);
+    await waitFor(() =>
+      expect(yieldSlice, core.store.read().banner?.message).toHaveBeenCalledOnce(),
+    );
+    const latest = { ...previous, label: "Newer Figure" };
+    revise(latest);
+    await waitFor(() => expect(core.store.read().document?.label).toBe(latest.label));
+    await act(async () => {
+      resume();
+    });
+    expect(stopped).toMatchObject({ name: "AbortError" });
+    expect(core.store.read().banner).toBe(banner);
+    const shown = core.store.read().document;
+    expect(shown?.label).toBe(latest.label);
+    expect(shown && editor.viewport.shows(shown)).toBe(true);
+  } finally {
+    resume();
+    editor.dispose();
+    core.session.dispose();
+    vi.unstubAllGlobals();
+    cleanup();
+  }
+});
 
 test("Start offers create choices before files and reveals one matching Create", async () => {
   const core = await coreFixture(character("figure-42"));

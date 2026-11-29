@@ -54,7 +54,6 @@ import {
   actionObserver,
   paintFrame,
   revealProgressAfter,
-  yieldTask,
   type Operation,
 } from "./action-feedback.js";
 import { exportGlb } from "./panels/export-files.js";
@@ -895,12 +894,17 @@ export function mountEditor(
     seq: number,
   ): Promise<boolean> {
     const element = viewportElement;
+    const checkCurrent = () => {
+      if (seq !== displaySequence || disposed)
+        throw new DOMException("Character build superseded.", "AbortError");
+    };
     element.inert = true;
     try {
       const prepared = character && (await prepareView(character));
+      checkCurrent();
       loadingStep("Building the character");
       await letLoadingPaint();
-      if (seq !== displaySequence) return false;
+      checkCurrent();
       const built =
         character &&
         prepared &&
@@ -911,9 +915,12 @@ export function mountEditor(
               prepared.studio,
               prepared.humanPaint,
               async () => {
-                await yieldTask();
+                await scheduler.yield();
+                checkCurrent();
                 await letLoadingPaint();
+                checkCurrent();
               },
+              checkCurrent,
             )
           : undefined;
       if (seq !== displaySequence || disposed) {
@@ -926,7 +933,7 @@ export function mountEditor(
       syncMotion(character);
       return true;
     } catch (error) {
-      if (seq !== displaySequence) return false;
+      if (seq !== displaySequence || disposed) return false;
       throw error;
     } finally {
       if (seq === displaySequence) element.inert = false;

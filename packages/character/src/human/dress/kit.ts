@@ -1,4 +1,5 @@
 import * as T from "three";
+import { drainSteps } from "../../steps.js";
 import { meet, raycaster as gridRaycaster, type Ray } from "../../game/raycast.js";
 import { boneNames } from "../catalogue.js";
 import type { HumanSurface } from "../surface.js";
@@ -566,6 +567,14 @@ export interface RelaxOptions {
 }
 
 export function relax(s: Shell, options: RelaxOptions = {}): Shell {
+  return drainSteps(relaxSteps(s, options, () => false));
+}
+
+export function* relaxSteps(
+  s: Shell,
+  options: RelaxOptions,
+  shouldPause: () => boolean,
+): Generator<void, Shell> {
   const {
     passes = 6,
     strength = 0.5,
@@ -578,6 +587,7 @@ export function relax(s: Shell, options: RelaxOptions = {}): Shell {
   const { neighbours, next, prev } = topology(s),
     n = s.count;
   for (let pass = 0; pass < passes; pass++) {
+    if (shouldPause()) yield;
     const fresh = s.pos.slice();
     for (let i = 0; i < n; i++) {
       const open = at(next, i) >= 0 && at(prev, i) >= 0,
