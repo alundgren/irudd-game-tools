@@ -172,8 +172,9 @@ function adultOf(doc: unknown): {
 let agent: WorkshopClient | undefined;
 let app: Running | undefined;
 try {
-  app = await step("launch the packaged app on a new project", launch);
-  const page = app.page;
+  const running = (app = await step("launch the packaged app on a new project", launch));
+  const { page } = running;
+  const capture = values.hidden ? running.capture.bind(running) : undefined;
   await step("start the adult from seed 491", async () => {
     await createHuman(page, 491);
     await waitRevision(page, 1);
@@ -316,17 +317,12 @@ try {
   });
 
   await step("tailor, cut, restyle and recall outfits in the wardrobe", () =>
-    verifyWardrobe(page, join(outDir, "wardrobe"), values.hidden ? app?.capture : undefined),
+    verifyWardrobe(page, join(outDir, "wardrobe"), capture),
   );
 
   await step("tune a new random human through the desktop panels and undo", async () => {
     assert.ok(agent);
-    await verifyHumanEditing(
-      page,
-      agent,
-      join(outDir, "editing"),
-      values.hidden ? app?.capture : undefined,
-    );
+    await verifyHumanEditing(page, agent, join(outDir, "editing"), capture);
   });
   agent?.close();
   agent = undefined;

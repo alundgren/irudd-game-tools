@@ -653,10 +653,13 @@ test("the person can save a whole-character brief and import an illustrated repl
     filename = this.download;
   });
   vi.spyOn(f.session, "isTrusted").mockReturnValue(true);
-  const sendReady = Promise.withResolvers<void>();
+  let finishSend: (() => void) | undefined;
+  const sendReady = new Promise<void>((resolve) => {
+    finishSend = resolve;
+  });
   const send = f.artwork.send;
   vi.spyOn(f.artwork, "send").mockImplementation(async (...args) => {
-    await sendReady.promise;
+    await sendReady;
     return send(...args);
   });
   try {
@@ -672,7 +675,7 @@ test("the person can save a whole-character brief and import an illustrated repl
     fireEvent.click(screen.getByRole("button", { name: "Prepare offline brief" }));
     expect(screen.getByLabelText("Direction").matches(":disabled")).toBe(true);
     expect(screen.getByText("Wait for the brief to send.")).toBeTruthy();
-    sendReady.resolve();
+    finishSend?.();
     const marker = await screen.findByText("A salt-marsh worker", { selector: "article p" });
     const card = marker.closest("article");
     if (!card) throw new Error("Missing saved brief card.");
@@ -714,7 +717,7 @@ test("the person can save a whole-character brief and import an illustrated repl
       });
     });
   } finally {
-    sendReady.resolve();
+    finishSend?.();
     cleanup();
     f.session.dispose();
     download.mockRestore();
