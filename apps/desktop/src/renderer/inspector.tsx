@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
@@ -13,6 +13,8 @@ import {
   type WindowStore,
 } from "./window-state.js";
 import type { WindowSession } from "./window-session.js";
+import { ActionButton, Chevron } from "./ui/controls.js";
+import { AgentSelectionLabel, PartSelectionIdentity } from "./panels/core-parts.js";
 
 const tabNames = {
   all: "All",
@@ -134,6 +136,7 @@ export function Inspector({
   hidden: boolean;
   onResize?: (width: number) => void;
 }) {
+  const subjectId = useId();
   const selection = state.document?.parts.find((entry) => entry.id === state.selection);
   const sections = visibleInspectorPanels(state, panels).sort(
     (a, b) => (a.order ?? 0) - (b.order ?? 0),
@@ -144,8 +147,8 @@ export function Inspector({
   const tab = tabs.find((entry) => entry === state.tab) ?? tabs[0];
   const scope = inspectorScope(tab);
   const part = scope === "part" ? selection : undefined;
-  const label =
-    scope === "part" ? (part?.label ?? "Parts") : (state.document?.label ?? "Character");
+  const author = state.selectionAuthor;
+  const label = scope === "part" ? part?.label : (state.document?.label ?? "Character");
   const draft = state.inspect?.proposals.find((proposal) => proposal.status === "draft");
   const area = `${state.stage}:${tab}`;
   const request = state.inspectorSection;
@@ -188,42 +191,53 @@ export function Inspector({
         }}
       >
         <div className="shell-inspector-top">
-          <header data-inspector-scope={scope}>
+          <header data-inspector-scope={scope} data-part-selection={part ? "" : undefined}>
             <small>
-              {part
-                ? state.selectionAuthor?.kind === "agent"
-                  ? `${state.selectionAuthor.name ?? state.selectionAuthor.id} selected`
-                  : "Your selection"
-                : scope === "character"
-                  ? "Whole character"
-                  : "No part selected"}
-            </small>
-            <h2>
-              {state.document && (scope === "character" || part) ? (
-                <Popover>
-                  <PopoverTrigger
-                    aria-label={part ? "Rename selected part" : "Rename character"}
-                    title="Click to rename"
-                  >
-                    {label}
-                  </PopoverTrigger>
-                  <PopoverContent className="shell-menu">
-                    <PopoverTitle>{part ? "Rename part" : "Rename character"}</PopoverTitle>
-                    <NameEdit
-                      key={`${part?.id ?? state.document.id}:${label}`}
-                      partId={part?.id}
-                      label={label}
-                      session={session}
-                      store={store}
-                      disabled={state.inspect?.access.mode !== "writable"}
-                      pending={!!draft}
-                    />
-                  </PopoverContent>
-                </Popover>
+              {part ? (
+                author?.kind === "agent" ? (
+                  <AgentSelectionLabel author={author} />
+                ) : (
+                  "Your selection"
+                )
+              ) : scope === "character" ? (
+                "Whole character"
               ) : (
-                label
+                "No part selected"
               )}
-            </h2>
+            </small>
+            {label && (
+              <h2>
+                {state.document ? (
+                  <Popover>
+                    <PopoverTrigger
+                      render={<ActionButton />}
+                      aria-label={part ? "Rename selected part" : "Rename character"}
+                      aria-describedby={subjectId}
+                      title={part ? "Rename selected part" : "Rename character"}
+                    >
+                      <span id={subjectId}>
+                        {part ? <PartSelectionIdentity part={part} /> : label}
+                      </span>
+                      <Chevron />
+                    </PopoverTrigger>
+                    <PopoverContent className="shell-menu">
+                      <PopoverTitle>{part ? "Rename part" : "Rename character"}</PopoverTitle>
+                      <NameEdit
+                        key={`${part?.id ?? state.document.id}:${label}`}
+                        partId={part?.id}
+                        label={label}
+                        session={session}
+                        store={store}
+                        disabled={state.inspect?.access.mode !== "writable"}
+                        pending={!!draft}
+                      />
+                    </PopoverContent>
+                  </Popover>
+                ) : (
+                  label
+                )}
+              </h2>
+            )}
           </header>
           <TabsList aria-label="Inspector tabs">
             {tabs.map((entry) => (

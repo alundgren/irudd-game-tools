@@ -9,11 +9,11 @@ The pinned header names the subject of the open tab:
 | Label | Name | When |
 | --- | --- | --- |
 | **Your selection** | The part's name and kind, with the corner-bracket mark and count | The Part tab with a selection |
-| **‹agent› selected** | The part's name and kind | The agent made the selection |
+| **‹agent› selected** with a diamond in the agent colour | The part's name and kind, with the corner-bracket mark and count | The Part tab when the agent made the selection |
 | **Whole character** | The character's name | A character tab, even with a part selected |
 | **No part selected** | — | The Part tab with nothing selected |
 
-The Your selection header has a start edge in the person colour, matching the viewport outline and chip. The name is a raised button with a chevron that opens a rename popover. The viewport chip and outliner keep showing the selection while a character tab is open.
+The Part tab's selection header has a start edge in the person colour, matching the viewport outline and chip. The name is a raised button with a chevron that opens a rename popover. The viewport chip and outliner keep showing the selection while a character tab is open.
 
 ## Tabs by stage
 
@@ -31,7 +31,7 @@ A tab shows only if it has at least one section for the current character. **All
 | Refine | Hair | Hairstyle, fringe, brows and facial hair |
 | Refine | Wear | Base outfit with a base-shape switch (Shift+B), Styling, Character artwork, Tailored pieces, Garments, Layers, Saved outfits, Adult wings and Accessories |
 | Refine | Refs | Pictures and their roles, Fit to reference (Quick fit or the Fitting room), Portrait, Tracing (Trace another region and Reuse turnaround) and Start editable copy from plan |
-| Test | Motion | Clip list and play state |
+| Test | Motion | Playback settings for loop and speed, with a shortcut to the Player |
 | Test | Pose | Joint, Guide, Arms, Posture and Named poses |
 | Test | Face | Gaze pad and expressions |
 | Test | Review | Review renders |
@@ -70,7 +70,7 @@ Tool options have no selection to follow, so they live here rather than over the
 
 The inspector shows the tools that apply to the current subject.
 
-- **Unavailable**: a tool that applies to this kind of subject but is blocked by the current state stays visible and disabled, with the step that enables it, such as "Select a figure head or traced face" under Sculpt › Face.
-- **Not applicable**: a tool that belongs to another stage or another character family isn't shown in this tab. It stays findable in [Everything](everything.md), which runs it in place or opens its home.
+- **Unavailable** tools apply to the character or part and need an enabling step. For a figure with its body selected, Sculpt shows Face disabled with "Select a figure head or traced face." A child part's menu shows Release seated surface disabled until the surface is seated. These reasons appear beside the controls and are available to assistive technology.
+- **Not applicable** tools belong to a different subject or stage. Sculpt leaves Face out when the character has no figure head or traced face, and a root part's menu leaves out Seat or release. The commands stay findable in [Everything](everything.md), which shows why they are unavailable or opens their home when they can run.
 
-An edit form with no changes keeps Apply disabled and says why.
+An edit form with no changes keeps Apply disabled and describes what to change first.

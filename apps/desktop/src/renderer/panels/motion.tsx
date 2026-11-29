@@ -5,8 +5,14 @@ import { bendElbow, poseClipName, recutSleeves, type ElbowDirection } from "@iru
 import { humanAdultId } from "@irudd/character/human";
 import { motionHold, motionPoses } from "@irudd/document";
 import { runCommand } from "../commands.js";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
-import { ActionButton, SwitchField, TextField, ValueSlider, ChoiceField } from "../ui/controls.js";
+import {
+  ActionButton,
+  MenuButton,
+  SwitchField,
+  TextField,
+  ValueSlider,
+  ChoiceField,
+} from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { ColorField, NumberField } from "./core-fields.js";
 import { jointNames } from "../joint-names.js";
@@ -41,6 +47,9 @@ export function MotionTransport() {
   const command = registry.read().find(({ id }) => id === "play");
   const preview = playback?.preview;
   const adult = state.document?.generation?.generator === humanAdultId;
+  const reason = preview?.clips.length
+    ? "Choose a moving clip first."
+    : "Open a character with motion clips.";
   const items = [
     { value: "Rest", label: adult ? "Standing" : "Rest" },
     ...(preview?.clips.map(({ name }) => ({ value: name, label: name })) ?? []),
@@ -59,6 +68,7 @@ export function MotionTransport() {
         tier={1}
         tone="primary"
         disabled={!playback?.moving}
+        reason={reason}
         onClick={(event) => {
           if (command) void runCommand(command, context, session, { event: event.nativeEvent });
         }}
@@ -73,6 +83,7 @@ export function MotionTransport() {
         step={0.001}
         format={(fraction) => `${(fraction * (preview?.duration ?? 0)).toFixed(2)} s`}
         disabled={!playback?.moving}
+        reason={reason}
         onValueChange={(value) => motion?.seek(value)}
       />
     </div>
@@ -83,23 +94,13 @@ export function MotionClips() {
   const context = useMotion();
   const { motion, playback, registry, session } = context;
   const player = registry.read().find(({ id }) => id === "check-file");
+  const playerReason = player?.unavailable?.(context);
   const preview = playback?.preview;
   if (!motion || !playback?.preview) return null;
   return (
     <div className="core-fields">
-      <SwitchField
-        label="Show joints"
-        aria-label="Show joints"
-        checked={playback.bones}
-        disabled={!!preview?.playing}
-        onCheckedChange={(value) => motion.showJoints(value)}
-      />
-      <Popover>
-        <PopoverTrigger className="shell-menu-trigger" aria-label="Playback settings">
-          Playback
-        </PopoverTrigger>
-        <PopoverContent className="shell-menu core-playback-options">
-          <PopoverTitle>Playback settings</PopoverTitle>
+      <MenuButton label="Playback settings" text="Playback">
+        <div className="core-playback-options">
           <SwitchField
             label="Loop"
             aria-label="Loop"
@@ -112,19 +113,21 @@ export function MotionClips() {
             value={String(preview?.speed ?? 1)}
             onChange={(speed) => motion?.setSpeed(Number(speed))}
           />
-          {player && (
-            <ActionButton
-              size="hud"
-              yoursOnly={player.exposure === "person"}
-              onClick={(event) =>
-                void runCommand(player, context, session, { event: event.nativeEvent })
-              }
-            >
-              Player
-            </ActionButton>
-          )}
-        </PopoverContent>
-      </Popover>
+        </div>
+        {player && (
+          <ActionButton
+            size="hud"
+            yoursOnly={player.exposure === "person"}
+            disabled={!!playerReason}
+            reason={playerReason}
+            onClick={(event) =>
+              void runCommand(player, context, session, { event: event.nativeEvent })
+            }
+          >
+            Player
+          </ActionButton>
+        )}
+      </MenuButton>
     </div>
   );
 }
@@ -215,21 +218,24 @@ export function PoseJoints() {
         value={playback.joint}
         placeholder="Pick a joint"
         disabled={preview.playing}
+        reason="Pause motion to choose a joint."
         onChange={(value) => motion.selectJoint(value)}
       />
       {playback.choice && !preview.playing && (
         <>
           <ChoiceField
             label="Joint adjustment"
-            items={poseTools.map((item) => ({
-              ...item,
-              disabled:
-                item.value === "reach"
-                  ? !playback.choice?.canReach
-                  : item.value === "tip"
-                    ? !playback.choice?.canTip
-                    : false,
-            }))}
+            items={poseTools.map((item) => {
+              if (item.value === "reach" && !playback.choice?.canReach)
+                return {
+                  ...item,
+                  disabled: true,
+                  reason: "Select a joint that can guide a wrist.",
+                };
+              if (item.value === "tip" && !playback.choice?.canTip)
+                return { ...item, disabled: true, reason: "Select a joint in a limb chain." };
+              return item;
+            })}
             value={playback.tool}
             onChange={(value) => {
               motion.tool(value);
@@ -245,6 +251,7 @@ export function PoseJoints() {
             }
             value={playback.scope}
             disabled={(playback.choice?.scopes.length ?? 0) < 2}
+            reason="Select a joint with matching joints to pose together."
             onChange={(value) => motion.scope(value)}
           />
           <SwitchField
@@ -252,6 +259,7 @@ export function PoseJoints() {
             aria-label="Keep the other feet planted"
             checked={playback.plant ?? false}
             disabled={!playback.choice?.canPlant}
+            reason="Select a leg joint that can keep the other feet planted."
             onCheckedChange={(value) => motion.plant(value)}
           />
           {playback.tool === "reach" && (
@@ -298,7 +306,11 @@ export function PoseJoints() {
           <ActionButton onClick={() => motion.adjust(axis, -amount)}>Decrease joint</ActionButton>
           <ActionButton onClick={() => motion.adjust(axis, amount)}>Increase joint</ActionButton>
           <ActionButton onClick={() => motion.adjust(axis, 0)}>Relax joint</ActionButton>
-          <ActionButton onClick={() => motion.undo()} disabled={!joint.undoable}>
+          <ActionButton
+            onClick={() => motion.undo()}
+            disabled={!joint.undoable}
+            reason="Make a pose edit first."
+          >
             Undo pose edit
           </ActionButton>
           {joint.note && <output>{joint.note}</output>}
@@ -428,6 +440,7 @@ export function PoseArms() {
       />
       <ActionButton
         disabled={!arm.upper.part.sweep || !arm.lower.part.sweep}
+        reason="Select an arm with swept upper and lower pieces."
         onClick={(event) =>
           void ops(event.nativeEvent, "Recut arm sleeves", () =>
             recutSleeves(doc, arm, color || part.color),

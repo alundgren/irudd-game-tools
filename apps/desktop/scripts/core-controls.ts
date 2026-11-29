@@ -25,10 +25,13 @@ export async function pinInspectorWidth(page: Page) {
 }
 
 export async function choose(page: Page, name: string, label: string | RegExp) {
-  if (name === "Export preset") {
+  if (name === "Export preset" || name === "Shuffle scope and strength") {
+    await page.getByRole("button", { name, exact: true }).click();
     await page
-      .locator('[aria-label="Export preset"]')
-      .getByText(label, { exact: typeof label === "string" })
+      .getByRole(name === "Export preset" ? "menuitem" : "menuitemradio", {
+        name: label,
+        exact: typeof label === "string",
+      })
       .click();
     return;
   }

@@ -399,6 +399,46 @@ test("a split button shares its action reason and can explain disabled variants 
   expect(screen.getByText("Select a part.").hidden).toBe(false);
 });
 
+test("a split button announces checked choices in each group and marks draft values", () => {
+  const scopeChanged = vi.fn();
+  const strengthChanged = vi.fn();
+  render(
+    <SplitButton
+      defaultOpen
+      action={{ children: "Shuffle body", "aria-description": "Head · Subtle strength · Draft" }}
+      label="Shuffle scope and strength"
+      groups={[
+        {
+          label: "Scope",
+          value: "head",
+          draft: true,
+          items: [
+            { value: "body", label: "Whole creature" },
+            { value: "head", label: "Head" },
+          ],
+          onChange: scopeChanged,
+        },
+        {
+          label: "Strength",
+          value: "subtle",
+          items: [
+            { value: "subtle", label: "Subtle" },
+            { value: "radical", label: "Radical" },
+          ],
+          onChange: strengthChanged,
+        },
+      ]}
+    />,
+  );
+  const head = screen.getByRole("menuitemradio", { name: "Head", checked: true });
+  expect(head.dataset["state"]).toBe("draft");
+  expect(screen.getByText("Draft").hidden).toBe(false);
+  expect(screen.getByRole("menuitemradio", { name: "Subtle", checked: true })).toBeTruthy();
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "Radical", checked: false }));
+  expect(strengthChanged).toHaveBeenCalledWith("radical", expect.any(Object));
+  expect(scopeChanged).not.toHaveBeenCalled();
+});
+
 test("the draft bar reports a failed accept and keeps its alert visible during a retry", async () => {
   const message = "This draft no longer matches the current character.";
   const accept = vi.fn().mockRejectedValueOnce(new Error(message)).mockResolvedValueOnce(false);

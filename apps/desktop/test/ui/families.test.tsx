@@ -1220,9 +1220,23 @@ test("the inspector names the active scope and edits the selected wing group", a
     core.store.set({ stage: "draft", tab: "part", selection: wing.id });
     core.render(<RegisteredInspector includeScale />);
     expect(screen.getByText("Your selection")).toBeDefined();
-    expect(screen.getByRole("button", { name: "Rename selected part" }).textContent).toBe(
+    const nameButton = screen.getByRole("button", {
+      name: "Rename selected part",
+      description: "Outer wing Part 1 selected",
+    });
+    expect(nameButton.querySelector("[data-workshop-selection-identity] strong")?.textContent).toBe(
       "Outer wing",
     );
+    expect(nameButton.querySelector("[data-workshop-selection-count]")?.textContent).toBe(
+      "1 selected",
+    );
+    expect(nameButton.querySelector("[data-workshop-chevron]")).toBeTruthy();
+    fireEvent.click(nameButton);
+    expect(screen.getByRole("textbox", { name: "Selected part name" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Apply name", description: "Enter a different name." }),
+    ).toBeTruthy();
+    fireEvent.keyDown(nameButton, { key: "Escape" });
     expect(screen.getAllByRole("slider")[0]).toBe(
       screen.getByRole("slider", { name: "Wing length" }),
     );

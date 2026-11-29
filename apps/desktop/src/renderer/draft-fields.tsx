@@ -293,6 +293,17 @@ export function NameEdit({
   store: WindowStore;
 }) {
   const [value, setValue] = useState(label);
+  const name = value.trim();
+  const accessReason = disabled ? "Open a writable character to rename it." : undefined;
+  const reason =
+    accessReason ??
+    (pending
+      ? "Resolve the pending draft first."
+      : !name
+        ? "Enter a name."
+        : name === label
+          ? "Enter a different name."
+          : undefined);
   const field = useActField(session, value);
   const rename = (
     next: string,
@@ -325,6 +336,7 @@ export function NameEdit({
         value={field.value}
         maxLength={120}
         disabled={disabled}
+        reason={accessReason}
         onValueChange={(next, details) => {
           if (details.source === "agent") {
             if (field.preview(next, details))
@@ -338,8 +350,8 @@ export function NameEdit({
       />
       <ActionButton
         tier={3}
-        disabled={disabled || pending || !value.trim() || value.trim() === label}
-        title={value.trim() === label ? "No changes to apply" : undefined}
+        disabled={!!reason}
+        reason={reason}
         onClick={(event) => {
           if (!pending && session.isTrusted(event.nativeEvent))
             void rename(value, (change) => session.runEdit(change, { event: event.nativeEvent }));

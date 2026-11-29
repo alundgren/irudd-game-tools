@@ -24,4 +24,4 @@ While a sculpt tool is active, the inspector pins its [Tool section](inspector.m
 
 The outliner is a drawer beside the tool rail that lists the character's parts as a tree. In Refine it opens when nothing is selected. Elsewhere, O opens it. It grows with its rows and scrolls when it reaches the bottom of the viewport, and it can stay open over the viewport.
 
-Each row has a lock column for **Keep shape in AI edits**. A diamond in the agent colour marks the part the agent is looking at. Shift+F10 or a context click opens the same part menu as the [selection chip](viewport.md#selection).
+The selected row has the corner-bracket mark and a start edge in the person colour. Each row has a lock column for **Keep shape in AI edits**. A diamond in the agent colour marks the part the agent is looking at. Shift+F10 or a context click opens the same part menu as the [selection chip](viewport.md#selection).

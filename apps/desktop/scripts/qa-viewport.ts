@@ -116,19 +116,28 @@ try {
     await page.getByRole("button", { name: "Camera angles", exact: true }).click();
     await page.getByRole("button", { name: label + " camera", exact: true }).click();
   };
-  const outline = async (sceneOnly = false) => {
+  const readScenePng = async () =>
+    inlineCapture(await agent.call("session_read", { capture: "scene" }));
+  const outline = async (sceneOnly = false, baseline?: Buffer) => {
     const image = inlineCapture(
       await agent.call("session_read", { capture: sceneOnly ? "scene" : true }),
     );
     return page.evaluate(
-      async ({ data, sceneOnly }) => {
-        const image = new Image();
-        image.src = "data:image/png;base64," + data;
-        await image.decode();
-        const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
-        if (!context) throw new Error("Cannot sample the viewport capture.");
-        context.drawImage(image, 0, 0);
-        const { data: pixels } = context.getImageData(0, 0, image.width, image.height);
+      async ({ data, sceneOnly, before }) => {
+        async function decode(png: string) {
+          const image = new Image();
+          image.src = "data:image/png;base64," + png;
+          await image.decode();
+          const context = new OffscreenCanvas(image.width, image.height).getContext("2d");
+          if (!context) throw new Error("Cannot sample the viewport capture.");
+          context.drawImage(image, 0, 0);
+          return context.getImageData(0, 0, image.width, image.height);
+        }
+        const image = await decode(data);
+        const pixels = image.data;
+        const base = before ? await decode(before) : undefined;
+        if (base && (base.width !== image.width || base.height !== image.height))
+          throw new Error("Viewport capture dimensions changed.");
         const viewport = document.querySelector("#viewport")?.getBoundingClientRect();
         if (!viewport) throw new Error("The viewport bounds are missing.");
         const overlayBounds = sceneOnly
@@ -152,6 +161,14 @@ try {
         const personColor = tokenPixel("--person");
         const agentColor = tokenPixel("--agent");
         const draftColor = tokenPixel("--draft");
+        const inkColor = tokenPixel("--ink");
+        const luma = (color: Uint8ClampedArray) =>
+          color.reduce((sum, channel, index) => {
+            const value = channel / 255;
+            const linear = value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+            return sum + linear * ([0.2126, 0.7152, 0.0722][index] ?? 0);
+          }, 0);
+        const strokeContrast = (luma(personColor) + 0.05) / (luma(inkColor) + 0.05);
         const closeTo = (offset: number, color: Uint8ClampedArray, tolerance: number) =>
           color.every(
             (channel, index) => Math.abs(channel - (pixels[offset + index] ?? 0)) <= tolerance,
@@ -159,6 +176,8 @@ try {
         let personPixels = 0;
         let draftPixels = 0;
         let agentPixels = 0;
+        let shadowPixels = 0;
+        let mixedPixels = 0;
         const personBounds = [image.width, image.height, 0, 0];
         const agentBounds = [image.width, image.height, 0, 0];
         const expand = (bounds: number[], offset: number) => {
@@ -170,6 +189,13 @@ try {
           bounds[3] = Math.max(bounds[3] ?? y, y);
         };
         for (let i = 0; i < pixels.length; i += 4) {
+          if (
+            base &&
+            [0, 1, 2, 3].some((j) => Math.abs((pixels[i + j] ?? 0) - (base.data[i + j] ?? 0)) > 2)
+          ) {
+            if (closeTo(i, inkColor, 3)) shadowPixels++;
+            else if (!closeTo(i, personColor, 3)) mixedPixels++;
+          }
           const personEdge = closeTo(i, personColor, 16);
           const agentEdge = closeTo(i, agentColor, 16);
           const hatch = closeTo(i, draftColor, 20);
@@ -194,9 +220,18 @@ try {
             expand(agentBounds, i);
           }
         }
-        return { personPixels, draftPixels, agentPixels, personBounds, agentBounds };
+        return {
+          personPixels,
+          draftPixels,
+          agentPixels,
+          personBounds,
+          agentBounds,
+          shadowPixels,
+          mixedPixels,
+          strokeContrast,
+        };
       },
-      { data: image.toString("base64"), sceneOnly },
+      { data: image.toString("base64"), sceneOnly, before: baseline?.toString("base64") },
     );
   };
   const selected = async () => {
@@ -213,10 +248,58 @@ try {
         tab: state.tab,
         partName: await page
           .getByRole("button", { name: "Rename selected part", exact: true })
+          .locator("[data-workshop-selection-identity] strong")
           .innerText(),
       },
-      chip: await chip.locator("[data-part-name]").innerText(),
+      chip: await chip.locator("[data-workshop-selection-identity] strong").innerText(),
     };
+  };
+  const checkSelectionIdentity = async (name: string) => {
+    const identities = page.locator(
+      ":is([data-part-chip], [data-part-selection]) [data-workshop-selection-identity]",
+    );
+    assert.equal(await identities.count(), 2);
+    for (const identity of await identities.all()) {
+      await identity.waitFor();
+      assert.equal(await identity.locator("strong").innerText(), name);
+      assert.equal(await identity.getByText("Part", { exact: true }).innerText(), "Part");
+      assert.equal(
+        await identity.locator("[data-workshop-selection-count]").innerText(),
+        "1 selected",
+      );
+      assert.ok(
+        await identity.evaluate((element) => {
+          const theme = getComputedStyle(element);
+          const sampler = new OffscreenCanvas(1, 1).getContext("2d");
+          const mark = element.querySelector("[data-workshop-selection-mark]");
+          if (!sampler || !mark) return false;
+          sampler.fillStyle = theme.getPropertyValue("--person").trim();
+          sampler.fillRect(0, 0, 1, 1);
+          const rgb = sampler.getImageData(0, 0, 1, 1).data.slice(0, 3).join(", ");
+          return theme.color === `rgb(${rgb})` && getComputedStyle(mark).stroke === theme.color;
+        }),
+        "The name, count and bracket use the resolved person colour.",
+      );
+    }
+    const nameButton = page.getByRole("button", { name: "Rename selected part", exact: true });
+    assert.ok(
+      await nameButton.evaluate((button) => {
+        const chevron = button.querySelector("[data-workshop-chevron]")?.getBoundingClientRect();
+        return getComputedStyle(button).boxShadow !== "none" && (chevron?.width ?? 0) >= 4;
+      }),
+      "The name button is raised and shows a chevron.",
+    );
+    const quickActions = page.locator("[data-part-chip] .core-selection-actions button[data-tier]");
+    assert.equal(await quickActions.count(), 2);
+    for (const quick of await quickActions.all()) {
+      assert.ok(
+        await quick.evaluate((button) => {
+          const face = getComputedStyle(button);
+          return face.borderTopWidth === "1px" && face.boxShadow !== "none";
+        }),
+        "The chip's quick action has a raised toolbar face.",
+      );
+    }
   };
   const snap = async (name: string) => writeFileSync(join(shots, name), await app.capture(size));
 
@@ -295,8 +378,13 @@ try {
     .locator("[data-part-chip][data-author=agent]")
     .getByText("Viewport QA selected")
     .waitFor();
-  const { agentPixels, agentBounds } = await outline(true);
+  await page
+    .getByRole("complementary", { name: "Inspector" })
+    .getByText("Viewport QA selected")
+    .waitFor();
+  await checkSelectionIdentity(agentView.chip);
   await snap("agent-selection-chip.png");
+  const agentSelection = await outline(true);
   assert.ok(!(await read()).state.activity.some(({ actor }) => actor.id === "viewport-qa"));
   const credited = (await personState()).activity.filter(
     ({ actor, label }) => actor.id === "viewport-qa" && label !== "Looked at your view",
@@ -319,25 +407,36 @@ try {
   assert.equal(beforePerson.selection, null);
   assert.deepEqual(beforePerson.camera, initial.state.camera);
   await camera("Side");
+  const withoutSelection = await readScenePng();
   await selectPart(page, tailId);
   const personView = await selected();
   assert.deepEqual(personView, agentView);
   assert.equal(agentView.selection, tailId);
   await page.locator("[data-part-chip][data-author=person]").waitFor();
-  const { personPixels, personBounds } = await outline(true);
-  assert.ok(personPixels > 5 && agentPixels > 5, JSON.stringify({ personPixels, agentPixels }));
+  await page.locator("#viewport").focus();
+  await page.mouse.move(0, 0);
+  const selectionOutline = await outline(true, withoutSelection);
+  const { personPixels, personBounds, shadowPixels, mixedPixels, strokeContrast } =
+    selectionOutline;
+  assert.ok(personPixels > 5 && agentSelection.personPixels > 5, JSON.stringify(selectionOutline));
+  assert.ok(shadowPixels > 5 && strokeContrast >= 9, JSON.stringify(selectionOutline));
+  assert.equal(mixedPixels, 0, JSON.stringify(selectionOutline));
   assert.ok(
-    personBounds.every((value, index) => Math.abs(value - (agentBounds[index] ?? 0)) <= 6),
-    JSON.stringify({ personBounds, agentBounds }),
+    personBounds.every(
+      (value, index) => Math.abs(value - (agentSelection.personBounds[index] ?? 0)) <= 6,
+    ),
+    JSON.stringify({ personBounds, agentSelection }),
   );
   console.log(
     "same-handlers",
     JSON.stringify({
       stable: agentView,
       personPixels,
-      agentPixels,
+      shadowPixels,
+      mixedPixels,
+      strokeContrast,
+      agentSelection,
       personBounds,
-      agentBounds,
       credited: credited.map(({ label }) => label),
     }),
   );
@@ -445,6 +544,7 @@ try {
   await quiet();
   await completed([["highlight", tailId]]);
   assert.deepEqual((await read()).state.highlight?.partId, tailId);
+  assert.ok((await outline(true)).agentPixels > 5, "Agent highlight uses the agent colour.");
   const asleep = await app.pauseAfterActStep(1);
   let minimizing: ReturnType<typeof act> | undefined;
   try {
@@ -477,6 +577,10 @@ try {
     await app.minimize(false);
   }
 
+  const bodyId = await namedPart(page, /^body$/i);
+  await selectPart(page, bodyId);
+  await checkSelectionIdentity("body");
+  await snap("body-selection.png");
   await page.getByRole("tab", { name: "Start", exact: true }).first().click();
   await choose(page, "Creature family", "glider");
   await choose(page, "Colour range", "Natural");
