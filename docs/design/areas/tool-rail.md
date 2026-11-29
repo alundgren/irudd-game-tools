@@ -4,9 +4,9 @@ The tool rail is a 56 px column at the start of the window. Each group is a rais
 
 | Group | Tools | Stages |
 | --- | --- | --- |
-| Transform tools | Select (Q), Move (G), Rotate (R), Scale (S) | Every editing stage |
-| Sculpt tools | Pull (P), Draw (D), Place branch (A), Mark (M), Cage (K) | Refine |
-| Workshop panels | Outliner (O) and Inspector (I) | Every editing stage |
+| Transform tools | Select (Q), Move (G), Rotate (R), Scale (S). The trigger shows the current transform tool's key. | Draft, Refine, Test and Export |
+| Sculpt tools | Pull (P), Draw (D), Place branch (A), Mark (M), Cage (K). The trigger shows the current sculpt tool's key. | Refine |
+| Workshop panels | Outliner (O) and Inspector (I). | Draft, Refine, Test and Export |
 
 Sculpt skin (Shift+P) is a variant of Pull for connected adult regions, run from the keyboard or Everything. Single-letter keys work only while the viewport has focus, so typing in a field never changes the tool.
 

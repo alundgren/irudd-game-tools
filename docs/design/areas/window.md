@@ -7,7 +7,7 @@ The viewport is the centre of the window, and everything else is arranged by how
 | Region | Size | Contents | Area |
 | --- | --- | --- | --- |
 | Header row | 56 px tall | Brand menu, character title, stage rail, Everything, Undo and Redo | [Header](header.md) |
-| Context bar | 30 px tall | Mode, subject and display options for the current stage | [Header](header.md) |
+| Context bar | 30 px tall | Subject and display options for the current stage | [Header](header.md) |
 | Tool rail | 56 px wide, left | Transform tools, sculpt tools and the panels menu | [Tool rail](tool-rail.md) |
 | Viewport | The rest | The character, view controls, selection chip and the action deck, transport bar or draft bar | [Viewport](viewport.md) |
 | Inspector | 320–480 px, right | Selection header, tabs and sections | [Inspector](inspector.md) |
@@ -59,8 +59,8 @@ A control's tier follows the decision it represents. Removing a saved outfit or 
 | Always visible | With its trigger | On request |
 | --- | --- | --- |
 | Header row and context bar | Selection chip, with any selection | Everything (Ctrl+K) |
-| Tool rail, outside Start | Body-plan handles, in Draft on hover or with H | Outliner, outside Refine (O) |
-| View controls | Joints and the joint menu, in Test with J | Chat drawer (/) |
+| Tool rail, outside Start | Body-plan handles, in Draft on hover or in Draft and Refine with Handles (H) | Outliner, outside Refine (O) |
+| View controls | Joints and the joint menu, in Test with Joints (J) | Chat drawer (/) |
 | Action deck or transport bar | Draft bar and draft ghost, while a draft is pending | Workbench dialogs |
 | Inspector header and tabs | Tool section, while a sculpt tool is active | Revision history, from the brand menu or a timeline mark |
 | Console | Pins and the agent pointer, while the agent points | Proposal export review, from the draft bar |

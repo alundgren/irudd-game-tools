@@ -72,9 +72,15 @@ vp run @irudd/desktop#qa:window-shell -- $packagedExecutable $screenshotDirector
 vp run @irudd/desktop#qa:viewport -- $packagedExecutable $screenshotDirectory
 ```
 
-The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, counts hit-tested controls in every stage, and samples the same viewport canvas at Start → Draft and draft arrival. Counts distinguish the fixed shell from the inspector and launchpad interiors. It also verifies CSP, bundled fonts, guarded stages and the draft path. A separate window launched at device scale 2 checks that the composed viewport PNG preserves its aspect ratio and caps the long edge at 1568 pixels.
+The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, compares fixed header slots during loading and in every stage, and counts hit-tested controls. It verifies that stage switches keep the header, tool rail and canvas mounted, and samples viewport pixels at each switch into a character stage and at draft arrival. The ready update bar must persist for 30 seconds and across stage changes. The gate also verifies CSP, bundled fonts and the draft path. A separate window at device scale 2 checks that the composed viewport PNG preserves its aspect ratio and caps the long edge at 1568 pixels.
 
-On Windows with an RTX 5070 Ti, the cold shell run took 98.5 seconds including build and packaging. The gate command took 65.4 seconds. A warm run reused the package with a fresh profile and project and took 58.2 seconds.
+The header, context bar and tool rail have the same visible control counts at both widths. These counts include disabled buttons and count each shading option once.
+
+| Stage | Start | Draft | Refine | Test | Export |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Controls | 7 | 15 | 16 | 15 | 14 |
+
+On Windows with an RTX 5070 Ti and concurrent local QA, a cold hidden shell run took 270.5 seconds including build and packaging. The gate command took 250.9 seconds. A warm run used a prepared package with a fresh profile and project and took 310.5 seconds.
 
 Run `qa:viewport` after viewport, session-action or capture changes. The visible packaged gate compares real MCP acts with mouse input to catch handler drift. It also interrupts an in-flight camera move with trusted input to catch takeover regressions and checks selection and capture while minimized.
 

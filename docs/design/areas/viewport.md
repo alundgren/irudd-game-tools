@@ -7,10 +7,10 @@ The viewport shows the live character and keeps its overlays to the edges, so th
 The top of the viewport holds a caption and the view controls:
 
 - **Caption**: the character name and the stage, such as **Slatewing › Draft**, in mono.
-- **Shading**: Colour, Clay or Silhouette. V cycles them, and holding Shift+V shows the silhouette.
 - **Camera**: Front, Side, Back, Three-quarter and Portrait on keys 1–5, plus help for orbit, pan and zoom. Portrait is a head-and-shoulders view.
 - **Focus** (F) frames the selection, or the whole character with nothing selected. While a draft is pending, Focus moves into the Camera menu to leave room for the draft bar.
-- **Joints** (J), in Test only.
+
+Shading, Handles and Joints are in the [context bar](header.md#context-bar).
 
 The default camera refits the character when the viewport width changes.
 
