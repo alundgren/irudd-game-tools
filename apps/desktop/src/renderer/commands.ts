@@ -30,6 +30,7 @@ export type WindowCommand = {
   category: CommandCategory;
   description: string;
   navigation?: string;
+  closeDrawerBeforeRun?: boolean;
   drawerLabel?: string;
   synonyms?: readonly string[];
   home: string;

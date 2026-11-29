@@ -224,7 +224,6 @@ The gates ran on Windows x64 with an RTX 5070 Ti, ANGLE and fresh projects and p
 
 | Packaged gate | Warm package | Cold budget |
 | --- | ---: | ---: |
-| Design system | 5.47 s | 22.53 s |
 | Window shell | 99.52 s | 116.57 s |
 | Viewport | 46.43 s | 63.48 s |
 | Base, including Variation | 32.90 s | 49.95 s |
@@ -242,8 +241,57 @@ Put control styles in `ui/workshop.css` and keep the values defined in the [desi
 
 The packaged build checks that markup carries no inline `style` attributes and that CSSOM custom properties are allowed for runtime coordinates. Set coordinates for pins, the agent pointer and the selection chip with `element.style.setProperty("--x", value)`. Use `data-workshop-motion="camera-crossfade"` on the camera overlay for the reduced-motion crossfade.
 
+## Component storybook
+
+In a desktop development session, choose **View → Component storybook** to open the gallery in a separate window. For a browser-only session, run `vp run @irudd/desktop#storybook` and open the local URL it prints. Use the Component picker or link to an entry with a hash such as `#entry=button`. Add `&capture` to hide the picker and pause animation. The storybook renders the workshop's shared components and theme. Use the app's screen gates for layouts.
+
+Run `vp run @irudd/desktop#storybook:shots` to capture one PNG per entry in `apps/desktop/dist/storybook/shots/`. Use `--scale 2` for 2240 × 1440 PNGs from the same 1120 × 720 layout. Use `--record` to write baselines to `apps/desktop/dist/storybook/baseline/`. Both directories stay local. The capture waits for fonts, image decoding and compositor frames, then uses the browser's own hover, press and focus states.
+
+Style the shared components with their slots and workshop hooks. Each story sample has a `data-story-state` marker.
+
+| Component | Slots | Workshop hooks |
+| --- | --- | --- |
+| Button | `button` | `data-workshop-label`, `data-workshop-action-icon`, `data-workshop-action-copy`, `data-workshop-spinner`, `data-workshop-done`, `data-workshop-action-error` |
+| Split button | `button`, `menu-trigger`, `menu-content`, `menu-item` | `data-workshop-split-button`, `data-workshop-menu-trigger`, `data-workshop-chevron` |
+| Dropdown | `select-label`, `select-trigger`, `select-value`, `select-content`, `select-item`, `select-item-indicator` | `data-workshop-choice-trigger`, `data-workshop-chevron` |
+| Menu button | `popover-trigger` or `toolbar-button`, `popover-content` | `data-workshop-menu-trigger`, `data-workshop-chevron`, optional `data-workshop-menu-item` |
+| Toggle | `toggle` | `data-workshop-toggle`, `data-workshop-toggle-glyph` |
+| Switch | `switch`, `switch-thumb` | `data-workshop-switch-label` |
+| Checkbox | `checkbox`, `checkbox-indicator` | `data-workshop-checkbox-label` |
+| Segmented control | `segmented-control`, `segmented-control-indicator`, `segmented-control-item` | `data-workshop-reason` when unavailable |
+| Panel tabs | `tabs`, `tabs-list`, `tabs-tab`, `tabs-panel` | `data-workshop-panel-tabs` |
+| Slider | `slider`, `slider-control`, `slider-track`, `slider-indicator`, `slider-thumb`, `slider-value` | `data-workshop-slider-label` |
+| Text field | `field`, `field-label`, `input`, `field-description`, `field-error` | `data-workshop-reason` when unavailable |
+| Chip | `toggle` | `data-workshop-chip` |
+| Static tag | | `data-workshop-static-tag` |
+| Disclosure | `collapsible`, `collapsible-trigger`, `collapsible-panel` | `data-workshop-disclosure`, `data-workshop-chevron` |
+| Chevron | | `data-workshop-chevron` |
+| Message bar | | `data-workshop-message-bar`, `data-workshop-message-icon`, `data-workshop-message-copy`, `data-workshop-message-action` |
+| Toast | `toast-region`, `toast`, `toast-title`, `toast-description`, `toast-action`, `toast-close` | `data-workshop-toasts`, `data-workshop-toast-stamp`, `data-workshop-toast-copy` |
+| Reason slot | | `data-workshop-reason`, referenced by `aria-describedby` |
+| Presence chip | | `data-workshop-presence`, `data-workshop-avatar`, `data-workshop-presence-state`, `data-workshop-pulse` |
+| Draft bar | | `data-workshop-draft-bar`, `data-workshop-draft-copy`, `data-workshop-draft-actions`, `data-workshop-draft-accept-error`, `data-workshop-diamond`, `data-workshop-conflict` |
+| Pin | `button` | `data-workshop-pin`, `data-workshop-pin-with-reason` |
+| Selection identity | | `data-workshop-selection-identity`, `data-workshop-selection-count` |
+| Selection mark | | `data-workshop-selection-mark` |
+| Operation strip | `progress`, `progress-label`, `progress-track`, `progress-indicator` | |
+| Workshop banner | | `data-workshop-banner` and the message bar hooks |
+| Workshop status | | `data-workshop-revision` on the hidden revision label |
+
+Pass `open` and `onOpenChange` to `MenuButton` when a shortcut or parent control also opens it. Use `ActionButton` or mark a command trigger with `data-workshop-menu-item` to close the menu when that command runs. Embedded settings such as `ChoiceField` keep the menu open while the person edits them. The menu closes when focus leaves it.
+
 ## Design-system checks
 
-Run `vp test run --project desktop-ui` during control edits. The design conformance test reads the Foundations tables and checks the theme tokens against their documented values. It checks contrast on neutral and painted surfaces and scans renderer stylesheets for literal colors and blurred shadows. UI tests also exercise accessible names, agent actions and cancellation.
+Run `vp test run --project desktop-ui` during control edits. The storybook test renders each entry in jsdom and checks the required state markers and accessible names, including labels in agent snapshots. The design conformance test reads the Foundations tables and checks the theme tokens against their documented values. It checks contrast on neutral and painted surfaces and scans renderer stylesheets for literal colors and blurred shadows.
 
-Before merging changes to shared styles, fonts or the renderer CSP, run `vp run @irudd/desktop#build` and `vp run @irudd/desktop#qa:design-system`. The Electron gate uses the production CSP to verify local fonts, computed theme styles, keyboard focus, reduced motion and a rendered frame. `vp run check:bundles` checks the built CSP.
+Run `vp run @irudd/desktop#qa:design-system` before merging changes to shared controls, theme styles, fonts or the renderer CSP. It builds the storybook under the production CSP and checks eight local fonts, injected styles and external requests, keyboard behavior, reduced motion, and a rendered frame. It forces hover, pressed and focus-visible through Chromium DevTools and checks the computed faces and resolved focus token. It also checks visible disabled reasons, paired color signals, and the 400 ms minimum for visible progress on a 50 ms task.
+
+Run `vp run @irudd/desktop#storybook:shots` before reviewing a shared component appearance change. It catches missing or clipped samples, incorrect capture bounds and failed frame captures. Run `vp run check:bundles` after building for the renderer CSP and `vp run check:bundles --packaged $packageDirectory` after packaging to inspect the packaged renderer HTML and check that the package excludes Storybook files. Pass the Windows application directory or the `.app` directory on macOS.
+
+Both commands build the storybook and start Electron with a fresh profile on every run. The timings are wall-clock times for the first measured run and its immediate repeat, run sequentially on a shared Windows workstation with hardware compositing and rasterization on an RTX 5070 Ti.
+
+| Command | Cold | Warm |
+| --- | ---: | ---: |
+| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE=1` | 4.98 s | 4.96 s |
+| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE` unset | 12.53 s | 13.85 s |
+| `vp run @irudd/desktop#storybook:shots` at scale 1 | 5.98 s | 5.93 s |

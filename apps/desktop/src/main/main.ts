@@ -223,6 +223,37 @@ function canLeaveProject(closing = false): Promise<boolean> {
   return leaving;
 }
 
+let storybookWindow: BrowserWindow | undefined;
+
+function openStorybook(page: URL) {
+  if (storybookWindow) {
+    storybookWindow.show();
+    storybookWindow.focus();
+    return;
+  }
+  const url = new URL("storybook/index.html", page);
+  const win = new BrowserWindow({
+    width: 1120,
+    height: 760,
+    title: "Component storybook",
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+    },
+  });
+  storybookWindow = win;
+  win.on("closed", () => {
+    storybookWindow = undefined;
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (event) => {
+    if (event.url.split("#")[0] !== url.href) event.preventDefault();
+  });
+  void win.loadURL(url.href);
+}
+
 function installMenu() {
   const file = (
     label: string,
@@ -274,6 +305,15 @@ function installMenu() {
           { type: "separator" },
           { role: "togglefullscreen" },
           ...(!app.isPackaged ? [{ role: "toggleDevTools" as const }] : []),
+          ...(devPage
+            ? [
+                {
+                  label: "Component storybook",
+                  id: "component-storybook",
+                  click: () => openStorybook(devPage),
+                },
+              ]
+            : []),
         ],
       },
       { role: "windowMenu" },
