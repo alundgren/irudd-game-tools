@@ -8,7 +8,7 @@ import { WorkshopBanner } from "../../src/renderer/ui/feedback.js";
 import type { CallOutcome, CommitNotice, DesktopApi } from "../../src/shared/api.js";
 import type { CharacterDocument } from "@irudd/document";
 import { useSyncExternalStore } from "react";
-import { act, cleanup, screen } from "@testing-library/react";
+import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vite-plus/test";
 import { character, adultBody, coreFixture } from "./core-fixture.js";
 
@@ -58,6 +58,34 @@ vi.mock("../../src/renderer/viewport-paint.js", () => ({
     }
   },
 }));
+
+function mountStartEditor(
+  core: Awaited<ReturnType<typeof coreFixture>>,
+  overrides: Partial<DesktopApi>,
+) {
+  const stop = () => () => {};
+  return mountEditor(
+    {
+      ...core.api,
+      app: async () => ({
+        build: "test",
+        versions: { electron: "", chrome: "", node: "" },
+        hidden: true,
+      }),
+      projectState: async () => ({ project: core.store.read().project, recent: [] }),
+      humanPack: async () => {
+        throw new Error("No adult pack in this fixture.");
+      },
+      onSteer: stop,
+      onArt: stop,
+      onTorsoStudy: stop,
+      ...overrides,
+    },
+    document.createElement("div"),
+    core.store,
+    core.session,
+  );
+}
 
 test("Start offers create choices before files and reveals one matching Create", async () => {
   const core = await coreFixture(character("figure-42"));
@@ -159,7 +187,6 @@ test.each([100, 1100, 3100])(
       finishStart = resolve;
     });
     const inspect = core.store.read().inspect;
-    const stop = () => () => {};
     const pickCharacterFile = vi.fn(async () => null);
     const importCharacterFile = vi.fn<DesktopApi["importCharacterFile"]>();
     const commitListeners = new Set<(notice: CommitNotice) => void>();
@@ -179,36 +206,17 @@ test.each([100, 1100, 3100])(
       if (method === "start") return started;
       return { ok: true, value: method === "recipient.list" ? [] : { starters: [] } };
     });
-    const element = document.createElement("div");
-    const editor = mountEditor(
-      {
-        ...core.api,
-        app: async () => ({
-          build: "test",
-          versions: { electron: "", chrome: "", node: "" },
-          hidden: true,
-        }),
-        projectState: async () => ({ project: core.store.read().project, recent: [] }),
-        humanPack: async () => {
-          throw new Error("No adult pack in this fixture.");
-        },
-        onCommit: (listener) => {
-          commitListeners.add(listener);
-          return () => {
-            commitListeners.delete(listener);
-          };
-        },
-        onSteer: stop,
-        onArt: stop,
-        onTorsoStudy: stop,
-        pickCharacterFile,
-        importCharacterFile,
-        call,
+    const editor = mountStartEditor(core, {
+      onCommit: (listener) => {
+        commitListeners.add(listener);
+        return () => {
+          commitListeners.delete(listener);
+        };
       },
-      element,
-      core.store,
-      core.session,
-    );
+      pickCharacterFile,
+      importCharacterFile,
+      call,
+    });
     function View() {
       const state = useSyncExternalStore(core.store.subscribe, core.store.read);
       return (
@@ -451,6 +459,124 @@ test("the Start shelf opens examples and studies only from person input", async 
       ["marsh-study"],
     ]);
   } finally {
+    core.session.dispose();
+    cleanup();
+  }
+});
+
+test("a create notice arriving during a starter load still selects the starter", async () => {
+  const previous = { ...character("figure-42"), label: "Current Form" };
+  delete previous.generation;
+  const core = await coreFixture(previous);
+  const inspect = core.store.read().inspect;
+  const existing = { documentId: previous.id, label: previous.label, revision: 1 };
+  const added = { documentId: "doc-agent-form", label: "Agent Form", revision: 1 };
+  let finishListing: (outcome: CallOutcome) => void = () => {};
+  const listing = new Promise<CallOutcome>((resolve) => {
+    finishListing = resolve;
+  });
+  const listeners = new Set<(notice: CommitNotice) => void>();
+  const starter = {
+    id: "jointed-conductor",
+    label: "Jointed Conductor",
+    kind: "form",
+    generator: null,
+    description: "An articulated example form.",
+    reference: false,
+    seeded: false,
+    features: [],
+    presets: [],
+  };
+  let starterId: string | undefined;
+  let starterListRequested = false;
+  vi.stubGlobal("fetch", async () => ({ json: async () => [] }));
+  const editor = mountStartEditor(core, {
+    onCommit: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    call: async (method, params) => {
+      if (method === "start") {
+        const id: unknown = Reflect.get(Object(params), "documentId");
+        if (typeof id !== "string") throw new Error("The start request has no document id.");
+        starterId = id;
+        return { ok: true, value: { result: { kind: "applied" } } };
+      }
+      if (method === "documents") {
+        if (!starterId) return { ok: true, value: [existing] };
+        if (!starterListRequested) {
+          starterListRequested = true;
+          return listing;
+        }
+        return {
+          ok: true,
+          value: [
+            existing,
+            added,
+            { documentId: starterId, label: "Jointed Conductor", revision: 1 },
+          ],
+        };
+      }
+      if (method === "inspect") {
+        const id: unknown = Reflect.get(Object(params), "documentId");
+        return {
+          ok: true,
+          value:
+            starterId && id === starterId
+              ? {
+                  ...inspect,
+                  documentId: id,
+                  documentDigest: null,
+                  document: { ...previous, id, label: "Jointed Conductor" },
+                }
+              : inspect,
+        };
+      }
+      return { ok: true, value: method === "recipient.list" ? [] : { starters: [starter] } };
+    },
+  });
+  try {
+    await editor.ready;
+    expect(core.store.read().documentId).toBe(previous.id);
+    core.store.switchStage("start");
+    core.render(
+      <WorkshopPanelContext.Provider value={{ ...core, editor, state: core.store.read() }}>
+        <StartExamples />
+      </WorkshopPanelContext.Provider>,
+    );
+    act(() => screen.getByRole("button", { name: "Starters and studies" }).click());
+    act(() => {
+      screen
+        .getByRole("button", { name: "Open example form" })
+        .dispatchEvent(core.personEvent("click"));
+    });
+    await waitFor(() => expect(starterListRequested).toBe(true));
+    if (!starterId) throw new Error("The starter was not created.");
+    for (const notify of listeners)
+      notify({
+        documentId: added.documentId,
+        revision: 1,
+        sequence: 1,
+        command: "document.create",
+        actor: { kind: "agent", id: "agent" },
+      });
+    finishListing({
+      ok: true,
+      value: [existing, { documentId: starterId, label: "Jointed Conductor", revision: 1 }],
+    });
+    await waitFor(() => {
+      expect(core.store.read()).toMatchObject({
+        stage: "draft",
+        documentId: starterId,
+        document: { id: starterId, label: "Jointed Conductor" },
+        characterLoading: null,
+        status: "Started jointed-conductor",
+      });
+      expect(core.store.read().characters).toContainEqual(added);
+    });
+  } finally {
+    vi.unstubAllGlobals();
+    editor.dispose();
     core.session.dispose();
     cleanup();
   }

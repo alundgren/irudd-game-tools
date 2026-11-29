@@ -108,6 +108,7 @@ export function mountEditor(
   let renderedGhost: { key: string; promise: Promise<void> } | undefined;
   let headRequest = 0;
   let listRequest = 0;
+  let pendingSelection: string | null | undefined;
   let registry = createRegistry({ features: familyFeatures, generators: [frameCreature] });
 
   let app: AppInfo | undefined;
@@ -1026,22 +1027,28 @@ export function mountEditor(
 
   async function loadDocuments(select?: string | null, replacement = false): Promise<void> {
     if (store.read().characterLoading && !replacement) return;
+    if (select !== undefined) pendingSelection = select;
     const seq = ++listRequest;
-    if (!project) {
-      store.set({ characters: [] });
-      documentId = undefined;
-      await loadDocument();
-      return;
+    try {
+      if (!project) {
+        store.set({ characters: [] });
+        documentId = undefined;
+        await loadDocument();
+        return;
+      }
+      const list = await host.call("documents", {});
+      if (seq !== listRequest) return;
+      store.set({ characters: list });
+      if (pendingSelection === null) return;
+      const keep = pendingSelection ?? documentId;
+      const found = list.some((entry) => entry.documentId === keep);
+      if (replacement && !found)
+        throw new Error("The character could not be found in the project.");
+      documentId = found ? keep : list[0]?.documentId;
+      await loadDocument(false, replacement);
+    } finally {
+      if (seq === listRequest) pendingSelection = undefined;
     }
-    const list = await host.call("documents", {});
-    if (seq !== listRequest) return;
-    store.set({ characters: list });
-    if (select === null) return;
-    const keep = select ?? documentId;
-    const found = list.some((entry) => entry.documentId === keep);
-    if (replacement && !found) throw new Error("The character could not be found in the project.");
-    documentId = found ? keep : list[0]?.documentId;
-    await loadDocument(false, replacement);
   }
 
   let refreshAfterLoad = false;
@@ -1090,6 +1097,7 @@ export function mountEditor(
     const signal = new AbortController().signal;
     headRequest++;
     listRequest++;
+    pendingSelection = undefined;
     displaySequence++;
     ghostSequence++;
     renderedGhost = undefined;
@@ -1233,6 +1241,7 @@ export function mountEditor(
     store.set({ recentProjects: state.recent });
     headRequest++;
     listRequest++;
+    pendingSelection = undefined;
     displaySequence++;
     proposals.reset();
     viewportPaint.reset();
@@ -1467,6 +1476,7 @@ export function mountEditor(
       disposed = true;
       headRequest++;
       listRequest++;
+      pendingSelection = undefined;
       displaySequence++;
       window.removeEventListener("focus", onFocus);
       listeners.forEach((stop) => stop());
