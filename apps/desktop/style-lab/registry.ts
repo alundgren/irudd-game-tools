@@ -20,11 +20,7 @@ export type Layer = keyof typeof layers;
 export type Combination = Record<Layer, string>;
 
 export const current: Combination = { palette: "current", style: "flat-current", type: "workshop" };
-export const painted: Combination = {
-  palette: "example-muted",
-  style: "example-painted",
-  type: "workshop",
-};
+export const painted: Combination = { ...current, style: "dusk-foundry" };
 
 export function layerValue(layer: Layer, value: string | null, fallback: Combination) {
   return value && layers[layer].includes(value) ? value : fallback[layer];

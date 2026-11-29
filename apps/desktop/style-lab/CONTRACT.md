@@ -8,22 +8,29 @@ Run these commands from the repository root.
 vp run @irudd/desktop#style-lab
 vp run @irudd/desktop#style-lab:contrast
 vp run @irudd/desktop#style-lab:shots --palette current --style flat-current
-vp run @irudd/desktop#style-lab:shots --palette example-muted --style example-painted
+vp run @irudd/desktop#style-lab:shots --palette current --style dusk-foundry
+vp run @irudd/desktop#style-lab:shots --palette current --style rust-steel
 ```
 
-Open the Vite URL printed by the first command and choose a screen from A through H. The switcher applies palette, component style and type immediately. Compare places two independently configurable combinations on the same screen. It stacks them in narrow windows. The URL hash stores the selected screen and both combinations. The first four palettes and styles in the dropdown use `1`–`4` and `Shift+1`–`4` respectively. The shortcuts apply to the first preview and yield to text entry and open menus. `Ctrl+K` opens Everything.
+Open the Vite URL printed by the first command and choose a screen from A through H. The switcher applies palette, component style and type immediately. Compare places two independently configurable combinations on the same screen. It stacks them in narrow windows. The URL hash stores the selected screen and both combinations. Use `1`–`9` to choose a palette, `Shift+1`–`9` to choose a component style, and `S` to hide or show the switcher. Layer shortcuts follow the dropdown order and apply to the first preview. These shortcuts yield to text entry and open menus. `Ctrl+K` opens Everything.
 
 The capture command accepts `--type` as well. It builds the same Vite entry, checks palettes, then captures with the desktop QA Electron pipeline. The captures use a hidden window with fixed 1120 × 720 content bounds and device scale 1. They wait for sources, fonts and the compositor and disable animation in the fixture. The command prints the GPU status and writes `A.png` through `H.png` under `apps/desktop/dist/style-lab/<palette>/<style>/<type>/`.
 
 ## Add a proposal
 
-Add your own `palettes/<id>.css` and `styles/<id>.css`. Use a unique lowercase, hyphen-separated ID. Each file is discovered by its filename. The selector inside must use that same ID. Vite picks up edits and newly added files. Add `type/<id>.css` only when proposing a different type stack. Keep your changes in these new layer files, so other proposals can land independently. Leave the registry, screen markup, layout, renderer and the other layer files to the harness maintainer. The examples are [current](palettes/current.css), [flat-current](styles/flat-current.css), [example-muted](palettes/example-muted.css) and [example-painted](styles/example-painted.css).
+Add your own `palettes/<id>.css` and `styles/<id>.css`. Use a unique lowercase, hyphen-separated ID. Each file is discovered by its filename. The selector inside must use that same ID. Vite picks up edits and newly added files. Add `type/<id>.css` only when proposing a different type stack. Keep your changes in these new layer files, so other proposals can land independently. Leave the registry, screen markup, layout, renderer and the other layer files to the harness maintainer. The reference is [current](palettes/current.css) with [flat-current](styles/flat-current.css). Compare opens with current and [Dusk Foundry](styles/dusk-foundry.css) on the right. [Rust & Steel](styles/rust-steel.css) is also available.
 
 A palette defines color roles inside a single `[data-palette="<id>"]` rule. Write each role once as a three- or six-digit opaque sRGB hex color so the contrast task can verify the file without launching a browser.
 
 A component style scopes every selector to `[data-style="<id>"]`. Write normal, unlayered CSS so it takes precedence over the renderer and lab fallback layers. Colors and tinted effects come from palette variables, including gradient stops and shadows. You can mix palette roles or mix a role with `transparent`. Use properties and pseudo-elements to draw beads, ink, depth and surface texture. Keep the visual sign for each control clear. Raised surfaces indicate actions, inputs read as wells, menus have chevrons, and selected tabs meet their panel. Keep semantic and identity cues in the text or shape as well as the color. Leave space for outlines and hard shadows in narrow comparisons.
 
 A type file defines `--f-display`, `--f-ui`, `--f-cond` and `--f-mono` inside `[data-type="<id>"]`. Use the fonts already bundled in the [renderer](../src/renderer/fonts/fonts.css). The stacks are independent of color and component treatment.
+
+## Visual strength
+
+A view gives its one primary action the strongest outline, largest shadow offset, highest fill contrast and most generous size. The primary action can use a full accent fill. The current stage comes next, with a strong outline and a distinct neutral face. A narrow accent marker reinforces its selection. Other main navigation items and secondary buttons use clear neutral outlines, smaller offsets and quieter fills. In the header, the stage rail leads the Everything, Undo and Redo group.
+
+Context toolbar controls come next. Keep the mode selector, view and display dropdowns, and toggles such as Guides compact, with thin outlines, minimal lift and low-contrast neutral fills. Raised surfaces still indicate actions, the segmented control marks its checked segment, dropdowns keep their chevron, and toggles visibly distinguish on from off. Tertiary actions use legible text and an underline without a raised face. Static text and tags use plain, container-free type. Reserve accent for the primary action, small selection cues and visible keyboard focus. Keep semantic and identity colors in their assigned roles. Use neutral surface steps and depth to maintain the order across palettes.
 
 ## Palette roles
 

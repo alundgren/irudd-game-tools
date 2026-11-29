@@ -10,15 +10,15 @@ import { appDir, appEnvironment, ensureElectron } from "./electron.js";
 import { checkPalettes } from "./style-lab-contrast.js";
 
 async function verifySwitcher(page: Page) {
-  await page.goto(
-    new URL("#screen=A&palette=example-muted&style=example-painted", page.url()).href,
-  );
+  await page.goto(new URL("#screen=A&palette=current&style=rust-steel", page.url()).href);
   await page.reload();
   const primary = page.locator("[data-lab-scene]").first();
-  await expect(primary).toHaveAttribute("data-palette", "example-muted");
+  await expect(primary).toHaveAttribute("data-palette", "current");
+  await expect(primary).toHaveAttribute("data-style", "rust-steel");
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   const right = page.getByRole("region", { name: "Right preview" });
-  await expect(right).toHaveAttribute("data-style", "example-painted");
+  await expect(right).toHaveAttribute("data-palette", "current");
+  await expect(right).toHaveAttribute("data-style", "dusk-foundry");
   await page.getByRole("combobox", { name: "Right Type", exact: true }).click();
   await page.getByRole("option", { name: "condensed", exact: true }).click();
   await expect(right).toHaveAttribute("data-type", "condensed");
@@ -50,6 +50,25 @@ async function verifySwitcher(page: Page) {
   const unavailable = primary.locator("[data-lab=command-card][data-unavailable]");
   await expect(unavailable).toBeDisabled();
   await expect(unavailable).toHaveAccessibleDescription("Create or load a motion clip first.");
+}
+
+async function verifyHeader(page: Page) {
+  const draft = page.getByRole("tab", { name: "Draft" });
+  await expect(draft).toHaveAttribute("aria-selected", "true");
+  await draft.press("ArrowRight");
+  await expect(page.getByRole("tab", { name: "Refine" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("tab", { name: "Refine" })).toHaveAttribute("aria-selected", "true");
+  const move = page.getByRole("radio", { name: "Move" });
+  await move.click();
+  await expect(move).toBeChecked();
+  const shading = page.getByRole("combobox", { name: "Viewport shading" });
+  await shading.click();
+  await page.getByRole("option", { name: "Clay" }).click();
+  await expect(shading).toHaveText("Clay");
+  const guides = page.getByRole("button", { name: "Show guides" });
+  await guides.click();
+  await expect(guides).toHaveAttribute("aria-pressed", "true");
 }
 
 const { values } = parseArgs({
@@ -150,6 +169,7 @@ app.whenReady().then(async () => {
       `Screen ${screen} overflows the capture height: ${height}px`,
     );
     writeFileSync(join(output, `${screen}.png`), await running.capture(bounds));
+    if (screen === "B") await verifyHeader(page);
   }
   await verifySwitcher(page);
   assert.deepEqual(failures, []);
