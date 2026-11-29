@@ -1044,7 +1044,7 @@ try {
       assert.equal(await revision(page), baseRevision + 1, "a duplicate commits nothing");
       await page.locator("#viewport").focus();
       await page.keyboard.press("Control+z");
-      await page.locator("#status").getByText("Nothing of yours to undo.").waitFor();
+      await page.locator("#status").getByText("No edits to undo.", { exact: true }).waitFor();
       assert.equal(await revision(page), baseRevision + 1);
       await undoRevision(page, baseRevision + 1);
       await waitRevision(page, baseRevision + 2);
