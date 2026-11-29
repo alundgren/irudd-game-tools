@@ -4,7 +4,7 @@
   "data-type": "workshop",
 } as const;
 
-export const variantIds = ["bold-stages", "painted-top"] as const;
+export const variantIds = ["painted-1", "painted-2", "painted-3"] as const;
 
 export function parseVariants(value: string) {
   const requested = value.split(",").map((id) => id.trim());

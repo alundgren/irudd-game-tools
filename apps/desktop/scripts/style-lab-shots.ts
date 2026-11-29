@@ -28,15 +28,15 @@ async function verifyLab(page: Page) {
   await expect(scene).not.toHaveAttribute("data-variant");
   await expect(page.locator("[data-lab-switcher]")).toHaveCount(0);
 
-  await page.goto(new URL("#screen=A&variant=painted-top,unknown,bold-stages", page.url()).href);
-  await expect(scene).toHaveAttribute("data-variant", "bold-stages painted-top");
+  await page.goto(new URL("#screen=A&variant=painted-3,unknown,painted-1", page.url()).href);
+  await expect(scene).toHaveAttribute("data-variant", "painted-1 painted-3");
   await screenPicker.click();
   await page.getByRole("option", { name: "B · Header" }).click();
   await expect(scene).toHaveAttribute("data-screen", "B");
-  await expect(scene).toHaveAttribute("data-variant", "bold-stages painted-top");
+  await expect(scene).toHaveAttribute("data-variant", "painted-1 painted-3");
   await page.reload();
   await expect(scene).toHaveAttribute("data-screen", "B");
-  await expect(scene).toHaveAttribute("data-variant", "bold-stages painted-top");
+  await expect(scene).toHaveAttribute("data-variant", "painted-1 painted-3");
 
   await page.keyboard.press("Control+k");
   await expect(scene).toHaveAttribute("data-screen", "G");
@@ -45,21 +45,19 @@ async function verifyLab(page: Page) {
   await expect(unavailable).toHaveAccessibleDescription("Create or load a motion clip first.");
 }
 
-async function verifyStageAttachment(page: Page) {
-  const active = page.locator('[data-lab="stage-rail"] [data-slot="tabs-tab"][data-selected]');
-  const inactive = page.getByRole("tab", { name: "Start" });
-  const context = page.locator('[data-lab="context-bar"]');
-  await expect(active).toHaveCSS("font-family", /^Bungee/);
-  const [selected, other, panel] = await Promise.all([
-    active.boundingBox(),
-    inactive.boundingBox(),
-    context.boundingBox(),
-  ]);
-  assert.ok(selected && other && panel);
-  assert.ok(selected.height > other.height, "The current stage should lead the stage rail");
+async function verifyViewport(page: Page, width: number, height: number, scale: number) {
+  const viewport = await page.evaluate(() => ({
+    width: innerWidth,
+    height: innerHeight,
+    scale: devicePixelRatio,
+    scrollWidth: document.documentElement.scrollWidth,
+  }));
+  assert.equal(viewport.width, width, "Logical viewport width");
+  assert.equal(viewport.height, height, "Logical viewport height");
+  assert.equal(viewport.scale, scale, "Device scale factor");
   assert.ok(
-    Math.abs(selected.y + selected.height - (panel.y + 2)) < 1,
-    "The current stage should meet the context panel across its top border",
+    viewport.scrollWidth <= width,
+    `Page overflows horizontally: ${viewport.scrollWidth}px`,
   );
 }
 
@@ -82,7 +80,11 @@ async function verifyHeader(page: Page) {
   await expect(guides).toHaveAttribute("aria-pressed", "true");
 }
 
-const { values } = parseArgs({ options: { variant: { type: "string" } } });
+const { values } = parseArgs({
+  options: { variant: { type: "string" }, scale: { type: "string", default: "1" } },
+});
+const scale = Number(values.scale);
+assert.ok(Number.isSafeInteger(scale) && scale >= 1, "--scale must be a positive integer");
 const requested = values.variant ?? "";
 const variants = parseVariants(requested);
 if (values.variant !== undefined) {
@@ -122,7 +124,8 @@ app.on("window-all-closed", () => app.quit());
 app.whenReady().then(async () => {
   const window = new BrowserWindow({
     width: ${bounds.width}, height: ${bounds.height}, useContentSize: true, show: false,
-    webPreferences: { backgroundThrottling: false, zoomFactor: 1 },
+    enableLargerThanScreen: true,
+    webPreferences: { backgroundThrottling: false, zoomFactor: 1, offscreen: ${scale > 1} },
   });
   await window.loadFile(fileURLToPath(new URL("./dist/renderer/index.html", import.meta.url)), {
     hash: ${JSON.stringify(hash.toString())},
@@ -150,6 +153,17 @@ app.whenReady().then(async () => {
     console.log("Hardware compositing is unavailable. Capturing with Electron's fallback.");
   await cdp.detach();
 
+  const captureSession = scale > 1 ? await page.context().newCDPSession(page) : undefined;
+  async function setCaptureViewport(width: number) {
+    await captureSession?.send("Emulation.setDeviceMetricsOverride", {
+      width,
+      height: bounds.height,
+      deviceScaleFactor: scale,
+      mobile: false,
+    });
+  }
+  await setCaptureViewport(bounds.width);
+
   mkdirSync(output, { recursive: true });
   page.setDefaultTimeout(8_000);
   for (const screen of "ABCDEFGH") {
@@ -176,18 +190,33 @@ app.whenReady().then(async () => {
       height <= bounds.height,
       `Screen ${screen} overflows the capture height: ${height}px`,
     );
-    writeFileSync(join(output, `${screen}.png`), await running.capture(bounds));
-    if (screen === "B") {
-      if (variants.includes("bold-stages")) await verifyStageAttachment(page);
-      await verifyHeader(page);
-    }
+    await verifyViewport(page, bounds.width, bounds.height, scale);
+    const png: Buffer = captureSession
+      ? Buffer.from(
+          (
+            await captureSession.send("Page.captureScreenshot", {
+              format: "png",
+              clip: { ...bounds, scale: 1 },
+              captureBeyondViewport: true,
+            })
+          ).data,
+          "base64",
+        )
+      : await running.capture(bounds);
+    assert.equal(png.readUInt32BE(16), bounds.width * scale, `Screen ${screen} PNG width`);
+    assert.equal(png.readUInt32BE(20), bounds.height * scale, `Screen ${screen} PNG height`);
+    writeFileSync(join(output, `${screen}.png`), png);
+    if (screen === "B") await verifyHeader(page);
   }
   await verifyLab(page);
-  if (variants.includes("bold-stages")) {
-    await running.sizeWindow(420, bounds.height);
-    await page.goto(new URL("#screen=B&variant=" + variants.join(","), page.url()).href);
-    await verifyStageAttachment(page);
-  }
+  await setCaptureViewport(420);
+  await running.sizeWindow(420, bounds.height);
+  hash.set("screen", "B");
+  hash.delete("capture");
+  await page.goto(new URL(`#${hash}`, page.url()).href);
+  await expect(page.locator('[data-lab-scene][data-screen="B"]')).toBeVisible();
+  await verifyViewport(page, 420, bounds.height, scale);
+  await verifyHeader(page);
   assert.deepEqual(failures, []);
   console.log(`Wrote A.png through H.png to ${output}`);
 } finally {

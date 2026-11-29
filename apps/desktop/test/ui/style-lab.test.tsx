@@ -41,9 +41,12 @@ test("Face stays visible with an explanation when body is selected", () => {
 
 test("variant lists ignore unknown values and use a stable overlay order", () => {
   expect(parseVariants("")).toEqual([]);
-  expect(parseVariants("painted-top")).toEqual(["painted-top"]);
-  expect(parseVariants("painted-top, invalid,bold-stages,painted-top")).toEqual([
-    "bold-stages",
-    "painted-top",
+  for (const level of ["painted-1", "painted-2", "painted-3"]) {
+    expect(parseVariants(level)).toEqual([level]);
+  }
+  expect(parseVariants("painted-3, invalid,painted-2,painted-1,painted-3")).toEqual([
+    "painted-1",
+    "painted-2",
+    "painted-3",
   ]);
 });

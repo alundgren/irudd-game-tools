@@ -122,6 +122,16 @@ export function checkPalette() {
   check("text-3", "s2", 4.5, { role: "paint-light", amount: 0.13 });
   check("you", "s2", 4.5, { role: "paint-light", amount: 0.13 });
   check("text-2", "s3", 4.5, { role: "paint-light", amount: 0.13 });
+  check("on-accent", "accent-fill", 4.5, { role: "paint-light", amount: 0.604 });
+  check("on-accent", "accent-fill", 4.5, { role: "paint-shade", amount: 0.18 });
+  check("text", "s3", 4.5, { role: "paint-light", amount: 0.32 });
+  check("text", "s3", 4.5, { role: "paint-shade", amount: 0.53 });
+  check("text-2", "s3", 4.5, { role: "paint-light", amount: 0.2 });
+  check("text-2", "s2", 4.5, { role: "paint-shade", amount: 0.62 });
+  check("you", "s2", 4.5, { role: "paint-light", amount: 0.2 });
+  check("text", "s3", 4.5, { role: "paint-light", amount: 0.1 });
+  check("text", "s2", 4.5, { role: "paint-shade", amount: 0.42 });
+  check("text", "s1", 4.5, { role: "paint-shade", amount: 0.34 });
   if (failures.length) throw new Error(failures.join("\n"));
   console.log(`WCAG AA role pairs passed for ${id}.`);
 }
