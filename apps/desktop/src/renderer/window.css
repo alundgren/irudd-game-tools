@@ -456,6 +456,23 @@
   min-height: 0;
 }
 
+.workshop-shell:has(> .shell-update-message) {
+  grid-template-rows: 56px 30px auto minmax(0, 1fr) 60px;
+}
+
+.shell-update-message {
+  padding: 4px 12px;
+}
+
+.shell-update-message [data-tone="update"] [data-workshop-message-icon] {
+  font-size: 0;
+}
+
+.shell-update-message [data-tone="update"] [data-workshop-message-icon]::before {
+  content: "↓";
+  font-size: 16px;
+}
+
 .shell-tool-rail {
   z-index: 3;
   grid-area: 1 / 1;
@@ -471,8 +488,8 @@
 .shell-tool-rail .shell-menu-trigger {
   height: 44px;
   min-inline-size: 0;
-  gap: 3px;
-  padding-inline: 4px;
+  gap: 2px;
+  padding-inline: 2px;
   font: 600 15px/1 var(--font-mono);
 }
 
@@ -488,7 +505,7 @@
   text-transform: uppercase;
 }
 
-.shell-tool-rail span {
+.shell-tool-rail .shell-tool-mark > span {
   font: 500 14px/1 var(--font-mono);
 }
 
@@ -767,6 +784,10 @@
   gap: 4px;
 }
 
+.shell-tool-mark {
+  gap: 2px;
+}
+
 .core-shape-modes > button,
 .core-colour-trigger {
   min-height: 28px;
@@ -834,7 +855,8 @@
 }
 
 .shell-tool-mark kbd {
-  font: 500 10px var(--font-mono);
+  font: 500 11px var(--font-mono);
+  padding-inline: 2px;
 }
 
 .core-playback-options {

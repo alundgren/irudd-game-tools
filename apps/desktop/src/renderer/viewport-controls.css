@@ -21,11 +21,6 @@
   white-space: nowrap;
 }
 
-.hudbar .viewport-hud-button[aria-pressed="true"] {
-  border-color: var(--accent);
-  color: var(--accent-text);
-}
-
 .viewport-hud-icon {
   flex: 0 0 auto;
   width: 15px;
