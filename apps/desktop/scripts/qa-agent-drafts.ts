@@ -37,6 +37,7 @@ import {
 } from "@irudd/document";
 import { ActResult, SessionState, type RevisionStamp } from "@irudd/workshop/wire";
 import { callEditor, launchEditor } from "./editor-session.js";
+import { hardwareRenderer } from "./display-check.js";
 import { appEnvironment } from "./electron.js";
 import { inlineCapture, openMcp } from "./session-mcp.js";
 import { countControls } from "./window-controls.js";
@@ -160,6 +161,7 @@ run: try {
   };
   if (phase === "wing-highlight") {
     await createCreature(page, 4242, "glider");
+    console.log("Highlight GPU", await hardwareRenderer(page));
     await page.locator('[data-stage="draft"]').waitFor();
     await camera(page, "Three-quarter");
     await section(page, "Wings");

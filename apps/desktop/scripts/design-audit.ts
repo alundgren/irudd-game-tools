@@ -69,6 +69,21 @@ export async function auditDesign(page: Page, context: string, hitTested?: reado
         const background = style.backgroundImage.match(/(?:rgba?|color)\([^()]+\)/g) ?? [];
         const colored = [style.backgroundColor, ...background].filter((color) => !neutral(color));
         if (colored.length) failures.push(`${description(surface)} surface: ${colored.join(", ")}`);
+        if (surface.matches("[data-workshop-choice-card]")) {
+          const face = surface.getBoundingClientRect();
+          const title = surface.querySelector("strong")?.getBoundingClientRect();
+          const copy = surface.querySelector("small")?.getBoundingClientRect();
+          if (
+            !title ||
+            !copy ||
+            title.top < face.top ||
+            title.bottom > copy.top ||
+            copy.bottom > face.bottom
+          )
+            failures.push(
+              `${description(surface)} title and description need separate lines inside the card`,
+            );
+        }
       }
 
       const text = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
