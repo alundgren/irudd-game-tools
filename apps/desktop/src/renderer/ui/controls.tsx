@@ -69,6 +69,7 @@ export type ActionButtonProps = ComponentProps<typeof Button> &
   ReasonProps & {
     yoursOnly?: boolean;
     busyLabel?: string;
+    onActionError?: ((message: string) => void) | undefined;
   } & (
     | { tier: 1; tone?: "primary" | "danger"; size?: "compact" }
     | { tier?: 2; tone?: "danger"; size?: "hud" }
@@ -86,6 +87,7 @@ export function ActionButton({
   busyLabel: workingLabel,
   children,
   onClick,
+  onActionError,
   "aria-description": description,
   ...props
 }: ActionButtonProps) {
@@ -196,7 +198,9 @@ export function ActionButton({
                 reset.current = setTimeout(() => setResult(undefined), 900);
               },
               (failure: unknown) => {
-                setResult({ error: failure instanceof Error ? failure.message : String(failure) });
+                const message = failure instanceof Error ? failure.message : String(failure);
+                if (onActionError) onActionError(message);
+                else setResult({ error: message });
               },
             )
           );
