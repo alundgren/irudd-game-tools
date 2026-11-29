@@ -232,7 +232,7 @@ To reproduce the README frame, run `qa:agent-drafts <exe> <temporary-output> win
 It captures the Glider body plan at seed 4242, revision 1, in Colour at
 Three-quarter and 1440 × 900. Quill’s amber wings show the pending length edit
 beside the person’s request in chat. On the RTX 5070 Ti with ANGLE and Direct3D 11,
-the capture took 16.46 seconds.
+the capture took 16.61 seconds.
 
 Before integration, run `vp check`, `vp run check`, `vp run check:comments`,
 `vp run test` and `vp run -r test` at the root. Also run
