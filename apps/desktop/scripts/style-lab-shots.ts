@@ -1,55 +1,66 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { expect, type Page } from "@playwright/test";
 import { build } from "vite-plus";
+import { lockedLook, parseVariants, variantIds } from "../style-lab/registry.js";
 import { launchEditor, type Running } from "./editor-session.js";
 import { appDir, appEnvironment, ensureElectron } from "./electron.js";
-import { checkPalettes } from "./style-lab-contrast.js";
+import { checkPalette } from "./style-lab-contrast.js";
 
-async function verifySwitcher(page: Page) {
-  await page.goto(new URL("#screen=A&palette=current&style=rust-steel", page.url()).href);
-  await page.reload();
-  const primary = page.locator("[data-lab-scene]").first();
-  await expect(primary).toHaveAttribute("data-palette", "current");
-  await expect(primary).toHaveAttribute("data-style", "rust-steel");
-  await page.getByRole("button", { name: "Compare", exact: true }).click();
-  const right = page.getByRole("region", { name: "Right preview" });
-  await expect(right).toHaveAttribute("data-palette", "current");
-  await expect(right).toHaveAttribute("data-style", "dusk-foundry");
-  await page.getByRole("combobox", { name: "Right Type", exact: true }).click();
-  await page.getByRole("option", { name: "condensed", exact: true }).click();
-  await expect(right).toHaveAttribute("data-type", "condensed");
-  await page.getByRole("button", { name: "Compare", exact: true }).focus();
+async function verifyLab(page: Page) {
+  const scene = page.locator("[data-lab-scene]");
+  const screenPicker = page.getByRole("combobox", { name: "Screen", exact: true });
+  await page.goto(
+    new URL("#screen=A&palette=anvil&style=rust-steel&type=condensed&compare=1", page.url()).href,
+  );
+  await expect(scene).toHaveCount(1);
+  await expect(scene).toHaveAttribute("data-screen", "A");
+  for (const [attribute, id] of Object.entries(lockedLook))
+    await expect(scene).toHaveAttribute(attribute, id);
+  await expect(scene).not.toHaveAttribute("data-variant");
+  await expect(page.locator("[data-lab-switcher]")).toHaveCount(0);
   await page.keyboard.press("Digit1");
   await page.keyboard.press("Shift+Digit1");
-  await expect(primary).toHaveAttribute("data-palette", "current");
-  await expect(primary).toHaveAttribute("data-style", "flat-current");
+  await page.keyboard.press("KeyS");
+  await expect(scene).not.toHaveAttribute("data-variant");
+  await expect(page.locator("[data-lab-switcher]")).toHaveCount(0);
+
+  await page.goto(new URL("#screen=A&variant=painted-top,unknown,bold-stages", page.url()).href);
+  await expect(scene).toHaveAttribute("data-variant", "bold-stages painted-top");
+  await screenPicker.click();
+  await page.getByRole("option", { name: "B · Header" }).click();
+  await expect(scene).toHaveAttribute("data-screen", "B");
+  await expect(scene).toHaveAttribute("data-variant", "bold-stages painted-top");
   await page.reload();
-  await expect(primary).toHaveAttribute("data-palette", "current");
-  await expect(right).toHaveAttribute("data-type", "condensed");
-  const before = await primary.evaluate((element) => [
-    element.dataset["palette"],
-    element.dataset["style"],
-    element.dataset["type"],
-  ]);
-  await page.getByRole("button", { name: "Randomize", exact: true }).click();
-  await expect
-    .poll(() =>
-      primary.evaluate((element) => [
-        element.dataset["palette"],
-        element.dataset["style"],
-        element.dataset["type"],
-      ]),
-    )
-    .not.toEqual(before);
+  await expect(scene).toHaveAttribute("data-screen", "B");
+  await expect(scene).toHaveAttribute("data-variant", "bold-stages painted-top");
+
   await page.keyboard.press("Control+k");
-  await expect(primary).toHaveAttribute("data-screen", "G");
-  const unavailable = primary.locator("[data-lab=command-card][data-unavailable]");
+  await expect(scene).toHaveAttribute("data-screen", "G");
+  const unavailable = scene.locator("[data-lab=command-card][data-unavailable]");
   await expect(unavailable).toBeDisabled();
   await expect(unavailable).toHaveAccessibleDescription("Create or load a motion clip first.");
+}
+
+async function verifyStageAttachment(page: Page) {
+  const active = page.locator('[data-lab="stage-rail"] [data-slot="tabs-tab"][data-selected]');
+  const inactive = page.getByRole("tab", { name: "Start" });
+  const context = page.locator('[data-lab="context-bar"]');
+  await expect(active).toHaveCSS("font-family", /^Bungee/);
+  const [selected, other, panel] = await Promise.all([
+    active.boundingBox(),
+    inactive.boundingBox(),
+    context.boundingBox(),
+  ]);
+  assert.ok(selected && other && panel);
+  assert.ok(selected.height > other.height, "The current stage should lead the stage rail");
+  assert.ok(
+    Math.abs(selected.y + selected.height - (panel.y + 2)) < 1,
+    "The current stage should meet the context panel across its top border",
+  );
 }
 
 async function verifyHeader(page: Page) {
@@ -71,30 +82,26 @@ async function verifyHeader(page: Page) {
   await expect(guides).toHaveAttribute("aria-pressed", "true");
 }
 
-const { values } = parseArgs({
-  options: {
-    palette: { type: "string", default: "current" },
-    style: { type: "string", default: "flat-current" },
-    type: { type: "string", default: "workshop" },
-  },
-});
-
-for (const [folder, id] of [
-  ["palettes", values.palette],
-  ["styles", values.style],
-  ["type", values.type],
-]) {
-  assert.ok(
-    id && folder && readdirSync(join(appDir, "style-lab", folder)).includes(`${id}.css`),
-    `Unknown ${folder} entry: ${id}`,
-  );
+const { values } = parseArgs({ options: { variant: { type: "string" } } });
+const requested = values.variant ?? "";
+const variants = parseVariants(requested);
+if (values.variant !== undefined) {
+  for (const id of requested.split(",").map((id) => id.trim())) {
+    assert.ok(
+      variantIds.some((variant) => variant === id),
+      `Unknown style lab variant: ${id}`,
+    );
+  }
 }
-checkPalettes();
+const hash = new URLSearchParams({ screen: "A", capture: "1" });
+if (variants.length) hash.set("variant", variants.join(","));
+
+checkPalette();
 
 const bounds = { x: 0, y: 0, width: 1120, height: 720 };
 const scratch = mkdtempSync(join(tmpdir(), "irudd-style-lab-"));
 const renderer = join(scratch, "dist", "renderer");
-const output = join(appDir, "dist", "style-lab", values.palette, values.style, values.type);
+const output = join(appDir, "dist", "style-lab", variants.join(",") || "baseline");
 const failures: string[] = [];
 let running: Running | undefined;
 try {
@@ -118,7 +125,7 @@ app.whenReady().then(async () => {
     webPreferences: { backgroundThrottling: false, zoomFactor: 1 },
   });
   await window.loadFile(fileURLToPath(new URL("./dist/renderer/index.html", import.meta.url)), {
-    hash: ${JSON.stringify(new URLSearchParams({ screen: "A", capture: "1", ...values }).toString())},
+    hash: ${JSON.stringify(hash.toString())},
   });
 }).catch(error => { console.error(error); app.exit(1); });
 `,
@@ -153,8 +160,9 @@ app.whenReady().then(async () => {
     }, screen);
     const scene = page.locator(`[data-lab-scene][data-screen="${screen}"]`);
     await scene.waitFor();
-    for (const [layer, id] of Object.entries(values))
-      assert.equal(await scene.getAttribute(`data-${layer}`), id);
+    for (const [attribute, id] of Object.entries(lockedLook))
+      assert.equal(await scene.getAttribute(attribute), id);
+    assert.equal(await scene.getAttribute("data-variant"), variants.join(" ") || null);
     if (screen === "E") await page.getByText("View restored", { exact: true }).waitFor();
     await page.evaluate(async () => {
       await document.fonts.ready;
@@ -169,9 +177,17 @@ app.whenReady().then(async () => {
       `Screen ${screen} overflows the capture height: ${height}px`,
     );
     writeFileSync(join(output, `${screen}.png`), await running.capture(bounds));
-    if (screen === "B") await verifyHeader(page);
+    if (screen === "B") {
+      if (variants.includes("bold-stages")) await verifyStageAttachment(page);
+      await verifyHeader(page);
+    }
   }
-  await verifySwitcher(page);
+  await verifyLab(page);
+  if (variants.includes("bold-stages")) {
+    await running.sizeWindow(420, bounds.height);
+    await page.goto(new URL("#screen=B&variant=" + variants.join(","), page.url()).href);
+    await verifyStageAttachment(page);
+  }
   assert.deepEqual(failures, []);
   console.log(`Wrote A.png through H.png to ${output}`);
 } finally {

@@ -1,0 +1,140 @@
+[data-variant~="painted-top"] {
+  --painted-rim: linear-gradient(
+    110deg,
+    color-mix(in srgb, var(--paint-light) 17%, var(--s1)) 0 35%,
+    var(--s3) 35% 76%,
+    var(--s1) 76% 100%
+  );
+  --painted-heading: linear-gradient(
+    162deg,
+    color-mix(in srgb, var(--paint-light) 13%, transparent) 0 32%,
+    transparent 32% 73%,
+    color-mix(in srgb, var(--paint-shade) 38%, transparent) 73% 100%
+  );
+
+  :is(
+    [data-slot="button"][data-tone="primary"]:not([data-disabled]),
+    [data-lab="stage-rail"] [data-slot="tabs-tab"][data-selected]
+  ) {
+    --painted-shade: 32%;
+    background-image: linear-gradient(
+      154deg,
+      color-mix(in srgb, var(--paint-light) 24%, transparent) 0 31%,
+      transparent 31% 62%,
+      color-mix(in srgb, var(--paint-shade) var(--painted-shade), transparent) 62% 100%
+    );
+  }
+
+  [data-slot="button"][data-tone="primary"]:not([data-disabled]) {
+    --painted-shade: 16%;
+    min-block-size: 46px;
+    padding-inline: 17px;
+    border-width: 2px 4px 5px 3px;
+    border-radius: 8px 4px 8px 5px / 5px 8px 5px 7px;
+    box-shadow:
+      0 0 0 1px var(--accent),
+      6px 8px 0 var(--ink),
+      inset 2px 2px 0 color-mix(in srgb, var(--paint-light) 50%, transparent),
+      inset -2px -3px 0 color-mix(in srgb, var(--paint-shade) 50%, transparent);
+
+    &:hover {
+      box-shadow:
+        0 0 0 1px var(--accent),
+        7px 9px 0 var(--ink),
+        inset 2px 2px 0 color-mix(in srgb, var(--paint-light) 60%, transparent),
+        inset -2px -3px 0 color-mix(in srgb, var(--paint-shade) 50%, transparent);
+    }
+
+    &:active {
+      translate: 3px 4px;
+      box-shadow:
+        0 0 0 1px var(--accent),
+        2px 3px 0 var(--ink),
+        inset 2px 3px 0 color-mix(in srgb, var(--paint-shade) 55%, transparent);
+    }
+  }
+
+  &:not([data-variant~="bold-stages"])
+    [data-lab="stage-rail"]
+    [data-slot="tabs-tab"][data-selected] {
+    border-color: var(--ink);
+    border-width: 2px 3px 3px 2px;
+    border-radius: 7px 4px 0 0 / 5px 7px 0 0;
+    box-shadow:
+      0 0 0 1px var(--edge),
+      4px 5px 0 var(--ink),
+      inset 0 -2px 0 var(--accent);
+  }
+
+  &[data-variant~="bold-stages"] [data-lab="stage-rail"] [data-slot="tabs-tab"][data-selected] {
+    background-size: 100% calc(100% - 2px);
+    background-repeat: no-repeat;
+  }
+
+  :is(
+    [data-lab="gallery-block"],
+    [data-lab="inspector"],
+    [data-lab="viewport"],
+    [data-lab="drawer"],
+    [data-lab="start"],
+    [data-lab="presence-header"],
+    [data-lab="chat"]
+  ) {
+    border-color: var(--ink);
+    border-width: 3px 5px 6px 4px;
+    border-radius: 10px 6px 11px 7px / 6px 11px 7px 10px;
+    box-shadow:
+      0 0 0 1px var(--line),
+      6px 7px 0 var(--ink),
+      inset 2px 3px 0 color-mix(in srgb, var(--paint-light) 34%, var(--s1)),
+      inset -2px -3px 0 var(--paint-shade);
+  }
+
+  [data-lab="gallery-block"] {
+    background:
+      var(--painted-rim) top / 100% 9px no-repeat,
+      var(--s1);
+  }
+
+  [data-lab="viewport"]::before {
+    position: absolute;
+    inset: 0 0 auto 0;
+    block-size: 7px;
+    border-radius: 5px 3px 0 0;
+    background: var(--painted-rim);
+    pointer-events: none;
+    content: "";
+  }
+
+  [data-lab="scope-header"] {
+    background-image: var(--painted-heading);
+    box-shadow: inset 0 2px 0 color-mix(in srgb, var(--paint-light) 26%, transparent);
+  }
+
+  [data-lab="inspector-section"] {
+    border-color: var(--ink);
+    border-width: 2px 3px 3px 2px;
+    box-shadow: 2px 2px 0 var(--ink);
+  }
+
+  [data-lab="inspector-section"] [data-slot="collapsible-trigger"] {
+    background-image: var(--painted-heading);
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--paint-light) 22%, transparent);
+
+    &:hover:not([data-disabled]) {
+      background-image: var(--painted-heading);
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+
+  [data-lab="section-summary"] {
+    color: var(--text-2);
+  }
+
+  [data-lab="section-name"] {
+    font: 400 12px/1.3 var(--f-display);
+  }
+}

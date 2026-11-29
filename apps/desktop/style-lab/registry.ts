@@ -1,27 +1,12 @@
-declare global {
-  interface ImportMeta {
-    glob(pattern: string, options: { eager: true }): Record<string, unknown>;
-  }
-}
+﻿export const lockedLook = {
+  "data-palette": "inkwell",
+  "data-style": "dusk-foundry",
+  "data-type": "workshop",
+} as const;
 
-function ids(files: Record<string, unknown>, first: string) {
-  return Object.keys(files)
-    .map((path) => path.slice(path.lastIndexOf("/") + 1, -4))
-    .sort((a, b) => (a === first ? -1 : b === first ? 1 : a.localeCompare(b)));
-}
+export const variantIds = ["bold-stages", "painted-top"] as const;
 
-export const layers = {
-  palette: ids(import.meta.glob("./palettes/*.css", { eager: true }), "current"),
-  style: ids(import.meta.glob("./styles/*.css", { eager: true }), "flat-current"),
-  type: ids(import.meta.glob("./type/*.css", { eager: true }), "workshop"),
-};
-
-export type Layer = keyof typeof layers;
-export type Combination = Record<Layer, string>;
-
-export const current: Combination = { palette: "current", style: "flat-current", type: "workshop" };
-export const painted: Combination = { ...current, style: "dusk-foundry" };
-
-export function layerValue(layer: Layer, value: string | null, fallback: Combination) {
-  return value && layers[layer].includes(value) ? value : fallback[layer];
+export function parseVariants(value: string) {
+  const requested = value.split(",").map((id) => id.trim());
+  return variantIds.filter((id) => requested.includes(id));
 }
