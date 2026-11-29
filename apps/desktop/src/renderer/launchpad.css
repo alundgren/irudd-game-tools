@@ -73,7 +73,8 @@
   align-items: center;
   justify-content: start;
   width: 100%;
-  min-height: 76px;
+  block-size: auto;
+  min-block-size: 76px;
   text-align: start;
 }
 
@@ -230,7 +231,7 @@
 }
 
 .core-launch-files .core-launch-card {
-  min-height: 60px;
+  min-block-size: 60px;
 }
 
 .shell-recent-files {
@@ -315,7 +316,7 @@
   }
 
   .core-launch-card {
-    min-height: 64px;
+    min-block-size: 64px;
   }
 }
 

@@ -157,6 +157,24 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       .locator("#viewport canvas")
       .evaluate((canvas) => Reflect.set(window, "qaWorkshopCanvas", canvas));
     if (mode === "host") {
+      const cardLayout = await page
+        .getByRole("group", { name: "New character" })
+        .getByRole("button")
+        .evaluateAll((cards) =>
+          cards.map((card) => {
+            const box = card.getBoundingClientRect();
+            const title = card.querySelector("strong")?.getBoundingClientRect();
+            const description = card.querySelector("small")?.getBoundingClientRect();
+            return (
+              !!title &&
+              !!description &&
+              title.top >= box.top &&
+              title.bottom <= description.top &&
+              description.bottom <= box.bottom
+            );
+          }),
+        );
+      assert.deepEqual(cardLayout, [true, true, true], "Start cards contain both lines of copy");
       await picture(running, "start-empty-1440", 1440, 900);
       if (visible) {
         await page.keyboard.press("H");
