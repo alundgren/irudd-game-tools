@@ -14,7 +14,7 @@ import {
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { decodeWith } from "@irudd/document";
 import { HumanAdultParams, measurementGroups } from "@irudd/character/human";
 import type { WorkshopClient } from "@irudd/workshop/client";
@@ -38,18 +38,24 @@ export async function verifyHumanEditing(
   await press(page, "Choose Human");
   await choose(page, "Adult archetype", "Androgynous");
   await choose(page, "Adult colour range", "Natural");
-  await page.getByLabel("Starting seed", { exact: true }).fill("491");
+  const seed = page.getByLabel("Starting seed", { exact: true });
+  await seed.fill("491");
+  await seed.blur();
+  await expect(seed).toHaveValue("491");
   const previous = await currentCharacter(page);
   await press(page, "Create human");
-  await page.waitForFunction(
-    (old) =>
-      document.querySelector("[data-current-character]")?.getAttribute("data-current-character") !==
-        old &&
+  await page.waitForFunction((old) => {
+    const current = document
+      .querySelector("[data-current-character]")
+      ?.getAttribute("data-current-character");
+    return (
+      !!current &&
+      current !== old &&
       /revision 1\b/.test(
         document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
-      ),
-    previous,
-  );
+      )
+    );
+  }, previous);
   const id = await currentCharacter(page);
   await page.evaluate(() => {
     const original = crypto.getRandomValues.bind(crypto);
