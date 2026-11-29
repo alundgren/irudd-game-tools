@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -101,9 +102,9 @@ function AlternateShelf({ project }: { project: string }) {
   }
 
   return (
-    <details id="alternate-shelf">
-      <summary>Variations and alternates</summary>
-      <div className="collab-fields">
+    <Collapsible id="alternate-shelf" className="core-section">
+      <CollapsibleTrigger>Variations and alternates</CollapsibleTrigger>
+      <CollapsiblePanel className="collab-fields">
         <div data-agent-hidden>
           <TextField
             label="Variation name"
@@ -114,6 +115,13 @@ function AlternateShelf({ project }: { project: string }) {
           <ActionButton
             yoursOnly
             disabled={!state.document || busy || !!state.draftGhost}
+            reason={
+              !state.document
+                ? "Open or create a character first."
+                : state.draftGhost
+                  ? "Close the draft preview first."
+                  : "Wait for the variation to save."
+            }
             onClick={(event) => {
               if (session.isTrusted(event.nativeEvent)) void save();
             }}
@@ -127,9 +135,10 @@ function AlternateShelf({ project }: { project: string }) {
             <ActionButton
               aria-label={`Compare ${cover.title}`}
               disabled={!state.document}
+              reason="Open or create a character first."
               onClick={(event) => compare(cover, event.nativeEvent)}
             >
-              {cover.title}
+              Compare {cover.title}
             </ActionButton>
             <ActionButton
               yoursOnly
@@ -143,7 +152,7 @@ function AlternateShelf({ project }: { project: string }) {
           </div>
         ))}
         {note && <p role="status">{note}</p>}
-      </div>
+      </CollapsiblePanel>
       <AlertDialog
         open={!!remove}
         onOpenChange={(open) => {
@@ -172,6 +181,6 @@ function AlternateShelf({ project }: { project: string }) {
           </div>
         </AlertDialogContent>
       </AlertDialog>
-    </details>
+    </Collapsible>
   );
 }

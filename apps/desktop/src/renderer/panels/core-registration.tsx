@@ -8,6 +8,7 @@ import { useWorkshopWindow } from "../workshop-context.js";
 import { runCommand, useWorkshopCommands } from "../commands.js";
 import { useWorkshopPanels, type PanelRegistration } from "../panel-registry.js";
 import { Launchpad } from "./core-start.js";
+import { CharacterLoading } from "./character-loading.js";
 import {
   Outliner,
   PartBuild,
@@ -144,6 +145,7 @@ const test = (state: WindowState) => state.stage === "test";
 
 export const corePanels: readonly PanelRegistration[] = [
   { id: "core-launchpad", slot: "launchpad", component: Launchpad },
+  { id: "character-loading", slot: "viewportOverlay", component: CharacterLoading },
   { id: "core-outliner", slot: "outliner", component: Outliner },
   { id: "core-tool", slot: "tool", component: ToolOptions },
   { id: "core-transport", slot: "transport", component: MotionTransport },

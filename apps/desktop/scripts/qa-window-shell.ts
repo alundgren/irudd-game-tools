@@ -180,6 +180,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       console.log(`Start empty 1440×900 ${JSON.stringify(await countControls(page))}`);
       await openExample(page, "marsh-draw-3");
       await page.locator('[data-stage="draft"]').waitFor();
+      await expect(page.locator("[data-current-character]")).toContainText("marsh-draw-3");
       await sampleViewport(running, "Start to Draft");
     }
     for (const [width, height] of [
@@ -713,6 +714,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await page.getByLabel("Starting seed", { exact: true }).fill("42");
       await press(page, "Create creature");
       await page.locator('[data-stage="draft"]').waitFor();
+      await expect(page.locator('[data-current-character^="doc-creature-plan-"]')).not.toBeEmpty();
       await tab(page, "Body plan");
       await section(page, "Limb groups");
       await press(page, "Add limb group");
@@ -752,6 +754,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await page.getByLabel("Starting seed").blur();
       await page.keyboard.press("Enter");
       await page.locator('[data-stage="draft"]').waitFor();
+      await expect(page.locator('[data-current-character^="doc-human-adult-"]')).not.toBeEmpty();
       await page.getByRole("tab", { name: "Refine", exact: true }).first().click();
       await partItems(page).first().waitFor({ state: "attached" });
       assert.equal(await partItems(page).count(), 52);

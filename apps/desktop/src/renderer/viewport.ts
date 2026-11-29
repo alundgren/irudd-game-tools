@@ -886,6 +886,12 @@ export class EditorViewport {
     return this.doc === doc && this.built !== undefined;
   }
 
+  clearCharacter(registry: Registry): void {
+    this.rememberComparison();
+    this.setDraftGhost();
+    this.show(undefined, registry);
+  }
+
   get selection(): string | null {
     return this.selected;
   }

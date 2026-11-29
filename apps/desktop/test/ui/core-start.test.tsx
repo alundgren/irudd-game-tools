@@ -1,8 +1,264 @@
 import { createAgent } from "@ui-sdk/react/agent";
-import { Launchpad } from "../../src/renderer/panels/core-start.js";
+import { CharacterLoading } from "../../src/renderer/panels/character-loading.js";
+import { Launchpad, StartExamples } from "../../src/renderer/panels/core-start.js";
+import { StartFiles } from "../../src/renderer/panels/start-files.js";
+import { mountEditor } from "../../src/renderer/editor.js";
+import { WorkshopPanelContext } from "../../src/renderer/workshop-context.js";
+import { WorkshopBanner } from "../../src/renderer/ui/feedback.js";
+import type { CallOutcome, DesktopApi } from "../../src/shared/api.js";
+import type { CharacterDocument } from "@irudd/document";
+import { useSyncExternalStore } from "react";
 import { act, cleanup, screen } from "@testing-library/react";
 import { expect, test, vi } from "vite-plus/test";
 import { character, adultBody, coreFixture } from "./core-fixture.js";
+
+vi.mock("../../src/renderer/viewport.js", async (load) => {
+  const actual = await load<typeof import("../../src/renderer/viewport.js")>();
+  return {
+    ...actual,
+    EditorViewport: class {
+      renderer = { domElement: document.createElement("canvas") };
+      resolution = { width: 640, height: 480 };
+      selection: string | null = null;
+      character: CharacterDocument | undefined;
+      select = (part: string | null) => {
+        this.selection = part;
+      };
+      show = (doc: CharacterDocument | undefined) => {
+        this.character = doc;
+      };
+      shows = (doc: CharacterDocument) => this.character === doc;
+      clearCharacter() {
+        this.select(null);
+        this.show(undefined);
+      }
+      async afterFrame() {}
+      setDraftGhost() {}
+      showDraftGhost() {}
+      setLocations() {}
+      height() {
+        return 1;
+      }
+      closeMotion() {}
+      request() {}
+      frame() {}
+      sessionCamera() {
+        return null;
+      }
+      dispose() {}
+    },
+  };
+});
+
+vi.mock("../../src/renderer/viewport-paint.js", () => ({
+  ViewportPaint: class {
+    reset() {}
+    async prepare() {
+      return undefined;
+    }
+  },
+}));
+
+test("Start offers create choices before files and reveals one matching Create", async () => {
+  const core = await coreFixture(character("figure-42"));
+  try {
+    const { container } = core.render(
+      <>
+        <Launchpad />
+        <StartFiles>{null}</StartFiles>
+      </>,
+    );
+    expect(screen.getByRole("heading", { name: "What are you making?" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Open existing work" })).toBeTruthy();
+    expect(screen.getByText("Open a character file.")).toBeTruthy();
+    expect(screen.getByText("Open a project folder that holds characters.")).toBeTruthy();
+    expect(
+      screen
+        .getByText("Open a character file.")
+        .compareDocumentPosition(screen.getByText("Starters and studies")),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    const cards = screen.getAllByRole("button", { name: /^Choose / });
+    expect(cards.map((card) => card.getAttribute("aria-pressed"))).toEqual([
+      "false",
+      "false",
+      "false",
+    ]);
+    for (const card of cards) {
+      expect(card.querySelector("strong")?.textContent).toBe(
+        card.getAttribute("aria-label")?.slice(7),
+      );
+      expect(card.querySelector("small")?.textContent).toBeTruthy();
+    }
+    const command = core.registry.read().find(({ id }) => id === "start-create");
+    const context = () => ({ editor: core.editor, store: core.store, state: core.store.read() });
+    expect(command?.unavailable?.(context())).toBe("Choose what you are making first.");
+    expect(container.querySelector("[data-tone=primary]")).toBeNull();
+    expect(screen.queryByLabelText("Starting seed")).toBeNull();
+    for (const [form, field] of [
+      ["Creature", "Creature family"],
+      ["Figure", "Figure form"],
+    ] as const) {
+      const button = screen.getByRole("button", { name: `Choose ${form}` });
+      act(() => {
+        button.dispatchEvent(core.personEvent("click"));
+      });
+      expect(button.getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByRole("combobox", { name: field })).toBeTruthy();
+      const create = screen.getByRole("button", { name: `Create ${form.toLowerCase()}` });
+      expect(create.querySelector("[data-workshop-action-idle]")?.textContent).toBe("Create");
+      expect(container.querySelectorAll("[data-tone=primary]")).toHaveLength(1);
+      const reason = command?.unavailable?.(context());
+      expect(reason).toBeUndefined();
+    }
+    expect(screen.queryByRole("combobox", { name: "Creature family" })).toBeNull();
+    act(() => {
+      screen
+        .getByRole("button", { name: "Choose Figure" })
+        .dispatchEvent(core.personEvent("click"));
+    });
+    expect(container.querySelector("[data-tone=primary]")).toBeNull();
+    expect(screen.queryByLabelText("Starting seed")).toBeNull();
+    act(() => {
+      core.store.set({ project: null });
+    });
+    const open = screen.getByRole("button", { name: "Open character…" });
+    expect(open.hasAttribute("disabled")).toBe(true);
+    expect(document.getElementById(open.getAttribute("aria-describedby") ?? "")?.textContent).toBe(
+      "Open or create a project first.",
+    );
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+});
+
+test.each([100, 1100])(
+  "Create clears the current character during a %d ms host wait",
+  async (delay) => {
+    const previous = { ...character("figure-42"), label: "Juniper Fen" };
+    delete previous.generation;
+    const core = await coreFixture(previous);
+    let finishStart: (outcome: CallOutcome) => void = () => {};
+    const started = new Promise<CallOutcome>((resolve) => {
+      finishStart = resolve;
+    });
+    const inspect = core.store.read().inspect;
+    const stop = () => () => {};
+    vi.stubGlobal("fetch", async () => ({ json: async () => [] }));
+    const call = vi.fn<DesktopApi["call"]>(async (method) => {
+      if (method === "documents")
+        return {
+          ok: true,
+          value: [{ documentId: previous.id, label: previous.label, revision: 1 }],
+        };
+      if (method === "inspect") return { ok: true, value: inspect };
+      if (method === "start") return started;
+      return { ok: true, value: method === "recipient.list" ? [] : { starters: [] } };
+    });
+    const element = document.createElement("div");
+    const editor = mountEditor(
+      {
+        ...core.api,
+        app: async () => ({
+          build: "test",
+          versions: { electron: "", chrome: "", node: "" },
+          hidden: true,
+        }),
+        projectState: async () => ({ project: core.store.read().project, recent: [] }),
+        humanPack: async () => {
+          throw new Error("No adult pack in this fixture.");
+        },
+        onCommit: stop,
+        onSteer: stop,
+        onArt: stop,
+        onTorsoStudy: stop,
+        call,
+      },
+      element,
+      core.store,
+      core.session,
+    );
+    function View() {
+      const state = useSyncExternalStore(core.store.subscribe, core.store.read);
+      return (
+        <WorkshopPanelContext.Provider value={{ ...core, editor, state }}>
+          <div hidden={state.stage !== "start"}>
+            <Launchpad />
+          </div>
+          <CharacterLoading />
+          <WorkshopBanner banner={state.banner} dismiss={() => {}} />
+        </WorkshopPanelContext.Provider>
+      );
+    }
+    try {
+      await editor.ready;
+      const old = core.store.read().document;
+      if (!old) throw new Error("The previous character did not load.");
+      expect(editor.viewport.shows(old)).toBe(true);
+      editor.selectPart(previous.parts[0]?.id ?? null);
+      core.store.switchStage("start");
+      core.render(<View />);
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      const choose = screen.getByRole("button", { name: "Choose Creature" });
+      act(() => {
+        choose.dispatchEvent(core.personEvent("click"));
+      });
+      const create = screen.getByRole("button", { name: "Create creature" });
+      await act(async () => {
+        create.dispatchEvent(core.personEvent("click"));
+      });
+      expect(
+        call.mock.calls.some(([method]) => method === "start"),
+        core.store.read().status,
+      ).toBe(true);
+      expect(core.store.read()).toMatchObject({
+        stage: "draft",
+        documentId: undefined,
+        document: undefined,
+        selection: null,
+        characterLoading: { verb: "Creating" },
+      });
+      expect(core.store.read().characterLoading?.label).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);
+      expect(editor.viewport.shows(old)).toBe(false);
+      expect(screen.queryByText(/^Creating /)).toBeNull();
+      await act(async () => vi.advanceTimersByTimeAsync(Math.min(999, delay)));
+      expect(screen.queryByText(/^Creating /)).toBeNull();
+      if (delay > 1000) {
+        await act(async () => vi.advanceTimersByTimeAsync(delay - 999));
+        expect(screen.getByText(/^Creating /)).toBeTruthy();
+        expect(
+          document.querySelector("[data-character-loading] [data-workshop-spinner]"),
+        ).toBeTruthy();
+      }
+      await act(async () => {
+        finishStart({
+          ok: false,
+          error: { _tag: "ProtocolError", message: "Example host error" },
+        });
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      if (delay > 1000) {
+        await act(async () => vi.advanceTimersByTimeAsync(299));
+        expect(screen.getByText(/^Creating /)).toBeTruthy();
+        await act(async () => vi.advanceTimersByTimeAsync(1));
+      }
+      expect(screen.queryByText(/^Creating /)).toBeNull();
+      expect(core.store.read()).toMatchObject({
+        stage: "start",
+        documentId: previous.id,
+        characterLoading: null,
+      });
+      expect(editor.viewport.shows(old)).toBe(true);
+      expect(screen.getByRole("alert").textContent).toContain("Example host error");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      editor.dispose();
+      core.session.dispose();
+      cleanup();
+    }
+  },
+);
 
 test("Start form choices and Create return draft requests", async () => {
   const doc = character("arched-glider");
@@ -68,7 +324,7 @@ test("the Start shelf opens examples and studies only from person input", async 
     rig: false,
   });
   try {
-    core.render(<Launchpad />);
+    core.render(<StartExamples />);
     act(() => screen.getByRole("button", { name: "Starters and studies" }).click());
     expect(
       createAgent()

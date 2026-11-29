@@ -32,21 +32,21 @@ const forms = [
     id: "creature",
     shortcut: "C",
     label: "Creature",
-    art: "◇",
+    art: "✧",
     description: "Start with a body plan, then shape its limbs and coat.",
   },
   {
     id: "human",
     shortcut: "H",
     label: "Human",
-    art: "○",
+    art: "♙",
     description: "Start with an adult body, outfit and hairstyle.",
   },
   {
     id: "figure",
     shortcut: "F",
     label: "Figure",
-    art: "△",
+    art: "⬡",
     description: "Build a geometric figure, humanoid or hybrid.",
   },
 ] as const;
@@ -119,7 +119,7 @@ const familyChoices = (["Any", ...creatureFamilies] as const).map((value) => ({
 export function Launchpad() {
   const { editor, state, session, registry } = useWorkshopWindow();
   const { edit } = useCoreEdit();
-  const [card, setCard] = useState<(typeof forms)[number]["id"]>("creature");
+  const [card, setCard] = useState<(typeof forms)[number]["id"]>();
   const [family, setFamily, familyDraft] = useActInput<(typeof creatureFamilies)[number] | "Any">(
     session,
     "Any",
@@ -142,13 +142,20 @@ export function Launchpad() {
     "any",
   );
   const [seed, setSeed, seedDraft] = useActInput<number | null>(session, null);
-  const [busy, setBusy] = useState(false);
   const selected = forms.find(({ id }) => id === card);
   const humanBody = editor?.humanBody();
-  const disabled = busy || !state.project || !editor || (card === "human" && !humanBody);
+  const unavailable = !card
+    ? "Choose what you are making first."
+    : state.characterLoading
+      ? "Wait for the character to load."
+      : !state.project || !editor
+        ? "Open or create a project first."
+        : card === "human" && !humanBody
+          ? "The adult body is unavailable."
+          : undefined;
 
   async function create(commit: DocumentCommit, agent: boolean) {
-    if (!editor) return;
+    if (!editor || unavailable) return;
     const key = seed ?? randomSeed();
     const [starter, generator, version, params, label] =
       card === "human" && humanBody
@@ -189,18 +196,11 @@ export function Launchpad() {
         },
         "Draft a new form",
       );
-    } else {
-      setBusy(true);
-      try {
-        await editor.start.start(starter, params, label);
-      } finally {
-        setBusy(false);
-      }
-    }
+    } else if (await editor.start.start(starter, params, label)) setCard(undefined);
   }
-  const current = useRef({ create, disabled });
+  const current = useRef({ create, unavailable });
   useLayoutEffect(() => {
-    current.current = { create, disabled };
+    current.current = { create, unavailable };
   });
   const shortcuts = useMemo(
     (): WindowCommand[] => [
@@ -226,8 +226,7 @@ export function Launchpad() {
         home: "Start › Launchpad",
         tier: 1,
         exposure: "draft",
-        unavailable: () =>
-          current.current.disabled ? "The selected form is unavailable." : undefined,
+        unavailable: () => current.current.unavailable,
         run: ({ commit, editor }) =>
           current.current.create(commit, editor?.session.isAgentExecuting() ?? false),
       },
@@ -237,131 +236,154 @@ export function Launchpad() {
   useWorkshopCommands(registry, shortcuts);
 
   return (
-    <div className="core-launch-layout">
-      <div>
-        <h1>Start a character</h1>
-        <div className="core-launch-cards">
+    <section className="core-launch-layout" aria-labelledby="start-title">
+      <div className="core-launch-title">
+        <img
+          src={new URL("../../../brand/pivot-small.svg", import.meta.url).href}
+          width="56"
+          height="56"
+          alt=""
+        />
+        <h1 id="start-title">What are you making?</h1>
+      </div>
+      <div className="core-launch-create" data-chosen={!!selected || undefined}>
+        <div className="core-launch-cards" role="group" aria-label="New character">
           {forms.map(({ id, label, art, description, shortcut }) => (
             <ActionButton
               key={id}
+              className="core-launch-card"
               aria-label={`Choose ${label}`}
               aria-keyshortcuts={shortcut}
               title={`${label} (${shortcut})`}
               aria-pressed={id === card}
               onClick={(event) => {
-                if (session.isTrusted(event.nativeEvent) || session.isAgentExecuting()) setCard(id);
+                if (session.isTrusted(event.nativeEvent) || session.isAgentExecuting())
+                  setCard((current) => (current === id ? undefined : id));
               }}
             >
               <span aria-hidden="true" className="core-launch-art">
                 {art}
               </span>
-              <strong>{label}</strong>
-              <span>{description}</span>
+              <span className="core-launch-card-copy">
+                <strong>{label}</strong>
+                <small>{description}</small>
+              </span>
             </ActionButton>
           ))}
         </div>
-        <div className="core-launch-options">
-          {card === "human" ? (
-            <>
-              <ChoiceField
-                label="Adult archetype"
-                items={[
-                  { value: "any", label: "Any adult" },
-                  { value: "male", label: "Masculine" },
-                  { value: "female", label: "Feminine" },
-                  { value: "neutral", label: "Androgynous" },
-                ]}
-                value={frame}
-                draft={frameDraft}
-                onChange={setFrame}
-              />
-              <ChoiceField
-                label="Adult colour range"
-                items={adultColourRanges}
-                value={adultColour}
-                draft={adultColourDraft}
-                onChange={setAdultColour}
-              />
-            </>
-          ) : (
-            <>
-              {card === "figure" && (
+        {selected && (
+          <div className="core-launch-settings">
+            <div className="core-launch-options">
+              {card === "human" ? (
                 <>
                   <ChoiceField
-                    label="Figure form"
-                    items={otherForms}
-                    value={form}
-                    draft={formDraft}
-                    onChange={setForm}
+                    label="Adult archetype"
+                    items={[
+                      { value: "any", label: "Any adult" },
+                      { value: "male", label: "Masculine" },
+                      { value: "female", label: "Feminine" },
+                      { value: "neutral", label: "Androgynous" },
+                    ]}
+                    value={frame}
+                    draft={frameDraft}
+                    onChange={setFrame}
                   />
                   <ChoiceField
-                    label="Figure archetype"
-                    items={formArchetypes}
-                    value={archetype}
-                    draft={archetypeDraft}
-                    onChange={setArchetype}
+                    label="Adult colour range"
+                    items={adultColourRanges}
+                    value={adultColour}
+                    draft={adultColourDraft}
+                    onChange={setAdultColour}
+                  />
+                </>
+              ) : (
+                <>
+                  {card === "figure" && (
+                    <>
+                      <ChoiceField
+                        label="Figure form"
+                        items={otherForms}
+                        value={form}
+                        draft={formDraft}
+                        onChange={setForm}
+                      />
+                      <ChoiceField
+                        label="Figure archetype"
+                        items={formArchetypes}
+                        value={archetype}
+                        draft={archetypeDraft}
+                        onChange={setArchetype}
+                      />
+                    </>
+                  )}
+                  {(card === "creature" || form === "Hybrid") && (
+                    <>
+                      <ChoiceField
+                        label="Creature family"
+                        items={familyChoices}
+                        value={family}
+                        draft={familyDraft}
+                        onChange={setFamily}
+                      />
+                      <small>{descriptions[family]}</small>
+                    </>
+                  )}
+                  {card === "creature" && (
+                    <ChoiceField
+                      label="Biome"
+                      items={["Any", ...creatureBiomes]}
+                      value={biome}
+                      draft={biomeDraft}
+                      onChange={setBiome}
+                    />
+                  )}
+                  <ChoiceField
+                    label="Colour range"
+                    items={colourRanges}
+                    value={colour}
+                    draft={colourDraft}
+                    onChange={setColour}
                   />
                 </>
               )}
-              {(card === "creature" || form === "Hybrid") && (
-                <>
-                  <ChoiceField
-                    label="Creature family"
-                    items={familyChoices}
-                    value={family}
-                    draft={familyDraft}
-                    onChange={setFamily}
-                  />
-                  <small>{descriptions[family]}</small>
-                </>
-              )}
-              {card === "creature" && (
-                <ChoiceField
-                  label="Biome"
-                  items={["Any", ...creatureBiomes]}
-                  value={biome}
-                  draft={biomeDraft}
-                  onChange={setBiome}
-                />
-              )}
-              <ChoiceField
-                label="Colour range"
-                items={colourRanges}
-                value={colour}
-                draft={colourDraft}
-                onChange={setColour}
+              <NumberField
+                label="Starting seed"
+                value={seed}
+                draft={seedDraft}
+                min={0}
+                max={4294967295}
+                step={1}
+                format={{ useGrouping: false }}
+                onValueChange={setSeed}
               />
-            </>
-          )}
-          <NumberField
-            label="Starting seed"
-            value={seed}
-            draft={seedDraft}
-            min={0}
-            max={4294967295}
-            step={1}
-            format={{ useGrouping: false }}
-            onValueChange={setSeed}
-          />
-        </div>
-        <ActionButton
-          tier={1}
-          tone="primary"
-          busyLabel={"Creating\u2026"}
-          disabled={disabled}
-          aria-keyshortcuts="Enter"
-          onClick={(event) => void edit(event.nativeEvent, create)}
-        >
-          Create {selected?.label.toLowerCase()}
-        </ActionButton>
+            </div>
+            <ActionButton
+              tier={1}
+              tone="primary"
+              disabled={Boolean(unavailable)}
+              reason={unavailable}
+              aria-label={`Create ${selected.label.toLowerCase()}`}
+              aria-keyshortcuts="Enter"
+              onClick={(event) => void edit(event.nativeEvent, create)}
+            >
+              Create
+            </ActionButton>
+          </div>
+        )}
       </div>
-      <aside className="core-launch-shelf" aria-label="Starters and studies">
-        <Collapsible className="core-section">
-          <CollapsibleTrigger id="start-studies">Starters and studies</CollapsibleTrigger>
-          <CollapsiblePanel>{editor && <StarterShelf service={editor.start} />}</CollapsiblePanel>
-        </Collapsible>
-        <TraceTools launch />
-      </aside>
+    </section>
+  );
+}
+
+export function StartExamples() {
+  const { editor } = useWorkshopWindow();
+  return (
+    <div className="core-launch-shelf">
+      <Collapsible className="core-section">
+        <CollapsibleTrigger id="start-studies">Starters and studies</CollapsibleTrigger>
+        <CollapsiblePanel>{editor && <StarterShelf service={editor.start} />}</CollapsiblePanel>
+      </Collapsible>
+      <TraceTools launch />
     </div>
   );
 }

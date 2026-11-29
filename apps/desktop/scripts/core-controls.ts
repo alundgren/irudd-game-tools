@@ -65,7 +65,7 @@ export async function section(page: Page, title: string) {
 export async function openExample(page: Page, starter: string | RegExp) {
   const closeChat = page.getByRole("button", { name: "Close chat", exact: true });
   if (await closeChat.isVisible()) await closeChat.click();
-  if (!(await page.getByRole("heading", { name: "Start a character" }).isVisible()))
+  if (!(await page.getByRole("heading", { name: "What are you making?" }).isVisible()))
     await tab(page, "Start");
   await section(page, "Starters and studies");
   await choose(page, "Example forms", starter);
@@ -73,9 +73,10 @@ export async function openExample(page: Page, starter: string | RegExp) {
 }
 
 export async function createCreature(page: Page, seed: number, family?: string) {
-  if (!(await page.getByRole("heading", { name: "Start a character" }).isVisible()))
+  if (!(await page.getByRole("heading", { name: "What are you making?" }).isVisible()))
     await tab(page, "Start");
-  await press(page, "Choose Creature");
+  const creature = page.getByRole("button", { name: "Choose Creature", pressed: false });
+  if (await creature.count()) await creature.click();
   if (family) await choose(page, "Creature family", new RegExp(family, "i"));
   await page.locator('input[aria-label="Starting seed"]').fill(String(seed));
   await press(page, "Create creature");
@@ -176,9 +177,10 @@ export function redo(page: Page) {
 }
 
 export async function createHuman(page: Page, seed: number) {
-  if (!(await page.getByRole("heading", { name: "Start a character" }).isVisible()))
+  if (!(await page.getByRole("heading", { name: "What are you making?" }).isVisible()))
     await tab(page, "Start");
-  await press(page, "Choose Human");
+  const human = page.getByRole("button", { name: "Choose Human", pressed: false });
+  if (await human.count()) await human.click();
   await page.locator('input[aria-label="Starting seed"]').fill(String(seed));
   await press(page, "Create human");
   await page.locator('[data-stage="draft"]').waitFor();
