@@ -109,7 +109,7 @@ Depth tells people what a thing is.
 
 | Depth | Means | Look |
 | --- | --- | --- |
-| Raised | Clickable | `--control-edge` outline, a hard `--ink` offset shadow and a light bevel. Hover lifts the face about 1 px, and press pushes it into its shadow |
+| Raised | Clickable | `--control-edge` outline, a hard `--ink` offset shadow and a light bevel. Hover brightens the face and deepens the shadow while the control stays in place. Press pushes the face into its shadow |
 | Inset | Holds a value | A `--surface-canvas` well with an inner ink shadow. Inputs, slider tracks, switch troughs, segmented controls and checkboxes |
 | Flat | Static | Text and tags with no container. Underlined text is the one flat thing that is clickable |
 

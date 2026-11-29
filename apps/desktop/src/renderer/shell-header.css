@@ -136,7 +136,6 @@
 
 .shell-brand[data-workshop-menu-trigger]:is(:hover, [data-open]) {
   background: var(--surface-hover);
-  translate: none;
 }
 
 .shell-brand[data-workshop-menu-trigger]:active {

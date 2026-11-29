@@ -134,9 +134,10 @@ async function checkKeyboard(page: Page) {
 async function checkFaces(page: Page, cdp: CDPSession, id: string) {
   const selector = `:is(${focusable}, [role=option], [role=menuitem])`;
   const nodeIds = await matchingNodes(cdp, selector);
-  const faces = async () =>
-    page.locator(selector).evaluateAll((elements) =>
-      elements.map((element) => {
+  const faces = async (measureBoxes = false) =>
+    page.locator(selector).evaluateAll((elements, measureBoxes) => {
+      let boxMs = 0;
+      const controls = elements.map((element) => {
         const style = getComputedStyle(element);
         const part =
           element.getAttribute("data-slot") ?? element.getAttribute("role") ?? element.tagName;
@@ -162,10 +163,18 @@ async function checkFaces(page: Page, cdp: CDPSession, id: string) {
         const canPress = element.matches(
           "button, input, a[href], [role=radio], [role=menuitem], [role=option], [role=tab], [role=combobox]",
         );
+        let box: number[] | undefined;
+        if (measureBoxes) {
+          const started = performance.now();
+          const { x, y, width, height } = element.getBoundingClientRect();
+          box = [x, y, width, height];
+          boxMs += performance.now() - started;
+        }
         return {
           part,
           canFocus,
           canPress: canPress && !element.matches('[aria-disabled="true"], [data-disabled]'),
+          box,
           face: JSON.stringify([
             read(getComputedStyle(surface)),
             read(getComputedStyle(surface, "::before")),
@@ -177,17 +186,18 @@ async function checkFaces(page: Page, cdp: CDPSession, id: string) {
             style.outlineOffset,
           ],
         };
-      }),
-    );
-  const resting = await faces();
+      });
+      return { controls, boxMs };
+    }, measureBoxes);
+  const { controls: resting, boxMs: restingBoxMs } = await faces(true);
   assert.equal(resting.length, nodeIds.length, `${id} CDP and DOM targets`);
   const targets = nodeIds.filter((_, index) => resting[index]);
   await Promise.all(targets.map((nodeId) => forcePseudo(cdp, nodeId, "hover")));
-  const hover = await faces();
+  const { controls: hover, boxMs: hoverBoxMs } = await faces(true);
   await Promise.all(targets.map((nodeId) => forcePseudo(cdp, nodeId, "hover", "active")));
-  const pressed = await faces();
+  const { controls: pressed } = await faces();
   await Promise.all(targets.map((nodeId) => forcePseudo(cdp, nodeId, "focus", "focus-visible")));
-  const focused = await faces();
+  const { controls: focused } = await faces();
   await Promise.all(targets.map((nodeId) => forcePseudo(cdp, nodeId)));
 
   const accent = await page.evaluate(() => {
@@ -198,7 +208,17 @@ async function checkFaces(page: Page, cdp: CDPSession, id: string) {
     probe.remove();
     return color;
   });
-  return resting.flatMap((control, index) => {
+  const geometryStarted = performance.now();
+  const geometryFailures = resting.flatMap((control, index) => {
+    if (!control?.box) return [];
+    const hoveredBox = hover[index]?.box;
+    if (hoveredBox && control.box.every((value, axis) => value === hoveredBox[axis])) return [];
+    return [
+      `${id}/${control.part} #${index + 1} hover box: ${control.box.join(", ")} → ${hoveredBox?.join(", ") ?? "missing"}`,
+    ];
+  });
+  const boxMs = restingBoxMs + hoverBoxMs + performance.now() - geometryStarted;
+  const failures = resting.flatMap((control, index) => {
     if (!control) return [];
     const name = `${id}/${control.part} #${index + 1}`;
     const failures: string[] = [];
@@ -212,6 +232,11 @@ async function checkFaces(page: Page, cdp: CDPSession, id: string) {
       failures.push(`${name} pressed`);
     return failures;
   });
+  return {
+    failures: [...failures, ...geometryFailures],
+    sampled: targets.length,
+    boxMs,
+  };
 }
 
 async function checkReasons(page: Page, id: string) {
@@ -423,14 +448,22 @@ await withStorybook(
     await checkFonts(page);
     const cdp = await cssSession(page);
     const failures: string[] = [];
+    let sampled = 0;
+    let boxMs = 0;
     await visitStories(page, async (id) => {
+      const faces = await checkFaces(page, cdp, id);
+      sampled += faces.sampled;
+      boxMs += faces.boxMs;
       failures.push(
-        ...(await checkFaces(page, cdp, id)),
+        ...faces.failures,
         ...(await checkReasons(page, id)),
         ...(await auditDesign(page, id)),
       );
     });
     assert.deepEqual(failures, []);
+    console.log(
+      `Hover kept all ${sampled} sampled control boxes in place (${boxMs.toFixed(2)} ms to measure and compare).`,
+    );
     await cdp.detach();
     await checkKeyboard(page);
     await checkPairedSignals(page);
