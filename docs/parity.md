@@ -178,7 +178,7 @@ measurements. Each QA runner launches its own project and state.
 | `qa:player` | `--packaged <exe>` | GLB player, project export or Check file changes |
 | `qa:window-shell`, `qa:viewport`, `qa:agent-drafts` | `<exe> <temporary-output>` | Shell, capture, live session or draft review changes |
 | `qa:action-feedback` | `<exe> <directory>` | Busy and done states, renderer frame gaps, affected parts and export cancellation at 1024 by 700 |
-| `qa:design-system` | Build desktop first. Set `IRUDD_QA_VISIBLE=1`. | Tokens, keyboard behavior, fonts, reduced motion or CSP changes |
+| `qa:design-system` | Builds the component storybook. Set `IRUDD_QA_VISIBLE=1` for a visible Electron window. | Shared controls, required states, keyboard behavior, fonts, reduced motion or CSP changes |
 | `vp test run --project desktop-ui` | Repository root | Named controls, agent requests, keyboard interaction and renderer state |
 | `vp test run --project desktop-fitting-ui` | Repository root | Staged fitting and transfer across reference meshes, run when changing either workflow |
 
@@ -286,7 +286,6 @@ changing fitting, reference inputs or studio-head export.
 | `qa:art` | 229.39 (0) | 228.01 (0) | 223.64 (0) |
 | `qa:review` | 253.37 (0) | 222.48 (0) | 224.52 (0) |
 | `qa:player` | 19.62 (0) | 36.44 (0) | 53.25 (0) |
-| `qa:design-system` | 1.86 (0) | 2.83 (0) | 2.32 (0) |
 | `qa:window-shell` | 135.90 (0) | 100.16 (0) | 159.78 (0) |
 | `qa:viewport` | 71.16 (0) | 74.11 (0) | 62.58 (0) |
 | `qa:agent-drafts` | 121.59 (0) | 105.34 (0) | 112.39 (0) |
@@ -337,7 +336,6 @@ command was measured once in this review.
 | `qa:art` | 256.10 (0) | 414.79 (0) |
 | `qa:review` | 494.16 (0) | 362.46 (0) |
 | `qa:player` | 25.97 (0) | 41.35 (0) |
-| `qa:design-system` | 5.59 (0) | 26.91 (0) |
 | `qa:window-shell` | 43.93 (1) | 109.80 (0) |
 | `qa:viewport` | 54.99 (1) | 42.85 (0) |
 | `qa:agent-drafts` | 110.71 (1) | 140.52 (0) |

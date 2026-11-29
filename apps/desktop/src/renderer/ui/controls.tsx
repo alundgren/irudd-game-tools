@@ -15,6 +15,7 @@ import {
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 
 import { Checkbox, CheckboxIndicator } from "@ui-sdk/react/checkbox";
+import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import {
@@ -50,7 +51,10 @@ export function ReasonSlot({ id, children }: { id: string; children?: ReactNode 
   );
 }
 
-function useDisabledReason(disabled: boolean | undefined, { reason, reasonTarget }: ReasonProps) {
+export function useDisabledReason(
+  disabled: boolean | undefined,
+  { reason, reasonTarget }: ReasonProps,
+) {
   const id = useId();
   const shown = disabled && Boolean(reason);
   return {
@@ -250,7 +254,12 @@ export function ValueSlider({ label, reason, reasonTarget, ...props }: ValueSlid
   const labelId = useId();
   const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
   return (
-    <Slider<number> {...props} {...unavailable.props} aria-labelledby={labelId}>
+    <Slider<number>
+      {...props}
+      {...unavailable.props}
+      aria-labelledby={labelId}
+      aria-describedby={unavailable.describe(props["aria-describedby"])}
+    >
       <div data-workshop-slider-label>
         <span id={labelId}>{label}</span>
         <SliderValue aria-label={`${label} value`} />
@@ -300,9 +309,30 @@ export function SwitchField({ label, reason, reasonTarget, ...props }: SwitchFie
   );
 }
 
-export type ChoiceOption<T extends string = string> =
-  | T
-  | { value: T; label: string; disabled?: boolean };
+type ChoiceItemProps<T extends string> = {
+  value: T;
+  label: string;
+  disabled?: boolean;
+  reason?: string;
+};
+export type ChoiceOption<T extends string = string> = T | ChoiceItemProps<T>;
+
+function ChoiceItem<T extends string>({ value, label, disabled, reason }: ChoiceItemProps<T>) {
+  const unavailable = useDisabledReason(disabled, { reason });
+  return (
+    <SelectItem
+      value={value}
+      disabled={disabled ?? false}
+      data-choice={value}
+      aria-label={label}
+      aria-describedby={unavailable.describe()}
+    >
+      {label}
+      <SelectItemIndicator />
+      {unavailable.slot}
+    </SelectItem>
+  );
+}
 
 export function ChoiceField<T extends string>({
   label,
@@ -317,6 +347,7 @@ export function ChoiceField<T extends string>({
   id,
   reason,
   reasonTarget,
+  defaultOpen,
 }: ReasonProps & {
   label: string;
   items: readonly ChoiceOption<T>[];
@@ -331,6 +362,7 @@ export function ChoiceField<T extends string>({
   compact?: boolean;
   yoursOnly?: boolean;
   id?: string;
+  defaultOpen?: boolean;
 }) {
   const unavailable = useDisabledReason(disabled, { reason, reasonTarget });
   const emptyLabel = placeholder ?? (compact ? label : undefined);
@@ -342,6 +374,7 @@ export function ChoiceField<T extends string>({
       <Select<T>
         value={value}
         items={options}
+        {...(defaultOpen === undefined ? {} : { defaultOpen })}
         disabled={disabled ?? false}
         onValueChange={(next, details) => {
           if (
@@ -369,15 +402,7 @@ export function ChoiceField<T extends string>({
         </SelectTrigger>
         <SelectContent {...(yoursOnly ? { "data-agent-hidden": "" } : {})}>
           {options.map((item) => (
-            <SelectItem
-              key={item.value}
-              value={item.value}
-              disabled={item.disabled ?? false}
-              data-choice={item.value}
-            >
-              {item.label}
-              <SelectItemIndicator />
-            </SelectItem>
+            <ChoiceItem key={item.value} {...item} />
           ))}
         </SelectContent>
       </Select>
@@ -434,13 +459,30 @@ export function PanelTabs<T extends string>({
   ...props
 }: Omit<ComponentProps<typeof Tabs<T>>, "children"> & {
   label: string;
-  pages: readonly { value: T; title: ReactNode; content: ReactNode; disabled?: boolean }[];
+  pages: readonly {
+    value: T;
+    title: ReactNode;
+    content: ReactNode;
+    disabled?: boolean;
+    reason?: string;
+  }[];
 }) {
+  const id = useId();
+  const tabs = pages.map((page, index) => ({
+    ...page,
+    reasonId: page.disabled && page.reason ? `${id}-${index}` : undefined,
+  }));
   return (
     <Tabs<T> {...props} data-workshop-panel-tabs>
       <TabsList aria-label={label}>
-        {pages.map(({ value, title, disabled }) => (
-          <TabsTab key={value} value={value} disabled={disabled ?? false}>
+        {tabs.map(({ value, title, disabled, reasonId }) => (
+          <TabsTab
+            key={value}
+            value={value}
+            disabled={disabled ?? false}
+            data-unavailable={reasonId ? "" : undefined}
+            aria-describedby={reasonId}
+          >
             {title}
           </TabsTab>
         ))}
@@ -450,6 +492,13 @@ export function PanelTabs<T extends string>({
           {content}
         </TabsPanel>
       ))}
+      {tabs.map(({ value, reason, reasonId }) =>
+        reasonId ? (
+          <ReasonSlot key={value} id={reasonId}>
+            {reason}
+          </ReasonSlot>
+        ) : null,
+      )}
     </Tabs>
   );
 }
@@ -470,6 +519,9 @@ export function MenuButton({
   disabled,
   reason,
   reasonTarget,
+  defaultOpen = false,
+  open: controlledOpen,
+  onOpenChange,
 }: ReasonProps & {
   label: string;
   text?: ReactNode;
@@ -480,8 +532,16 @@ export function MenuButton({
   hint?: string;
   inToolbar?: boolean;
   disabled?: boolean;
+  defaultOpen?: boolean;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(defaultOpen);
+  const open = controlledOpen ?? internalOpen;
+  function setOpen(next: boolean) {
+    if (controlledOpen === undefined) setInternalOpen(next);
+    onOpenChange?.(next);
+  }
   const unavailable = useDisabledReason(disabled, { reason, reasonTarget });
   return (
     <>
@@ -505,7 +565,15 @@ export function MenuButton({
           className="shell-menu shell-control-menu"
           aria-label={label}
           onClick={(event) => {
-            if (event.target instanceof Element && event.target.closest("button")) setOpen(false);
+            if (!(event.target instanceof Element) || event.defaultPrevented) return;
+            const item = event.target.closest(
+              '[data-slot="button"][data-tier], [data-workshop-menu-item]',
+            );
+            if (
+              item?.closest('[data-slot="popover-content"]') === event.currentTarget &&
+              !item.matches(':disabled, [aria-disabled="true"]')
+            )
+              setOpen(false);
           }}
           {...(hiddenFromAgent ? { "data-agent-hidden": "" } : {})}
         >
@@ -522,11 +590,13 @@ export function SplitButton({
   action,
   label,
   reason,
+  defaultOpen,
   variants,
 }: {
   action: ActionButtonProps;
   label: string;
   reason?: string;
+  defaultOpen?: boolean;
   variants: readonly { value: string; label: string; disabled?: boolean; onSelect: () => void }[];
 }) {
   const sharedReasonId = useId();
@@ -542,7 +612,10 @@ export function SplitButton({
     <>
       <div data-workshop-split-button>
         <ActionButton {...action} reasonTarget={actionReasonId} />
-        <Menu onAction={(value) => variants.find((item) => item.value === value)?.onSelect()}>
+        <Menu
+          {...(defaultOpen === undefined ? {} : { defaultOpen })}
+          onAction={(value) => variants.find((item) => item.value === value)?.onSelect()}
+        >
           <MenuTrigger
             {...unavailable.props}
             data-workshop-menu-trigger
@@ -572,20 +645,97 @@ export function SplitButton({
 
 export function CheckboxField({
   label,
+  reason,
+  reasonTarget,
   ...props
-}: Omit<ComponentProps<typeof Checkbox>, "children"> & { label: string }) {
+}: Omit<ComponentProps<typeof Checkbox>, "children"> & ReasonProps & { label: string }) {
+  const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
   return (
-    <label data-workshop-checkbox-label>
-      <Checkbox {...props}>
-        <CheckboxIndicator />
-      </Checkbox>
-      {label}
-    </label>
+    <>
+      <label data-workshop-checkbox-label>
+        <Checkbox
+          {...props}
+          {...unavailable.props}
+          aria-describedby={unavailable.describe(props["aria-describedby"])}
+        >
+          <CheckboxIndicator />
+        </Checkbox>
+        {label}
+      </label>
+      {unavailable.slot}
+    </>
   );
 }
 
-export function Chip(props: ComponentProps<typeof Toggle>) {
-  return <Toggle {...props} data-workshop-chip />;
+type ToggleProps = ComponentProps<typeof Toggle> & ReasonProps;
+
+export function ToggleButton({ reason, reasonTarget, children, ...props }: ToggleProps) {
+  const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
+  return (
+    <>
+      <Toggle
+        {...props}
+        {...unavailable.props}
+        data-workshop-toggle
+        data-size="hud"
+        aria-describedby={unavailable.describe(props["aria-describedby"])}
+      >
+        {(state) => (
+          <>
+            <span data-workshop-toggle-glyph aria-hidden="true" />
+            {typeof children === "function" ? children(state) : children}
+          </>
+        )}
+      </Toggle>
+      {unavailable.slot}
+    </>
+  );
+}
+
+export function Chip({ reason, reasonTarget, ...props }: ToggleProps) {
+  const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
+  return (
+    <>
+      <Toggle
+        {...props}
+        {...unavailable.props}
+        data-workshop-chip
+        aria-describedby={unavailable.describe(props["aria-describedby"])}
+      />
+      {unavailable.slot}
+    </>
+  );
+}
+
+export function Disclosure({
+  label,
+  summary,
+  children,
+  reason,
+  reasonTarget,
+  ...props
+}: ComponentProps<typeof Collapsible> &
+  ReasonProps & {
+    label: string;
+    summary: string;
+  }) {
+  const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
+  const summaryId = useId();
+  return (
+    <Collapsible {...props} data-workshop-disclosure aria-describedby={unavailable.describe()}>
+      <CollapsibleTrigger
+        {...unavailable.props}
+        aria-label={label}
+        aria-describedby={unavailable.describe(summaryId)}
+      >
+        <Chevron />
+        <strong>{label}</strong>
+        <span id={summaryId}>{summary}</span>
+      </CollapsibleTrigger>
+      {unavailable.slot}
+      <CollapsiblePanel>{children}</CollapsiblePanel>
+    </Collapsible>
+  );
 }
 
 export function StaticTag({ children }: { children: ReactNode }) {
