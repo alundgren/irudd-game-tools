@@ -399,6 +399,41 @@ test("a split button shares its action reason and can explain disabled variants 
   expect(screen.getByText("Select a part.").hidden).toBe(false);
 });
 
+test("the draft bar reports a failed accept and keeps its alert visible during a retry", async () => {
+  const message = "This draft no longer matches the current character.";
+  const accept = vi.fn().mockRejectedValueOnce(new Error(message)).mockResolvedValueOnce(false);
+  const reportError = vi.fn();
+  const bar = (error?: string) => (
+    <DraftBar
+      title="Draft"
+      author="Atlas"
+      summary="Rename head"
+      acceptError={error}
+      onAccept={accept}
+      onAcceptError={reportError}
+      onAdjust={() => {}}
+    />
+  );
+  const { rerender } = render(bar());
+  const draft = () => within(screen.getByRole("region", { name: "Draft from Atlas" }));
+  const button = screen.getByRole("button", { name: "Accept draft" });
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(reportError).toHaveBeenCalledWith(message);
+  rerender(bar(message));
+  const alert = draft().getByRole("alert");
+  expect(alert.textContent).toContain(message);
+  await act(async () => {
+    fireEvent.click(button);
+  });
+  expect(accept).toHaveBeenCalledTimes(2);
+  expect(draft().getByRole("alert")).toBe(alert);
+
+  rerender(bar());
+  expect(draft().queryByRole("alert")).toBeNull();
+});
+
 test("shown operation progress stays readable after a quick finish", async () => {
   vi.useFakeTimers();
   try {
@@ -416,10 +451,30 @@ test("shown operation progress stays readable after a quick finish", async () =>
       />,
     );
     expect(screen.getByRole("progressbar", { name: "Preparing fit" })).toBeTruthy();
+    await act(() => vi.advanceTimersToNextFrame());
     rerender(<OperationStrip operations={[]} />);
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
     await act(async () => vi.advanceTimersByTimeAsync(399));
     expect(screen.getByRole("progressbar", { name: "Preparing fit" })).toBeTruthy();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a restarted operation gets its own minimum visible time", async () => {
+  vi.useFakeTimers();
+  try {
+    const progress = { id: "preview", label: "Preparing preview", startedAt: 0, shownAt: 0 };
+    const { rerender } = render(<OperationStrip operations={[progress]} />);
+    await act(() => vi.advanceTimersToNextFrame());
+    await act(async () => vi.advanceTimersByTimeAsync(256));
+    rerender(<OperationStrip operations={[{ ...progress, startedAt: performance.now() }]} />);
+    await act(() => vi.advanceTimersToNextFrame());
+    rerender(<OperationStrip operations={[]} />);
+    await act(async () => vi.advanceTimersByTimeAsync(399));
+    expect(screen.getByRole("progressbar", { name: "Preparing preview" })).toBeTruthy();
     await act(async () => vi.advanceTimersByTimeAsync(1));
     expect(screen.queryByRole("progressbar")).toBeNull();
   } finally {

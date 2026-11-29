@@ -10,13 +10,13 @@ import {
   type ToastData,
   type ToastRegionProps,
 } from "@ui-sdk/react/toast";
-import { ActionButton, type ActionButtonProps } from "./controls.js";
+import { ActionButton, useDisabledReason, type ActionButtonProps } from "./controls.js";
 import type { WindowState } from "../window-state.js";
 
 type MessageTone = "update" | "info" | "warning" | "error";
 
 const messageIcons: Record<MessageTone, string> = {
-  update: "i",
+  update: "↓",
   info: "i",
   warning: "!",
   error: "\u00d7",
@@ -133,7 +133,9 @@ export type DraftBarProps = {
   author: string;
   summary: ReactNode;
   acceptDisabled?: boolean;
+  acceptError?: string | undefined;
   onAccept: NonNullable<ActionButtonProps["onClick"]>;
+  onAcceptError?: (message: string) => void;
   onAdjust: NonNullable<ActionButtonProps["onClick"]>;
   onDiscard?: NonNullable<ActionButtonProps["onClick"]>;
   discardYoursOnly?: boolean;
@@ -151,7 +153,9 @@ export function DraftBar({
   actionInsteadOfAdjust,
   summary,
   acceptDisabled,
+  acceptError,
   onAccept,
+  onAcceptError,
   onAdjust,
   onDiscard,
   discardYoursOnly,
@@ -162,6 +166,7 @@ export function DraftBar({
   conflict,
 }: DraftBarProps) {
   const titleId = useId();
+  const acceptErrorId = useId();
   return (
     <section aria-labelledby={titleId} data-workshop-draft-bar data-state="draft">
       <div data-workshop-draft-copy>
@@ -179,6 +184,11 @@ export function DraftBar({
         </h2>
         <div>{summary}</div>
         {conflict && <div data-workshop-conflict>{conflict}</div>}
+        {acceptError && (
+          <div id={acceptErrorId} data-workshop-draft-accept-error>
+            <MessageBar tone="error" title="Draft acceptance" message={acceptError} />
+          </div>
+        )}
         {compareHint && <small className="collab-compare-hint">{compareHint}</small>}
       </div>
       <div data-workshop-draft-actions>
@@ -189,7 +199,9 @@ export function DraftBar({
           size="compact"
           yoursOnly
           disabled={acceptDisabled ?? false}
+          aria-describedby={acceptError ? acceptErrorId : undefined}
           onClick={onAccept}
+          onActionError={onAcceptError}
         >
           Accept draft
         </ActionButton>
@@ -238,13 +250,30 @@ export function PresenceChip({ name, author, state }: PresenceChipProps) {
 type PinProps = Omit<ComponentProps<typeof Button>, "children" | "aria-label"> & {
   number: number;
   label: string;
+  reason?: string;
+  reasonTarget?: string;
 };
 
-export function Pin({ number, label, ...props }: PinProps) {
-  return (
-    <Button {...props} aria-label={`Pin ${number}: ${label}`} data-workshop-pin data-author="agent">
+export function Pin({ number, label, reason, reasonTarget, ...props }: PinProps) {
+  const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
+  const pin = (
+    <Button
+      {...props}
+      {...unavailable.props}
+      aria-label={`Pin ${number}: ${label}`}
+      aria-describedby={unavailable.describe(props["aria-describedby"])}
+      data-workshop-pin
+      data-author="agent"
+    >
       <span aria-hidden="true">{number}</span>
     </Button>
+  );
+  if (!unavailable.slot) return pin;
+  return (
+    <span data-workshop-pin-with-reason>
+      {pin}
+      {unavailable.slot}
+    </span>
   );
 }
 
