@@ -94,7 +94,7 @@ export function sculptAvailability(
   return { applies, reason };
 }
 
-function SculptModeChoices({
+export function SculptModeChoices({
   mode,
   document,
   part,
