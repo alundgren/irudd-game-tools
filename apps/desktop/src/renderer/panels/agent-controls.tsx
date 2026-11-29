@@ -77,6 +77,7 @@ function Pairing({ controller }: { controller: ArtworkController }) {
           <ActionButton
             yoursOnly
             disabled={!id.trim() || busy}
+            reason={busy ? "Wait for the pairing request to finish." : "Enter an agent ID first."}
             onClick={(event) => {
               void act(event.nativeEvent, async () => {
                 const pair = await host.call("pair.agent", { agent: id.trim() });
@@ -142,11 +143,18 @@ function Connection({
           tier={3}
           yoursOnly
           disabled={busy}
+          reason="Wait for the connection change to finish."
           onClick={(event) => check(event.nativeEvent)}
         >
           Check route
         </ActionButton>
-        <ActionButton tier={3} yoursOnly disabled={busy} onClick={() => setEditing(!editing)}>
+        <ActionButton
+          tier={3}
+          yoursOnly
+          disabled={busy}
+          reason="Wait for the connection change to finish."
+          onClick={() => setEditing(!editing)}
+        >
           {route ? "Change conversation" : "Bind conversation"}
         </ActionButton>
         {route && (
@@ -154,6 +162,7 @@ function Connection({
             tier={3}
             yoursOnly
             disabled={busy}
+            reason="Wait for the connection change to finish."
             onClick={(event) => unbind(event.nativeEvent)}
           >
             Unbind
@@ -163,6 +172,7 @@ function Connection({
           tier={3}
           yoursOnly
           disabled={busy}
+          reason="Wait for the connection change to finish."
           onClick={(event) => revoke(event.nativeEvent)}
         >
           Revoke pairing
@@ -272,6 +282,7 @@ function RouteForm({
       <ActionButton
         yoursOnly
         disabled={busy || (transport === "claude-channel" && !channel)}
+        reason={busy ? "Wait for the connection change to finish." : "Enter the channel first."}
         onClick={(event) => bind(event.nativeEvent)}
       >
         Bind

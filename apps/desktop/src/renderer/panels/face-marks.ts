@@ -28,7 +28,7 @@ export function markControls(
         choose(marks.length);
         return save([...marks, faceMark(kind(), seed())]);
       }),
-    marks.length < faceMarkLimit,
+    { enabled: marks.length < faceMarkLimit, reason: "Remove a face mark to add another." },
   );
   const i = Math.min(index, marks.length - 1),
     mark = marks[i];

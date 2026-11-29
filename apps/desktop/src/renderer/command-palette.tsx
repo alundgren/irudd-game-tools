@@ -10,7 +10,7 @@ import {
 } from "@ui-sdk/react/command";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
-import { revealProgressAfter } from "./action-feedback.js";
+import { scheduleProgress } from "./action-feedback.js";
 import {
   runCommand,
   type CommandContext,
@@ -305,13 +305,13 @@ export function CommandPalette({
   async function runInPlace(entry: Entry, event: Event, busyLabel: string) {
     dismissAfter.current = pending.size ? null : entry.id;
     setPendingCard(entry.id, false);
-    let revealTimer: ReturnType<typeof setTimeout> | undefined;
+    let cancelReveal: (() => void) | undefined;
     let minimumVisible: Promise<void> | undefined;
     let handedOff = false;
     function handOff() {
       if (handedOff) return;
       handedOff = true;
-      clearTimeout(revealTimer);
+      cancelReveal?.();
       function releaseCard() {
         setPendingCard(entry.id, false);
         if (dismissAfter.current === entry.id) close();
@@ -319,23 +319,23 @@ export function CommandPalette({
       if (minimumVisible) void minimumVisible.then(releaseCard);
       else releaseCard();
     }
-    const handoffTimer = setTimeout(handOff, progressHandoffAfter);
+    const cancelHandoff = scheduleProgress(handOff, progressHandoffAfter);
     try {
       const work = entry.run(event, ({ cancel }) => {
         if (cancel) handOff();
       });
       if (!handedOff) {
-        revealTimer = setTimeout(() => {
+        cancelReveal = scheduleProgress(() => {
           setPendingCard(entry.id, busyLabel);
           minimumVisible = new Promise((done) => setTimeout(done, minimumBusyTime));
-        }, revealProgressAfter);
+        });
       }
       await work;
     } catch (error) {
       store.set({ status: error instanceof Error ? error.message : String(error) });
     } finally {
-      clearTimeout(revealTimer);
-      clearTimeout(handoffTimer);
+      cancelReveal?.();
+      cancelHandoff();
       if (minimumVisible) await minimumVisible;
       setPendingCard(entry.id, undefined);
       if (dismissAfter.current === entry.id) close();

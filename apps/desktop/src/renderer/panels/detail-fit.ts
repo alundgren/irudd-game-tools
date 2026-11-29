@@ -62,7 +62,7 @@ export function fittedDetails(
     f.action(
       "Remove eyes",
       () => edit("Remove movable eyes", () => [setDetail(p, figureEyes.id, null)]),
-      !!old,
+      { enabled: !!old, reason: "Fit movable eyes first." },
     );
     const children = parts.filter((q) => q.parent === p.id);
     if (children.length) {
@@ -129,7 +129,7 @@ export function fittedDetails(
     f.action(
       "Remove groom",
       () => edit("Remove groom", () => [setDetail(p, figureGroom.id, null)]),
-      !!g,
+      { enabled: !!g, reason: "Apply a hair groom first." },
     );
   }
   const guides = parts.filter(
@@ -164,13 +164,14 @@ export function fittedDetails(
         );
       });
     }
-    f.action("Grow strands", () => edit("Grow guide strands", () => apply(false)), !!g);
-    f.action("Reroll strands", () => edit("Reroll strands", () => apply(true)), !!g);
+    const selectGuide = { enabled: !!g, reason: "Choose a guide to grow strands along." };
+    f.action("Grow strands", () => edit("Grow guide strands", () => apply(false)), selectGuide);
+    f.action("Reroll strands", () => edit("Reroll strands", () => apply(true)), selectGuide);
     f.action(
       "Restore guide",
       () =>
         edit("Restore guides", () => selected().map((q) => setDetail(q, figureFibres.id, null))),
-      !!g,
+      { enabled: !!g, reason: "Choose a guide to restore." },
     );
   }
   if (b.hand) {
@@ -216,7 +217,7 @@ export function fittedDetails(
     f.action(
       "Release surface",
       () => edit("Release seated surface", () => [setDetail(p, figureJoin.id, null)]),
-      !!join,
+      { enabled: !!join, reason: "Seat the surface on its parent first." },
     );
   }
 }

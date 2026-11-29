@@ -582,6 +582,7 @@ try {
   await checkSelectionIdentity("body");
   await snap("body-selection.png");
   await page.getByRole("tab", { name: "Start", exact: true }).first().click();
+  await page.getByRole("button", { name: "Choose Creature", exact: true }).click();
   await choose(page, "Creature family", "glider");
   await choose(page, "Colour range", "Natural");
   await createCreature(page, 8);

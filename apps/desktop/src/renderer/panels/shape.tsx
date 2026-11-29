@@ -1,3 +1,4 @@
+import { themeColor } from "../ui/theme.js";
 import {
   Combobox,
   ComboboxContent,
@@ -132,6 +133,7 @@ export function SculptModeChoices({
             key={value}
             value={value}
             disabled={!!reason}
+            title={reason}
             aria-describedby={reason ? `${reasonId}-${value}` : undefined}
           >
             {value}
@@ -155,7 +157,7 @@ export function mountShape(
     PanelContext,
     "doc" | "view" | "selection" | "part" | "host" | "showBanner" | "say" | "selectPart"
   > & {
-    api: Pick<PanelContext["api"], "bundledImage" | "openCharacter">;
+    api: Pick<PanelContext["api"], "bundledImage" | "openCharacterDonor">;
   },
   host: HTMLDivElement,
   viewport: EditorViewport,
@@ -736,7 +738,7 @@ export function mountShape(
         }
         const line = trace?.getContext("2d");
         if (line) {
-          line.strokeStyle = "#ffd596";
+          line.strokeStyle = themeColor("--draft");
           line.lineWidth = 2;
           line.beginPath();
           line.moveTo(e.clientX - rect.left, e.clientY - rect.top);
@@ -968,7 +970,7 @@ export function mountShape(
       () => {
         const seq = ++request;
         void ctx.api
-          .openCharacter(true)
+          .openCharacterDonor()
           .then((opened) => {
             if (!opened.ok) {
               if (!opened.canceled) throw new Error(opened.error.message);
@@ -989,8 +991,7 @@ export function mountShape(
           })
           .catch((e) => ctx.showBanner("error", failure(e)));
       },
-      true,
-      true,
+      { person: true },
     );
     if (donor && p) {
       const selected = donor;

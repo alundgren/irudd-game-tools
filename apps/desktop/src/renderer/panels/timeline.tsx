@@ -1,16 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@ui-sdk/react/select";
 import { isJsonObject, type Proposal } from "@irudd/document";
 import type { HistoryItem } from "@irudd/workshop/contract";
 import type { SessionState } from "@irudd/workshop/wire";
-import { ActionButton } from "../ui/controls.js";
+import { ActionButton, ChoiceField } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { displayModes, type CameraPose } from "../viewport.js";
 
@@ -98,12 +91,13 @@ export function Timeline() {
           ) : (
             <ActionButton
               render={<ToolbarButton />}
-              tier={3}
+              size="hud"
               className="timeline-mark"
               key={item.revision}
               data-author={item.author.kind === "agent" ? "agent" : "person"}
               data-workshop-edit-pulse={item.revision === state.lastEdit?.revision ? "" : undefined}
               aria-label={`Show edit ${item.revision} for ${labelFor(item)}`}
+              title={`Show edit ${item.revision} for ${labelFor(item)}`}
               onClick={(event) =>
                 void session.runEdit(
                   () => store.set({ historyFocus: { revision: item.revision } }),
@@ -121,13 +115,13 @@ export function Timeline() {
         {activity.map((item) => (
           <ActionButton
             render={<ToolbarButton />}
-            tier={3}
+            size="hud"
             className="timeline-mark"
             key={activityKey(item)}
             data-author="agent"
             data-session-activity-actor={item.actor.id}
             aria-label={activitySentence(item, state.inspect?.proposals)}
-            data-label={activitySentence(item, state.inspect?.proposals)}
+            title={activitySentence(item, state.inspect?.proposals)}
             onClick={(event) =>
               void session.runEdit(
                 () => store.set({ historyFocus: { activity: activityKey(item) } }),
@@ -155,26 +149,17 @@ export function RevisionHistory() {
   }, []);
   return (
     <div className="collab-history">
-      <Select<Author>
+      <ChoiceField<Author>
+        label="Show revisions by"
+        compact
         value={author}
-        onValueChange={(value) => {
-          if (value) setAuthor(value);
-        }}
+        onChange={setAuthor}
         items={[
           { value: "all", label: "Everyone" },
           { value: "human", label: "You" },
           { value: "agent", label: "Agents" },
         ]}
-      >
-        <SelectTrigger aria-label="Show revisions by">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">Everyone</SelectItem>
-          <SelectItem value="human">You</SelectItem>
-          <SelectItem value="agent">Agents</SelectItem>
-        </SelectContent>
-      </Select>
+      />
       <h3>Edits</h3>
       <ol id="history" className="history">
         {[...history]

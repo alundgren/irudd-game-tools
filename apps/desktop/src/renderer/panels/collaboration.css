@@ -118,12 +118,17 @@
 }
 
 .shell-lane .timeline-mark {
-  width: 17px;
-  height: 17px;
+  min-inline-size: 24px;
+  inline-size: 24px;
+  block-size: 24px;
   padding: 0;
   position: relative;
   flex: none;
   color: var(--person);
+}
+
+.shell-lane .timeline-mark > [data-workshop-label] {
+  display: none;
 }
 
 .shell-lane span.timeline-mark {
@@ -137,29 +142,20 @@
 
 .timeline-mark::after {
   content: "";
-  background: var(--agent);
+  background: currentColor;
   width: 7px;
   height: 7px;
-  transform: rotate(45deg);
+  border-radius: var(--radius-pill);
 }
 
-.timeline-mark[data-label]:is(:hover, :focus-visible)::before {
-  content: attr(data-label);
-  position: absolute;
-  bottom: calc(100% + var(--space-1));
-  left: 0;
-  z-index: 7;
-  width: max-content;
-  max-width: min(320px, 55vw);
-  padding: var(--space-2);
-  border: 1px solid var(--control-edge);
-  background: var(--surface-panel);
-  color: var(--text);
-  font-family: var(--font-ui);
-  text-align: start;
-  text-transform: none;
-  letter-spacing: normal;
-  pointer-events: none;
+.timeline-mark[data-author="agent"]::after {
+  transform: rotate(45deg);
+  border-radius: 0;
+}
+
+.timeline-mark[data-session-activity-actor]::after {
+  background: transparent;
+  border: 1px solid currentColor;
 }
 
 .timeline-replay {

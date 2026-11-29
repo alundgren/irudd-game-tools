@@ -74,7 +74,7 @@ export function CheckFile() {
   const [note, setNote] = useState("");
   const [report, setReport] = useState("");
   const [sheet, setSheet] = useState<InspectionSheet>();
-  const [working, setWorking] = useState(false);
+  const [working, setWorking] = useState<"motion" | "sheet" | "save">();
   const [entries, setEntries] = useState<readonly LibraryEntry[]>([]);
   const [allFiles, setAllFiles] = useState(false);
   const [listError, setListError] = useState("");
@@ -175,7 +175,7 @@ export function CheckFile() {
 
   async function examine(kind: "motion" | "sheet" | "save") {
     if (!file || !model || !info || info.name !== file.entry.name || working) return;
-    setWorking(true);
+    setWorking(kind);
     const workersize = kind === "motion" ? 64 : 512;
     const inspector = new Inspector(workersize, workersize);
     try {
@@ -226,7 +226,7 @@ export function CheckFile() {
       setReport(failure(error));
     } finally {
       inspector.dispose();
-      setWorking(false);
+      setWorking(undefined);
     }
   }
 
@@ -351,8 +351,14 @@ export function CheckFile() {
                     value,
                     label: viewLabels[value],
                     disabled: !info.face && isPortrait(value),
+                    reason: "Open an export with a portrait camera.",
                   })),
-                  { value: "free", label: "Free orbit", disabled: true },
+                  {
+                    value: "free",
+                    label: "Free orbit",
+                    disabled: true,
+                    reason: "Drag the preview to orbit freely.",
+                  },
                 ]}
               />
               {model.view === "portrait-angle" && (
@@ -451,25 +457,25 @@ export function CheckFile() {
               )}
               <div className="row-actions">
                 <ActionButton
-                  disabled={working || !info.clips.length}
+                  disabled={(working !== undefined && working !== "motion") || !info.clips.length}
+                  reason={
+                    working
+                      ? "Wait for the file operation to finish."
+                      : "Open an export that contains a motion clip."
+                  }
+                  busyLabel="Checking motion…"
                   onClick={(event) =>
-                    void session.runEdit(
-                      () => examine("motion"),
-                      { event: event.nativeEvent },
-                      false,
-                    )
+                    session.runEdit(() => examine("motion"), { event: event.nativeEvent }, false)
                   }
                 >
                   Check motion
                 </ActionButton>
                 <ActionButton
-                  disabled={working}
+                  disabled={working !== undefined && working !== "sheet"}
+                  reason="Wait for the file operation to finish."
+                  busyLabel="Rendering sheet…"
                   onClick={(event) =>
-                    void session.runEdit(
-                      () => examine("sheet"),
-                      { event: event.nativeEvent },
-                      false,
-                    )
+                    session.runEdit(() => examine("sheet"), { event: event.nativeEvent }, false)
                   }
                 >
                   Inspection sheet
@@ -477,10 +483,14 @@ export function CheckFile() {
                 <ActionButton
                   id="save-sheet"
                   yoursOnly
-                  disabled={working || !state.project}
-                  onClick={(event) => {
-                    if (session.isTrusted(event.nativeEvent)) void examine("save");
-                  }}
+                  disabled={(working !== undefined && working !== "save") || !state.project}
+                  reason={
+                    working ? "Wait for the file operation to finish." : "Open a project first."
+                  }
+                  busyLabel="Saving sheet…"
+                  onClick={(event) =>
+                    session.isTrusted(event.nativeEvent) ? examine("save") : undefined
+                  }
                 >
                   Save inspection sheet
                 </ActionButton>

@@ -11,7 +11,7 @@ The timeline shows the last twelve items in two lanes.
 | Edits | Revisions: circles in the person colour for the person's, diamonds in the agent colour for agent revisions the person accepted, and a hatched block in the draft colour for the pending draft |
 | Agent | The agent's actions that don't change the character, such as camera moves, selections and refusals, as hollow diamonds in the agent colour |
 
-Hovering a mark shows its sentence. Clicking an activity replays its camera, and clicking a revision opens [revision history](#revision-history).
+Hovering a mark shows its sentence. Selecting an activity or revision opens [revision history](#revision-history). Activities with a saved camera offer **Replay view**.
 
 ## Revision history
 

@@ -140,7 +140,7 @@ export function Garments() {
         () => part?.id ?? null,
       );
     },
-    !!host,
+    { enabled: !!host, reason: `Select a body part that can wear a ${kind().toLowerCase()}.` },
   );
   return (
     <div className="core-fields">
@@ -229,7 +229,7 @@ export function SavedOutfits() {
   f.action(
     "Save outfit",
     () => edit("Save outfit", () => [feature(outfitLooks.id, saveLook(doc, name()))]),
-    !!name().trim(),
+    { enabled: !!name().trim(), reason: "Enter an outfit name first." },
   );
   const looks = savedLooks(doc);
   const active = looks.find((look) => look.name === lookName) ?? looks[0];

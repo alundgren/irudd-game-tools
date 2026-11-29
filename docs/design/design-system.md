@@ -28,7 +28,7 @@ This document describes how the workshop's interface looks and behaves, independ
 | R9 | Shadows MUST be hard `--ink` offsets. Blurred glows are never used. | Tokens only |
 | R10 | Body text MUST be at least 13 px, labels at least 11 px and hit targets at least 24 × 24 px. | Minimum sizes |
 | R11 | An icon-only button MUST have an accessible name and a tooltip. | Accessible names |
-| R12 | Panels, cards and bars MUST use neutral surfaces. Hue appears only in marks, edges, indicators and the primary face. | Tokens only |
+| R12 | Panels, cards, bars, menus, dialogs and toasts MUST use neutral surfaces. Hue appears only in marks, edges, indicators and the primary face. | Neutral surfaces |
 | R13 | When the subject changes, the previous subject MUST be cleared before the new one loads. The screen never shows stale content as if it were current. | Review |
 | R14 | Animation MUST NOT delay a response to input or move layout during a drag, and MUST follow `prefers-reduced-motion`. | Reduced motion |
 | R15 | A loading indicator, once shown, MUST stay at least 400 ms. | Required states |
@@ -109,7 +109,7 @@ Depth tells people what a thing is.
 
 | Depth | Means | Look |
 | --- | --- | --- |
-| Raised | Clickable | `--control-edge` outline, a hard `--ink` offset shadow and a light bevel. Hover lifts the face about 1 px, and press pushes it into its shadow |
+| Raised | Clickable | `--control-edge` outline, a hard `--ink` offset shadow and a light bevel. Hover brightens the face and deepens the shadow while the control stays in place. Press pushes the face into its shadow |
 | Inset | Holds a value | A `--surface-canvas` well with an inner ink shadow. Inputs, slider tracks, switch troughs, segmented controls and checkboxes |
 | Flat | Static | Text and tags with no container. Underlined text is the one flat thing that is clickable |
 
@@ -146,7 +146,7 @@ Emphasis follows rank, from strongest to quietest.
 | 1. Primary action | The one next step, such as Create or Accept draft | Painted accent face, 3–6 px ink outline, 8 × 10 px shadow, display type and the largest size |
 | 2. Current location | The selected top-level navigation tab | Painted `--surface-hover` face, strong ink outline, 5 × 6 px shadow and an accent underline |
 | 3. Navigation and secondary actions | Other navigation tabs, secondary buttons, cards and other moves | `--control-edge` outline, `--surface-control` face and a 1 × 2 to 4 × 5 px shadow |
-| 4. Toolbar controls | Camera and display options, the command drawer, Undo and Redo | 1 px edge, `--surface-panel` face, 1 px shadow, 12 px text and toolbar height |
+| 4. Toolbar controls | Camera and display options, the command drawer, Undo and Redo | 1 px edge, `--surface-panel` face, 1 px shadow, 13 px text and toolbar height |
 | 5. Tertiary text actions | Reset seed, Restore view and Discard draft | Underlined text with no face. Hover and focus add an outline |
 | 6. Static text and tags | Labels, tags and the subject name | Plain or condensed text with no container |
 
@@ -162,6 +162,7 @@ Build every control from the shared components in the renderer's UI module. The 
 | Toggle | A setting that applies at once. A toolbar toggle carries a small switch glyph | A button for a command with a result | On and off, told apart by knob position as well as fill |
 | Checkbox | Options applied together, and several choices from a list | A toggle for a setting that applies at once | Checked with a check mark and indeterminate with a dash |
 | Segmented control | Two to four fixed, exclusive options that stay visible | Tabs to switch panels | Checked segment, raised in its trough |
+| Choice card group | An exclusive choice that needs a title and short description on each card | A segmented control for brief labels | Pressed card and visible focus outline |
 | Tabs | Views of one subject inside a panel | A segmented control for options | Selected, joined to its panel |
 | Slider | A value within a range, always with its label and value | A text input for exact entry without a range | Dragging |
 | Text input | Typed values, with the label above and a hint or error in its own slot | A dropdown when the values are known | Placeholder and invalid, with a danger edge and error text |
@@ -180,10 +181,13 @@ Each check asserts what the system requires. An opt-out needs a stated reason. R
 | Check | What it catches |
 | --- | --- |
 | Contrast | A text, edge or state pair in the theme tokens below its ratio (R2) |
-| Tokens only | A raw colour outside the theme tokens, a blurred shadow or a hue on a panel, card or bar surface (R1, R9, R12) |
-| Shared controls only | A raw `<button>`, `<select>` or `<input>` in renderer code, or a click handler on a non-interactive element (R5) |
+| Tokens only | A raw colour outside the theme tokens or a blurred shadow (R1, R9) |
+| Shared controls only | Renderer actions need shared controls, interactive roles for pointer targets, and a shared menu trigger (R5). Hidden file inputs have documented picker buttons. |
+| Disabled reasons by type | A shared control that can be disabled requires a reason (R7) |
 | Required states | A storybook entry missing a required state, a missing focus outline, a disabled control without a reason in its tooltip and accessible description, or an indicator that leaves before 400 ms (R3, R4, R6, R7, R15) |
 | Minimum sizes | Body text, labels or hit targets below their minimum in the storybook (R10) |
 | Accessible names | An icon-only button without a name or tooltip (R11) |
+| Neutral surfaces | Coloured backgrounds on panels, cards, bars, menus, dialogs and toasts (R12) |
+| Primary actions | The window-shell gate warns when a view shows more than one primary action |
 | Reduced motion | An animation that runs under `prefers-reduced-motion: reduce` (R14) |
 | Fixed-scene screenshots | A visual change in the storybook, captured with a fixed scene and hardware rendering and compared with a small pixel tolerance |

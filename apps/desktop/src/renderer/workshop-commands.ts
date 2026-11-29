@@ -336,7 +336,9 @@ const builtIn: WindowCommand[] = [
       state.document &&
       (state.document.generation?.generator === humanAdultId || currentCreature(state.document))
         ? undefined
-        : "Open a creature or adult human first.",
+        : state.document
+          ? "Open an adult human or a creature with a generated body plan to generate a coat."
+          : "Open or create a character first.",
     prepare: ({ state, editor }) => {
       const document = state.document;
       if (!document) return;

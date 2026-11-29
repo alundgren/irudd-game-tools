@@ -5,7 +5,14 @@ import { definePrimitive } from "@ui-sdk/core";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import { OperationStrip } from "../ui/action-progress.js";
-import { ActionButton, SwitchField, ChoiceField, type ChoiceOption } from "../ui/controls.js";
+import {
+  ActionButton,
+  SwitchField,
+  ChoiceField,
+  disabledWith,
+  useDisabledReason,
+  type ChoiceOption,
+} from "../ui/controls.js";
 import type { ActionSource } from "../window-session.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import {
@@ -102,6 +109,9 @@ export function FittingRoom({
     return () => next.dispose();
   }, [api, session, opening, store, references]);
   const current = room?.read();
+  const viewsReason = useDisabledReason(current?.disabled("views"), {
+    reason: current?.unavailable("views"),
+  });
   const stale = !!current && current.revision !== currentOpening.base.revision;
   const transaction = useRef<{ applied: boolean; fields: Set<string> } | undefined>(undefined);
   const [draftFields, setDraftFields] = useState<ReadonlySet<string>>(() => new Set());
@@ -171,16 +181,24 @@ export function FittingRoom({
                   }}
                 >
                   {compared.map(({ value, label }) => (
-                    <SegmentedControlItem key={value} value={value} data-view={value}>
+                    <SegmentedControlItem
+                      key={value}
+                      value={value}
+                      data-view={value}
+                      {...viewsReason.props}
+                      aria-describedby={viewsReason.describe()}
+                    >
                       {label}
                     </SegmentedControlItem>
                   ))}
                 </SegmentedControl>
+                {viewsReason.slot}
                 <div className="row-actions" id="hfit-angles">
                   {cameraAngles.map(([angle, label]) => (
                     <ActionButton
                       key={angle}
                       disabled={current.busy}
+                      reason="Wait for the fitting operation to finish."
                       data-angle={angle}
                       onClick={() => room.look(angle)}
                     >
@@ -256,6 +274,7 @@ export function FittingRoom({
           {stale && (
             <ActionButton
               disabled={current.busy}
+              reason="Wait for the fitting operation to finish."
               onClick={(event) => {
                 if (session.isTrusted(event.nativeEvent)) room?.rebase(currentOpening);
               }}
@@ -270,6 +289,13 @@ export function FittingRoom({
             tone="primary"
             busyLabel={"Applying fit\u2026"}
             disabled={!current || stale || current.disabled("apply")}
+            reason={
+              stale
+                ? "Refresh the fitting reference first."
+                : current?.busy
+                  ? "Wait for the fitting operation to finish."
+                  : "Make a fitting change first."
+            }
             title={!current || current.disabled("apply") ? "No changes to apply" : undefined}
             onClick={(event) => {
               if (!room) return;
@@ -315,7 +341,7 @@ function useRoomFields(room: Room, actions: RoomActions) {
         items={items}
         value={view.values[key]}
         draft={actions.draft(key)}
-        disabled={view.disabled(key)}
+        {...disabledWith(view.unavailable(key))}
         onChange={(value, source) => update(key, value, source)}
       />
     );
@@ -329,7 +355,7 @@ function useRoomFields(room: Room, actions: RoomActions) {
         min={min}
         max={max}
         step={step}
-        disabled={view.disabled(key)}
+        {...disabledWith(view.unavailable(key))}
         onValueChange={(value, source) => {
           if (value !== null) update(key, value, source);
         }}
@@ -344,7 +370,7 @@ function useRoomFields(room: Room, actions: RoomActions) {
         aria-label={label}
         checked={view.values[key]}
         data-state={actions.draft(key)}
-        disabled={view.disabled(key)}
+        {...disabledWith(view.unavailable(key))}
         onCheckedChange={(value, source) => update(key, value, source)}
       />
     );
@@ -356,7 +382,7 @@ function useRoomFields(room: Room, actions: RoomActions) {
         aria-pressed={
           ["mask", "prop", "feature", "landmarks"].includes(key) ? view.tool === key : undefined
         }
-        disabled={view.disabled(key)}
+        {...disabledWith(view.unavailable(key))}
         onClick={(event) => actions.stage({ event: event.nativeEvent }, () => room.act(key))}
       >
         {view.labels[key] ?? label}
@@ -536,6 +562,11 @@ function FittingControls({
                     aria-label={key}
                     checked={checked}
                     disabled={view.busy || !free}
+                    reason={
+                      view.busy
+                        ? "Wait for the fitting operation to finish."
+                        : "Choose a region that is available for this fit."
+                    }
                     data-state={actions.draft(key)}
                     onCheckedChange={(value, source) =>
                       actions.stage(source, () => room.toggleProportion(key, value), key)
@@ -631,7 +662,8 @@ function ReferenceFile({
     <>
       <ActionButton
         yoursOnly
-        disabled={disabled}
+        disabled={Boolean(disabled)}
+        reason="Wait for the fitting operation to finish before choosing a file."
         onClick={(event) => {
           if (session.isTrusted(event.nativeEvent)) file.current?.click();
         }}

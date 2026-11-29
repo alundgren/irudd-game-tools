@@ -358,6 +358,7 @@ function ImportArtwork({
 }) {
   const [credit, setCredit] = useState<Credit>({});
   const [map, setMap] = useState<File>();
+  const mapInput = useRef<HTMLInputElement>(null);
   const [coverage, setCoverage] = useState<"closed" | "open">("closed");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -388,16 +389,28 @@ function ImportArtwork({
           />
         ))}
         {request.brief.paintAction && (
-          <label>
-            Trace map (optional)
+          <div className="row-actions">
+            <ActionButton
+              yoursOnly
+              onClick={(event) => {
+                if (session.isTrusted(event.nativeEvent)) mapInput.current?.click();
+              }}
+            >
+              Choose trace map
+            </ActionButton>
+            {map && <span>{map.name}</span>}
             <input
+              ref={mapInput}
               type="file"
+              aria-label="Trace map (optional)"
               accept=".json"
+              hidden
+              data-agent-hidden
               onChange={(event) => {
                 if (session.isTrusted(event.nativeEvent)) setMap(event.currentTarget.files?.[0]);
               }}
             />
-          </label>
+          </div>
         )}
         {request.brief.paintAction === "wear" && (
           <ChoiceField
@@ -414,23 +427,27 @@ function ImportArtwork({
         <div className="row-actions">
           <ActionButton
             yoursOnly
-            disabled={busy}
-            onClick={(event) => {
-              if (!session.isTrusted(event.nativeEvent)) return;
+            busyLabel="Importing artwork…"
+            onClick={async (event) => {
+              if (!session.isTrusted(event.nativeEvent) || busy) return;
               setBusy(true);
               const used = Object.fromEntries(
                 Object.entries(credit).flatMap(([key, value]) =>
                   value?.trim() ? [[key, value.trim()]] : [],
                 ),
               );
-              void submit(used, map, request.brief.paintAction === "wear" ? coverage : undefined)
+              await submit(used, map, request.brief.paintAction === "wear" ? coverage : undefined)
                 .catch((error: unknown) => setError(failure(error)))
                 .finally(() => setBusy(false));
             }}
           >
             Import artwork
           </ActionButton>
-          <ActionButton onClick={close} disabled={busy}>
+          <ActionButton
+            onClick={close}
+            disabled={busy}
+            reason="Wait for the artwork import to finish."
+          >
             Cancel
           </ActionButton>
         </div>

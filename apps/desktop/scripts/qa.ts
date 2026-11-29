@@ -13,6 +13,7 @@ import {
   tab,
 } from "./core-controls.js";
 import assert from "node:assert/strict";
+import { hardwareRenderer } from "./display-check.js";
 import {
   copyFileSync,
   cpSync,
@@ -246,6 +247,7 @@ async function decodeInPage(
 interface CharacterChangeSample {
   elapsed: number;
   spinner: number | null;
+  spinnerFirstShown: number | null;
   spinnerFirstPaint: number | null;
   longestTaskMs?: number;
   triangles: number | null;
@@ -275,6 +277,7 @@ async function observeCharacterChange(
     const result = Promise.withResolvers<CharacterChangeSample>();
     let begun: number | undefined;
     let spinner: number | undefined;
+    let shown: number | undefined;
     let triangles: number | null = null;
     const tasks: PerformanceEntry[] = [];
     const taskObserver = measureTasks
@@ -314,9 +317,9 @@ async function observeCharacterChange(
       const id = title.dataset["currentCharacter"];
       const now = performance.now();
       if (!id) begun ??= now;
-      const painted = document
-        .querySelector("[data-character-loading-painted]")
-        ?.getAttribute("data-character-loading-painted");
+      const indicator = document.querySelector("[data-character-loading]");
+      if (indicator) shown ??= now;
+      const painted = indicator?.getAttribute("data-character-loading-painted");
       if (painted) spinner ??= Number(painted);
       if (begun === undefined || !id || id === before) return;
       observer.disconnect();
@@ -325,6 +328,7 @@ async function observeCharacterChange(
       const observation = {
         elapsed: Math.round(now - begun),
         spinner: spinner === undefined ? null : Math.round(now - spinner),
+        spinnerFirstShown: shown === undefined ? null : Math.round(shown - begun),
         spinnerFirstPaint: spinner === undefined ? null : Math.round(spinner - begun),
         triangles,
         title: title.textContent ?? "",
@@ -365,7 +369,12 @@ async function observeCharacterChange(
   );
   const result = await page.evaluate(() => window.qaCharacterChange);
   assert.ok(result?.title);
-  if (typeof result.spinner === "number") assert.ok(result.spinner >= 399, JSON.stringify(result));
+  if (values.hidden) {
+    result.spinner =
+      result.spinnerFirstShown === null ? null : result.elapsed - result.spinnerFirstShown;
+    result.spinnerFirstPaint = null;
+  } else if (typeof result.spinner === "number")
+    assert.ok(result.spinner >= 399, JSON.stringify(result));
   if (result.elapsed < 1000) assert.equal(result.spinner, null);
   return result;
 }
@@ -469,6 +478,7 @@ async function run() {
     await waitRevision(page, 1);
   });
   if (values["start-only"]) return measureStart(page);
+  console.log("Workshop GPU", await hardwareRenderer(page));
   await step("open the marsh-draw-3 form in Refine", async () => {
     await page.getByRole("tab", { name: "Refine", exact: true }).click();
     await partItems(page).first().waitFor({ state: "attached" });

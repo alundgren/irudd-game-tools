@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { Page } from "@playwright/test";
+import type { Locator } from "@playwright/test";
+import { revealProgressAfter } from "../src/renderer/action-feedback.js";
 import { createCreature, section, tab } from "./core-controls.js";
+import { hardwareRenderer } from "./display-check.js";
 import { launchEditor, waitForEditor } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
 
@@ -29,10 +31,29 @@ const app = await launchEditor(
 );
 const { page } = app;
 
-function measure(page: Page) {
-  return page.evaluateHandle(() => {
+function measure(button: Locator) {
+  return button.evaluateHandle((element, delay) => {
     const gaps: number[] = [];
     const tasks: number[] = [];
+    let clickedAt: number | undefined;
+    let completedAt: number | undefined;
+    let progressMs: number | null = null;
+    let deadlineFrameMs: number | null = null;
+    let pendingWidth: number | null = null;
+    element.addEventListener("click", () => (clickedAt = performance.now()), {
+      capture: true,
+      once: true,
+    });
+    function sampleFeedback() {
+      if (clickedAt === undefined) return;
+      if (document.querySelector(".shell-operation-progress [role=progressbar]")?.checkVisibility())
+        progressMs ??= performance.now() - clickedAt;
+      if (element.querySelector("[data-workshop-spinner]"))
+        pendingWidth = element.getBoundingClientRect().width;
+      if (element.querySelector("[data-workshop-done]")) completedAt ??= performance.now();
+    }
+    const feedback = new MutationObserver(sampleFeedback);
+    feedback.observe(document.body, { childList: true, subtree: true });
     const observer = new PerformanceObserver((list) => {
       for (const task of list.getEntries()) tasks.push(task.duration);
     });
@@ -41,28 +62,37 @@ function measure(page: Page) {
     let request = 0;
     function frame() {
       const now = performance.now();
+      if (clickedAt !== undefined && now - clickedAt >= delay) deadlineFrameMs ??= now - clickedAt;
       gaps.push(now - last);
       last = now;
       request = requestAnimationFrame(frame);
     }
     request = requestAnimationFrame(frame);
     return () => {
+      sampleFeedback();
+      feedback.disconnect();
       cancelAnimationFrame(request);
       for (const task of observer.takeRecords()) tasks.push(task.duration);
       observer.disconnect();
       return {
+        elapsedMs:
+          clickedAt === undefined || completedAt === undefined ? null : completedAt - clickedAt,
+        progressMs,
+        deadlineFrameMs,
+        pendingWidth,
         longestGapMs: Math.round(Math.max(0, ...gaps)),
         longestTaskMs: Math.round(Math.max(0, ...tasks)),
         frames: gaps.length,
       };
     };
-  });
+  }, revealProgressAfter);
 }
 
 try {
   await page.setViewportSize({ width: 1440, height: 900 });
   await waitForEditor(page);
   await createCreature(page, 1042, "Glider");
+  console.log("Action feedback GPU", await hardwareRenderer(page));
   await page.locator('[data-stage="draft"].workshop-shell').waitFor({ timeout: 30_000 });
   await page.evaluate(() => {
     const random = crypto.getRandomValues.bind(crypto);
@@ -114,16 +144,14 @@ try {
     if (!baseline && name === "Shuffle body")
       await page.waitForFunction(() => document.querySelector('[title="Whole body"]'));
     const idle = await button.boundingBox();
-    const meter = await measure(page);
+    const meter = await measure(button);
     await button.click();
-    if (!baseline) {
-      await page.locator(".shell-operation-progress [role=progressbar]").waitFor();
-      await button.locator("[data-workshop-spinner]").waitFor();
-      const pending = await button.boundingBox();
-      assert.ok(
-        idle && pending && Math.abs(idle.width - pending.width) <= 1,
-        name + " resized while busy.",
-      );
+    if (!baseline && name === "Shuffle body") {
+      const spinner = button.locator("[data-workshop-spinner]");
+      const done = button.locator("[data-workshop-done]");
+      await spinner.or(done).first().waitFor();
+      if (await spinner.isVisible())
+        await page.screenshot({ path: join(shots, "shuffle-busy.png"), scale: "css" });
     }
     await button.locator("[data-workshop-done]").waitFor({ timeout: 30_000 });
     const result = { action: name, ...(await meter.evaluate((stop) => stop())) };
@@ -131,6 +159,24 @@ try {
     results.push(result);
     console.log(JSON.stringify(result));
     if (!baseline) {
+      assert.ok(result.elapsedMs !== null, name + " should finish on the same button.");
+      if (
+        result.elapsedMs >= revealProgressAfter + 50 ||
+        result.progressMs !== null ||
+        result.pendingWidth !== null
+      ) {
+        assert.ok(result.progressMs !== null, name + " should show operation progress.");
+        const deadline = (result.deadlineFrameMs ?? revealProgressAfter) + Math.ceil(1000 / 60);
+        assert.ok(
+          result.progressMs <= deadline,
+          `${name} first showed progress at ${result.progressMs.toFixed(1)} ms, after the ${deadline.toFixed(1)} ms deadline.`,
+        );
+        assert.ok(result.pendingWidth !== null, name + " should show a button spinner.");
+        assert.ok(
+          idle && Math.abs(idle.width - result.pendingWidth) <= 1,
+          name + " resized while busy.",
+        );
+      }
       assert.ok(result.frames >= 3, name + " should paint throughout the operation.");
       if (name === "Generate coat") {
         await page.screenshot({ path: join(shots, "coat-done.png"), scale: "css" });
@@ -147,13 +193,6 @@ try {
     }
   }
   if (!baseline) {
-    await tab(page, "Draft");
-    const shuffle = page.getByRole("button", { name: "Shuffle body", exact: true });
-    await shuffle.click();
-    await shuffle.locator("[data-workshop-spinner]").waitFor();
-    await page.screenshot({ path: join(shots, "shuffle-busy.png"), scale: "css" });
-    await shuffle.locator("[data-workshop-done]").waitFor({ timeout: 30_000 });
-
     await page.setViewportSize({ width: 1024, height: 700 });
     await tab(page, "Export");
     await page.locator("#export").click();

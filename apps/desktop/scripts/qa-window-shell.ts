@@ -24,6 +24,7 @@ import { callEditor, launchEditor, type Running } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
 import { expect, type Page } from "@playwright/test";
 import { countControls } from "./window-controls.js";
+import { auditDesign } from "./design-audit.js";
 import { generatedCreature } from "@irudd/character/creature";
 
 const args = process.argv.slice(2);
@@ -379,6 +380,13 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           stage.toLowerCase(),
         );
         assert.equal((await agent.call("session.read", {})).state.stage, stage.toLowerCase());
+        const stageLabel = page
+          .getByRole("tab", { name: stage, exact: true, selected: true })
+          .locator(":scope > span");
+        assert.ok(
+          await stageLabel.evaluate((label) => label.scrollWidth <= label.clientWidth + 1),
+          `${stage} label at ${width} px should fit`,
+        );
         if (stage === "Draft" || stage === "Export") {
           const overlapping = await page
             .getByRole("toolbar", { name: "Action deck" })
@@ -399,7 +407,15 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
             });
           assert.deepEqual(overlapping, [], `${stage} action deck at ${width}×${height}`);
         }
-        counts[stage] = (await countControls(page)).total;
+        const controls = await countControls(page, true);
+        counts[stage] = controls.total;
+        conformance.push(
+          ...(await auditDesign(
+            page,
+            `${mode} ${width}×${height} ${stage}`,
+            controls.targets ?? [],
+          )),
+        );
         if (mode === "host")
           await picture(running, `${stage.toLowerCase()}-${width}`, width, height);
         if (mode === "host" && stage === "Export") {
@@ -576,6 +592,9 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await expect(brandMenu.getByText(/^Graphics device/)).toBeVisible();
       await expect(brandMenu.getByRole("button", { name: "Everything drawer" })).toBeVisible();
       await expect(brandMenu.getByRole("button", { name: "Revision history" })).toBeVisible();
+      await expect(brandMenu).toHaveCSS("flex-direction", "column");
+      await expect(brandMenu).toHaveCSS("flex-wrap", "nowrap");
+      await picture(running, "brand-menu-1024", 1024, 700);
       await page.keyboard.press("Escape");
       await running.notifyUpdate({ phase: "unmanaged", message: "Local build" });
     }
@@ -642,7 +661,14 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await new Promise((resolveDelay) => setTimeout(resolveDelay, 50));
     }
     assert.ok(isJsonObject(beforeShading) && isJsonObject(afterShading));
-    assert.notEqual(afterShading["shading"], beforeShading["shading"]);
+    const nextShading = { studio: "clay", clay: "silhouette", silhouette: "studio" };
+    const originalShading = beforeShading["shading"];
+    assert.ok(
+      originalShading === "studio" ||
+        originalShading === "clay" ||
+        originalShading === "silhouette",
+    );
+    assert.equal(afterShading["shading"], nextShading[originalShading]);
     await quiet(agent);
 
     const snapshotPart = await partItems(page).first().getAttribute("data-part-id");
@@ -1093,6 +1119,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
   }
 }
 
+const conformance: string[] = [];
 try {
   let running: Running | undefined;
   const problems: string[] = [];
@@ -1145,6 +1172,7 @@ try {
     try {
       await captureAtTwoX(running.page, agent);
       assert.deepEqual(problems, []);
+      assert.deepEqual(conformance, []);
     } finally {
       agent.close();
       await agent.closed;

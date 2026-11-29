@@ -3,9 +3,11 @@ import { Popover, PopoverContent, PopoverTrigger } from "@ui-sdk/react/popover";
 import { createToaster } from "@ui-sdk/react/toast";
 import {
   ActionButton,
+  disabledWith,
   CheckboxField,
   Chevron,
   Chip,
+  ChoiceCardGroup,
   ChoiceField,
   Disclosure,
   MenuButton,
@@ -35,7 +37,7 @@ import type { OperationProgress } from "../action-feedback.js";
 import { stories, type StoryId } from "./catalog.js";
 
 const reason = "Create a character first.";
-const unavailable = { disabled: true, reason } as const;
+const availability = (disabled?: boolean) => disabledWith(disabled ? reason : undefined);
 const noop = () => {};
 
 function Sample({
@@ -89,9 +91,7 @@ const pause = (duration: number) =>
 function Buttons() {
   return (
     <ControlSamples
-      render={(disabled) => (
-        <ActionButton {...(disabled ? unavailable : {})}>Draw variation</ActionButton>
-      )}
+      render={(disabled) => <ActionButton {...availability(disabled)}>Draw variation</ActionButton>}
     >
       <Sample state="tier-1" also={["primary"]}>
         <ActionButton tier={1} tone="primary">
@@ -140,7 +140,7 @@ function SplitButtons() {
       render={(disabled) => (
         <SplitButton
           label="Shuffle scope"
-          action={{ children: "Shuffle selection", ...(disabled ? unavailable : {}) }}
+          action={{ children: "Shuffle selection", ...availability(disabled) }}
           variants={variants}
         />
       )}
@@ -206,7 +206,7 @@ function Finish({ disabled, draft, open }: { disabled?: boolean; draft?: true; o
       onChange={setValue}
       {...(open ? { defaultOpen: true } : {})}
       {...(draft ? { draft: "draft" } : {})}
-      {...(disabled ? unavailable : {})}
+      {...availability(disabled)}
     />
   );
 }
@@ -226,9 +226,37 @@ function Dropdowns() {
 
 function CameraMenu({ disabled }: { disabled?: boolean }) {
   return (
-    <MenuButton label="Camera" {...(disabled ? unavailable : {})}>
+    <MenuButton label="Camera" {...availability(disabled)}>
       <ActionButton>Frame character</ActionButton>
     </MenuButton>
+  );
+}
+
+function ChoiceCards() {
+  const creature = {
+    value: "creature",
+    label: "Choose Creature",
+    title: "Creature",
+    description: "Start from a generated body plan.",
+    icon: "✦",
+  };
+  return (
+    <ControlSamples
+      render={(disabled) => (
+        <ChoiceCardGroup
+          label="New character"
+          items={[{ ...creature, ...availability(disabled) }]}
+        />
+      )}
+    >
+      <Sample state="selected">
+        <ChoiceCardGroup
+          label="Selected character type"
+          defaultValue={["creature"]}
+          items={[creature]}
+        />
+      </Sample>
+    </ControlSamples>
   );
 }
 
@@ -259,7 +287,7 @@ function MenuButtons() {
 function Toggles() {
   return (
     <ControlSamples
-      render={(disabled) => <ToggleButton {...(disabled ? unavailable : {})}>Joints</ToggleButton>}
+      render={(disabled) => <ToggleButton {...availability(disabled)}>Joints</ToggleButton>}
     >
       <Sample state="off" also={["toolbar"]}>
         <ToggleButton>Joints</ToggleButton>
@@ -274,7 +302,7 @@ function Toggles() {
 function Switches() {
   return (
     <ControlSamples
-      render={(disabled) => <SwitchField label="Show grid" {...(disabled ? unavailable : {})} />}
+      render={(disabled) => <SwitchField label="Show grid" {...availability(disabled)} />}
     >
       <Sample state="off">
         <SwitchField label="Show grid" />
@@ -289,9 +317,7 @@ function Switches() {
 function Checkboxes() {
   return (
     <ControlSamples
-      render={(disabled) => (
-        <CheckboxField label="Mirror edits" {...(disabled ? unavailable : {})} />
-      )}
+      render={(disabled) => <CheckboxField label="Mirror edits" {...availability(disabled)} />}
     >
       <Sample state="checked">
         <CheckboxField label="Mirror edits" defaultChecked />
@@ -312,7 +338,7 @@ function Segmented() {
           label="Camera direction"
           items={directions}
           defaultValue="Front"
-          {...(disabled ? unavailable : {})}
+          {...availability(disabled)}
         />
       )}
     >
@@ -334,7 +360,7 @@ function Views({ disabled = false, value = "body" }: { disabled?: boolean; value
           value: "surface",
           title: "Surface",
           content: "Surface finish",
-          ...(disabled ? unavailable : {}),
+          ...availability(disabled),
         },
       ]}
     />
@@ -355,7 +381,7 @@ function Sliders() {
   return (
     <ControlSamples
       render={(disabled) => (
-        <ValueSlider label="Wingspan" defaultValue={32} {...(disabled ? unavailable : {})} />
+        <ValueSlider label="Wingspan" defaultValue={32} {...availability(disabled)} />
       )}
     >
       <Sample state="dragging">
@@ -372,11 +398,7 @@ function TextFields() {
   return (
     <ControlSamples
       render={(disabled) => (
-        <TextField
-          label="Character name"
-          defaultValue="Mosswing"
-          {...(disabled ? unavailable : {})}
-        />
+        <TextField label="Character name" defaultValue="Mosswing" {...availability(disabled)} />
       )}
     >
       <Sample state="placeholder">
@@ -394,7 +416,7 @@ function TextFields() {
 
 function Chips() {
   return (
-    <ControlSamples render={(disabled) => <Chip {...(disabled ? unavailable : {})}>Wing tip</Chip>}>
+    <ControlSamples render={(disabled) => <Chip {...availability(disabled)}>Wing tip</Chip>}>
       <Sample state="toggled">
         <Chip defaultPressed>Wing tip</Chip>
       </Sample>
@@ -407,7 +429,7 @@ function Anatomy({ disabled, open }: { disabled?: boolean; open?: boolean }) {
     <Disclosure
       label="Anatomy"
       summary="Two wings"
-      {...(disabled ? unavailable : {})}
+      {...availability(disabled)}
       {...(open ? { defaultOpen: true } : {})}
     >
       Forewing and hindwing
@@ -531,7 +553,7 @@ function Pins() {
           <Pin
             number={1}
             label="Wing tip"
-            {...(disabled ? unavailable : {})}
+            {...availability(disabled)}
             ref={(pin) => {
               pin?.style.setProperty("--x", "24px");
               pin?.style.setProperty("--y", "20px");
@@ -595,6 +617,7 @@ const entries: Record<StoryId, ComponentType> = {
   button: Buttons,
   "split-button": SplitButtons,
   dropdown: Dropdowns,
+  "choice-card": ChoiceCards,
   "menu-button": MenuButtons,
   toggle: Toggles,
   switch: Switches,

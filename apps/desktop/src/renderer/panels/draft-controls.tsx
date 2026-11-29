@@ -1,15 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import {
-  SegmentedControl,
-  SegmentedControlIndicator,
-  SegmentedControlItem,
-} from "@ui-sdk/react/segmented-control";
 import { Textarea } from "@ui-sdk/react/textarea";
 import type { Proposal } from "@irudd/document";
 import type { GameInspection } from "@irudd/character/proposal-export";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton, SwitchField, MenuButton } from "../ui/controls.js";
+import { ActionButton, SwitchField, MenuButton, SegmentedField } from "../ui/controls.js";
 import { DraftBar } from "../ui/feedback.js";
 import { failure } from "./context.js";
 
@@ -49,6 +44,12 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
   const yours = personPreviewOpen(state);
   const reviewingOlder =
     earlier || !!state.waitingDraft || draft?.id !== state.draftGhost?.proposalId;
+  const awaitingLatest =
+    !!state.waitingDraft &&
+    (!pending ||
+      pending.id !== state.waitingDraft.proposalId ||
+      pending.version < state.waitingDraft.version);
+  const waitReason = awaitingLatest ? "Wait for the agent's latest draft." : undefined;
   const latest = useRef(pending);
   const [replacement, setReplacement] = useState("");
   useEffect(() => {
@@ -168,7 +169,9 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
               )}
             </>
           }
-          acceptDisabled={reviewingOlder}
+          acceptReason={
+            waitReason ?? (reviewingOlder ? "Show the latest draft to accept it." : undefined)
+          }
           acceptError={acceptError?.message}
           onAccept={(event) => {
             if (!session.isTrusted(event.nativeEvent) || !decisionAvailable(draft)) return;
@@ -211,7 +214,9 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
             if (session.isTrusted(event.nativeEvent) && decisionAvailable(draft))
               void actions?.discard(draft.id, draft.version, event.nativeEvent);
           }}
-          discardDisabled={reviewingOlder}
+          discardReason={
+            waitReason ?? (reviewingOlder ? "Show the latest draft to discard it." : undefined)
+          }
           discardYoursOnly
           compareHint={
             waiting ? (
@@ -463,14 +468,20 @@ function RefinementForm() {
       <div className="row-actions">
         <ActionButton
           yoursOnly
-          disabled={busy || replaced || (!notes.trim() && !includeExport)}
-          onClick={(event) => {
-            if (!editor || !session.isTrusted(event.nativeEvent)) return;
+          disabled={replaced || (!notes.trim() && !includeExport)}
+          reason={
+            replaced
+              ? "Open the latest draft first."
+              : "Enter adjustment notes or include the export review."
+          }
+          busyLabel="Preparing refinement…"
+          onClick={async (event) => {
+            if (!editor || !session.isTrusted(event.nativeEvent) || busy) return;
             const direction =
               notes.trim() ||
               "Inspect the game export and correct one visible defect while preserving unrelated work.";
             store.set({ refinementJob: { pending: true } });
-            void (async () => {
+            await (async () => {
               if (includeExport) await editor.proposals.inspect(refine.id, refine.version);
               await editor.proposals.refine(
                 refine.id,
@@ -548,32 +559,38 @@ function ProposalExportReview({
       ) : (
         <>
           <div className="row-actions">
-            <SegmentedControl<"current" | "earlier">
-              aria-label="Reviewed export"
+            <SegmentedField<"current" | "earlier">
+              label="Reviewed export"
               value={source}
+              items={[
+                { value: "current", label: "This proposal" },
+                {
+                  value: "earlier",
+                  label: "Earlier export",
+                  disabled: !report.earlier,
+                  reason: "Open a proposal with an earlier export.",
+                },
+              ]}
               onValueChange={(value) => {
                 if (value) setSource(value);
               }}
-            >
-              <SegmentedControlIndicator />
-              <SegmentedControlItem value="current">This proposal</SegmentedControlItem>
-              <SegmentedControlItem value="earlier" disabled={!report.earlier}>
-                Earlier export
-              </SegmentedControlItem>
-            </SegmentedControl>
-            <SegmentedControl<"rest" | "motion">
-              aria-label="Reviewed pose"
+            />
+            <SegmentedField<"rest" | "motion">
+              label="Reviewed pose"
               value={frame}
+              items={[
+                { value: "rest", label: "At rest" },
+                {
+                  value: "motion",
+                  label: "In motion",
+                  disabled: !detail.clip,
+                  reason: "Review an export with a motion clip.",
+                },
+              ]}
               onValueChange={(value) => {
                 if (value) setFrame(value);
               }}
-            >
-              <SegmentedControlIndicator />
-              <SegmentedControlItem value="rest">At rest</SegmentedControlItem>
-              <SegmentedControlItem value="motion" disabled={!detail.clip}>
-                In motion
-              </SegmentedControlItem>
-            </SegmentedControl>
+            />
           </div>
           <p>
             {detail.triangles.toLocaleString()} triangles · {detail.restHeightMetres.toFixed(2)} m

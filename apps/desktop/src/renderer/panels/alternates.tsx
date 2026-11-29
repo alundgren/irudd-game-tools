@@ -114,16 +114,15 @@ function AlternateShelf({ project }: { project: string }) {
           />
           <ActionButton
             yoursOnly
-            disabled={!state.document || busy || !!state.draftGhost}
+            disabled={!state.document || !!state.draftGhost}
             reason={
               !state.document
                 ? "Open or create a character first."
-                : state.draftGhost
-                  ? "Close the draft preview first."
-                  : "Wait for the variation to save."
+                : "Close the draft preview first."
             }
-            onClick={(event) => {
-              if (session.isTrusted(event.nativeEvent)) void save();
+            busyLabel="Saving variation…"
+            onClick={async (event) => {
+              if (session.isTrusted(event.nativeEvent) && !busy) await save();
             }}
           >
             Keep current variation

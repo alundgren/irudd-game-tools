@@ -1,3 +1,4 @@
+import { themeColor } from "./ui/theme.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
@@ -1618,7 +1619,7 @@ export class EditorViewport {
   }
 
   private workshopColor(token: `--${string}`) {
-    return getComputedStyle(this.host).getPropertyValue(token).trim();
+    return themeColor(token, this.host);
   }
 
   private drawDetailPlacement() {

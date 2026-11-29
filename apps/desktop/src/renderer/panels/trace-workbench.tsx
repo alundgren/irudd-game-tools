@@ -410,6 +410,7 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
           setAssetId(value);
         }}
         disabled={!choices.length}
+        reason="Import a turnaround sheet first."
       />
       <FileInput
         accept="image/png,image/webp,image/jpeg"
@@ -556,6 +557,7 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
               <ActionButton
                 yoursOnly
                 disabled={!sheet || !doc}
+                reason="Choose a sheet and open a character first."
                 onClick={(event) => fit(event.nativeEvent)}
               >
                 Ask agent to fit parts
@@ -637,6 +639,15 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
           (mode === "reuse"
             ? !repaintTargets.length || !selected
             : !sheet || ((technique === "agent" || technique === "map") && !partMap))
+        }
+        reason={
+          building
+            ? "Wait for the trace operation to finish."
+            : mode === "reuse"
+              ? "Select a destination and at least one region to repaint."
+              : !sheet
+                ? "Choose a turnaround sheet first."
+                : "Build or import a part map first."
         }
         onClick={(event) => build(event.nativeEvent)}
       >

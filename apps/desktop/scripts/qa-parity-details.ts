@@ -32,7 +32,7 @@ import {
 } from "./core-controls.js";
 import { appEnvironment } from "./electron.js";
 import { callEditor, launchEditor } from "./editor-session.js";
-import { changedPixels, viewportScreenshot } from "./display-check.js";
+import { changedPixels, hardwareRenderer, viewportScreenshot } from "./display-check.js";
 
 function isMesh(node: Object3D): node is Mesh {
   return node instanceof Mesh;
@@ -97,6 +97,7 @@ try {
   await page.keyboard.press("Escape");
   console.log(`PASS 66a all ${studies.length} bundled studies are available in the catalogue`);
   await createCreature(page, 4242, "glider");
+  console.log("Parity details GPU", await hardwareRenderer(page));
   await page.locator('[data-stage="draft"]').waitFor();
   await camera(page, "Side");
   await page.locator("#viewport").press("h");
@@ -209,7 +210,7 @@ try {
   await createHuman(page, 491);
   await page.locator('[data-stage="draft"]').waitFor();
   await tab(page, "Refine");
-  await page.getByRole("button", { name: "Shading", exact: true }).waitFor();
+  await page.getByRole("radiogroup", { name: "Shading", exact: true }).waitFor();
   if (adultWardrobeParams(await loadedDocument())?.outfit !== "Anatomy")
     await afterEdit(() => page.locator("#viewport").press("Shift+b"));
   await camera(page, "Front");
@@ -319,7 +320,9 @@ try {
     assert.ok(await page.getByRole("button", { name: "Undo pose edit", exact: true }).isEnabled());
   }
   await selectJoint(/^left elbow$/i);
-  const jointToggle = page.getByRole("button", { name: "Joints (J)", exact: true });
+  const jointToggle = page
+    .getByRole("group", { name: "Stage context" })
+    .getByRole("button", { name: "Joints", exact: true });
   const view = await canvas.boundingBox();
   assert.ok(view);
   const testTab = page.getByRole("tab", { name: "Test", exact: true });
@@ -335,10 +338,7 @@ try {
   await page.keyboard.press("j");
   assert.equal(await jointToggle.getAttribute("aria-pressed"), "true");
   const cameraMenu = page.getByRole("button", { name: "Camera angles", exact: true });
-  await page.getByRole("button", { name: "Shading", exact: true }).focus();
-  await page.keyboard.press("ArrowRight");
-  assert.equal(await cameraMenu.evaluate((button) => document.activeElement === button), true);
-  await cameraMenu.click();
+  await cameraMenu.press("Enter");
   assert.equal(await cameraMenu.getAttribute("aria-expanded"), "true");
   await page.mouse.move(view.x + view.width / 2, view.y + view.height / 2);
   await page.keyboard.press("j");

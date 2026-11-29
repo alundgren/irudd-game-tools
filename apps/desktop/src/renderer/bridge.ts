@@ -227,8 +227,8 @@ export function bridge(): DesktopApi {
       check(await api.saveInspection(request), (v): v is string => typeof v === "string", "path"),
     saveCharacter: async (documentId) =>
       check(await api.saveCharacter(documentId), isCharacterOutcome, "character save"),
-    openCharacter: async (donor) =>
-      check(await api.openCharacter(donor), isCharacterOutcome, "character open"),
+    openCharacterDonor: async () =>
+      check(await api.openCharacterDonor(), isCharacterOutcome, "character donor"),
     pickCharacterFile: async () =>
       check(
         await api.pickCharacterFile(),

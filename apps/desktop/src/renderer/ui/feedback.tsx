@@ -10,7 +10,13 @@ import {
   type ToastData,
   type ToastRegionProps,
 } from "@ui-sdk/react/toast";
-import { ActionButton, useDisabledReason, type ActionButtonProps } from "./controls.js";
+import {
+  ActionButton,
+  disabledWith,
+  useDisabledReason,
+  type ActionButtonProps,
+  type DisabledProps,
+} from "./controls.js";
 import type { WindowState } from "../window-state.js";
 
 type MessageTone = "update" | "info" | "warning" | "error";
@@ -131,7 +137,7 @@ export type DraftBarProps = {
   actionInsteadOfAdjust?: ReactNode;
   author: string;
   summary: ReactNode;
-  acceptDisabled?: boolean;
+  acceptReason?: string | undefined;
   acceptError?: string | undefined;
   onAccept: NonNullable<ActionButtonProps["onClick"]>;
   onAcceptError?: (message: string) => void;
@@ -139,7 +145,7 @@ export type DraftBarProps = {
   onDiscard?: NonNullable<ActionButtonProps["onClick"]>;
   discardYoursOnly?: boolean;
   discardAgentHidden?: boolean;
-  discardDisabled?: boolean;
+  discardReason?: string | undefined;
   compareHint?: ReactNode;
   menu?: ReactNode;
   conflict?: ReactNode;
@@ -151,7 +157,7 @@ export function DraftBar({
   personPreview,
   actionInsteadOfAdjust,
   summary,
-  acceptDisabled,
+  acceptReason,
   acceptError,
   onAccept,
   onAcceptError,
@@ -159,7 +165,7 @@ export function DraftBar({
   onDiscard,
   discardYoursOnly,
   discardAgentHidden,
-  discardDisabled,
+  discardReason,
   compareHint,
   menu,
   conflict,
@@ -197,7 +203,7 @@ export function DraftBar({
           busyLabel={"Applying draft\u2026"}
           size="compact"
           yoursOnly
-          disabled={acceptDisabled ?? false}
+          {...disabledWith(acceptReason)}
           aria-describedby={acceptError ? acceptErrorId : undefined}
           onClick={onAccept}
           onActionError={onAcceptError}
@@ -209,7 +215,7 @@ export function DraftBar({
           <ActionButton
             tier={3}
             tone="danger"
-            disabled={discardDisabled ?? false}
+            {...disabledWith(discardReason)}
             yoursOnly={discardYoursOnly ?? false}
             {...(discardAgentHidden ? { "data-agent-hidden": "" } : {})}
             onClick={onDiscard}
@@ -246,18 +252,19 @@ export function PresenceChip({ name, author, state }: PresenceChipProps) {
   );
 }
 
-type PinProps = Omit<ComponentProps<typeof Button>, "children" | "aria-label"> & {
-  number: number;
-  label: string;
-  reason?: string;
-  reasonTarget?: string;
-};
+type PinProps = Omit<ComponentProps<typeof Button>, "children" | "aria-label" | "disabled"> &
+  DisabledProps & {
+    number: number;
+    label: string;
+  };
 
 export function Pin({ number, label, reason, reasonTarget, ...props }: PinProps) {
   const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
   const pin = (
     <Button
       {...props}
+      disabled={props.disabled ?? false}
+      title={props.title ?? `Pin ${number}: ${label}`}
       {...unavailable.props}
       aria-label={`Pin ${number}: ${label}`}
       aria-describedby={unavailable.describe(props["aria-describedby"])}
@@ -320,6 +327,7 @@ function WorkshopToast({ toast }: { toast: ToastData<ReactNode> }) {
       </div>
       <ToastAction />
       <ToastClose
+        title={`Dismiss ${named ? label : "notification"}`}
         aria-label={rich ? undefined : `Dismiss ${named ? label : "notification"}`}
         aria-labelledby={rich ? `${dismissId} ${titleId}` : undefined}
         {...(toast.cancel?.onCancel ? { action: toast.cancel.onCancel } : {})}

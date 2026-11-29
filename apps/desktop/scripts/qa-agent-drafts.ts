@@ -10,6 +10,7 @@ import {
   tab,
 } from "./core-controls.js";
 import assert from "node:assert/strict";
+import { expect } from "@playwright/test";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -37,6 +38,7 @@ import {
 } from "@irudd/document";
 import { ActResult, SessionState, type RevisionStamp } from "@irudd/workshop/wire";
 import { callEditor, launchEditor } from "./editor-session.js";
+import { hardwareRenderer } from "./display-check.js";
 import { appEnvironment } from "./electron.js";
 import { inlineCapture, openMcp } from "./session-mcp.js";
 import { countControls } from "./window-controls.js";
@@ -160,6 +162,7 @@ run: try {
   };
   if (phase === "wing-highlight") {
     await createCreature(page, 4242, "glider");
+    console.log("Highlight GPU", await hardwareRenderer(page));
     await page.locator('[data-stage="draft"]').waitFor();
     await camera(page, "Three-quarter");
     await section(page, "Wings");
@@ -881,6 +884,13 @@ run: try {
     await press(page, "Selected part actions");
     await page.getByRole("menuitem", { name: "Pin selection", exact: true }).click();
     await page.locator("[data-viewport-pin]").waitFor();
+    await page.locator("[data-viewport-pin] button").click();
+    const pinNote = page.locator(".viewport-pin-note");
+    await expect(pinNote).toHaveCSS("flex-direction", "column");
+    await expect(pinNote).toHaveCSS("flex-wrap", "nowrap");
+    await expect(pinNote).toHaveCSS("border-top-width", "2px");
+    await page.screenshot({ path: join(shots, "pin-note.png") });
+    await page.keyboard.press("Escape");
     const config = join(root, "claude-mcp.json");
     writeFileSync(
       config,
@@ -923,7 +933,7 @@ run: try {
       client.once("error", reject);
     });
     void exit.catch(() => {});
-    const calls: { name: string; input: unknown }[] = [];
+    const calls: { id: string; name: string; input: unknown; resultsSeen: number }[] = [];
     const output: string[] = [];
     const toolResults: Json[] = [];
     const errors: string[] = [];
@@ -941,8 +951,17 @@ run: try {
         ) {
           for (const block of message["content"]) {
             if (!isJsonObject(block)) continue;
-            if (block["type"] === "tool_use" && typeof block["name"] === "string")
-              calls.push({ name: block["name"], input: block["input"] });
+            if (
+              block["type"] === "tool_use" &&
+              typeof block["id"] === "string" &&
+              typeof block["name"] === "string"
+            )
+              calls.push({
+                id: block["id"],
+                name: block["name"],
+                input: block["input"],
+                resultsSeen: toolResults.length,
+              });
             if (block["type"] === "text" && typeof block["text"] === "string")
               output.push(block["text"]);
           }
@@ -976,40 +995,52 @@ run: try {
         "Claude's first wait",
         60_000,
       );
-      await send("Please make the pinned left ear floppier.", "Claude Haiku");
+      const direction = "Please make the pinned left ear floppier.";
+      await send(direction, "Claude Haiku");
+      const message = channel.locator("[data-message]").filter({ hasText: direction });
+      const messageId = await message.getAttribute("data-message");
+      assert.ok(messageId);
       await until(
         async () => calls,
-        (items) => {
-          const reported = items.findIndex(({ name }) => name.endsWith("__report_applied"));
-          return reported >= 0 && items.slice(reported + 1).some(waiting);
-        },
-        "Claude waiting again after drafting",
+        (items) =>
+          items.some(({ id, name, input }, index) => {
+            if (
+              !name.endsWith("__report_applied") ||
+              !isJson(input) ||
+              !isJsonObject(input) ||
+              input["messageId"] !== messageId ||
+              input["documentId"] !== documentId ||
+              typeof input["requestId"] !== "string" ||
+              !input["requestId"]
+            )
+              return false;
+            const report = toolResults.findIndex(
+              (result) =>
+                isJsonObject(result) && result["tool_use_id"] === id && !result["is_error"],
+            );
+            return (
+              report >= 0 &&
+              items.slice(index + 1).some((call) => call.resultsSeen > report && waiting(call))
+            );
+          }),
+        "Claude waiting again after linking a draft to the steering message",
         90_000,
       );
-      assert.ok(
-        calls.some(
-          ({ name, input }) =>
-            name.endsWith("__session_read") &&
-            isJson(input) &&
-            isJsonObject(input) &&
-            input["capture"] === true,
-        ),
-      );
-      assert.ok(
-        calls.some(
-          ({ name, input }) =>
-            name.endsWith("__session_act") &&
-            isJson(input) &&
-            isJsonObject(input) &&
-            input["intent"] === "draft",
-        ),
-      );
       await pending.waitFor();
-      await channel
+      const proposalId = await page.locator("#pending-draft").getAttribute("data-proposal-id");
+      assert.ok(proposalId);
+      await expect(
+        message.locator(".steer-track").getByText("Awaiting review", { exact: true }),
+      ).toBeVisible();
+      await expect(message.locator("details p")).toHaveText(
+        `${messageId} · ${documentId} · ${proposalId}`,
+      );
+      await message
         .locator("[data-author=agent]")
         .getByText(/drafted:/)
         .waitFor();
       await closeChat();
+      await expect(pending.getByRole("button", { name: "Accept draft" })).toBeEnabled();
       await press(page, "Discard draft");
       await pending.waitFor({ state: "hidden" });
       console.log(

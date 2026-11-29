@@ -41,6 +41,7 @@ import {
 import { agentRegistration } from "./agent-registration.js";
 import { humanHosting, humanPackPaths, type HumanHosting } from "./human.js";
 import { bitmapSize, captureRect, fitLongEdge } from "./capture-geometry.js";
+import { characterOpenTickets } from "./character-open-ticket.js";
 import { isGlb, Library, maxGlbBytes, safeName } from "./library.js";
 import {
   isWindowMethod,
@@ -756,33 +757,19 @@ async function pickCharacterPath(): Promise<string | undefined> {
   return picked.canceled ? undefined : picked.filePaths[0];
 }
 
-let characterPick: { ticket: string; file: string; project: NonNullable<typeof link> } | undefined;
-
-async function pickCharacterFile() {
-  characterPick = undefined;
-  const project = link;
-  if (!project) throw new Error("Open a project first.");
-  const file = await pickCharacterPath();
-  if (!file || project !== link) return null;
-  const ticket = randomUUID();
-  characterPick = { ticket, file, project };
-  return { ticket, name: path.basename(file) };
-}
+const characterTickets = characterOpenTickets(() => link, pickCharacterPath);
 
 async function importCharacterFile(ticket: unknown): Promise<CharacterFileOutcome> {
-  const pick = characterPick;
-  if (!pick || pick.ticket !== ticket || pick.project !== link)
-    throw new Error("Choose a character file in the current project.");
-  characterPick = undefined;
+  const pick = characterTickets.take(ticket);
   return readCharacterFile(pick.project, pick.file, false);
 }
 
-async function openCharacter(donor = false): Promise<CharacterFileOutcome> {
+async function openCharacterDonor(): Promise<CharacterFileOutcome> {
   const current = link;
   if (!current) throw new Error("Open a project first.");
   const file = await pickCharacterPath();
   if (!file || current !== link) return { ok: false, canceled: true };
-  return readCharacterFile(current, file, donor);
+  return readCharacterFile(current, file, true);
 }
 
 async function readCharacterFile(
@@ -994,8 +981,8 @@ function registerBridge(build: string): void {
       throw new Error("Invalid document.");
     return saveCharacter(documentId);
   });
-  handle(channels.openCharacter, (donor) => openCharacter(donor === true));
-  handle(channels.pickCharacterFile, pickCharacterFile);
+  handle(channels.openCharacterDonor, openCharacterDonor);
+  handle(channels.pickCharacterFile, () => characterTickets.pick());
   handle(channels.importCharacterFile, importCharacterFile);
   handle(channels.update, (action) => {
     if (!updater || !isUpdateAction(action)) throw new Error("Invalid update action.");

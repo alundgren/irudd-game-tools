@@ -1178,7 +1178,10 @@ test("unchanged creature Apply controls send no edit and display no error", asyn
     );
     expect(buttons).toHaveLength(8);
     for (const button of buttons) {
-      expect(button.getAttribute("title")).toBe("No changes to apply");
+      expect(button.getAttribute("title")).toBe("Change an edit value first.");
+      expect(
+        document.getElementById(button.getAttribute("aria-describedby") ?? "")?.textContent,
+      ).toBe("Change an edit value first.");
       fireEvent(button, core.personEvent(createEvent.click(button)));
     }
     expect(core.store.read().banner).toBeNull();

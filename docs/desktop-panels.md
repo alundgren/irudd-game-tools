@@ -18,7 +18,7 @@ A deck command requires `tier: 1`, a stage and `deck: { order, primary }`. The r
 
 ## Creating and opening characters
 
-Person-initiated Create, the starter shelf and character opens use the editor's character replacement flow. A canceled file picker leaves the current character and selection in place. The flow clears the viewport, selection and published document before host creation, import or reading begins. Create and starters enter Draft. Recent characters enter their saved stage, and a file import restores its saved stage when it returns its document ID. The editor publishes the character and its title after `viewport.afterFrame`. Failed changes return to Start, reread the previous character, restore the selection and review context, and show an error message bar.
+Person-initiated Create, the starter shelf and character opens use the editor's character replacement flow. A canceled file picker leaves the current character and selection in place. The flow clears the viewport, selection and published document before host creation, import or reading begins. Create and starters enter Draft. Recent characters enter their saved stage, and a file import restores its saved stage when it returns its document ID. The editor publishes the character and its title after `viewport.afterFrame`. Failed changes return to Start, restore the previous character's selection and draft preview, and show an error message bar. If the project had no character and an agent created one during the failed load, the editor opens the new character. Agent notices for the displayed character resume when the load finishes. The character file picker issues a single-use ticket for the current project.
 
 The `viewportOverlay` slot shows the character placeholder after 1 s of work and retains a painted indicator for at least 400 ms. A fast finish can retire a pending indicator before its first paint. After 3 s the slot shows the current renderer phase, from creation or import through document reading, paint preparation, mesh building and the first frame.
 
@@ -251,7 +251,7 @@ The packaged build checks that markup carries no inline `style` attributes and t
 
 In a desktop development session, choose **View → Component storybook** to open the gallery in a separate window. For a browser-only session, run `vp run @irudd/desktop#storybook` and open the local URL it prints. Use the Component picker or link to an entry with a hash such as `#entry=button`. Add `&capture` to hide the picker and pause animation. The storybook renders the workshop's shared components and theme. Use the app's screen gates for layouts.
 
-Run `vp run @irudd/desktop#storybook:shots` to capture one PNG per entry in `apps/desktop/dist/storybook/shots/`. Use `--scale 2` for 2240 × 1440 PNGs from the same 1120 × 720 layout. Use `--record` to write baselines to `apps/desktop/dist/storybook/baseline/`. Both directories stay local. The capture waits for fonts, image decoding and compositor frames, then uses the browser's own hover, press and focus states.
+Run `vp run @irudd/desktop#storybook:shots` to capture one PNG per entry in `apps/desktop/dist/storybook/shots/`. Use `--scale 2` for 2240 × 1440 PNGs from the same 1120 × 720 layout. Use `--record` to write baselines to `apps/desktop/dist/storybook/baseline/`. Both directories stay local. Record before changing a shared control, then run with `--compare` at the same scale on the same GPU. The capture waits for fonts, image decoding and compositor frames, then uses the browser's own hover, press and focus states with animation paused. A pixel differs when a channel changes by more than 8. The command reports entries above 0.5 percent overall or 1.5 percent in any 32 × 32 tile.
 
 Style the shared components with their slots and workshop hooks. Each story sample has a `data-story-state` marker.
 
@@ -261,6 +261,7 @@ Style the shared components with their slots and workshop hooks. Each story samp
 | Split button | `button`, `menu-trigger`, `menu-content`, `menu-item` | `data-workshop-split-button`, `data-workshop-menu-trigger`, `data-workshop-chevron` |
 | Dropdown | `select-label`, `select-trigger`, `select-value`, `select-content`, `select-item`, `select-item-indicator` | `data-workshop-choice-trigger`, `data-workshop-chevron` |
 | Menu button | `popover-trigger` or `toolbar-button`, `popover-content` | `data-workshop-menu-trigger`, `data-workshop-chevron`, optional `data-workshop-menu-item` |
+| Choice card group | `toggle-group`, `toggle` | `data-workshop-choice-card`, `data-workshop-choice-card-copy`, `aria-pressed` |
 | Toggle | `toggle` | `data-workshop-toggle`, `data-workshop-toggle-glyph` |
 | Switch | `switch`, `switch-thumb` | `data-workshop-switch-label` |
 | Checkbox | `checkbox`, `checkbox-indicator` | `data-workshop-checkbox-label` |
@@ -288,16 +289,25 @@ Pass `open` and `onOpenChange` to `MenuButton` when a shortcut or parent control
 
 ## Design-system checks
 
-Run `vp test run --project desktop-ui` during control edits. The storybook test renders each entry in jsdom and checks the required state markers and accessible names, including labels in agent snapshots. The design conformance test reads the Foundations tables and checks the theme tokens against their documented values. It checks contrast on neutral and painted surfaces and scans renderer stylesheets for literal colors and blurred shadows.
+Run `vp test run --project desktop-ui` during control edits. The storybook test renders each entry in jsdom and checks the required state markers and accessible names, including labels in agent snapshots. The design conformance test checks contrast and the documented theme tokens, scans stylesheets for literal colours and blurred shadows, and uses the TypeScript syntax tree to check for shared controls, menu triggers and interactive pointer targets. Run `vp run @irudd/desktop#typecheck` for the disabled-reason prop contract. Use `disabledWith(reason)` when a missing reason means the control is available.
 
-Run `vp run @irudd/desktop#qa:design-system` before merging changes to shared controls, theme styles, fonts or the renderer CSP. It builds the storybook under the production CSP and checks eight local fonts, injected styles and external requests, keyboard behavior, reduced motion, and a rendered frame. It forces hover, pressed and focus-visible through Chromium DevTools and checks the computed faces and resolved focus token. It also checks visible disabled reasons, paired color signals, and the 400 ms minimum for visible progress on a 50 ms task.
+Run `vp run @irudd/desktop#qa:design-system` before merging changes to shared controls, theme styles, fonts or the renderer CSP. It builds the storybook under the production CSP and checks minimum text and target sizes, icon-only control names and tooltips, neutral surfaces, eight local fonts, keyboard paths and reduced motion. It checks computed hover, pressed and focus-visible states, disabled reasons, paired colour signals and the 400 ms minimum for an indicator that appears. The packaged `qa:window-shell` checks names and tooltips on hit-tested buttons, disabled reasons and neutral surfaces in each stage at both window sizes. It prints a stage warning when more than one primary action is visible.
 
 Run `vp run @irudd/desktop#storybook:shots` before reviewing a shared component appearance change. It catches missing or clipped samples, incorrect capture bounds and failed frame captures. Run `vp run check:bundles` after building for the renderer CSP and `vp run check:bundles --packaged $packageDirectory` after packaging to inspect the packaged renderer HTML and check that the package excludes Storybook files. Pass the Windows application directory or the `.app` directory on macOS.
 
-Both commands build the storybook and start Electron with a fresh profile on every run. The timings are wall-clock times for the first measured run and its immediate repeat, run sequentially on a shared Windows workstation with hardware compositing and rasterization on an RTX 5070 Ti.
+Run `vp run @irudd/desktop#qa:action-feedback -- $packagedExecutable $screenshotDirectory` in a visible window after changing edit or export progress. When work reaches one second, a frame callback commits the progress state before the next paint. A timer checks the deadline when frames pause. The gate measures click-to-progress against the first eligible frame and checks the completion mark, stable button width, frame gaps and export cancellation.
+
+The storybook commands build the gallery and start Electron with a fresh profile on every run. These are wall times from sequential runs on Windows with hardware compositing and rasterization on an RTX 5070 Ti.
 
 | Command | Cold | Warm |
 | --- | ---: | ---: |
-| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE=1` | 4.98 s | 4.96 s |
-| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE` unset | 12.53 s | 13.85 s |
-| `vp run @irudd/desktop#storybook:shots` at scale 1 | 5.98 s | 5.93 s |
+| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE=1` | 5.77 s | 4.94 s |
+| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE` unset | 13.40 s | 13.45 s |
+| `vp run @irudd/desktop#storybook:shots --record` at scale 1 | 6.10 s | 5.97 s |
+| `vp run @irudd/desktop#storybook:shots --compare` at scale 1 | 6.76 s | 6.79 s |
+| `vp test run --project desktop-ui` for contrast, tokens, shared controls and states | 50.11 s | 47.24 s |
+| `vp run @irudd/desktop#typecheck` for disabled reasons and the desktop type contracts | 9.92 s | 11.24 s |
+| `vp run @irudd/desktop#qa:window-shell -- $packagedExecutable $screenshotDirectory --hidden` | 202.14 s | 194.72 s |
+| `vp run check:bundles --packaged $packageDirectory` | 0.26 s | 0.30 s |
+
+The focused shared-controls check completes in under two seconds. The packaged shell gate also checks the control names, target sizes and surfaces that the stage view exposes.

@@ -2,6 +2,7 @@ export const stories = {
   button: "Button",
   "split-button": "Split button",
   dropdown: "Dropdown",
+  "choice-card": "Choice card",
   "menu-button": "Menu button",
   toggle: "Toggle",
   switch: "Switch",
