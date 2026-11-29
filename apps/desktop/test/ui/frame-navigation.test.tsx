@@ -1,7 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, test, vi } from "vite-plus/test";
-import { existsSync, readFileSync } from "node:fs";
-import { CharacterDocument, decodeWith } from "@irudd/document";
+import { useState } from "react";
 import type { DesktopApi } from "../../src/shared/api.js";
 import { CommandPalette } from "../../src/renderer/command-palette.js";
 import { createWindowStore } from "../../src/renderer/window-state.js";
@@ -10,6 +9,7 @@ import { workshopCommands } from "../../src/renderer/workshop-commands.js";
 import { collaborationCommands } from "../../src/renderer/panels/collaboration-commands.js";
 import type { WindowCommand } from "../../src/renderer/commands.js";
 import { createAgent } from "@ui-sdk/core/agent";
+import { character } from "./core-fixture.js";
 import { sessionFixture } from "./session-fixture.js";
 
 afterEach(cleanup);
@@ -77,11 +77,7 @@ test("the leave prompt focuses Save, keeps editing on Escape and forwards indivi
 });
 
 test("drawer orders and filters cards, distinguishes their verbs and explains unavailable commands", async () => {
-  const relative = "verification/families/fixtures/six-legged-crawler.json";
-  const path = existsSync(relative) ? relative : `../../${relative}`;
-  const parsed = decodeWith(CharacterDocument, JSON.parse(readFileSync(path, "utf8")));
-  if (!parsed.ok) throw new Error("The drawer test needs a character fixture.");
-  const fixture = parsed.value;
+  const fixture = character("six-legged-crawler");
   const { store, session, personEvent } = await sessionFixture(fixture);
   const current = store.read().session;
   if (!current) throw new Error("The test needs a workshop session.");
@@ -121,6 +117,19 @@ test("drawer orders and filters cards, distinguishes their verbs and explains un
   ).toEqual(["Character", "Shape", "Surface", "Motion", "Files", "Agent"]);
   expect(screen.getByRole("button", { name: "All", pressed: true })).toBeTruthy();
   expect(screen.queryByRole("option", { name: /Grow a field of plates/ })).toBeNull();
+  for (const name of [/Toggle outliner/, /Toggle inspector/]) {
+    expect(within(screen.getByRole("option", { name })).getByText("Run")).toBeTruthy();
+  }
+  for (const [query, name, verb] of [
+    ["protect parts during ai edits", /^Protect parts during AI edits/, "Go to Selection chip →"],
+    ["frame the selection", /^Frame the selection or whole character/, "Run"],
+    ["shading and camera angle", /^Shading and camera angle/, "Run"],
+    ["refine compare or keep", /^Refine, compare or keep/, "Go to Draft bar →"],
+    ["save and revisit variations", /^Save and revisit variations/, "Go to Start →"],
+  ] as const) {
+    type(query);
+    expect(within(screen.getByRole("option", { name })).getByText(verb)).toBeTruthy();
+  }
   for (const [query, first] of [
     ["save", "Save character"],
     ["glb export", "Export GLB"],
@@ -136,9 +145,9 @@ test("drawer orders and filters cards, distinguishes their verbs and explains un
   expect(screen.getAllByRole("option")).toHaveLength(fixture.parts.length);
   expect(screen.getAllByText("Select")).toHaveLength(fixture.parts.length);
   type("#mosswing");
-  expect(
-    within(screen.getByRole("option", { name: /Open Mosswing/ })).getByText("Open"),
-  ).toBeTruthy();
+  const characterCard = screen.getByRole("option", { name: /Open Mosswing/ });
+  expect(within(characterCard).getByText("Open")).toBeTruthy();
+  expect(characterCard.querySelector('[data-workshop-action-reserve="Opening…"]')).toBeTruthy();
   type("?history");
   expect(screen.getByRole("option", { name: /Edit history/ })).toBeTruthy();
   type(">export glb");
@@ -148,7 +157,10 @@ test("drawer orders and filters cards, distinguishes their verbs and explains un
   expect(screen.getByRole("option", { name: /Ask Atlas/ })).toBeTruthy();
   type("open character");
   const reason = "Open a project first.";
-  const unavailable = screen.getByRole("option", { name: "Open character", description: reason });
+  const unavailable = screen.getByRole("option", {
+    name: "Open character",
+    description: `${reason} Only you`,
+  });
   expect(unavailable.hasAttribute("data-unavailable")).toBe(true);
   expect(
     within(unavailable).getByText("UNAVAILABLE").hasAttribute("data-workshop-static-tag"),
@@ -187,80 +199,190 @@ test("drawer orders and filters cards, distinguishes their verbs and explains un
   }
 });
 
-test.each(["Polishing…", undefined])(
-  "drawer times busy feedback for the %s verb",
-  async (label) => {
-    const { store, session, personEvent } = await sessionFixture();
-    const run = vi.fn<NonNullable<WindowCommand["run"]>>();
-    const command: WindowCommand = {
-      id: "polish",
-      label: "Polish coat",
-      description: "Polish the character's coat.",
-      home: "Refine",
-      category: "Surface",
-      tier: 2,
-      exposure: "look",
-      ...(label ? { busyLabel: label } : {}),
-      run,
-    };
-    const quick = deferred();
-    const slow = deferred();
-    run.mockReturnValueOnce(quick.promise).mockReturnValueOnce(slow.promise);
-    const onClose = vi.fn();
-    render(
-      <CommandPalette
-        open
-        onClose={onClose}
-        context={{ state: store.read(), store, editor: null }}
-        commands={[command]}
-        session={session}
-      />,
+test.each([
+  { name: "command verb", label: "Polishing…" },
+  { name: "default verb", label: undefined },
+])("drawer times and announces busy feedback with the $name", async ({ label }) => {
+  const { store, session, personEvent } = await sessionFixture();
+  const run = vi.fn<NonNullable<WindowCommand["run"]>>();
+  const command: WindowCommand = {
+    id: "polish",
+    label: "Polish coat",
+    description: "Polish the character's coat.",
+    home: "Refine",
+    category: "Surface",
+    tier: 2,
+    exposure: "look",
+    ...(label ? { busyLabel: label } : {}),
+    run,
+  };
+  const quick = deferred();
+  const slow = deferred();
+  run.mockReturnValueOnce(quick.promise).mockReturnValueOnce(slow.promise);
+  const onClose = vi.fn();
+  render(
+    <CommandPalette
+      open
+      onClose={onClose}
+      context={{ state: store.read(), store, editor: null }}
+      commands={[command]}
+      session={session}
+    />,
+  );
+  const search = screen.getByRole("combobox");
+  await waitFor(() => expect(search).toBe(document.activeElement));
+  const pressEnter = () =>
+    fireEvent(search, personEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  const busyVerb = label ?? "Working…";
+  vi.useFakeTimers();
+  try {
+    pressEnter();
+    const card = screen.getByRole("option", { name: /Polish coat/ });
+    expect(card.hasAttribute("data-command-busy")).toBe(false);
+    expect(card.getAttribute("aria-busy")).toBe("true");
+    await act(async () => vi.advanceTimersByTimeAsync(999));
+    expect(screen.queryByText(busyVerb)).toBeNull();
+    await act(async () => quick.resolve());
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(screen.queryByText(busyVerb)).toBeNull();
+    expect(onClose).toHaveBeenCalledOnce();
+
+    pressEnter();
+    pressEnter();
+    expect(run).toHaveBeenCalledTimes(2);
+    await act(async () => vi.advanceTimersByTimeAsync(999));
+    expect(screen.queryByText(busyVerb)).toBeNull();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(within(card).getByText(busyVerb)).toBeTruthy();
+    expect(screen.getAllByRole("status").map((item) => item.textContent)).toContain(busyVerb);
+    expect(card.querySelector("[data-workshop-spinner]")).toBeTruthy();
+
+    fireEvent.change(search, { target: { value: "unmatched" } });
+    expect(screen.getByText("No matching commands.")).toBeTruthy();
+    fireEvent.change(search, { target: { value: "polish" } });
+    expect(
+      screen.getByRole("option", { name: /Polish coat/ }).hasAttribute("data-command-busy"),
+    ).toBe(true);
+    await act(async () => slow.resolve());
+    await act(async () => vi.advanceTimersByTimeAsync(399));
+    expect(
+      within(screen.getByRole("option", { name: /Polish coat/ })).getByText(busyVerb),
+    ).toBeTruthy();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(screen.queryByText(busyVerb)).toBeNull();
+    expect(
+      within(screen.getByRole("option", { name: /Polish coat/ })).getByText("Run"),
+    ).toBeTruthy();
+    expect(onClose).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+    session.disconnect();
+  }
+});
+
+test("opening a project from Everything leaves only the save prompt open", async () => {
+  const { store, session, personEvent } = await sessionFixture();
+  let showLeavePrompt: (id: string | null) => void = () => {};
+  const api = {
+    fileActionsReady: async () => {},
+    respondToLeave: async () => {},
+    onLeaveProject(listener: (id: string | null) => void) {
+      showLeavePrompt = listener;
+      return () => {};
+    },
+    onUnsavedCharacters: () => () => {},
+    onFileProblem: () => () => {},
+    onFileAction: () => () => {},
+  };
+  const project = collaborationCommands.find(({ id }) => id === "project-open");
+  if (!project) throw new Error("The drawer test needs Open project.");
+  const answer = deferred();
+  const run = vi.fn(() => {
+    expect(document.querySelector(".shell-palette")).toBeNull();
+    showLeavePrompt("leave");
+    return answer.promise;
+  });
+  function Workshop() {
+    const [open, setOpen] = useState(true);
+    return (
+      <>
+        <ProjectConfirmation api={api} editor={null} store={store} />
+        <CommandPalette
+          open={open}
+          onClose={() => setOpen(false)}
+          context={{ state: store.read(), store, editor: null }}
+          commands={[{ ...project, run }]}
+          session={session}
+        />
+      </>
     );
+  }
+  try {
+    render(<Workshop />);
     const search = screen.getByRole("combobox");
     await waitFor(() => expect(search).toBe(document.activeElement));
-    const pressEnter = () =>
-      fireEvent(search, personEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-    const busyVerb = label ?? "Working…";
-    vi.useFakeTimers();
-    try {
-      pressEnter();
-      const card = screen.getByRole("option", { name: /Polish coat/ });
-      expect(card.hasAttribute("data-command-busy")).toBe(false);
-      expect(card.getAttribute("aria-busy")).toBe("true");
-      await act(async () => vi.advanceTimersByTimeAsync(999));
-      expect(screen.queryByText(busyVerb)).toBeNull();
-      await act(async () => quick.resolve());
-      await act(async () => vi.advanceTimersByTimeAsync(1));
-      expect(screen.queryByText(busyVerb)).toBeNull();
-      expect(onClose).toHaveBeenCalledOnce();
+    fireEvent(search, personEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    expect(run).toHaveBeenCalledOnce();
+    expect(screen.getByRole("alertdialog", { name: "Save changes before leaving?" })).toBeTruthy();
+    expect(document.querySelector(".shell-palette")).toBeNull();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Save character…" })).toBe(document.activeElement),
+    );
+    await act(async () => answer.resolve());
+  } finally {
+    session.disconnect();
+  }
+});
 
-      pressEnter();
-      pressEnter();
-      expect(run).toHaveBeenCalledTimes(2);
-      await act(async () => vi.advanceTimersByTimeAsync(999));
-      expect(screen.queryByText(busyVerb)).toBeNull();
-      await act(async () => vi.advanceTimersByTimeAsync(1));
-      expect(within(card).getByText(busyVerb)).toBeTruthy();
-      expect(card.querySelector("[data-workshop-spinner]")).toBeTruthy();
-
-      fireEvent.change(search, { target: { value: "unmatched" } });
-      expect(screen.getByText("No matching commands.")).toBeTruthy();
-      fireEvent.change(search, { target: { value: "polish" } });
-      expect(
-        screen.getByRole("option", { name: /Polish coat/ }).hasAttribute("data-command-busy"),
-      ).toBe(true);
-      await act(async () => slow.resolve());
-      await act(async () => vi.advanceTimersByTimeAsync(399));
-      expect(screen.getByText(busyVerb)).toBeTruthy();
-      await act(async () => vi.advanceTimersByTimeAsync(1));
-      expect(screen.queryByText(busyVerb)).toBeNull();
-      expect(
-        within(screen.getByRole("option", { name: /Polish coat/ })).getByText("Run"),
-      ).toBeTruthy();
-      expect(onClose).toHaveBeenCalledOnce();
-    } finally {
-      vi.useRealTimers();
-      session.disconnect();
-    }
-  },
-);
+test.each([
+  { name: "long work", cancel: false, interacting: false, handoffAt: 3000 },
+  { name: "cancellable progress", cancel: true, interacting: false, handoffAt: 1000 },
+  { name: "long work while searching", cancel: false, interacting: true, handoffAt: 3000 },
+])("drawer hands off $name to the progress strip", async ({ cancel, interacting, handoffAt }) => {
+  const { store, session, personEvent } = await sessionFixture();
+  const work = deferred();
+  const command: WindowCommand = {
+    id: "polish",
+    label: "Polish coat",
+    description: "Polish the character's coat.",
+    home: "Refine",
+    category: "Surface",
+    tier: 2,
+    exposure: "look",
+    busyLabel: "Polishing…",
+    run: ({ operation }) => {
+      operation.step("Smoothing seams…");
+      if (cancel) operation.offerCancel();
+      return work.promise;
+    },
+  };
+  const onClose = vi.fn();
+  render(
+    <CommandPalette
+      open
+      onClose={onClose}
+      context={{ state: store.read(), store, editor: null }}
+      commands={[command]}
+      session={session}
+    />,
+  );
+  const search = screen.getByRole("combobox");
+  await waitFor(() => expect(search).toBe(document.activeElement));
+  vi.useFakeTimers();
+  try {
+    fireEvent(search, personEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+    if (interacting) fireEvent.change(search, { target: { value: "polish" } });
+    await act(async () => vi.advanceTimersByTimeAsync(handoffAt - 1));
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(store.read().operations[0]?.label).toBe("Smoothing seams…");
+    expect(Boolean(store.read().operations[0]?.cancel)).toBe(cancel);
+    expect(onClose).toHaveBeenCalledTimes(interacting ? 0 : 1);
+    expect(screen.queryByText("Polishing…")).toBeNull();
+    await act(async () => work.resolve());
+    expect(onClose).toHaveBeenCalledTimes(interacting ? 0 : 1);
+  } finally {
+    vi.useRealTimers();
+    session.disconnect();
+  }
+});

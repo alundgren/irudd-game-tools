@@ -1,4 +1,5 @@
 import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   Command,
   CommandEmpty,
@@ -17,11 +18,14 @@ import {
   type WindowCommand,
 } from "./commands.js";
 import { minimumBusyTime, ReasonSlot, StaticTag } from "./ui/controls.js";
-import type { WindowSession } from "./window-session.js";
+import type { ActionSource, WindowSession } from "./window-session.js";
 import { fillSteering } from "./workshop-commands.js";
 
 const categories = ["Character", "Shape", "Surface", "Motion", "Files", "Agent"] as const;
 const defaultBusyLabel = "Working…";
+const openingCharacterLabel = "Opening…";
+const progressHandoffAfter = 3000;
+type PendingCard = false | string;
 type Category = CommandCategory;
 type Entry = {
   id: string;
@@ -36,7 +40,7 @@ type Entry = {
   keywords?: readonly string[];
   unavailable?: string;
   yoursOnly?: boolean;
-  run: (event: Event) => void | Promise<unknown>;
+  run: (event: Event, onProgress?: ActionSource["onProgress"]) => void | Promise<unknown>;
 };
 
 const icons: Record<Category, string> = {
@@ -96,19 +100,23 @@ const help = [
   ["Find commands", ">command name · Ctrl+K"],
 ] as const;
 
-function CommandCard({ entry, pending }: { entry: Entry; pending: boolean | undefined }) {
+function CommandCard({ entry, pending }: { entry: Entry; pending: PendingCard | undefined }) {
   const reasonId = useId();
+  const accessId = useId();
   const { unavailable, navigation, busyLabel } = entry;
   return (
     <CommandItem
       value={entry.id}
       data-navigation={navigation ? "" : undefined}
       data-unavailable={unavailable ? "" : undefined}
-      data-command-busy={pending || undefined}
+      data-command-busy={Boolean(pending) || undefined}
       aria-busy={pending !== undefined || undefined}
+      aria-disabled={pending !== undefined || undefined}
       aria-label={unavailable ? entry.label : undefined}
-      aria-describedby={unavailable ? reasonId : undefined}
-      aria-description={entry.yoursOnly ? "Only you" : undefined}
+      aria-describedby={
+        unavailable ? (entry.yoursOnly ? `${reasonId} ${accessId}` : reasonId) : undefined
+      }
+      aria-description={!unavailable && entry.yoursOnly ? "Only you" : undefined}
     >
       <span className="shell-command-icon" aria-hidden="true">
         {icons[entry.category]}
@@ -116,7 +124,14 @@ function CommandCard({ entry, pending }: { entry: Entry; pending: boolean | unde
       <span className="shell-command-copy">
         <strong>{entry.label}</strong>
         {unavailable ? (
-          <ReasonSlot id={reasonId}>{unavailable}</ReasonSlot>
+          <>
+            <ReasonSlot id={reasonId}>{unavailable}</ReasonSlot>
+            {entry.yoursOnly && (
+              <span id={accessId} data-workshop-sr-only>
+                Only you
+              </span>
+            )}
+          </>
         ) : (
           <small title={entry.description}>{entry.description}</small>
         )}
@@ -137,13 +152,13 @@ function CommandCard({ entry, pending }: { entry: Entry; pending: boolean | unde
               <span
                 className="shell-command-verb"
                 data-workshop-action-idle
-                data-busy={pending}
-                aria-hidden={pending || undefined}
+                data-busy={Boolean(pending) || undefined}
+                aria-hidden={Boolean(pending) || undefined}
               >
                 {entry.verb ?? "Run"}
                 {entry.shortcut && <kbd>{entry.shortcut}</kbd>}
               </span>
-              {pending && <span data-workshop-action-busy>{busyLabel}</span>}
+              {pending && <span data-workshop-action-busy>{pending}</span>}
             </span>
           </>
         )}
@@ -168,7 +183,7 @@ export function CommandPalette({
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | null>(null);
   const [status, setStatus] = useState("");
-  const [pending, setPending] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const [pending, setPending] = useState<ReadonlyMap<string, PendingCard>>(() => new Map());
   const activation = useRef<Event | null>(null);
   const dismissAfter = useRef<string | null>(null);
   const [controller] = useState(() => createCommandController());
@@ -192,13 +207,16 @@ export function CommandPalette({
         description: command.description,
         ...(command.navigation
           ? { navigation: command.navigation }
-          : { busyLabel: command.busyLabel ?? defaultBusyLabel }),
+          : command.closeDrawerBeforeRun
+            ? {}
+            : { busyLabel: command.busyLabel ?? defaultBusyLabel }),
         stageRank: (stage === state.stage ? 2 : 0) + (unavailable ? 0 : 1),
         ...(command.shortcut ? { shortcut: shortcutText(command.shortcut) } : {}),
         keywords: [command.label, command.home, ...(command.synonyms ?? [])],
         ...(unavailable ? { unavailable } : {}),
         yoursOnly: command.exposure === "person",
-        run: (event) => runCommand(command, context, session, { event }),
+        run: (event, onProgress) =>
+          runCommand(command, context, session, { event, ...(onProgress ? { onProgress } : {}) }),
       });
     }
   }
@@ -222,8 +240,11 @@ export function CommandPalette({
         label: "Open " + (character.label ?? character.documentId),
         description: "Open this character from the current project.",
         verb: "Open",
-        busyLabel: defaultBusyLabel,
-        run: () => editor?.chooseCharacter(character.documentId),
+        busyLabel: openingCharacterLabel,
+        run: () =>
+          session.perform(openingCharacterLabel, () =>
+            editor?.chooseCharacter(character.documentId),
+          ),
       });
   }
   if (mode === "?") {
@@ -272,7 +293,7 @@ export function CommandPalette({
     dismissAfter.current = null;
   }
 
-  function setPendingCard(id: string, busy: boolean | undefined) {
+  function setPendingCard(id: string, busy: PendingCard | undefined) {
     setPending((current) => {
       const next = new Map(current);
       if (busy === undefined) next.delete(id);
@@ -281,18 +302,40 @@ export function CommandPalette({
     });
   }
 
-  async function runInPlace(entry: Entry, event: Event) {
+  async function runInPlace(entry: Entry, event: Event, busyLabel: string) {
     dismissAfter.current = pending.size ? null : entry.id;
     setPendingCard(entry.id, false);
+    let revealTimer: ReturnType<typeof setTimeout> | undefined;
     let minimumVisible: Promise<void> | undefined;
-    const timer = setTimeout(() => {
-      setPendingCard(entry.id, true);
-      minimumVisible = new Promise((done) => setTimeout(done, minimumBusyTime));
-    }, revealProgressAfter);
+    let handedOff = false;
+    function handOff() {
+      if (handedOff) return;
+      handedOff = true;
+      clearTimeout(revealTimer);
+      function releaseCard() {
+        setPendingCard(entry.id, false);
+        if (dismissAfter.current === entry.id) close();
+      }
+      if (minimumVisible) void minimumVisible.then(releaseCard);
+      else releaseCard();
+    }
+    const handoffTimer = setTimeout(handOff, progressHandoffAfter);
     try {
-      await entry.run(event);
+      const work = entry.run(event, ({ cancel }) => {
+        if (cancel) handOff();
+      });
+      if (!handedOff) {
+        revealTimer = setTimeout(() => {
+          setPendingCard(entry.id, busyLabel);
+          minimumVisible = new Promise((done) => setTimeout(done, minimumBusyTime));
+        }, revealProgressAfter);
+      }
+      await work;
+    } catch (error) {
+      store.set({ status: error instanceof Error ? error.message : String(error) });
     } finally {
-      clearTimeout(timer);
+      clearTimeout(revealTimer);
+      clearTimeout(handoffTimer);
       if (minimumVisible) await minimumVisible;
       setPendingCard(entry.id, undefined);
       if (dismissAfter.current === entry.id) close();
@@ -383,10 +426,12 @@ export function CommandPalette({
               return;
             }
             setStatus("");
-            if (entry.busyLabel) return runInPlace(entry, current);
+            if (entry.busyLabel) {
+              void runInPlace(entry, current, entry.busyLabel);
+              return;
+            }
+            flushSync(close);
             void entry.run(current);
-            close();
-            return;
           }}
         >
           <CommandInput
@@ -415,7 +460,7 @@ export function CommandPalette({
             ))}
           </CommandList>
           <span role="status" data-workshop-sr-only>
-            {status}
+            {status || [...pending.values()].filter(Boolean).join(" ")}
           </span>
         </Command>
       </DialogContent>
