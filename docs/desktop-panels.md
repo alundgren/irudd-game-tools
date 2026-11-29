@@ -22,20 +22,18 @@ Person-initiated Create, the starter shelf and character opens use the editor's 
 
 The `viewportOverlay` slot shows the character placeholder after 1 s of work and retains a painted indicator for at least 400 ms. A fast finish can retire a pending indicator before its first paint. After 3 s the slot shows the current renderer phase, from creation or import through document reading, paint preparation, mesh building and the first frame.
 
-Run `vp run @irudd/desktop#qa --executable $exe --start-only --hidden` after changes to creation, character imports, first-frame rendering or the loading indicator. It starts from an existing example character and measures Create with seed 4242. Each measurement starts when the old title clears and ends when the new title appears after a rendered frame. The first-frame check also runs in the full gate. It uses the stage and Figure shortcuts and verifies that the first Draft frame draws only the floor and backdrop.
+Run `vp run @irudd/desktop#qa --executable $exe --start-only --hidden` after changes to creation, character imports, first-frame rendering or the loading indicator. It starts from an existing example character and measures Create with seed 4242. Each measurement starts when the old title clears and ends when the new title appears after a rendered frame. First use follows app launch and the initial example. Repeat use runs in the same window with its caches warmed. The first-frame check also runs in the full gate. It uses the stage and Figure shortcuts and verifies that the first Draft frame draws only the floor and backdrop.
 
 | Action | First use | First spinner paint | Repeat use | Repeat spinner paint |
 | --- | ---: | ---: | ---: | ---: |
-| Create Creature | 2.68 s | 1.08 s | 2.58 s | 1.07 s |
-| Create Human | 6.58 s | 1.14 s | 2.46 s | 1.37 s |
-| Create Figure | 0.62 s | — | 0.42 s | — |
-| Open a recent character | 0.52 s | — | 0.50 s | — |
+| Create Creature | 3.37 s | 1.94 s | 2.93 s | 1.91 s |
+| Create Human | 7.74 s | 1.54 s | 3.03 s | 2.05 s |
+| Create Figure | 0.63 s | — | 0.53 s | — |
+| Open a recent character | 0.57 s | — | 0.55 s | — |
 
-These measurements use hardware graphics on Windows with an RTX 5070 Ti. Figure and Recent finished within 1 s. Creature and Human showed the spinner and Creating. The first Human run exceeded the 3 s threshold for the phase label. The first-frame check took 0.49 s.
+These measurements use an RTX 5070 Ti with ANGLE and Direct3D 11 on a shared Windows workstation running other desktop gates. Figure and Recent finished within 1 s. Creature and Human showed the spinner and Creating. The first Creature run and both Human runs exceeded the 3 s threshold for the phase label. The first-frame check took 0.49 s cold and 0.64 s warm.
 
-The cold gate took 98.4 s including packaging and 71.8 s with the new executable. A warm run reused the package with a fresh profile and project and took 66.8 s.
-
-These measurements are from Windows with an RTX 5070 Ti using ANGLE and Direct3D 11. First use is the first invocation of each action after launching the packaged app and loading the example. Repeat use runs in the same window with its caches warmed.
+The cold gate took 114.1 s including packaging and 90.4 s with the new executable. A warm run reused the package with a fresh profile and project and took 73.4 s.
 
 ## Edits and permissions
 
