@@ -4,7 +4,9 @@ This is a concept spec for the React 19 + ui-sdk rebuild of the desktop window, 
 
 ## The idea in three sentences
 
-The viewport is the hero, and everything else is arranged by how big a decision it is. Workflow moves such as "New creature", "Shuffle body", "Play motion" and "Export GLB" are few, large and live in one place. Edits follow your selection, and fine detail waits behind a drill-in or the command palette. Five stages change the emphasis without hiding tools. The agent works in the same space you do, and its colour shows what it is allowed to do: magenta when it looks and points, amber when it drafts, and never anything marked yours only.
+The viewport is the hero, and everything else is arranged by how big a decision it is. Workflow moves such as "New creature", "Shuffle body", "Play motion" and "Export GLB" are few, large and live in one place. Edits follow your selection, and fine detail waits behind a drill-in or the command palette. Five stages change the emphasis without hiding tools. The agent works in the same space you do, and its colour shows what it is allowed to do: orchid when it looks and points, straw when it drafts, and never anything marked yours only.
+
+The [design system](design-system.md) supersedes this spec's colours, tokens and visual rules. Colour names here refer to its roles: mint for you, orchid for the agent, straw for drafts and the steel-blue accent for interaction.
 
 ## 1. Window anatomy
 
@@ -72,20 +74,20 @@ until a changed untitled character has been saved to a file.
 - Creating or opening a character moves you from Start to Draft. Opening a character that has been exported moves you to Refine. No other action switches stage implicitly.
 - Running a tier 1 move from the palette that belongs to another stage, such as Export GLB from Refine, runs it in place. The status line can show where the action lives.
 - The current stage is remembered per character, and restored when the character is reopened.
-- The agent can show where it is working with a magenta dot on the rail. It can suggest a stage in chat as a chip you can click. It cannot change your stage.
+- The agent can show where it is working with an orchid dot on the rail. It can suggest a stage in chat as a chip you can click. It cannot change your stage.
 
 ## 3. Tier rules
 
 | Tier | Purpose | Where | Size and style | Control types (ui-sdk) | Limit |
 | --- | --- | --- | --- | --- | --- |
-| **1 · Moves** | Start or finish a piece of work: create, shuffle, draw a variation, add limbs, generate a coat, request artwork, play, export, save, accept a draft | The action deck centred at the bottom of the viewport; launchpad cards; the draft bar's Accept | 56 px (44 px compact), Bungee display type, skewed cel buttons with a 3 px ink outline and a hard shadow. One button per deck uses the muted green fill | Button, split button (Button + Menu), Toolbar for the deck | At most three per stage; one primary |
+| **1 · Moves** | Start or finish a piece of work: create, shuffle, draw a variation, add limbs, generate a coat, request artwork, play, export, save, accept a draft | The action deck centred at the bottom of the viewport; launchpad cards; the draft bar's Accept | Bungee display type on painted buttons. One button per deck is the primary action. Sizes and treatment follow the [visual-strength ladder](design-system.md#visual-strength-ladder) | Button, split button (Button + Menu), Toolbar for the deck | At most three per stage; one primary |
 | **2 · Edits** | Change the current selection or stage subject | Inspector sections, selection chip, transport bar, view toolbar | 34 px controls (30 px in the HUD), Barlow 14 px, 2 px edge, small hard shadow on buttons | Button, Slider, NumberInput, Select, Combobox (family, clip), Segmented Control / Toggle Group, Switch, Checkbox, Color Picker, File Input, Listbox, Tabs | One open section per concern; up to about eight visible fields before a drill-in |
 | **3 · Detail** | Rarely used or deep parameters | Collapsed Accordion sections, drill-in pages with a back crumb, selection chip ⋯ Menu, right-click Menu, dialogs for multi-step workbenches, the Command palette | 28 px rows or text buttons, muted until focused | Accordion, Collapsible, Menu, Popover, Dialog, Command, Tooltip, Tree (outliner) | Unlimited, but each has a route from the palette |
 
 Rules:
 
 1. **A control's tier follows the decision it represents, not how often it is used.** Undo is used constantly but is a tier 2 edit. Export is used rarely but is a tier 1 move.
-2. **Display type is for moves and stage names only.** It never appears on a control smaller than 40 px or in body copy.
+2. **Type follows the [design system](design-system.md#type).**
 3. **A move that needs options keeps them beside it,** in a split-button menu or the launchpad drawer, not in a dialog.
 4. **Destructive edits** (remove branch, discard draft, clear markings) use the danger outline style and can be undone. Removing a saved outfit or variation needs an Alert Dialog confirmation.
 5. **Every tier 3 item has a drawer entry** that opens its related controls.
@@ -96,7 +98,7 @@ Rules:
 | --- | --- | --- |
 | Stage rail, character title, Everything, Undo and Redo | Selection chip: appears with any selection, positioned beside the part's screen bounds, and moves away from the agent's pins | Command palette (Ctrl+K) |
 | Tool rail | Handles: body hover or open Body plan in Draft, or H; joints: enable Joints (J) in Test; trails: Test; wrist and limb-tip targets: Test, while Guide wrist or Guide limb tip is on | Outliner drawer outside Refine (O) |
-| Viewport view toolbar: shading, camera (Front, Portrait, Side, Back, Three-quarter), focus, and scale in Draft | Draft bar and amber ghost: while a draft is pending. It replaces the action deck | Chat drawer (/ or a click on the prompt) |
+| Viewport view toolbar: shading, camera (Front, Portrait, Side, Back, Three-quarter), focus, and scale in Draft | Draft bar and straw ghost: while a draft is pending. It replaces the action deck | Chat drawer (/ or a click on the prompt) |
 | Action deck, or transport bar in Test | Pins and agent pointer: while the agent is pointing | Portrait workbench, Fitting room, Trace workbench (dialogs) |
 | Inspector header and the stage tabs | Inspector sections that depend on the part kind (Hand, Plates, Spine plates, Cage, Garment) | Drill-ins: decks editor, garment cut, tailored layer, limb group, plate field, graft source |
 | Console: timeline and prompt | Tool section at the top of the inspector: while a sculpt tool is active | Full history list, author filter, revision restore |
@@ -123,7 +125,7 @@ part as the placement surface.
 
 Each inspector tab has a scope. Character tabs show the character name and **Whole character** even when a part is selected. The **Part** tab shows the part name under **Your selection**. The viewport chip and outliner continue showing the selection while the inspector is on a character tab.
 
-Tabs display their sections immediately. Draft Body plan uses summary cards that expand in place. Tier 3 disclosures use noun titles with a chevron on the left. Expanded sections indent their controls inside a tinted panel with an accent rail. Actions use verb labels and button styling. Every capability is reachable from its tab or the palette. Draft and Refine start at 448 px, and the other stages start at 320 px. The inspector stays docked at 1024 px and keeps its width across tabs and disclosures. Drag the divider to adjust the stage width or double-click it to reset. The default camera fits the character when the viewport width changes.
+Tabs display their sections immediately. Draft Body plan uses summary cards that expand in place. Tier 3 disclosures use noun titles with a chevron on the left. Expanded sections indent their controls inside a panel with an accent rail. Actions use verb labels and button styling. Every capability is reachable from its tab or the palette. Draft and Refine start at 448 px, and the other stages start at 320 px. The inspector stays docked at 1024 px and keeps its width across tabs and disclosures. Drag the divider to adjust the stage width or double-click it to reset. The default camera fits the character when the viewport width changes.
 
 | Stage | Tabs | Sections (closed ones in brackets) |
 | --- | --- | --- |
@@ -177,7 +179,7 @@ Every panel and control group in today's `index.html` and its panel modules, and
 | Wardrobe (outfits, tailored pieces, cut and layer, saved outfits) | Refine › Wear lens with drill-in pages | Refine | T2 |
 | Trace a new character dialog (sheet-tools, trace-guides, trace-agent) | Trace workbench dialog: outlines with the height guide, region shapes, head landmarks, part map, Fit with agent | Start | T3 |
 | Display (shading, focus, camera angles including Portrait) | Viewport HUD, always on (V, F, 1-5) | Any stage | T2 |
-| Proposals | Draft bar in the viewport + amber marks on the timeline; earlier proposals and refinement files in its ⋯ menu | Any stage | T1 |
+| Proposals | Draft bar in the viewport + straw marks on the timeline; earlier proposals and refinement files in its ⋯ menu | Any stage | T1 |
 | Variation › alternate shelf (alternate-shelf) | Start › Variations and alternates, with Compare and Remove on each saved alternate | Any stage | T2 |
 | History | Timeline strip (Edits lane) with author filter; full list on demand | Any stage | T2 |
 | Agents (pairing) | Presence chip menu › Pair an agent (yours only) | Any stage | T3 |
@@ -270,7 +272,7 @@ Phases 9-1 to 9-7 finished 24 rows of the checklist without adding new rows. The
 | 7a | Sculpt skin across connected adult regions, with reach, mirroring, screen-plane or normal drags | Tool rail › Pull › Sculpt skin (Shift+P); Tool section | Refine | T2 |
 | 7b | Soften earlier skin corrections; remove all surface corrections | Tool section › Soften corrections; Part › Skin corrections › Remove surface corrections (danger outline, undoable) | Refine | T2 |
 | 8a | Choose the appendage kind, radius and colour, and mirror its twin | Tool section while Draw is active | Refine | T2 |
-| 8b | Place a branch between picked anchors, as a copy or a move, with size, turn axis, angle, seating depth and matched height | Tool rail › Place (A); options in the Tool section; the viewport shows the source anchor in cyan until the second click | Refine | T2 |
+| 8b | Place a branch between picked anchors, as a copy or a move, with size, turn axis, angle, seating depth and matched height | Tool rail › Place (A); options in the Tool section; the viewport shows the source anchor in mint until the second click | Refine | T2 |
 | 14a | Wider individual styling: haircut, beard, jewellery, and separate main and secondary cloth designs | Refine › Wear › Styling; Refine › Hair | Refine | T2 |
 | 14b | Character artwork: the original figure and its compatible garments; a studio head that supplies the hair or leaves it editable | Wear › Character artwork; Face › Face family › studio head options | Refine | T3 |
 | 15a | Transfer a head from a mesh family's neutral and member as measurements, a fine layer, or both; remove the fine layer | Fitting room › Head from a mesh family, reached from Face › Face family | Refine | T3 |
@@ -299,7 +301,7 @@ Phases 9-1 to 9-7 finished 24 rows of the checklist without adding new rows. The
 | 61c | Trace another region and attach it to the selected region | Refs › Tracing › Trace another region → Trace workbench | Refine | T3 |
 | 61d | On a traced head, mark five facial landmarks or match a feature in both views for a depth point | Trace workbench › Head (Mark facial landmarks, Match front and profile) | Refine | T3 |
 | 61e | Fit a whole biped; build, import or save a part map | Trace workbench › Part map | Start | T3 |
-| 61f | Ask the paired agent to fit separate parts, with optional steering | Trace workbench › Fit with agent; the reply fills the part map as an amber draft | Start | T3 |
+| 61f | Ask the paired agent to fit separate parts, with optional steering | Trace workbench › Fit with agent; the reply fills the part map as an straw draft | Start | T3 |
 | 62a | Reuse a turnaround with chosen regions, sheet, matching edges and direction | Reuse turnaround drill-in in the Trace workbench and Refs › Tracing | Refine | T3 |
 | 64a | Graft from a project character, a shelf component or a saved character file | Graft drill-in › Source Combobox (Project characters, Shelf components, From a file) | Refine | T3 |
 | 64b | Attach the donor branch, replace the part or its whole branch, wear it in the current outfit, recut its garment pattern | Graft drill-in › Mode segmented control and Wear switch | Refine | T3 |
@@ -320,7 +322,7 @@ Phases 9-1 to 9-7 finished 24 rows of the checklist without adding new rows. The
 - **Tool options (7a, 8a, 8b)** have no selection to follow. They live in the inspector's Tool section while the tool is active, so the viewport stays clear and big moves stay in the deck.
 - **Earlier proposals (58a)** sit beside the rule that a new agent draft replaces the pending one. Only one draft is pending and drawn as a ghost. Earlier drafts in the same refinement chain are kept read-only under the draft bar's ⋯ menu, and restoring one makes it the pending draft again.
 - **Proposal export review (59a)** belongs to Export but is needed while judging a draft in any stage. It is a review within the current stage, and the draft bar stays in reach.
-- **Fit with agent (61f)** is an agent request inside a dialog. Its reply fills the Trace workbench's part map in amber, and nothing is built until you choose to build, so it follows the draft rules without using the draft bar.
+- **Fit with agent (61f)** is an agent request inside a dialog. Its reply fills the Trace workbench's part map in straw, and nothing is built until you choose to build, so it follows the draft rules without using the draft bar.
 - **The rigged torso comparison (66b)** is a separate window today. It stays one, opened from the study card, because it compares two rigs side by side and does not edit the character.
 
 ### Ownership of panels added after the first draft
@@ -347,8 +349,9 @@ Each renderer file added since 4660b25 goes to the plan item that owns its home 
 - Choose **Everything** in the top bar, or press **Ctrl+K** or **Ctrl+Shift+P**.
   The default order follows the active stage. Use the Character, Shape, Surface,
   Motion, Files and Agent filters with search or on their own.
-- Command cards show what they do and the assigned shortcut. Tinted cards with
-  an **Opens** chip take you to a stage, panel or control. Arrow keys move among
+- Command cards show what they do and the assigned shortcut. Navigation cards end
+  in their destination and an arrow, such as **Go to Start →**. See
+  [Everything drawer cards](design-system.md#everything-drawer-cards). Arrow keys move among
   cards, and Enter runs the selected command.
 - Search matches words in any order. For example, **glb export** finds **Export
   GLB**. Actions whose labels begin with a matching word appear first.
@@ -374,10 +377,10 @@ Shortcuts appear in tooltips and palette rows, as small key labels in the tool r
 
 ### Presence
 
-- **Chips.** You are a cyan circle avatar. Each agent is a magenta diamond chip with a live state: *ready*, *looking*, *pointing*, *drafting*, *waiting for you*, *offline*. A pulse dot shows only while the agent is actively working.
-- **Pointer.** While pointing, the agent's cursor is a magenta arrow with a tag ("CLAUDE · proposed span") that tracks the part, not the screen.
-- **Rail dot.** A magenta dot on the stage rail shows the stage the agent's last action relates to.
-- **Outliner dot.** A magenta dot next to a part shows what the agent is looking at.
+- **Chips.** You are a mint circle avatar. Each agent is an orchid diamond chip with a live state: *ready*, *looking*, *pointing*, *drafting*, *waiting for you*, *offline*. A pulse dot shows only while the agent is actively working.
+- **Pointer.** While pointing, the agent's cursor is an orchid arrow with a tag ("CLAUDE · proposed span") that tracks the part, not the screen.
+- **Rail dot.** A orchid dot on the stage rail shows the stage the agent's last action relates to.
+- **Outliner dot.** A orchid dot next to a part shows what the agent is looking at.
 
 ### Consent and permissions
 
@@ -391,8 +394,8 @@ agents (advanced)**.
 
 | Level | What the agent can do | How it shows | Your action |
 | --- | --- | --- | --- |
-| **Look and point** (free) | Turn the camera, select, highlight, pin notes, read selection, tool, camera and preview, and see the live viewport image | Magenta: pointer, highlight glow, pins, Agent lane dots, "Claude has the camera" banner | None needed. Any input takes over |
-| **Draft** (you accept) | Propose geometry, surface, garment, pose or artwork changes | Amber: hatched ghost in the viewport, draft bar, changed values in the inspector, hatched mark on the timeline | Accept, Adjust or Discard. Hold B to compare. ⋯ Keep as alternate |
+| **Look and point** (free) | Turn the camera, select, highlight, pin notes, read selection, tool, camera and preview, and see the live viewport image | Orchid: pointer, highlight, pins, Agent lane dots, "Claude has the camera" banner | None needed. Any input takes over |
+| **Draft** (you accept) | Propose geometry, surface, garment, pose or artwork changes | Straw: hatched ghost in the viewport, draft bar, changed values in the inspector, hatched mark on the timeline | Accept, Adjust or Discard. Hold B to compare. ⋯ Keep as alternate |
 | **Yours only** (invisible) | Nothing. Accept, agent policy, pairing, files (save, open, export writes, file pickers for reference meshes, sheets and pictures, refinement files, offline briefs), removing a saved alternate, undo and redo are not in the agent's tool list or its view of the UI | Undo and Redo tooltips say “Only you” | They work exactly as they do with no agent paired |
 
 - **The agent always sees the live window.** There is no sharing switch. While connected, the agent reads the live selection, camera, tool and preview and can capture the viewport image.
@@ -401,82 +404,23 @@ agents (advanced)**.
 
 ### Drafts
 
-- Drafts arrive in the viewport as an amber hatched ghost over the current shape. The draft bar takes the action deck's place, and the inspector pins a **Draft · n changes** section at the top with before → after values in monospace. Locked parts are listed as untouched.
+- Drafts arrive in the viewport as an straw hatched ghost over the current shape. The draft bar takes the action deck's place, and the inspector pins a **Draft · n changes** section at the top with before → after values in monospace. Locked parts are listed as untouched.
 - **Accept** records one History revision attributed to the agent, accepted by you. **Adjust** opens the chat with the draft attached, and a refined reply replaces it. **Discard** removes it. The ⋯ menu offers *Keep as alternate*, *Compare side by side*, *Inspect game export* (the proposal export review), *Earlier proposals*, and *Export refinement* and *Import refinement* (files, yours only). Keep as alternate saves the draft to the alternate shelf and returns you to the original character.
 - A new draft replaces the pending one. There is never more than one draft or ghost at a time. Replaced drafts from the same refinement chain stay under *Earlier proposals* as read-only entries; showing one previews it in place of the pending ghost, and *Restore this proposal* makes it the pending draft again.
 - If a draft changes a part you locked with *Keep shape in AI edits*, the bar says so in danger red, and Accept requires a second confirmation.
 - Artwork requests (painted edits, turnaround repaints) use the same path. **Request artwork** is a split button whose menu picks the kind: repaint the region, redesign the part, fit a garment over it, revise the portrait or fit a clean scalp on a calibrated head, or design a whole character. It opens a brief composer in the chat drawer with the selected regions, pictures, measured views and draw. The reply arrives as a draft with its credit and licence fields. With no paired agent, the composer's ⋯ menu saves the brief to a file and later imports the finished artwork as a draft.
 - **Refinement requests** carry the draft's measured differences and paired views from the proposal export review when you tick *Include export differences*, so the agent sees what changed in the game mesh as well as in the editor.
-- **Fit with agent** in the Trace workbench sends the traced views and your optional steering text. The reply fills the workbench's part map in amber, and nothing is built until you build it.
+- **Fit with agent** in the Trace workbench sends the traced views and your optional steering text. The reply fills the workbench's part map in straw, and nothing is built until you build it.
 
 ### Pins, chat and activity
 
-- **Pins** are numbered magenta markers anchored to a part ID and a local point, so they follow motion and camera changes. Each pin's note card links to the chat message that made it. You can dismiss, reply to or convert a pin into a Mark location. Pins last for the session only and are never saved with the character.
+- **Pins** are numbered orchid markers anchored to a part ID and a local point, so they follow motion and camera changes. Each pin's note card links to the chat message that made it. You can dismiss, reply to or convert a pin into a Mark location. Pins last for the session only and are never saved with the character.
 - **Chat** is a drawer that grows up from the console prompt. Agent actions appear inline as monospace log lines ("turned camera → Side"). References to pins, drafts, locked parts and revisions are chips that highlight their target when hovered.
-- **The timeline** replaces History and the activity strip. The **Edits** lane shows revisions: cyan squares for yours, magenta diamonds for agent revisions you accepted, and a hatched amber block for the pending draft. The **Agent** lane shows non-mutating actions as hollow magenta dots. Hover shows details, clicking an activity replays its camera, and clicking a revision opens restore. An author filter (Everyone, You, Agents) and the full list are on demand.
+- **The timeline** replaces History and the activity strip. The **Edits** lane shows revisions: mint squares for yours, orchid diamonds for agent revisions you accepted, and a hatched straw block for the pending draft. The **Agent** lane shows non-mutating actions as hollow orchid dots. Hover shows details, clicking an activity replays its camera, and clicking a revision opens restore. An author filter (Everyone, You, Agents) and the full list are on demand.
 
 ## 9. Design tokens
 
-### Colour
-
-Contrast ratios are measured against `--bg` (#080c0b) and the raised `--s2` (#151d1a). Text must reach 4.5:1. Control edges, focus rings and state fills must reach 3:1.
-
-| Token | Hex | Meaning | vs bg | vs s2 |
-| --- | --- | --- | --- | --- |
-| `--phosphor` | #4dff9a | Small green accents, the launchpad heading rule, hover and focus edges, and success marks | 15.07 | 13.16 |
-| `--accent-fill` | #35b56f | Primary moves, selected tabs and cards, and pressed and checked states | 7.48 | 6.54 |
-| `--you` | #38e2ff | The person: your selection, your edits, focus ring, yours-only marks | 12.63 | 11.03 |
-| `--agent` | #ff5cdb | The agent: presence, pointer, pins, chat, activity | 7.31 | 6.38 |
-| `--draft` | #ffc53d | Pending: draft ghost (hatched), draft bar, changed values | 12.46 | 10.88 |
-| `--danger` | #ff5f52 | Destructive: discard, remove, locked-part conflicts | 6.57 | 5.73 |
-| `--text` | #ecf4f0 | Primary text | 17.57 | 15.35 |
-| `--text-2` | #adbdb6 | Secondary text and labels | 10.05 | 8.78 |
-| `--text-3` | #8a9c95 | Tertiary text, hints, key labels (5.20 on s3) | 6.81 | 5.95 |
-| `--edge` | #657a71 | Borders of inputs, selects, sliders, switches (3.27 on s3) | 4.29 | 3.74 |
-| `--on-bright` | #04120a | Text on green fills (7.29 on accent fill, 14.68 on phosphor), you (12.31), agent (7.12), draft (12.14) and danger (6.40) | n/a | n/a |
-| `--ink` | #000000 | Comic ink outlines and hard shadows (16.09 against phosphor) | n/a | n/a |
-
-Neutrals: `--void` #040605 (page), `--bg` #080c0b (app), `--s1` #0e1412 (panels), `--s2` #151d1a (controls), `--s3` #1e2925 (hover, pressed), `--line` #26332e. `--line` is 1.42:1 and is decorative. It is used only for dividers and the resting borders of rows whose text already identifies them. It is never the only indicator of a control's boundary or state.
-
-Rules: each colour has one meaning, and no colour is the only signal. Agent items also use the diamond shape, drafts use hatching, yours-only items use a lock, and danger uses an outline style. Selected states change fill or weight at 3:1 or more, never by a faint tint alone. Character paint in the viewport is exempt, but the selection outline (cyan, dotted with glow) and agent highlight (magenta glow) must hold 3:1 against both the dark viewport and the typical skin, fur and cloth values. The silhouette turnaround uses #0b1310 on #d9e4df (14.45:1).
-
-ui-sdk mapping: `--ui-background` = `--s1`, `--ui-foreground` = `--text`, `--ui-muted` = `--s3`, `--ui-muted-foreground` = `--text-3`, `--ui-border` = `--line`, `--ui-input` = `--edge`, `--ui-primary` = `--accent-fill`, `--ui-primary-foreground` = `--on-bright`, `--ui-destructive` = `--danger`, `--ui-ring` = `--you`, `--ui-ring-border` = `--you`, `--ui-radius` = 4px, `--ui-spacing` = 4px, `--ui-font-sans` = Barlow, `--ui-font-mono` = JetBrains Mono. Set `color-scheme: dark`. This concept is dark only.
-
-### Type (Google Fonts)
-
-| Role | Family | Sizes | Use |
-| --- | --- | --- | --- |
-| Display | Bungee 400 | 64, 40, 22, 18, 13 | Tier 1 moves, stage rail, inspector header name, draft and toast titles. Uppercase only |
-| UI | Barlow 400 / 500 / 600 / 700 | 16, 14, 13 | Body, controls, chat |
-| Labels | Barlow Condensed 600 / 700 | 14, 12, 11, caps with 0.1–0.16em tracking | Section headers, tab labels, lane labels |
-| Values | JetBrains Mono 400 / 500 / 600 | 22, 13, 12 | Numbers, seeds, revisions, key labels, agent log lines |
-
-Nothing is smaller than 11 px. Line height is 1.35 for controls and 1.5 for prose.
-
-### Spacing, sizes and radii
-
-- **Spacing:** 4 px base, with the scale 4, 8, 12, 16, 24, 32, 48.
-- **Control heights:** tier 1 56 px (44 compact), tier 2 34 px, HUD 30 px, tier 3 rows 28 px. Minimum target 28 × 28 px.
-- **Layout:** top bar 56, tool rail 56, inspector 364 (resizable 320–480), console 60. Below 1280 px of width, the inspector overlays the viewport instead of pushing it.
-- **Radii:** 2 px chips and value boxes, 4 px controls, 6 px HUD bars and tier 1 buttons, 8 px panels, cards and the draft bar, 10 px window-level drawers, 999 px presence chips and switches.
-- **Ink:** 2 px edges on tier 2, 3 px ink outline on tier 1. Hard black offset shadows of 2 px on tier 2, 5 px on tier 1, and 6 px on the draft bar and drawers. Tier 1 fills are cel-shaded, with the top 44% lighter by a hard stop. Primary moves use the accent fill for their 18 px glow at 35%.
-
-### Motion
-
-| Token | Duration | Easing | Use |
-| --- | --- | --- | --- |
-| `--t-fast` | 120 ms | ease-out | Press, hover, toggle |
-| `--t-base` | 200 ms | cubic-bezier(.2,.8,.2,1) | Popovers, tabs, chip appearance |
-| `--t-ink` | 320 ms | cubic-bezier(.2,.8,.2,1) | Ink-stroke reveal (clip-path wipe left to right) for opening sections, draft bar entry, pin drop |
-| `--t-camera` | 450 ms | ease-in-out | Agent camera moves, interruptible on the next input frame |
-| scan sweep | 600 ms, once | linear | Phosphor scanline sweep across the viewport on a stage change |
-| glitch | 180 ms, once | steps(3) | Agent connects; a draft arrives |
-
-Rules: at most one decorative animation at a time. Nothing decorative loops, except the presence pulse while an agent is actively working and the prompt cursor while the prompt has focus. Never animate layout while you drag. No animation delays a response to your input.
-
-`prefers-reduced-motion: reduce` turns off the scan sweep, glitch, pulse and ink wipes; panels appear at once. Agent camera moves become cuts with a short crossfade, and the presence pulse becomes a static ring. Hatching stays, because it carries meaning.
-
-Use `data-workshop-motion="camera-crossfade"` on the camera overlay for the reduced-motion crossfade.
+The [design system](design-system.md) defines the colour roles, type, spacing, radii, elevation, motion and loading feedback, and supersedes the tokens and visual rules this section used to list. Use `data-workshop-motion="camera-crossfade"` on the camera overlay for the reduced-motion crossfade.
 
 ### Action feedback
 
@@ -484,7 +428,7 @@ Reserve space for the spinner, check mark and action verb so controls do not
 move between idle and busy states. Long operations show their current step
 above the visible viewport. Export can stop before saving and shows elapsed
 seconds during the build. A successful edit flashes its affected parts and the
-new timeline step. Hover and keyboard focus use a dashed amber outline alongside
+new timeline step. Hover and keyboard focus use a dashed outline alongside
 selection. Whole-body operations show a tooltip instead of outlining every
 part. Untouched forms explain why Apply is disabled.
 

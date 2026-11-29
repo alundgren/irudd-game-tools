@@ -174,7 +174,7 @@ The review reruns used Windows x64 with an RTX 5070 Ti and hardware rendering. P
 
 ## Family panel verification
 
-Run the desktop UI suite after changing a family form, its Inspector registration, or its session binding. It uses generated creature and adult documents, an imported hybrid, a fitted garment, and portraits with front, profile and depth pictures. Group staged field changes and Apply in one agent act to check the captured document request, transient amber values and field reset. The fixture requires zero person commits. Portrait pictures and local reference files use the person-only file picker.
+Run the desktop UI suite after changing a family form, its Inspector registration, or its session binding. It uses generated creature and adult documents, an imported hybrid, a fitted garment, and portraits with front, profile and depth pictures. Group staged field changes and Apply in one agent act to check the captured document request, transient draft values and field reset. The fixture requires zero person commits. Portrait pictures and local reference files use the person-only file picker.
 
 Use a fresh project and visible packaged window for geometry, reference and export checks.
 
