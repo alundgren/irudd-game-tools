@@ -18,11 +18,11 @@ The default camera refits the character when the viewport width changes.
 
 The selection has one identity everywhere: the name and kind, such as **body · Part**, a count such as "1 selected", the corner-bracket selection mark and the person colour. The viewport outline, the selection chip and the inspector's [selection header](inspector.md#selection-header) all use it.
 
-- **The outline** is a dashed stroke in the person colour with a hard ink shadow, at 3:1 against the character and background.
-- **The selection chip** sits beside the part's screen bounds and moves away from the agent's pins. It shows the part name, or "‹agent› selected" when the agent picked it. In Refine it has quick buttons for **Nudge** and **Keep shape** (L).
+- **The outline** is a dashed stroke in the person colour with a hard ink shadow. The two colours give the outline at least 3:1 contrast against the character and background. An agent highlight uses a solid stroke in the agent colour.
+- **The selection chip** sits beside the part's screen bounds and moves away from the agent's pins. It shows the name, kind and count with the corner-bracket mark. When the agent picked the part, its diamond and "‹agent› selected" appear beside that identity. In Refine the chip has quick buttons for **Nudge** and **Keep shape** (L).
 - **The part menu** opens from the chip's ⋯ button or Shift+F10. It holds Add a part, Remove branch (Delete), Seat or Release, Shuffle selected region, Graft and Pin selection. The [outliner](tool-rail.md#outliner) opens the same actions with Shift+F10 or a context click.
 
-Hover and keyboard focus on a part show a dashed outline alongside the selection. Whole-body operations show a tooltip instead of outlining every part. A successful edit briefly marks the affected parts and the new timeline step.
+Hovering over a part in Refine or focusing its outliner row with the keyboard shows a dashed preview alongside the selection. Whole-body operations show a tooltip instead of outlining every part. A successful edit briefly marks the affected parts and the new timeline step.
 
 ## Bottom of the viewport
 
@@ -34,7 +34,7 @@ One of three bars sits at the bottom centre, never more than one:
 | Transport bar | In Test: Play or pause (Space), clip, scrub, loop, speed and step a frame (`,` and `.`) |
 | Action deck | Otherwise: the stage's moves, at most three with one primary |
 
-The action deck holds tier 1 moves only. A move that needs options keeps them beside it, in a split-button menu such as Shuffle body's scope or Limbs' kind, or a small popover such as Try new look. The stage moves are listed in [stages](window.md#stages).
+The action deck gives the next available move primary emphasis and shows an enabling step under a blocked move. Shuffle body's split button offers scope and strength. Export GLB's split button offers the preset. Try new look opens a popover with the look direction and Generate look. The stage moves are listed in [stages](window.md#stages).
 
 ## Handles
 

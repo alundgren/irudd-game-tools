@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import type { CharacterDocument } from "@irudd/document";
 import type { PreparedEdit } from "./action-feedback.js";
-import { ActionButton, type ActionButtonProps } from "./ui/controls.js";
+import { ActionButton, SplitButton, type ActionButtonProps } from "./ui/controls.js";
+
+export type EditButtonSplit = Omit<ComponentProps<typeof SplitButton>, "action">;
 export interface EditPreview {
   predictEdit(
     command: Record<string, unknown>,
@@ -18,6 +20,8 @@ export function EditButton({
   previewVersion,
   title,
   disabled,
+  reason,
+  split,
   ...props
 }: ActionButtonProps & {
   editor?: EditPreview | null | undefined;
@@ -26,6 +30,7 @@ export function EditButton({
   previewVersion?: number | undefined;
   prepare?: (() => PreparedEdit | undefined) | undefined;
   run: (event: Event, edit?: PreparedEdit) => unknown;
+  split?: EditButtonSplit | undefined;
 }) {
   const source = useRef(Symbol("edit preview"));
   const outlined = useRef(false);
@@ -95,25 +100,25 @@ export function EditButton({
     }
   }
 
-  return (
-    <ActionButton
-      {...props}
-      {...(prepare && !props.busyLabel ? { busyLabel: "Applying\u2026" } : {})}
-      disabled={disabled || current?.unchanged === true}
-      title={current?.unchanged ? "No changes to apply" : (current?.label ?? title)}
-      data-workshop-edit-preview={current?.label ? "" : undefined}
-      onPointerEnter={() => update("pointer", true)}
-      onPointerLeave={() => update("pointer", false)}
-      onFocus={() => update("focus", true)}
-      onBlur={() => update("focus", false)}
-      onClick={(event, details) => {
-        if (details.source === "agent") return run(event.nativeEvent);
-        clearTimeout(timer.current);
-        if (outlined.current) editor?.viewport.previewAffectedParts([], source.current);
-        outlined.current = false;
-        setPreview(undefined);
-        return run(event.nativeEvent, current?.prepared);
-      }}
-    />
-  );
+  const action: ActionButtonProps & { "data-workshop-edit-preview"?: string | undefined } = {
+    ...props,
+    ...(prepare && !props.busyLabel ? { busyLabel: "Applying…" } : {}),
+    disabled: disabled || current?.unchanged === true,
+    reason: reason ?? (disabled || current?.unchanged ? "Change an edit value first." : undefined),
+    title: current?.label ?? title,
+    "data-workshop-edit-preview": current?.label ? "" : undefined,
+    onPointerEnter: () => update("pointer", true),
+    onPointerLeave: () => update("pointer", false),
+    onFocus: () => update("focus", true),
+    onBlur: () => update("focus", false),
+    onClick: (event, details) => {
+      if (details.source === "agent") return run(event.nativeEvent);
+      clearTimeout(timer.current);
+      if (outlined.current) editor?.viewport.previewAffectedParts([], source.current);
+      outlined.current = false;
+      setPreview(undefined);
+      return run(event.nativeEvent, current?.prepared);
+    },
+  };
+  return split ? <SplitButton {...split} action={action} /> : <ActionButton {...action} />;
 }

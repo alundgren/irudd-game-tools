@@ -13,6 +13,8 @@ import {
   type WindowStore,
 } from "./window-state.js";
 import type { WindowSession } from "./window-session.js";
+import { ActionButton, Chevron } from "./ui/controls.js";
+import { AgentSelectionLabel, PartSelectionIdentity } from "./panels/core-parts.js";
 
 const tabNames = {
   all: "All",
@@ -144,6 +146,7 @@ export function Inspector({
   const tab = tabs.find((entry) => entry === state.tab) ?? tabs[0];
   const scope = inspectorScope(tab);
   const part = scope === "part" ? selection : undefined;
+  const author = state.selectionAuthor;
   const label =
     scope === "part" ? (part?.label ?? "Parts") : (state.document?.label ?? "Character");
   const draft = state.inspect?.proposals.find((proposal) => proposal.status === "draft");
@@ -188,24 +191,30 @@ export function Inspector({
         }}
       >
         <div className="shell-inspector-top">
-          <header data-inspector-scope={scope}>
+          <header data-inspector-scope={scope} data-part-selection={part ? "" : undefined}>
             <small>
-              {part
-                ? state.selectionAuthor?.kind === "agent"
-                  ? `${state.selectionAuthor.name ?? state.selectionAuthor.id} selected`
-                  : "Your selection"
-                : scope === "character"
-                  ? "Whole character"
-                  : "No part selected"}
+              {part ? (
+                author?.kind === "agent" ? (
+                  <AgentSelectionLabel author={author} />
+                ) : (
+                  "Your selection"
+                )
+              ) : scope === "character" ? (
+                "Whole character"
+              ) : (
+                "No part selected"
+              )}
             </small>
             <h2>
               {state.document && (scope === "character" || part) ? (
                 <Popover>
                   <PopoverTrigger
+                    render={<ActionButton />}
                     aria-label={part ? "Rename selected part" : "Rename character"}
-                    title="Click to rename"
+                    title={part ? "Rename selected part" : "Rename character"}
                   >
-                    {label}
+                    {part ? <PartSelectionIdentity part={part} /> : label}
+                    <Chevron />
                   </PopoverTrigger>
                   <PopoverContent className="shell-menu">
                     <PopoverTitle>{part ? "Rename part" : "Rename character"}</PopoverTitle>

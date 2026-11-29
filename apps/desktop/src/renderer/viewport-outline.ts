@@ -18,9 +18,11 @@ export class ViewportOutline {
     new T.MeshBasicMaterial({ color: 0x000000, toneMapped: false, side: T.DoubleSide }),
     new T.MeshBasicMaterial({ color: 0xff0000, toneMapped: false, side: T.DoubleSide }),
     new T.MeshBasicMaterial({ color: 0x00ff00, toneMapped: false, side: T.DoubleSide }),
+    new T.MeshBasicMaterial({ color: 0xffff00, toneMapped: false, side: T.DoubleSide }),
     new T.MeshBasicMaterial({ color: 0x0000ff, toneMapped: false, side: T.DoubleSide }),
     new T.MeshBasicMaterial({ color: 0xff00ff, toneMapped: false, side: T.DoubleSide }),
     new T.MeshBasicMaterial({ color: 0x00ffff, toneMapped: false, side: T.DoubleSide }),
+    new T.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, side: T.DoubleSide }),
   ] as const;
   private readonly pixelSize = new T.Vector2();
   private readonly flashing = { value: false };
@@ -59,31 +61,30 @@ export class ViewportOutline {
       uniform vec3 inkColor;
       varying vec2 uvMask;
       vec3 tagAt(vec2 shift) { return texture2D(mask, uvMask + shift * pixel).rgb; }
-      vec3 spread(float radius) {
-        vec3 h = max(tagAt(vec2(-radius, 0)), tagAt(vec2(radius, 0)));
-        vec3 v = max(tagAt(vec2(0, -radius)), tagAt(vec2(0, radius)));
-        vec3 d = max(max(tagAt(vec2(-radius, -radius)), tagAt(vec2(radius, radius))),
-                     max(tagAt(vec2(-radius, radius)), tagAt(vec2(radius, -radius))));
+      vec3 spread(float radius, vec2 offset) {
+        vec3 h = max(tagAt(offset + vec2(-radius, 0)), tagAt(offset + vec2(radius, 0)));
+        vec3 v = max(tagAt(offset + vec2(0, -radius)), tagAt(offset + vec2(0, radius)));
+        vec3 d = max(max(tagAt(offset + vec2(-radius, -radius)), tagAt(offset + vec2(radius, radius))),
+                     max(tagAt(offset + vec2(-radius, radius)), tagAt(offset + vec2(radius, -radius))));
         return max(max(h, v), d);
       }
       void main() {
         vec3 here = tagAt(vec2(0));
-        vec3 edge = max(spread(1.0) - here, 0.0);
-        vec3 halo = max(spread(2.0) - here, 0.0);
-        float glow = max(spread(3.0).g - here.g, 0.0);
+        vec3 edge = max(spread(1.0, vec2(0)) - here, 0.0);
+        vec3 wide = max(spread(2.0, vec2(0)) - here, 0.0);
+        float shadow = max(spread(1.0, vec2(-1, 1)).r - here.r, edge.r);
         float horizontal = abs(tagAt(vec2(1, 0)).r - tagAt(vec2(-1, 0)).r);
         float axis = horizontal > 0.1 ? gl_FragCoord.y : gl_FragCoord.x;
-        float selection = edge.r * (solid ? 1.0 : step(1.8, mod(axis, 6.0)));
+        float selection = edge.r * (solid ? 1.0 : step(2.0, mod(axis, 10.0)));
         vec3 color = inkColor;
+        if (wide.g > 0.5 && edge.r < 0.5) color = agentColor;
         if (selection > 0.5) color = solid ? solidColor : personColor;
-        if (edge.g > 0.5) color = agentColor;
-        float alpha = max(max(halo.r, halo.g), glow * 0.42);
-        if (alpha > 0.0 && alpha < 0.5) color = agentColor;
-        float previewEdge = max(spread(4.0).b - spread(2.0).b, 0.0);
+        float alpha = max(shadow, wide.g);
+        float previewEdge = max(spread(4.0, vec2(0)).b - spread(2.0, vec2(0)).b, 0.0);
         float previewHorizontal = abs(tagAt(vec2(3, 0)).b - tagAt(vec2(-3, 0)).b);
         float previewAxis = previewHorizontal > 0.1 ? gl_FragCoord.y : gl_FragCoord.x;
         float dashed = previewEdge * step(3.0, mod(previewAxis, 8.0));
-        float overlay = flash ? max(halo.b, here.b * 0.19) : dashed;
+        float overlay = flash ? max(wide.b, here.b * 0.19) : dashed;
         if (alpha <= 0.0 && overlay > 0.0)
           color = flash ? accentColor : draftColor;
         alpha = max(alpha, overlay);
@@ -112,7 +113,6 @@ export class ViewportOutline {
     camera: T.Camera,
     group: T.Object3D,
     selection: ReadonlySet<string>,
-    agent: boolean,
     highlight: string | null,
     overlay: {
       affected?: ReadonlySet<string>;
@@ -144,8 +144,10 @@ export class ViewportOutline {
     const shadowUpdate = renderer.shadowMap.autoUpdate;
     const originals = this.meshes.map(({ mesh, id }) => {
       const original = mesh.material;
-      const selected = id && id === highlight ? 2 : id && selection.has(id) ? (agent ? 2 : 1) : 0;
-      const ink = id && affected?.has(id) ? selected + 3 : selected;
+      const selected = id && selection.has(id);
+      const highlighted = id && id === highlight;
+      const preview = id && affected?.has(id);
+      const ink = Number(!!selected) + Number(!!highlighted) * 2 + Number(!!preview) * 4;
       mesh.material = this.tag[ink] ?? this.tag[0];
       return original;
     });

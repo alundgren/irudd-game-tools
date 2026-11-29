@@ -17,12 +17,13 @@ export function captureCaption(frame: SessionViewportFrame, state: WindowState):
   ];
   if (state.selection) {
     const author = state.selectionAuthor;
-    const by =
-      author?.kind === "agent"
-        ? `pink outline, by ${short(author.name ?? author.id, 30)}`
-        : "cyan outline, by the person";
-    pieces.push(`Selected: ${label(state.selection)} (${by})`);
+    const by = author?.kind === "agent" ? short(author.name ?? author.id, 30) : "you";
+    pieces.push(`Selected: ${label(state.selection)} (dashed person-colour outline, by ${by})`);
   }
+  if (state.viewportHighlight && state.viewportHighlight.partId !== state.selection)
+    pieces.push(
+      `Agent highlight: ${label(state.viewportHighlight.partId)} (solid agent-colour outline)`,
+    );
   if (state.comparingCurrent) pieces.push("Comparing the committed character with the draft");
   else if (state.draftComparison)
     pieces.push("Comparing the current character and draft side by side");
@@ -48,7 +49,7 @@ export function captureCaption(frame: SessionViewportFrame, state: WindowState):
     pieces.push(...notes.slice(0, 2));
     if (notes.length > 2) pieces.push(`${notes.length - 2} more pins in state`);
     if (state.agentCue && visibleViewportElement(document.querySelector("[data-agent-pointer]")))
-      pieces.push("Agent pointer: pink arrow and name tag");
+      pieces.push("Agent pointer: agent-colour arrow and name tag");
   }
   if (frame.cameraPreset)
     pieces.push(

@@ -8,7 +8,8 @@ import { markLocation } from "@irudd/character";
 import type { SessionView } from "@irudd/workshop/wire";
 import type { DesktopApi } from "../shared/api.js";
 import { mountEditor, type Editor } from "./editor.js";
-import { ActionButton } from "./ui/controls.js";
+import { ActionButton, Chevron } from "./ui/controls.js";
+import { AgentSelectionLabel, PartSelectionIdentity } from "./panels/core-parts.js";
 import {
   type CameraAngle,
   type DisplayMode,
@@ -69,6 +70,8 @@ export function WorkshopViewport({
   const cue = state.agentCue;
   const author = state.selectionAuthor;
   const agentSelected = author?.kind === "agent";
+  const [hoverPreview] = useState(() => Symbol("Viewport hover"));
+  const hovered = useRef<string | undefined>(undefined);
   const [hud, setHud] = useState<{ preset: CameraAngle | null; mode: DisplayMode }>({
     preset: null,
     mode: "studio",
@@ -109,9 +112,21 @@ export function WorkshopViewport({
   useLayoutEffect(() => {
     viewport?.highlightPart(state.viewportHighlight?.partId ?? null);
   }, [viewport, state.viewportHighlight]);
-  useLayoutEffect(() => {
-    viewport?.setSelectionAuthor(agentSelected);
-  }, [viewport, agentSelected]);
+  useEffect(() => {
+    return () => {
+      if (!hovered.current) return;
+      hovered.current = undefined;
+      viewport?.previewAffectedParts([], hoverPreview);
+    };
+  }, [
+    viewport,
+    state.stage,
+    state.documentId,
+    state.shapeMode,
+    state.detailPlacement,
+    pending?.id,
+    hoverPreview,
+  ]);
   useLayoutEffect(() => {
     if (!viewport) return;
     const sync = () =>
@@ -192,6 +207,12 @@ export function WorkshopViewport({
     };
   }, [viewport, showing, showPartChip, part?.id, pins, cue]);
 
+  function previewPart(id?: string) {
+    if (id === hovered.current) return;
+    hovered.current = id;
+    viewport?.previewAffectedParts(id ? [id] : [], hoverPreview);
+  }
+
   return (
     <>
       <ViewportRoot
@@ -204,9 +225,23 @@ export function WorkshopViewport({
         available={showing && !!editor && !!state.document}
         perform={(action, args) => performViewportAction(runtime, action, args)}
         onPointerDown={(event) => {
+          previewPart();
           if (session.isTrusted(event.nativeEvent) && event.target instanceof HTMLCanvasElement)
             host.current?.focus({ preventScroll: true });
         }}
+        onPointerMove={(event) => {
+          if (
+            event.buttons ||
+            state.stage !== "refine" ||
+            state.shapeMode !== "Select" ||
+            state.detailPlacement ||
+            pending ||
+            !(event.target instanceof HTMLCanvasElement)
+          )
+            return;
+          previewPart(viewport?.surfaceHit(event.clientX, event.clientY, true, true)?.id);
+        }}
+        onPointerLeave={() => previewPart()}
       />
       {showing &&
         state.stage === "draft" &&
@@ -245,9 +280,8 @@ export function WorkshopViewport({
               data-workshop-motion="chip"
               data-author={agentSelected ? "agent" : "person"}
             >
-              <span aria-hidden="true" />
-              {agentSelected && <small>{author.name ?? author.id} selected</small>}
-              <b data-part-name>{part.label}</b>
+              {agentSelected && <AgentSelectionLabel author={author} />}
+              <PartSelectionIdentity part={part} />
               {selectionActions}
             </div>
           )}
@@ -290,6 +324,7 @@ function PinMarker({ pin, number, runtime }: { pin: Pin; number: number; runtime
       <Popover>
         <PopoverTrigger className="viewport-pin-marker" aria-label={`Pin ${number}: ${pin.text}`}>
           <span>{number}</span>
+          <Chevron />
         </PopoverTrigger>
         <PopoverContent className="viewport-pin-note">
           <PopoverTitle>

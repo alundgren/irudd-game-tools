@@ -192,7 +192,6 @@ export class EditorViewport {
   private readonly gizmo: TransformControls;
   private readonly outline: ViewportOutline;
   private readonly studioBackground: T.CanvasTexture | T.Color;
-  private agentSelected = false;
   private outlinedParts = new Set<string>();
   private agentPart: string | null = null;
   private actionPreviews = new Map<symbol, ReadonlySet<string>>();
@@ -895,12 +894,6 @@ export class EditorViewport {
     this.selected = partId;
     this.outlinedParts = new Set(selectionOutline(this.doc, partId));
     this.attachGizmo();
-    this.request();
-  }
-
-  setSelectionAuthor(agent: boolean) {
-    if (this.agentSelected === agent) return;
-    this.agentSelected = agent;
     this.request();
   }
 
@@ -2409,7 +2402,6 @@ export class EditorViewport {
         camera,
         this.placement.ghost.group,
         this.placement.outlineParts,
-        false,
         null,
         { solidColor: this.placement.outlineColor },
       );
@@ -2419,7 +2411,6 @@ export class EditorViewport {
         camera,
         this.built.group,
         this.outlinedParts,
-        this.agentSelected,
         this.agentPart,
         {
           affected: this.flashedParts.size ? this.flashedParts : this.actionParts,
