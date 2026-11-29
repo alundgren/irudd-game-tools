@@ -402,6 +402,7 @@ function ImportArtwork({
             <input
               ref={mapInput}
               type="file"
+              aria-label="Trace map (optional)"
               accept=".json"
               hidden
               data-agent-hidden

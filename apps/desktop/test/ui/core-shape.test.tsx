@@ -506,7 +506,7 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
         .getByRole("button", { name: "Use a saved form" })
         .dispatchEvent(core.personEvent("click"));
     });
-    expect(openDonor).toHaveBeenCalledWith(true);
+    expect(openDonor.mock.calls).toEqual([[]]);
     for (const attachment of [
       "Attach above selection",
       "Replace whole branch",
