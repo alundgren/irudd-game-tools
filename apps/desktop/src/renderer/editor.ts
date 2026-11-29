@@ -592,6 +592,7 @@ export function mountEditor(
   function toggleHandles() {
     showHandles = !showHandles;
     refreshHandles();
+    viewport.request();
   }
   viewport.onFrame = () => {
     handles.place();

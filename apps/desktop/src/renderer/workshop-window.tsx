@@ -23,14 +23,14 @@ import {
   type PanelRegistry,
   workshopPanels,
 } from "./panel-registry.js";
-import { useWorkshopUpdates } from "./workshop-updates.js";
+import { useWorkshopUpdates, WorkshopUpdateMessage } from "./workshop-updates.js";
 import { RevisionHistory, activitySentence } from "./panels/timeline.js";
 import { CommandPalette, shortcutText } from "./command-palette.js";
 import { runCommand, type CommandRegistry } from "./commands.js";
 import type { Editor } from "./editor.js";
 import type { DisplayMode } from "./viewport.js";
 import { Inspector } from "./inspector.js";
-import { ShellHeader, stageNames } from "./shell-header.js";
+import { ShellHeader, StageContext, stageNames } from "./shell-header.js";
 import { ActionDeck } from "./action-deck.js";
 import { WorkshopViewport } from "./workshop-viewport.js";
 import { WorkshopPanelContext } from "./workshop-context.js";
@@ -98,16 +98,6 @@ export function WorkshopWindow({
     setInspectorWidths((current) => ({ ...current, [state.stage]: width }));
   const [toaster] = useState(() => createToaster());
   const update = useWorkshopUpdates(api);
-  const announcement = update.error
-    ? "error"
-    : update.status?.phase === "ready" || update.status?.phase === "error"
-      ? update.status.phase
-      : undefined;
-  const updateMessage = update.error || update.status?.message;
-  useEffect(() => {
-    if (announcement && updateMessage)
-      toaster(updateMessage, { type: announcement === "error" ? "error" : "info" });
-  }, [announcement, updateMessage, toaster]);
   const previousControl = useRef(state.control);
   const previousActivity = useRef<WindowState["session"]>(null);
   const activeStage = state.stage;
@@ -413,9 +403,17 @@ export function WorkshopWindow({
   }, [draft, store]);
   const showingCharacter = activeStage !== "start";
   const confirmation = state.session?.pendingConfirm;
-  function commandButton(id: string, label?: ReactNode, selected?: boolean, inToolbar?: boolean) {
+  function commandButton(
+    id: string,
+    label?: ReactNode,
+    selected?: boolean,
+    inToolbar?: boolean,
+    accessibleName?: string,
+  ) {
     const command = commands.find((item) => item.id === id);
     if (!command) return null;
+    const reason = command.unavailable?.(runtime);
+    const name = accessibleName ?? command.label;
     return (
       <ActionButton
         key={id}
@@ -423,20 +421,20 @@ export function WorkshopWindow({
         id={id}
         size="hud"
         yoursOnly={command.exposure === "person"}
-        aria-label={command.label}
+        aria-label={name}
         aria-keyshortcuts={command.viewportShortcut ? command.shortcut : undefined}
         aria-pressed={selected}
-        disabled={Boolean(command.unavailable?.(runtime))}
+        disabled={Boolean(reason)}
+        reason={reason}
         title={
-          command.shortcut
-            ? [
-                command.label,
-                shortcutText(command.shortcut),
-                command.exposure === "person" ? "Only you" : undefined,
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : undefined
+          reason ??
+          [
+            name,
+            command.shortcut ? shortcutText(command.shortcut) : undefined,
+            command.exposure === "person" ? "Only you" : undefined,
+          ]
+            .filter(Boolean)
+            .join(" · ")
         }
         onClick={(event) =>
           void runCommand(command, runtime, session, { event: event.nativeEvent })
@@ -463,11 +461,12 @@ export function WorkshopWindow({
           editor={editor}
           name={name}
           update={update}
-          announcement={announcement}
           setPaletteOpen={setPaletteOpen}
           setHistoryOpen={setHistoryOpen}
           commandButton={commandButton}
         />
+        <StageContext runtime={runtime} commands={commands} commandButton={commandButton} />
+        <WorkshopUpdateMessage update={update} session={session} />
 
         <div className="shell-body">
           <Toolbar
@@ -506,7 +505,11 @@ export function WorkshopWindow({
                       )}
                     </MenuButton>
                   ))}
-                <MenuButton inToolbar label="Workshop panels" text="▤">
+                <MenuButton
+                  inToolbar
+                  label="Workshop panels"
+                  text={<span aria-hidden="true">▤</span>}
+                >
                   {commandButton("outliner-toggle", "Outliner", state.outlinerOpen)}
                   {commandButton("inspector-toggle", "Inspector", state.inspectorOpen)}
                 </MenuButton>
