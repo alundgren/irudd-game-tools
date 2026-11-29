@@ -41,39 +41,48 @@
 }
 
 .shell-palette [data-slot="command-item"] {
+  position: relative;
   display: grid;
-  grid-template-columns: 16px minmax(0, 1fr) auto;
+  grid-template-columns: 16px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
   align-items: start;
-  gap: 6px;
+  gap: 4px 6px;
   min-height: 58px;
   border: 1px solid var(--control-edge);
   border-radius: var(--radius-control);
   padding: 8px;
-}
-
-.shell-palette [data-slot="command-item"][data-navigation] {
-  background: color-mix(in srgb, var(--surface-hover) 90%, var(--person));
-  border-color: var(--person);
-}
-
-.shell-command-destination {
-  grid-column: 2 / -1;
-  justify-self: end;
+  background-color: var(--surface-control);
+  box-shadow: 1px 2px 0 var(--ink);
   color: var(--text);
-  background: var(--surface-panel);
-  border: 1px solid var(--control-edge);
-  border-radius: var(--radius-control);
-  padding: 2px 5px;
-  font-size: 11px;
 }
 
-.shell-palette [data-highlighted] {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
+.shell-palette [data-slot="command-item"]:is([data-unavailable], [aria-busy="true"]) {
+  box-shadow: none;
+  color: var(--text-hint);
+}
+
+.shell-palette [data-slot="command-item"][data-unavailable] {
+  border-style: dashed;
+  background-image: var(--unavailable-hatch);
+}
+
+.shell-palette [data-slot="command-item"][data-highlighted] {
+  background-color: var(--surface-hover);
+  outline: none;
+}
+
+.shell-palette [data-slot="command-item"][data-highlighted]::before {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 3px;
+  border-start-start-radius: inherit;
+  border-end-start-radius: inherit;
+  background: var(--accent);
+  content: "";
 }
 
 .shell-command-icon {
-  color: var(--person);
   font-size: 16px;
   line-height: 1.1;
 }
@@ -86,17 +95,45 @@
   line-height: 1.15;
 }
 
-.shell-command-copy small {
+.shell-command-copy small:not([data-workshop-reason]) {
   display: block;
-  color: var(--text-hint);
+  color: var(--text-secondary);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
   font-size: 12px;
 }
 
-.shell-palette [data-unavailable] {
+.shell-command-end {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  align-self: end;
+  justify-self: end;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.shell-command-end [data-workshop-static-tag] {
   color: var(--text-hint);
+}
+
+.shell-command-verb {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.shell-command-end [data-workshop-action-busy] {
+  justify-self: end;
+}
+
+.shell-command-destination,
+.shell-command-end kbd {
+  font-family: var(--font-mono);
 }
 
 .shell-confirm .row-actions {

@@ -186,7 +186,7 @@ const builtIn: WindowCommand[] = [
     label: "Cycle shading",
     shortcut: "V",
     viewportShortcut: true,
-    home: "Viewport › Shading",
+    home: "Context bar › Display › Shading",
     tier: 2,
     exposure: "look",
     unavailable: noCharacter,
@@ -202,7 +202,7 @@ const builtIn: WindowCommand[] = [
     label: "Toggle body plan handles",
     shortcut: "H",
     viewportShortcut: true,
-    home: "Viewport › Body plan",
+    home: "Context bar › Display › Handles",
     tier: 2,
     exposure: "look",
     unavailable: noCharacter,
@@ -212,7 +212,6 @@ const builtIn: WindowCommand[] = [
     id: "outliner-toggle",
     category: "Shape",
     description: "Show or hide the list of character parts.",
-    navigation: "Outliner",
     drawerLabel: "Toggle outliner",
     label: "Outliner",
     shortcut: "O",
@@ -226,7 +225,6 @@ const builtIn: WindowCommand[] = [
     id: "inspector-toggle",
     category: "Shape",
     description: "Show or hide the editing panels.",
-    navigation: "Inspector",
     drawerLabel: "Toggle inspector",
     label: "Inspector",
     shortcut: "I",
@@ -443,6 +441,9 @@ const catalog = featureHomes.map(
   ([number, label, home, stage, tier, category, description]): WindowCommand => {
     const key = number.replace(/[a-z]$/, "");
     const [tab, target, item] = inspectorHomes[key] ?? ["part", "part-shape"];
+    const navigation = stage
+      ? stage.charAt(0).toUpperCase() + stage.slice(1)
+      : home.split(/ › | ⋯|;| \(/)[0];
     return {
       id: `feature-${number}`,
       label,
@@ -454,7 +455,8 @@ const catalog = featureHomes.map(
       category,
       description,
       drawerLabel: label.split(/[;(]/)[0]?.trim() ?? label,
-      navigation: stage ? stage.charAt(0).toUpperCase() + stage.slice(1) : "Controls",
+      ...(navigation && number !== "10" && number !== "49" ? { navigation } : {}),
+      ...(number === "49" ? { closeDrawerBeforeRun: true } : {}),
       featureHome: true,
       ...(home.startsWith("Selection chip") ? { group: "selection" as const } : {}),
       ...(!["60", "61", "66"].includes(key) && !["10", "49", "51", "57"].includes(key)
