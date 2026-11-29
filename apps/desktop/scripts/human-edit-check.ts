@@ -122,7 +122,7 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
   await tab(page, "Wear");
   const newLook = page
     .locator('[data-slot="popover-content"]')
-    .getByRole("button", { name: "Try new look", exact: true });
+    .getByRole("button", { name: "Generate look", exact: true });
   await click("Try new look");
   await choose(page, "New looks lean", "Workwear");
   await change(newLook.click(), "08-new-look");

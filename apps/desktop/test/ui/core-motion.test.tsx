@@ -337,7 +337,11 @@ test("Test transport operates through the session without committing a person ed
     await core.drive("Pose or clip", "setValue", ["Walk"]);
     expect(core.editor.motion.get().joint).toBe("");
     expect(core.editor.motion.get().bones).toBe(false);
-    await core.drive("Show joints", "setChecked", [true]);
+    expect(
+      screen
+        .getByRole("button", { name: "Playback settings" })
+        .querySelector("[data-workshop-chevron]"),
+    ).toBeTruthy();
     await core.drive("Play motion", "press");
     expect(preview.playing).toBe(true);
     expect(frameMotion).toHaveBeenCalledOnce();

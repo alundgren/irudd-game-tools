@@ -171,10 +171,12 @@ export async function verifyMotion(
   await play();
   await pause();
   await section(page, "Clips and playback");
-  await page.getByRole("switch", { name: "Show joints" }).click();
-  await page.getByRole("switch", { name: "Show joints" }).click();
+  const joints = page.getByRole("button", { name: /^Joints\b/ });
+  assert.equal(await joints.count(), 1);
+  await joints.click();
+  await joints.click();
   await shot("46-joints");
-  await page.getByRole("switch", { name: "Show joints" }).click();
+  await joints.click();
   await namedPose("Raised shoulder", /^left shoulder$/i);
   await edit(() => undo(page));
   await page.getByRole("combobox", { name: "Pose or clip" }).click();

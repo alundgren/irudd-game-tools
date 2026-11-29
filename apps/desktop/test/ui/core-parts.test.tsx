@@ -21,6 +21,8 @@ import {
 } from "../../src/renderer/panels/core-parts.js";
 import { SurfacePanel } from "../../src/renderer/panels/core-surface.js";
 import { ActionButton } from "../../src/renderer/ui/controls.js";
+import { ActionDeck } from "../../src/renderer/action-deck.js";
+import { useWorkshopWindow } from "../../src/renderer/workshop-context.js";
 import assert from "node:assert/strict";
 import { act, cleanup, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vite-plus/test";
@@ -124,7 +126,9 @@ test("the agent Add part control attaches at the viewport's default contact", as
 
 test("Part controls and the Tree route selection and edits through the session", async () => {
   const doc = character("arched-glider");
-  const core = await coreFixture(doc);
+  const viewport = viewportFixture();
+  Object.assign(viewport, { previewAffectedParts: vi.fn() });
+  const core = await coreFixture(doc, viewport);
   try {
     const part = doc.parts.find(({ parent }) => parent !== null);
     assert.ok(part);
@@ -136,6 +140,7 @@ test("Part controls and the Tree route selection and edits through the session",
     expect(core.editor.isProtected(part.id)).toBe(true);
     const row = screen.getByRole("treeitem", { name: part.label });
     expect(row.getAttribute("aria-selected")).toBe("true");
+    expect(row.querySelector("[data-workshop-selection-mark]")).toBeTruthy();
     expect(row.querySelector("button")?.tabIndex).toBe(-1);
     outliner.unmount();
 
@@ -299,20 +304,43 @@ test("deck and selection commands draft on a generated creature", async () => {
     randomCreature(42, "glider", "Natural", "reef"),
   );
   const core = await coreFixture(doc);
+  function Deck() {
+    const context = useWorkshopWindow();
+    return (
+      <ActionDeck
+        runtime={context}
+        session={context.session}
+        commands={context.registry.read()}
+        draftBar={null}
+        draft={false}
+        slot={() => null}
+        commandButton={() => null}
+      />
+    );
+  }
   try {
     core.store.switchStage("draft");
     core.render(
       <>
+        <Deck />
         {core.registry
           .read()
           .flatMap((command) =>
-            ["start-new", "shuffle", "generate-coat"].includes(command.id)
+            ["start-new", "generate-coat"].includes(command.id)
               ? [<PartCommandButton key={command.id} command={command} />]
               : [],
           )}
         <SelectionActions />
       </>,
     );
+    const deck = screen.getByRole("toolbar", { name: "Action deck" });
+    expect(deck.querySelectorAll(".shell-deck-move").length).toBeLessThanOrEqual(3);
+    expect(deck.querySelectorAll('[data-tone="primary"]')).toHaveLength(1);
+    expect(
+      screen
+        .getByRole("button", { name: "Shuffle scope" })
+        .querySelector("[data-workshop-chevron]"),
+    ).toBeTruthy();
     await core.drive("Shuffle body", "press", undefined, 1);
     await core.drive("Generate coat", "press", undefined, 1);
     await core.drive("Selected part actions", "press");
