@@ -1,0 +1,23 @@
+[data-palette="pumice"] {
+  --void: #0c0b0a;
+  --bg: #151412;
+  --s1: #1e1d1b;
+  --s2: #292725;
+  --s3: #343230;
+  --line: #413f3d;
+  --edge: #918f8b;
+  --text: #eae7e3;
+  --text-2: #c9c7c3;
+  --text-3: #b0adaa;
+  --accent: #b0a1d5;
+  --accent-fill: #a395c5;
+  --accent-text: #c2b5e3;
+  --on-accent: #15111f;
+  --you: #90c6e3;
+  --agent: #8bceb8;
+  --draft: #e2cd8d;
+  --danger: #e79a8f;
+  --ink: #050404;
+  --paint-light: #ebe7e2;
+  --paint-shade: #060605;
+}

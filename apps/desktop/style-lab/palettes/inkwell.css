@@ -1,0 +1,23 @@
+[data-palette="inkwell"] {
+  --void: #050505;
+  --bg: #0b0b0b;
+  --s1: #131313;
+  --s2: #1c1c1c;
+  --s3: #262626;
+  --line: #333333;
+  --edge: #777777;
+  --text: #e3e3e3;
+  --text-2: #bebebe;
+  --text-3: #a1a1a1;
+  --accent: #7daad1;
+  --accent-fill: #749abb;
+  --accent-text: #95bcdf;
+  --on-accent: #081018;
+  --you: #8bcfad;
+  --agent: #cb9fd1;
+  --draft: #dec98a;
+  --danger: #e3928b;
+  --ink: #020202;
+  --paint-light: #e4e4e4;
+  --paint-shade: #020202;
+}
