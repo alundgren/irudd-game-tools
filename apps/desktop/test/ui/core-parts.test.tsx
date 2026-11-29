@@ -350,7 +350,7 @@ test("deck and selection commands draft on a generated creature", async () => {
       1,
     );
     expect(shuffle?.command).toMatchObject({ summary: "Shuffle head" });
-    expect(core.editor.coreChoices.get().scope).toBe("Whole creature");
+    await waitFor(() => expect(core.editor.coreChoices.get().scope).toBe("Whole creature"));
     await core.drive("Generate coat", "press", undefined, 1);
     await core.drive("Selected part actions", "press");
     await core.drive("Selected part actions", "press", ["Shuffle selected region"], 1);
