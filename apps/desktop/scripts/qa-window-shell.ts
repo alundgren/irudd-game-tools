@@ -24,6 +24,7 @@ import { callEditor, launchEditor, type Running } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
 import { expect, type Page } from "@playwright/test";
 import { countControls } from "./window-controls.js";
+import { generatedCreature } from "@irudd/character/creature";
 
 const args = process.argv.slice(2);
 const visible = !args.includes("--hidden");
@@ -38,7 +39,7 @@ const env = appEnvironment();
 const shots = captureDirectory ? resolve(captureDirectory) : join(root, "screenshots");
 mkdirSync(shots, { recursive: true });
 const stages = ["Start", "Draft", "Refine", "Test", "Export"];
-const fixedControlCounts = [7, 15, 16, 15, 14];
+const fixedControlCounts = [7, 14, 15, 15, 14];
 const fixedSlots = [
   ".shell-header",
   ".shell-stage-context",
@@ -60,8 +61,22 @@ function headerBoxes(page: Page) {
   );
 }
 
+function nextPaint(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      }),
+  );
+}
+
 async function picture(running: Running, name: string, width: number, height: number) {
-  const bytes = await running.capture({ x: 0, y: 0, width, height });
+  const clip = { x: 0, y: 0, width, height };
+  if (!visible) {
+    await running.capture({ x: 0, y: 0, width: 1, height: 1 });
+    await nextPaint(running.page);
+  }
+  const bytes = await running.capture(clip);
   assert.equal(bytes.subarray(1, 4).toString(), "PNG");
   writeFileSync(join(shots, `${name}.png`), bytes);
 }
@@ -88,29 +103,43 @@ function viewportPixels(page: Page, bytes: Buffer) {
   }, bytes.toString("base64"));
 }
 
-async function sampleViewport(running: Running, label: string) {
+async function sampleViewport(running: Running, label: string, frames = 1) {
   const canvas = running.page.locator("#viewport canvas");
   const result = await canvas.evaluate((node) => {
     const first: unknown = Reflect.get(window, "qaWorkshopCanvas");
     const bounds = node.getBoundingClientRect();
-    return { same: node === first, width: bounds.width, height: bounds.height };
+    return {
+      same: node === first,
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+    };
   });
   assert.ok(result.same && result.width > 0 && result.height > 0, JSON.stringify(result));
-  const bounds = await canvas.boundingBox();
-  assert.ok(bounds);
-  const bytes = await running.capture({
+  const bounds = result;
+  const clip = {
     x: Math.floor(bounds.x + bounds.width * 0.4),
     y: Math.floor(bounds.y + bounds.height * 0.35),
     width: Math.floor(bounds.width * 0.2),
     height: Math.floor(bounds.height * 0.3),
-  });
-  const { lit, contrast } = await viewportPixels(running.page, bytes);
-  assert.ok(
-    lit > 0.1 && contrast >= 12,
-    `${label} had a blank viewport (${lit.toFixed(3)} lit pixels, ${contrast.toFixed(1)} range)`,
-  );
+  };
+  const samples: Buffer[] = [];
+  for (let index = 0; index < frames; index++) {
+    if (index || !visible) await nextPaint(running.page);
+    samples.push(await running.capture(clip));
+  }
+  const lit = [];
+  for (const [index, bytes] of samples.entries()) {
+    const pixels = await viewportPixels(running.page, bytes);
+    assert.ok(
+      pixels.lit > 0.1 && pixels.contrast >= 12,
+      `${label} frame ${index + 1} was blank (${pixels.lit.toFixed(3)} lit pixels, ${pixels.contrast.toFixed(1)} range)`,
+    );
+    lit.push(`${Math.round(pixels.lit * 100)}%`);
+  }
   console.log(
-    `${label}: same canvas, ${Math.round(result.width)}×${Math.round(result.height)}, ${Math.round(lit * 100)}% lit pixels`,
+    `${label}: same canvas, ${Math.round(result.width)}×${Math.round(result.height)}, ${lit.join(", ")} lit pixels`,
   );
 }
 
@@ -254,24 +283,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await expect(undo).toHaveAccessibleDescription("No edits to undo.");
       await expect(undo).toHaveAttribute("title", "No edits to undo.");
       await expect(page.locator(".shell-stage-subject")).toHaveText("SubjectWhole character");
-      const context = page.getByRole("group", { name: "Stage context" });
-      const handles = context.getByRole("button", { name: "Handles", exact: true });
-      await expect(handles).toHaveAttribute("aria-pressed", "false");
-      await handles.click();
-      await expect(handles).toHaveAttribute("aria-pressed", "true");
-      await page.locator("#viewport").press("h");
-      await expect(handles).toHaveAttribute("aria-pressed", "false");
-      await quiet(agent);
-      const { state: handleState } = await agent.call("session.read", {});
-      assert.ok(handleState.stamp);
-      const toggled = await agent.call("session.act", {
-        stamp: handleState.stamp,
-        steps: [{ ref: "Handles", action: "press" }],
-      });
-      assert.equal(toggled.completedSteps, 1, JSON.stringify(toggled));
-      await expect(handles).toHaveAttribute("aria-pressed", "true");
-      await handles.click();
-      await expect(handles).toHaveAttribute("aria-pressed", "false");
+      await expect(page.getByRole("button", { name: "Handles", exact: true })).toHaveCount(0);
       await running.notifyUpdate({
         phase: "ready",
         message: readyMessage,
@@ -289,6 +301,11 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       readyAt = performance.now();
       await picture(running, "update-ready-1440", 1440, 900);
     }
+    const active = (await agent.call("session.read", {})).state.stamp;
+    assert.ok(active);
+    const { document: character } = await agent.call("current", { documentId: active.documentId });
+    assert.ok(character);
+    const hasHandles = generatedCreature(character);
     for (const [width, height] of [
       [1440, 900],
       [1024, 700],
@@ -301,6 +318,8 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       for (const [index, stage] of stages.entries()) {
         const tab = page.getByRole("tab", { name: stage, exact: true }).first();
         await tab.click();
+        if (stage !== "Start")
+          await sampleViewport(running, `${mode} to ${stage} at ${width}×${height}`, 3);
         assert.deepEqual(await headerBoxes(page), boxes, `${stage} at ${width}×${height}`);
         assert.ok(
           await page.evaluate(
@@ -313,14 +332,13 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           ),
           `${stage} must keep the same header, tool rail and canvas`,
         );
-        if (stage !== "Start")
-          await sampleViewport(running, `${mode} to ${stage} at ${width}×${height}`);
         const chrome = page.locator(".shell-header, .shell-stage-context, .shell-tool-rail");
         const fixedControls = chrome
           .getByRole("button")
           .or(chrome.getByRole("tab"))
           .or(chrome.getByRole("radio"));
-        await expect(fixedControls).toHaveCount(fixedControlCounts[index] ?? 0);
+        const handles = hasHandles && (stage === "Draft" || stage === "Refine");
+        await expect(fixedControls).toHaveCount((fixedControlCounts[index] ?? 0) + Number(handles));
         const joints = page
           .getByRole("group", { name: "Stage context" })
           .getByRole("button", { name: "Joints", exact: true });
@@ -834,30 +852,73 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await running.sizeWindow(1024, 700);
       await createCreature(page, 4242, "glider");
       await tab(page, "Body plan");
+      const handles = page.getByRole("button", { name: "Handles", exact: true });
+      const handleView = page.locator("#viewport");
+      await expect(handles).toHaveAttribute("aria-pressed", "false");
+      await handleView.press("g");
+      await expect(handles).toBeDisabled();
+      await expect(handles).toHaveAccessibleDescription("Choose Select to show handles.");
+      await expect(handles).toHaveAttribute("title", "Choose Select to show handles.");
+      await handleView.press("q");
+      await handles.click();
+      await expect(handles).toHaveAttribute("aria-pressed", "true");
+      await handleView.press("h");
+      await expect(handles).toHaveAttribute("aria-pressed", "false");
+      await quiet(agent);
+      const { state: handleState } = await agent.call("session.read", {});
+      assert.ok(handleState.stamp);
+      const toggled = await agent.call("session.act", {
+        stamp: handleState.stamp,
+        steps: [{ ref: "Handles", action: "press" }],
+      });
+      assert.equal(toggled.completedSteps, 1, JSON.stringify(toggled));
+      await expect(handles).toHaveAttribute("aria-pressed", "true");
+      await handles.click();
+      await expect(handles).toHaveAttribute("aria-pressed", "false");
+
       const grip = page.getByRole("separator", { name: "Inspector width" });
       await expect(grip).toHaveAttribute("aria-valuenow", "448");
-      const bounds = await grip.boundingBox();
       const workspace = await page.locator(".shell-workspace").boundingBox();
-      assert.ok(bounds && workspace);
-      const y = bounds.y + bounds.height / 2;
-      await page.mouse.move(bounds.x + bounds.width / 2, y);
-      await page.mouse.down();
-      await page.mouse.move(workspace.x + workspace.width - 320, y);
-      await page.mouse.up();
-      await expect(grip).toHaveAttribute("aria-valuenow", "320");
+      assert.ok(workspace);
+      const inspectorLeft = workspace.x + workspace.width - 320;
+      async function narrowInspector() {
+        const bounds = await grip.boundingBox();
+        assert.ok(bounds);
+        const y = bounds.y + bounds.height / 2;
+        await page.mouse.move(bounds.x + bounds.width / 2, y);
+        await page.mouse.down();
+        await page.mouse.move(inspectorLeft, y);
+        await page.mouse.up();
+        await expect(grip).toHaveAttribute("aria-valuenow", "320");
+      }
       const camera = async () => {
         await quiet(agent);
         return (await agent.call("session.read", {})).state.camera;
       };
+      const heightLimited = await camera();
+      assert.ok(heightLimited);
+      await narrowInspector();
+      await expect.poll(camera).toEqual(heightLimited);
+      await grip.dblclick();
+      await expect(grip).toHaveAttribute("aria-valuenow", "448");
+      await expect.poll(camera).toEqual(heightLimited);
+
+      await running.sizeWindow(1024, 900);
+      await expect.poll(camera).not.toEqual(heightLimited);
+      const widthLimited = await camera();
+      await narrowInspector();
+      await expect.poll(camera).not.toEqual(widthLimited);
       const narrow = await camera();
       await grip.dblclick();
       await expect(grip).toHaveAttribute("aria-valuenow", "448");
       await expect.poll(camera).not.toEqual(narrow);
-      const wide = await camera();
+      await expect.poll(camera).toEqual(widthLimited);
+      await running.sizeWindow(1024, 700);
+      await expect.poll(camera).toEqual(heightLimited);
       await section(page, "Wings");
       await tab(page, "Scale");
       await expect(grip).toHaveAttribute("aria-valuenow", "448");
-      assert.deepEqual(await camera(), wide);
+      assert.deepEqual(await camera(), heightLimited);
       const canvas = await page.locator("#viewport").boundingBox();
       const inspector = await page.locator(".shell-inspector").boundingBox();
       assert.ok(canvas && inspector && canvas.x + canvas.width <= inspector.x + 1);
