@@ -9,7 +9,7 @@ import type { DesktopApi } from "../shared/api.js";
 import { captureViewportFrame, watchViewportObstructions } from "./viewport-capture.js";
 import {
   buildCharacter,
-  buildCreatureInSlices,
+  buildCharacterInSlices,
   addDetail,
   type DetailShape,
   type DetailAttachment,
@@ -824,13 +824,13 @@ export class EditorViewport {
 
   human: HumanBody | undefined;
 
-  prepareCreature(
+  prepareCharacter(
     doc: CharacterDocument,
     studio: Parameters<EditorViewport["characterOptions"]>[0],
     humanPaint: BuildOptions["humanPaint"],
     yieldFrame: () => Promise<void>,
   ) {
-    return buildCreatureInSlices(doc, this.characterOptions(studio, humanPaint), yieldFrame);
+    return buildCharacterInSlices(doc, this.characterOptions(studio, humanPaint), yieldFrame);
   }
 
   show(

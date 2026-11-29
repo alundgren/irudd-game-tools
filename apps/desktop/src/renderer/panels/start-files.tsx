@@ -1,10 +1,12 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
+import { Button } from "@ui-sdk/react/button";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton } from "../ui/controls.js";
+import { ActionButton, ReasonSlot } from "../ui/controls.js";
 import { StartExamples } from "./core-start.js";
 
 export function StartFiles({ children }: { children: ReactNode }) {
   const { editor, state, session } = useWorkshopWindow();
+  const openReason = useId();
   const recentProjects = state.recentProjects.filter(
     (directory) => directory !== state.project?.directory,
   );
@@ -19,11 +21,11 @@ export function StartFiles({ children }: { children: ReactNode }) {
       <h2 id="start-files-title">Open existing work</h2>
       <div className="core-launch-files" data-agent-hidden>
         <div>
-          <ActionButton
+          <Button
             className="core-launch-card"
             aria-label="Open character…"
             disabled={!state.project}
-            reason="Open or create a project first."
+            aria-describedby={!state.project ? openReason : undefined}
             onClick={(event) => {
               if (session.isTrusted(event.nativeEvent)) void editor?.openCharacter();
             }}
@@ -35,9 +37,12 @@ export function StartFiles({ children }: { children: ReactNode }) {
               <strong>Open character…</strong>
               <small>Open a character file.</small>
             </span>
-          </ActionButton>
+          </Button>
+          <ReasonSlot id={openReason}>
+            {!state.project && "Open or create a project first."}
+          </ReasonSlot>
         </div>
-        <ActionButton
+        <Button
           className="core-launch-card"
           aria-label="Open project…"
           onClick={(event) => {
@@ -51,7 +56,7 @@ export function StartFiles({ children }: { children: ReactNode }) {
             <strong>Open project…</strong>
             <small>Open a project folder that holds characters.</small>
           </span>
-        </ActionButton>
+        </Button>
       </div>
       {state.characters.length > 0 && (
         <>

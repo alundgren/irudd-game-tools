@@ -49,6 +49,8 @@ export interface WindowState {
   documentId: string | undefined;
   document: CharacterDocument | undefined;
   characterLoading: CharacterLoadingState | null;
+  characterEditPending: boolean;
+  characterFilePending: boolean;
   inspect: InspectView | undefined;
   project: ProjectState["project"];
   recentProjects: ProjectState["recent"];
@@ -118,6 +120,8 @@ export function createWindowStore() {
     documentId: undefined,
     document: undefined,
     characterLoading: null,
+    characterEditPending: false,
+    characterFilePending: false,
     inspect: undefined,
     project: null,
     recentProjects: [],

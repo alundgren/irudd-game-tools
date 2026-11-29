@@ -75,6 +75,8 @@ const api: PreloadApi = {
   saveInspection: (request) => invoke(channels.saveInspection, request),
   saveCharacter: (documentId) => invoke(channels.saveCharacter, documentId),
   openCharacter: (donor) => invoke(channels.openCharacter, donor),
+  pickCharacterFile: () => invoke(channels.pickCharacterFile),
+  importCharacterFile: (ticket) => invoke(channels.importCharacterFile, ticket),
   update: (action) => invoke(channels.update, action),
   onUpdate(listener) {
     const forward = (_event: unknown, status: unknown): void => listener(status);

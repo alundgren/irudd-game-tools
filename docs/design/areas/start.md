@@ -20,7 +20,7 @@ Creating clears the previous character and selection, then moves to Draft. On lo
 
 Below a divider, **Open character…** opens a character file and **Open project…** opens a folder that holds characters. Open or create a project to enable **Open character…**. **Recent characters** and **Recent projects** appear when there are entries.
 
-Opening a character clears the current character and selection. A recent character opens in its saved stage. A character file opens in its saved stage when one is available, or in Draft. A longer wait shows **Opening** in the viewport. The title appears once the character has rendered.
+The file picker leaves your current character and selection in place, including when you cancel. Once you choose a file, the import clears the current character and selection. A recent character opens in its saved stage. A character file opens in its saved stage when one is available, or in Draft. A longer wait shows **Opening** in the viewport. The title appears once the character has rendered.
 
 ## Starters and studies
 

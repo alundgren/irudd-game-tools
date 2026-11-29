@@ -18,11 +18,11 @@ A deck command requires `tier: 1`, a stage and `deck: { order, primary }`. The r
 
 ## Creating and opening characters
 
-Person-initiated Create, the starter shelf and character opens use the editor's character replacement flow. It clears the viewport, selection and published document before the host work begins. Create and starters enter Draft. Recent characters enter their saved stage, and a file open restores its saved stage when the import returns its document ID. The editor publishes the character and its title after `viewport.afterFrame`. Failed changes return to Start, restore the previous character and show an error message bar.
+Person-initiated Create, the starter shelf and character opens use the editor's character replacement flow. A canceled file picker leaves the current character and selection in place. The flow clears the viewport, selection and published document before host creation, import or reading begins. Create and starters enter Draft. Recent characters enter their saved stage, and a file import restores its saved stage when it returns its document ID. The editor publishes the character and its title after `viewport.afterFrame`. Failed changes return to Start, reread the previous character, restore the selection and review context, and show an error message bar.
 
-The `viewportOverlay` slot shows the character placeholder after 1 s and retains it for at least 400 ms. The slot can show a step after 3 s when one is available. The current host API returns a single completion result for start and open.
+The `viewportOverlay` slot shows the character placeholder after 1 s of work and retains a painted indicator for at least 400 ms. A fast finish can retire a pending indicator before its first paint. After 3 s the slot shows the current renderer phase, from creation or import through document reading, paint preparation, mesh building and the first frame.
 
-Use `vp run @irudd/desktop#qa --executable $exe --start-only --hidden` to measure first use and repeat use in a packaged app. The test starts from an existing example character, holds the seed at 4242 and measures from the old title clearing to the new title appearing after a rendered frame. The full gate checks that the first Draft frame only draws the floor and backdrop when Create replaces a character.
+Run `vp run @irudd/desktop#qa --executable $exe --start-only --hidden` after changes to creation, character imports, first-frame rendering or the loading indicator. It starts from an existing example character and measures Create with seed 4242. Each measurement starts when the old title clears and ends when the new title appears after a rendered frame. The first-frame check also runs in the full gate. It uses the stage and Figure shortcuts and verifies that the first Draft frame draws only the floor and backdrop.
 
 | Action | First use | Repeat use | Feedback observed |
 | --- | ---: | ---: | --- |

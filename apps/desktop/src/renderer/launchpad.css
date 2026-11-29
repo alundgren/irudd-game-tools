@@ -70,71 +70,50 @@
 }
 
 .core-launch-card {
+  display: flex;
   align-items: center;
   justify-content: start;
+  gap: var(--space-3);
+  padding: var(--space-3);
   width: 100%;
   block-size: auto;
   min-block-size: 76px;
   text-align: start;
+  border-width: 1px;
+  border-radius: var(--radius-panel);
 }
 
-.core-launch-cards .core-launch-card {
-  display: flex;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--control-edge);
-  border-radius: var(--radius-panel);
+.core-launch-card:not([data-disabled]) {
+  border-color: var(--control-edge);
   background: var(--surface-control);
   color: var(--text);
   box-shadow:
     inset 0 1px var(--divider),
-    2px 3px var(--ink);
+    4px 5px var(--ink);
   cursor: pointer;
   transition: translate var(--motion-fast) ease-out;
 }
 
-.core-launch-cards .core-launch-card:hover {
+.core-launch-card:hover:not([data-disabled]) {
   background: var(--surface-hover);
   translate: 0 -1px;
 }
 
-.core-launch-cards .core-launch-card:active {
+.core-launch-card:active:not([data-disabled]) {
   translate: 0 1px;
 }
 
-.core-launch-cards .core-launch-card:focus-visible {
+.core-launch-card:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 3px;
 }
 
-.core-launch-cards .core-launch-card[aria-pressed="true"] {
+.core-launch-card[aria-pressed="true"] {
   border-color: var(--accent);
   background: var(--surface-hover);
   box-shadow:
     inset 3px 0 var(--accent),
-    2px 3px var(--ink);
-}
-
-.core-launch-card [data-workshop-label] {
-  gap: 0;
-}
-
-.core-launch-card [data-workshop-action-icon] {
-  display: none;
-}
-
-.core-launch-card [data-workshop-action-copy] {
-  display: block;
-}
-
-.core-launch-card [data-workshop-action-reserve]::after {
-  display: none;
-}
-
-.core-launch-card [data-workshop-action-idle] {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
+    4px 5px var(--ink);
 }
 
 .core-launch-card-copy {
@@ -234,6 +213,15 @@
   min-block-size: 60px;
 }
 
+.core-launch-files .core-launch-card:not([data-disabled]) {
+  background: var(--surface-panel);
+  box-shadow: 1px 2px var(--ink);
+}
+
+.core-launch-files .core-launch-card:hover:not([data-disabled]) {
+  background: var(--surface-control);
+}
+
 .shell-recent-files {
   display: flex;
   flex-wrap: wrap;
@@ -265,10 +253,6 @@
   place-items: center;
   background: var(--surface-deep);
   pointer-events: none;
-}
-
-.shell-viewport:has([data-character-loading]) > .shell-operation-progress {
-  display: none;
 }
 
 .character-loading-content {

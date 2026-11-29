@@ -69,7 +69,9 @@ export const collaborationCommands: readonly WindowCommand[] = [
     shortcut: "Mod+O",
     group: "files",
     unavailable: project,
-    run: ({ editor }) => editor?.openCharacter(),
+    run: ({ editor }) => {
+      void editor?.openCharacter();
+    },
   },
   {
     id: "export",

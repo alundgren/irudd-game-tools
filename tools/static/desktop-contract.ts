@@ -26,6 +26,8 @@ const bridgeMethods = [
   "onTorsoStudy",
   "onUpdate",
   "openCharacter",
+  "pickCharacterFile",
+  "importCharacterFile",
   "openGlb",
   "openProject",
   "copyDirection",

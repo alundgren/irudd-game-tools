@@ -5,7 +5,7 @@ import { StartFiles } from "../../src/renderer/panels/start-files.js";
 import { mountEditor } from "../../src/renderer/editor.js";
 import { WorkshopPanelContext } from "../../src/renderer/workshop-context.js";
 import { WorkshopBanner } from "../../src/renderer/ui/feedback.js";
-import type { CallOutcome, DesktopApi } from "../../src/shared/api.js";
+import type { CallOutcome, CommitNotice, DesktopApi } from "../../src/shared/api.js";
 import type { CharacterDocument } from "@irudd/document";
 import { useSyncExternalStore } from "react";
 import { act, cleanup, screen } from "@testing-library/react";
@@ -148,7 +148,7 @@ test("Start offers create choices before files and reveals one matching Create",
   }
 });
 
-test.each([100, 1100])(
+test.each([100, 1100, 3100])(
   "Create clears the current character during a %d ms host wait",
   async (delay) => {
     const previous = { ...character("figure-42"), label: "Juniper Fen" };
@@ -160,12 +160,20 @@ test.each([100, 1100])(
     });
     const inspect = core.store.read().inspect;
     const stop = () => () => {};
+    const pickCharacterFile = vi.fn(async () => null);
+    const importCharacterFile = vi.fn<DesktopApi["importCharacterFile"]>();
+    const commitListeners = new Set<(notice: CommitNotice) => void>();
+    const added = { documentId: "doc-agent-new-form", label: "Agent Form", revision: 1 };
+    let hasNewCharacter = false;
     vi.stubGlobal("fetch", async () => ({ json: async () => [] }));
     const call = vi.fn<DesktopApi["call"]>(async (method) => {
       if (method === "documents")
         return {
           ok: true,
-          value: [{ documentId: previous.id, label: previous.label, revision: 1 }],
+          value: [
+            { documentId: previous.id, label: previous.label, revision: 1 },
+            ...(hasNewCharacter ? [added] : []),
+          ],
         };
       if (method === "inspect") return { ok: true, value: inspect };
       if (method === "start") return started;
@@ -184,10 +192,17 @@ test.each([100, 1100])(
         humanPack: async () => {
           throw new Error("No adult pack in this fixture.");
         },
-        onCommit: stop,
+        onCommit: (listener) => {
+          commitListeners.add(listener);
+          return () => {
+            commitListeners.delete(listener);
+          };
+        },
         onSteer: stop,
         onArt: stop,
         onTorsoStudy: stop,
+        pickCharacterFile,
+        importCharacterFile,
         call,
       },
       element,
@@ -213,8 +228,26 @@ test.each([100, 1100])(
       expect(editor.viewport.shows(old)).toBe(true);
       editor.selectPart(previous.parts[0]?.id ?? null);
       core.store.switchStage("start");
+      core.store.set({ tab: "surface", inspectorSection: { id: "part-surface" } });
       core.render(<View />);
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+      vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
+        setTimeout(() => callback(performance.now()), 16),
+      );
+      vi.stubGlobal("cancelAnimationFrame", clearTimeout);
+      if (delay === 100) {
+        const before = core.store.read();
+        await act(async () => editor.openCharacter());
+        expect(pickCharacterFile).toHaveBeenCalledOnce();
+        expect(importCharacterFile).not.toHaveBeenCalled();
+        expect(core.store.read()).toMatchObject({
+          stage: before.stage,
+          document: before.document,
+          selection: before.selection,
+          characterLoading: null,
+        });
+        expect(editor.viewport.shows(old)).toBe(true);
+      }
       const choose = screen.getByRole("button", { name: "Choose Creature" });
       act(() => {
         choose.dispatchEvent(core.personEvent("click"));
@@ -238,15 +271,35 @@ test.each([100, 1100])(
       expect(core.store.read().characterLoading?.label).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);
       expect(editor.viewport.shows(old)).toBe(false);
       expect(screen.queryByText(/^Creating /)).toBeNull();
+      const status = screen.getByRole("status");
+      expect(status.textContent).toBe("");
       await act(async () => vi.advanceTimersByTimeAsync(Math.min(999, delay)));
       expect(screen.queryByText(/^Creating /)).toBeNull();
       if (delay > 1000) {
-        await act(async () => vi.advanceTimersByTimeAsync(delay - 999));
+        await act(async () => vi.advanceTimersByTimeAsync(1));
+        await act(async () => vi.advanceTimersByTimeAsync(Math.min(delay, 2999) - 1000));
         expect(screen.getByText(/^Creating /)).toBeTruthy();
+        expect(screen.getByRole("status")).toBe(status);
+        expect(screen.queryByText("Creating character")).toBeNull();
         expect(
           document.querySelector("[data-character-loading] [data-workshop-spinner]"),
         ).toBeTruthy();
+        if (delay > 3000) {
+          await act(async () => vi.advanceTimersByTimeAsync(delay - 2999));
+          expect(screen.getByText("Creating character")).toBeTruthy();
+        }
       }
+      const shownAt = core.store.read().characterLoading?.shownAt;
+      if (delay > 1000) expect(typeof shownAt).toBe("number");
+      hasNewCharacter = true;
+      for (const notify of commitListeners)
+        notify({
+          documentId: added.documentId,
+          revision: 1,
+          sequence: 1,
+          command: "document.create",
+          actor: { kind: "agent", id: "agent" },
+        });
       await act(async () => {
         finishStart({
           ok: false,
@@ -254,8 +307,8 @@ test.each([100, 1100])(
         });
         await vi.advanceTimersByTimeAsync(0);
       });
-      if (delay > 1000) {
-        await act(async () => vi.advanceTimersByTimeAsync(299));
+      if (typeof shownAt === "number" && shownAt + 400 > performance.now()) {
+        await act(async () => vi.advanceTimersByTimeAsync(shownAt + 399 - performance.now()));
         expect(screen.getByText(/^Creating /)).toBeTruthy();
         await act(async () => vi.advanceTimersByTimeAsync(1));
       }
@@ -264,8 +317,15 @@ test.each([100, 1100])(
         stage: "start",
         documentId: previous.id,
         characterLoading: null,
+        selection: previous.parts[0]?.id ?? null,
+        tab: "surface",
+        inspectorSection: { id: "part-surface" },
       });
-      expect(editor.viewport.shows(old)).toBe(true);
+      const restored = core.store.read().document;
+      expect(restored).toEqual(old);
+      if (!restored) throw new Error("The previous character was not restored.");
+      expect(editor.viewport.shows(restored)).toBe(true);
+      expect(core.store.read().characters).toContainEqual(added);
       expect(screen.getByRole("alert").textContent).toContain("Example host error");
     } finally {
       vi.useRealTimers();
@@ -276,6 +336,36 @@ test.each([100, 1100])(
     }
   },
 );
+
+test("Escape returns from Start to the character's saved stage", async () => {
+  const doc = character("figure-42");
+  const core = await coreFixture(doc);
+  try {
+    core.store.switchStage("refine");
+    core.store.switchStage("start");
+    core.render(<Launchpad />);
+    act(() => {
+      screen
+        .getByRole("button", { name: "Choose Creature" })
+        .dispatchEvent(core.personEvent("click"));
+    });
+    const escape = core.personEvent(
+      new KeyboardEvent("keydown", {
+        key: "Escape",
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    act(() => {
+      screen.getByLabelText("Starting seed").dispatchEvent(escape);
+    });
+    expect(escape.defaultPrevented).toBe(true);
+    expect(core.store.read().stage).toBe("refine");
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+});
 
 test("Start form choices and Create return draft requests", async () => {
   const doc = character("arched-glider");

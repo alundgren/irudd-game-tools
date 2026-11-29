@@ -1,5 +1,6 @@
 import { useActInput } from "../act-field.js";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Button } from "@ui-sdk/react/button";
 import { useCoreEdit } from "./core-edit.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -119,7 +120,7 @@ const familyChoices = (["Any", ...creatureFamilies] as const).map((value) => ({
 
 export function Launchpad() {
   const { editor, state, store, session, registry } = useWorkshopWindow();
-  const { edit } = useCoreEdit();
+  const { edit, report } = useCoreEdit();
   const [card, setCard] = useState<(typeof forms)[number]["id"]>();
   const [family, setFamily, familyDraft] = useActInput<(typeof creatureFamilies)[number] | "Any">(
     session,
@@ -149,13 +150,17 @@ export function Launchpad() {
     ? "Choose what you are making first."
     : state.characterLoading
       ? "Wait for the character to load."
-      : !state.project || !editor
-        ? "Open or create a project first."
-        : card === "human" && !humanBody
-          ? "The adult body is unavailable."
-          : undefined;
+      : state.characterEditPending
+        ? "Wait for the edit in progress."
+        : state.characterFilePending
+          ? "Wait for the file operation to finish."
+          : !state.project || !editor
+            ? "Open or create a project first."
+            : card === "human" && !humanBody
+              ? "The adult body is unavailable."
+              : undefined;
 
-  async function create(commit: DocumentCommit, agent: boolean) {
+  async function create(commit?: DocumentCommit) {
     if (!editor || unavailable) return;
     const key = seed ?? randomSeed();
     const [starter, generator, version, params, label] =
@@ -183,7 +188,7 @@ export function Launchpad() {
               characterName(key),
             ] as const);
     if (!isJson(params)) throw new Error("The starter parameters are invalid.");
-    if (agent) {
+    if (commit) {
       if (!state.document)
         throw new Error("Create the first character before drafting a new form.");
       await commit(
@@ -199,9 +204,9 @@ export function Launchpad() {
       );
     } else if (await editor.start.start(starter, params, label)) setCard(undefined);
   }
-  const current = useRef({ create, unavailable });
+  const current = useRef({ create, unavailable, report });
   useLayoutEffect(() => {
-    current.current = { create, unavailable };
+    current.current = { create, unavailable, report };
   });
   const shortcuts = useMemo(
     (): WindowCommand[] => [
@@ -228,22 +233,25 @@ export function Launchpad() {
         tier: 1,
         exposure: "draft",
         unavailable: () => current.current.unavailable,
-        run: ({ commit, editor }) =>
-          current.current.create(commit, editor?.session.isAgentExecuting() ?? false),
+        run: ({ commit, editor }) => {
+          if (editor?.session.isAgentExecuting()) return current.current.create(commit);
+          void current.current.create().catch(current.current.report);
+          return undefined;
+        },
       },
     ],
     [],
   );
   useWorkshopCommands(registry, shortcuts);
   useEffect(() => {
-    function pickForm(event: KeyboardEvent) {
+    function startShortcut(event: KeyboardEvent) {
       const pressed = event.key.toLowerCase();
       const choice = forms.find(({ shortcut }) => shortcut.toLowerCase() === pressed);
-      const current = store.read();
+      const state = store.read();
       if (
-        !choice ||
-        current.stage !== "start" ||
-        current.session?.pendingConfirm ||
+        (!choice && pressed !== "escape") ||
+        state.stage !== "start" ||
+        state.session?.pendingConfirm ||
         event.defaultPrevented ||
         event.isComposing ||
         event.altKey ||
@@ -254,18 +262,33 @@ export function Launchpad() {
         hasOpenModal()
       )
         return;
+      const target = event.target instanceof Element ? event.target : null;
+      if (target?.closest("[role=listbox], [role=menu], [aria-haspopup][aria-expanded=true]"))
+        return;
+      if (pressed === "escape") {
+        if (
+          state.documentId &&
+          !state.chatOpen &&
+          !state.historyFocus &&
+          !state.proposalReviewOwner
+        ) {
+          event.preventDefault();
+          store.restoreStage(state.documentId);
+        }
+        return;
+      }
+      if (!choice) return;
       if (
-        event.target instanceof Element &&
-        event.target.closest(
-          "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [role=listbox], [role=menu], [aria-haspopup][aria-expanded=true]",
+        target?.closest(
+          "input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox]",
         )
       )
         return;
       event.preventDefault();
       setCard(choice.id);
     }
-    document.addEventListener("keydown", pickForm, true);
-    return () => document.removeEventListener("keydown", pickForm, true);
+    document.addEventListener("keydown", startShortcut, true);
+    return () => document.removeEventListener("keydown", startShortcut, true);
   }, [session, store]);
 
   return (
@@ -282,7 +305,7 @@ export function Launchpad() {
       <div className="core-launch-create" data-chosen={!!selected || undefined}>
         <div className="core-launch-cards" role="group" aria-label="New character">
           {forms.map(({ id, label, art, description, shortcut }) => (
-            <ActionButton
+            <Button
               key={id}
               className="core-launch-card"
               aria-label={`Choose ${label}`}
@@ -301,7 +324,7 @@ export function Launchpad() {
                 <strong>{label}</strong>
                 <small>{description}</small>
               </span>
-            </ActionButton>
+            </Button>
           ))}
         </div>
         {selected && (
@@ -397,7 +420,13 @@ export function Launchpad() {
               reason={unavailable}
               aria-label={`Create ${selected.label.toLowerCase()}`}
               aria-keyshortcuts="Enter"
-              onClick={(event) => void edit(event.nativeEvent, create)}
+              onClick={(event) => {
+                if (session.isAgentExecuting())
+                  void edit(event.nativeEvent, (commit, agent) =>
+                    create(agent ? commit : undefined),
+                  );
+                else if (session.isTrusted(event.nativeEvent)) void create().catch(report);
+              }}
             >
               Create
             </ActionButton>

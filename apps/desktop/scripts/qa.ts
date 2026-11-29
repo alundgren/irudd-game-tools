@@ -246,6 +246,7 @@ async function decodeInPage(
 interface CharacterChangeSample {
   elapsed: number;
   spinner: number | null;
+  spinnerFirstPaint: number | null;
   triangles: number | null;
   title: string;
   documentId: string;
@@ -306,13 +307,17 @@ async function observeCharacterChange(
       const id = title.dataset["currentCharacter"];
       const now = performance.now();
       if (!id) begun ??= now;
-      if (document.querySelector("[data-character-loading]")) spinner ??= now;
+      const painted = document
+        .querySelector("[data-character-loading-painted]")
+        ?.getAttribute("data-character-loading-painted");
+      if (painted) spinner ??= Number(painted);
       if (begun === undefined || !id || id === before) return;
       observer.disconnect();
       restore();
       result.resolve({
         elapsed: Math.round(now - begun),
         spinner: spinner === undefined ? null : Math.round(now - spinner),
+        spinnerFirstPaint: spinner === undefined ? null : Math.round(spinner - begun),
         triangles,
         title: title.textContent ?? "",
         documentId: id,
@@ -331,29 +336,34 @@ async function observeCharacterChange(
       return !!id && id !== before;
     },
     previous,
-    { timeout: 15_000 },
+    { timeout: 15_000, polling: 50 },
   );
   const result = await page.evaluate(() => window.qaCharacterChange);
   assert.ok(result?.title);
   if (typeof result.spinner === "number") assert.ok(result.spinner >= 399, JSON.stringify(result));
-  else assert.ok(result.elapsed < 1000, JSON.stringify(result));
+  if (result.elapsed < 1000) assert.equal(result.spinner, null);
   return result;
 }
 
-async function createFromStart(page: Page, form: "Creature" | "Human" | "Figure", sample = false) {
+async function createFromStart(page: Page, form: "Creature" | "Human" | "Figure") {
   await tab(page, "Start");
   await press(page, `Choose ${form}`);
   const seed = page.getByLabel("Starting seed", { exact: true });
   await seed.fill("4242");
   await seed.blur();
-  return observeCharacterChange(page, () => page.keyboard.press("Enter"), sample);
+  return observeCharacterChange(page, () => page.keyboard.press("Enter"));
 }
 
 async function verifyFirstDraftFrame(page: Page) {
   return step("draw an empty first Draft frame when replacing a character", async () => {
-    const created = await createFromStart(page, "Creature", true);
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+    await page.keyboard.press("Alt+1");
+    await page.keyboard.press("f");
+    const created = await observeCharacterChange(page, () => page.keyboard.press("Enter"), true);
     assert.equal(created.triangles, 4, "the first frame draws only the backdrop and floor");
-    assert.match(created.documentId, /^doc-creature-plan-/);
+    assert.match(created.documentId, /^doc-workshop-form-/);
     assert.match(created.title, /^[A-Z][a-z]+ [A-Z][a-z]+/);
     results.push({
       step: "first Draft frame",
@@ -372,12 +382,8 @@ async function measureStart(page: Page) {
     return gl && ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "unavailable";
   });
   results.push({ step: "Start renderer", ms: 0, detail: gpu });
-  await verifyFirstDraftFrame(page);
   for (const phase of ["first use", "repeat"]) {
-    const forms =
-      phase === "first use"
-        ? (["Human", "Figure"] as const)
-        : (["Human", "Figure", "Creature"] as const);
+    const forms = ["Human", "Figure", "Creature"] as const;
     for (const form of forms) {
       await step(`${form} Create, ${phase}`, async () => {
         const created = await createFromStart(page, form);
@@ -405,6 +411,7 @@ async function measureStart(page: Page) {
       });
     });
   }
+  await verifyFirstDraftFrame(page);
 }
 
 let agent: WorkshopClient | undefined;
