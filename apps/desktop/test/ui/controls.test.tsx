@@ -16,6 +16,7 @@ import { afterEach, expect, test, vi } from "vite-plus/test";
 import {
   ActionButton,
   ChoiceField,
+  disabledWith,
   MenuButton,
   ReasonSlot,
   SegmentedField,
@@ -361,7 +362,7 @@ test("unavailable controls describe visible reasons including an external toolba
   }
 });
 
-test("a split button shares its action reason and can explain disabled variants separately", () => {
+test("a split button shares its action reason and can derive one from disabled variants", () => {
   const onSelect = vi.fn();
   const variant = { value: "selection", label: "Selected part", onSelect };
   const { rerender } = render(
@@ -388,7 +389,6 @@ test("a split button shares its action reason and can explain disabled variants 
     <SplitButton
       action={{ children: "Shuffle" }}
       label="Shuffle scope"
-      reason="Select a part."
       variants={[{ ...variant, disabled: true, reason: "Select a part." }]}
     />,
   );
@@ -397,6 +397,11 @@ test("a split button shares its action reason and can explain disabled variants 
     screen.getByRole("button", { name: "Shuffle scope", description: "Select a part." }),
   ).toHaveProperty("disabled", true);
   expect(screen.getByText("Select a part.").hidden).toBe(false);
+});
+
+test("an empty disabled reason is a programming error", () => {
+  expect(() => disabledWith("")).toThrow("A disabled reason cannot be empty.");
+  expect(() => disabledWith(" ")).toThrow("A disabled reason cannot be empty.");
 });
 
 test("a split button announces checked choices in each group and marks draft values", () => {

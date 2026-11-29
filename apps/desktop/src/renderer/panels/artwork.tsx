@@ -177,7 +177,8 @@ function ArtComposer({
   const [agent, setAgent] = useState(seed.request?.agent ?? controller.selectedAgent());
   const [working, setWorking] = useState<"preparing" | "sending">();
   const sending = working === "sending";
-  const sendAvailability = useDisabledReason(sending, { reason: "Wait for the brief to send." });
+  const sendReason = "Wait for the brief to finish.";
+  const sendAvailability = useDisabledReason(sending, { reason: sendReason });
   const [note, setNote] = useState(
     source ? `Preparing a brief for revision ${revision}. Add fresh pictures before sending.` : "",
   );
@@ -548,7 +549,7 @@ function ArtComposer({
                 key={axis}
                 label={axis}
                 disabled={sending}
-                reason="Wait for the brief to send."
+                reason={sendReason}
                 reasonTarget={sendAvailability.describe()}
                 min={-40}
                 max={40}

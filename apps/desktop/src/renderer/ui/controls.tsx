@@ -60,7 +60,8 @@ export type DisabledProps = (
   Pick<ReasonProps, "reasonTarget">;
 
 export function disabledWith(reason: string | undefined): DisabledProps {
-  return reason ? { disabled: true, reason } : {};
+  if (reason !== undefined && !reason.trim()) throw new Error("A disabled reason cannot be empty.");
+  return reason === undefined ? {} : { disabled: true, reason };
 }
 
 export function ReasonSlot({ id, children }: { id: string; children?: ReactNode }) {
@@ -76,7 +77,8 @@ export function useDisabledReason(
   { reason, reasonTarget }: ReasonProps,
 ) {
   const id = useId();
-  const shown = disabled && Boolean(reason);
+  if (disabled && !reason?.trim()) throw new Error("A disabled control needs a reason.");
+  const shown = disabled === true;
   return {
     props: { "data-unavailable": shown ? "" : undefined, ...(shown ? { title: reason } : {}) },
     describe: (...descriptions: (string | false | undefined)[]) =>
@@ -720,11 +722,14 @@ export function SplitButton({
   const sharedReasonId = useId();
   const actionReason = action.disabled ? action.reason : undefined;
   const actionReasonId = action.reasonTarget ?? sharedReasonId;
-  const triggerReason = reason ?? actionReason;
   const disabled = Boolean(
     action.disabled ||
     (variants?.every((item) => item.disabled) ?? groups?.every(({ items }) => !items.length)),
   );
+  const triggerReason =
+    reason ??
+    actionReason ??
+    (disabled ? variants?.find((item) => item.disabled)?.reason : undefined);
   const unavailable = useDisabledReason(disabled, {
     reason: triggerReason,
     reasonTarget: triggerReason === actionReason ? actionReasonId : undefined,

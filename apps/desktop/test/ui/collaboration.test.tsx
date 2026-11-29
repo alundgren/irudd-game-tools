@@ -674,7 +674,7 @@ test("the person can save a whole-character brief and import an illustrated repl
     await screen.findByRole("img", { name: "back" });
     fireEvent.click(screen.getByRole("button", { name: "Prepare offline brief" }));
     expect(screen.getByLabelText("Direction").matches(":disabled")).toBe(true);
-    expect(screen.getByText("Wait for the brief to send.")).toBeTruthy();
+    expect(screen.getByText("Wait for the brief to finish.")).toBeTruthy();
     finishSend?.();
     const marker = await screen.findByText("A salt-marsh worker", { selector: "article p" });
     const card = marker.closest("article");

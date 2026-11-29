@@ -122,11 +122,11 @@ export function TailoredPieces({ params }: { params: HumanAdultParams }) {
   }
   changes.action("Wear earlier", () => move(-1), {
     enabled: selected > 0,
-    reason: "This piece is already worn first.",
+    reason: "Select a later piece to wear it earlier.",
   });
   changes.action("Wear later", () => move(1), {
     enabled: selected < layers.length - 1,
-    reason: "This piece is already worn last.",
+    reason: "Select an earlier piece to wear it later.",
   });
   changes.action("Remove piece", () =>
     set(
