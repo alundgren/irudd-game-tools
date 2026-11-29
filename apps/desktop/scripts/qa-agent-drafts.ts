@@ -10,6 +10,7 @@ import {
   tab,
 } from "./core-controls.js";
 import assert from "node:assert/strict";
+import { expect } from "@playwright/test";
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -883,6 +884,12 @@ run: try {
     await press(page, "Selected part actions");
     await page.getByRole("menuitem", { name: "Pin selection", exact: true }).click();
     await page.locator("[data-viewport-pin]").waitFor();
+    await page.locator("[data-viewport-pin] button").click();
+    const pinNote = page.locator(".viewport-pin-note");
+    await expect(pinNote).toHaveCSS("display", "block");
+    await expect(pinNote).toHaveCSS("border-top-width", "2px");
+    await page.screenshot({ path: join(shots, "pin-note.png") });
+    await page.keyboard.press("Escape");
     const config = join(root, "claude-mcp.json");
     writeFileSync(
       config,
@@ -916,7 +923,7 @@ run: try {
         "--allowedTools",
         "mcp__irudd__*",
         "--",
-        "Work in the connected Irudd Workshop and follow its MCP instructions. Read the window with session_read and capture enabled, then wait for steering with session_wait. When steering arrives, make the edit through session_act with draft intent, report the result, and return to session_wait.",
+        "Work in the connected Irudd Workshop. Follow its MCP instructions.",
       ],
       { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true },
     );

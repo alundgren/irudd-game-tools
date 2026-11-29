@@ -32,12 +32,13 @@ const app = await launchEditor(
 const { page } = app;
 
 function measure(button: Locator) {
-  return button.evaluateHandle((element) => {
+  return button.evaluateHandle((element, delay) => {
     const gaps: number[] = [];
     const tasks: number[] = [];
     let clickedAt: number | undefined;
     let completedAt: number | undefined;
-    let showedProgress = false;
+    let progressMs: number | null = null;
+    let deadlineFrameMs: number | null = null;
     let pendingWidth: number | null = null;
     element.addEventListener("click", () => (clickedAt = performance.now()), {
       capture: true,
@@ -45,9 +46,8 @@ function measure(button: Locator) {
     });
     function sampleFeedback() {
       if (clickedAt === undefined) return;
-      showedProgress ||= Boolean(
-        document.querySelector(".shell-operation-progress [role=progressbar]"),
-      );
+      if (document.querySelector(".shell-operation-progress [role=progressbar]")?.checkVisibility())
+        progressMs ??= performance.now() - clickedAt;
       if (element.querySelector("[data-workshop-spinner]"))
         pendingWidth = element.getBoundingClientRect().width;
       if (element.querySelector("[data-workshop-done]")) completedAt ??= performance.now();
@@ -62,6 +62,7 @@ function measure(button: Locator) {
     let request = 0;
     function frame() {
       const now = performance.now();
+      if (clickedAt !== undefined && now - clickedAt >= delay) deadlineFrameMs ??= now - clickedAt;
       gaps.push(now - last);
       last = now;
       request = requestAnimationFrame(frame);
@@ -76,14 +77,15 @@ function measure(button: Locator) {
       return {
         elapsedMs:
           clickedAt === undefined || completedAt === undefined ? null : completedAt - clickedAt,
-        showedProgress,
+        progressMs,
+        deadlineFrameMs,
         pendingWidth,
         longestGapMs: Math.round(Math.max(0, ...gaps)),
         longestTaskMs: Math.round(Math.max(0, ...tasks)),
         frames: gaps.length,
       };
     };
-  });
+  }, revealProgressAfter);
 }
 
 try {
@@ -160,10 +162,15 @@ try {
       assert.ok(result.elapsedMs !== null, name + " should finish on the same button.");
       if (
         result.elapsedMs >= revealProgressAfter + 50 ||
-        result.showedProgress ||
+        result.progressMs !== null ||
         result.pendingWidth !== null
       ) {
-        assert.ok(result.showedProgress, name + " should show operation progress.");
+        assert.ok(result.progressMs !== null, name + " should show operation progress.");
+        const deadline = (result.deadlineFrameMs ?? revealProgressAfter) + Math.ceil(1000 / 60);
+        assert.ok(
+          result.progressMs <= deadline,
+          `${name} first showed progress at ${result.progressMs.toFixed(1)} ms, after the ${deadline.toFixed(1)} ms deadline.`,
+        );
         assert.ok(result.pendingWidth !== null, name + " should show a button spinner.");
         assert.ok(
           idle && Math.abs(idle.width - result.pendingWidth) <= 1,
