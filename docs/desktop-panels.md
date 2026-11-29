@@ -24,12 +24,14 @@ The `viewportOverlay` slot shows the character placeholder after 1 s of work and
 
 Run `vp run @irudd/desktop#qa --executable $exe --start-only --hidden` after changes to creation, character imports, first-frame rendering or the loading indicator. It starts from an existing example character and measures Create with seed 4242. Each measurement starts when the old title clears and ends when the new title appears after a rendered frame. The first-frame check also runs in the full gate. It uses the stage and Figure shortcuts and verifies that the first Draft frame draws only the floor and backdrop.
 
-| Action | First use | Repeat use | Feedback observed |
-| --- | ---: | ---: | --- |
-| Create Creature | 4.92 s | 3.68 s | Spinner and Creating |
-| Create Human | 6.42 s | 3.40 s | Spinner and Creating |
-| Create Figure | 0.66 s | 0.47 s | Under 1 s |
-| Open a recent character | 0.74 s | 0.69 s | Under 1 s |
+| Action | First use | First spinner paint | Repeat use | Repeat spinner paint |
+| --- | ---: | ---: | ---: | ---: |
+| Create Creature | 2.68 s | 1.08 s | 2.58 s | 1.07 s |
+| Create Human | 6.58 s | 1.14 s | 2.46 s | 1.37 s |
+| Create Figure | 0.62 s | — | 0.42 s | — |
+| Open a recent character | 0.52 s | — | 0.50 s | — |
+
+These measurements use hardware graphics on Windows with an RTX 5070 Ti. Figure and Recent finished within 1 s. Creature and Human showed the spinner and Creating. The first Human run exceeded the 3 s threshold for the phase label. The first-frame check took 0.49 s.
 
 These measurements are from Windows with an RTX 5070 Ti using ANGLE and Direct3D 11. First use is the first invocation of each action after launching the packaged app and loading the example. Repeat use runs in the same window with its caches warmed.
 
