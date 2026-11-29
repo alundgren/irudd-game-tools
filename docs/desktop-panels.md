@@ -26,14 +26,14 @@ Run `vp run @irudd/desktop#qa --executable $exe --start-only --hidden` after cha
 
 | Action | First use | First spinner paint | Repeat use | Repeat spinner paint |
 | --- | ---: | ---: | ---: | ---: |
-| Create Creature | 3.37 s | 1.94 s | 2.93 s | 1.91 s |
-| Create Human | 7.74 s | 1.54 s | 3.03 s | 2.05 s |
-| Create Figure | 0.63 s | — | 0.53 s | — |
-| Open a recent character | 0.57 s | — | 0.55 s | — |
+| Create Creature | 3.69 s | 1.93 s | 3.06 s | 1.95 s |
+| Create Human | 5.81 s | 1.82 s | 2.85 s | 1.89 s |
+| Create Figure | 0.61 s | — | 0.42 s | — |
+| Open a recent character | 0.51 s | — | 0.58 s | — |
 
-These measurements use an RTX 5070 Ti with ANGLE and Direct3D 11 on a shared Windows workstation running other desktop gates. Figure and Recent finished within 1 s. Creature and Human showed the spinner and Creating. The first Creature run and both Human runs exceeded the 3 s threshold for the phase label. The first-frame check took 0.49 s cold and 0.64 s warm.
+These measurements use an RTX 5070 Ti with ANGLE and Direct3D 11 on a shared Windows workstation running other desktop gates. Figure and Recent finished within 1 s. Creature and Human showed the spinner and Creating. Both Creature runs and the first Human run exceeded the 3 s threshold for the phase label. The first-frame check took 0.45 s cold and 0.55 s warm.
 
-The cold gate took 114.1 s including packaging and 90.4 s with the new executable. A warm run reused the package with a fresh profile and project and took 73.4 s.
+The cold gate took 114.0 s including packaging and 69.4 s with the new executable. A warm run reused the package with a fresh profile and project and took 69.7 s.
 
 ## Edits and permissions
 
