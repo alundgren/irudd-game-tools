@@ -21,6 +21,7 @@ import type { WindowSession } from "./window-session.js";
 import { fillSteering } from "./workshop-commands.js";
 
 const categories = ["Character", "Shape", "Surface", "Motion", "Files", "Agent"] as const;
+const defaultBusyLabel = "Working…";
 type Category = CommandCategory;
 type Entry = {
   id: string;
@@ -191,7 +192,7 @@ export function CommandPalette({
         description: command.description,
         ...(command.navigation
           ? { navigation: command.navigation }
-          : { busyLabel: command.busyLabel ?? "Working…" }),
+          : { busyLabel: command.busyLabel ?? defaultBusyLabel }),
         stageRank: (stage === state.stage ? 2 : 0) + (unavailable ? 0 : 1),
         ...(command.shortcut ? { shortcut: shortcutText(command.shortcut) } : {}),
         keywords: [command.label, command.home, ...(command.synonyms ?? [])],
@@ -221,6 +222,7 @@ export function CommandPalette({
         label: "Open " + (character.label ?? character.documentId),
         description: "Open this character from the current project.",
         verb: "Open",
+        busyLabel: defaultBusyLabel,
         run: () => editor?.chooseCharacter(character.documentId),
       });
   }
