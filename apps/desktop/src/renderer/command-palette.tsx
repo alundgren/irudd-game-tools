@@ -1,4 +1,5 @@
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import {
   Command,
   CommandEmpty,
@@ -9,16 +10,22 @@ import {
 } from "@ui-sdk/react/command";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
 import { Toggle, ToggleGroup } from "@ui-sdk/react/toggle";
+import { revealProgressAfter } from "./action-feedback.js";
 import {
   runCommand,
   type CommandContext,
   type CommandCategory,
   type WindowCommand,
 } from "./commands.js";
-import type { WindowSession } from "./window-session.js";
+import { minimumBusyTime, ReasonSlot, StaticTag } from "./ui/controls.js";
+import type { ActionSource, WindowSession } from "./window-session.js";
 import { fillSteering } from "./workshop-commands.js";
 
 const categories = ["Character", "Shape", "Surface", "Motion", "Files", "Agent"] as const;
+const defaultBusyLabel = "Working…";
+const openingCharacterLabel = "Opening…";
+const progressHandoffAfter = 3000;
+type PendingCard = false | string;
 type Category = CommandCategory;
 type Entry = {
   id: string;
@@ -26,12 +33,14 @@ type Entry = {
   label: string;
   description: string;
   navigation?: string;
+  verb?: "Select" | "Open";
+  busyLabel?: string;
   stageRank?: number;
   shortcut?: string;
   keywords?: readonly string[];
   unavailable?: string;
   yoursOnly?: boolean;
-  run: (event: Event) => void;
+  run: (event: Event, onProgress?: ActionSource["onProgress"]) => void | Promise<unknown>;
 };
 
 const icons: Record<Category, string> = {
@@ -91,6 +100,73 @@ const help = [
   ["Find commands", ">command name · Ctrl+K"],
 ] as const;
 
+function CommandCard({ entry, pending }: { entry: Entry; pending: PendingCard | undefined }) {
+  const reasonId = useId();
+  const accessId = useId();
+  const { unavailable, navigation, busyLabel } = entry;
+  return (
+    <CommandItem
+      value={entry.id}
+      data-navigation={navigation ? "" : undefined}
+      data-unavailable={unavailable ? "" : undefined}
+      data-command-busy={Boolean(pending) || undefined}
+      aria-busy={pending !== undefined || undefined}
+      aria-disabled={pending !== undefined || undefined}
+      aria-label={unavailable ? entry.label : undefined}
+      aria-describedby={
+        unavailable ? (entry.yoursOnly ? `${reasonId} ${accessId}` : reasonId) : undefined
+      }
+      aria-description={!unavailable && entry.yoursOnly ? "Only you" : undefined}
+    >
+      <span className="shell-command-icon" aria-hidden="true">
+        {icons[entry.category]}
+      </span>
+      <span className="shell-command-copy">
+        <strong>{entry.label}</strong>
+        {unavailable ? (
+          <>
+            <ReasonSlot id={reasonId}>{unavailable}</ReasonSlot>
+            {entry.yoursOnly && (
+              <span id={accessId} data-workshop-sr-only>
+                Only you
+              </span>
+            )}
+          </>
+        ) : (
+          <small title={entry.description}>{entry.description}</small>
+        )}
+      </span>
+      <span className="shell-command-end">
+        {unavailable ? (
+          <StaticTag>UNAVAILABLE</StaticTag>
+        ) : navigation ? (
+          <span className="shell-command-destination">Go to {navigation} →</span>
+        ) : (
+          <>
+            {busyLabel && (
+              <span data-workshop-action-icon aria-hidden="true">
+                {pending && <span data-workshop-spinner />}
+              </span>
+            )}
+            <span data-workshop-action-copy data-workshop-action-reserve={busyLabel}>
+              <span
+                className="shell-command-verb"
+                data-workshop-action-idle
+                data-busy={Boolean(pending) || undefined}
+                aria-hidden={Boolean(pending) || undefined}
+              >
+                {entry.verb ?? "Run"}
+                {entry.shortcut && <kbd>{entry.shortcut}</kbd>}
+              </span>
+              {pending && <span data-workshop-action-busy>{pending}</span>}
+            </span>
+          </>
+        )}
+      </span>
+    </CommandItem>
+  );
+}
+
 export function CommandPalette({
   open,
   onClose,
@@ -106,7 +182,10 @@ export function CommandPalette({
 }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category | null>(null);
+  const [status, setStatus] = useState("");
+  const [pending, setPending] = useState<ReadonlyMap<string, PendingCard>>(() => new Map());
   const activation = useRef<Event | null>(null);
+  const dismissAfter = useRef<string | null>(null);
   const [controller] = useState(() => createCommandController());
   if (!open) return null;
   const { state, editor, store } = context;
@@ -118,7 +197,7 @@ export function CommandPalette({
   if (!mode || mode === ">") {
     for (const command of commands) {
       if (command.featureHome && !query.trim() && !category) continue;
-      const unavailable = command.unavailable?.(context);
+      const unavailable = pending.has(command.id) ? undefined : command.unavailable?.(context);
       const stage =
         command.stage ?? command.shortcutStage ?? command.home.split(" ›")[0]?.toLowerCase();
       entries.push({
@@ -126,15 +205,18 @@ export function CommandPalette({
         category: command.category,
         label: command.drawerLabel ?? command.label,
         description: command.description,
-        ...(command.navigation ? { navigation: command.navigation } : {}),
+        ...(command.navigation
+          ? { navigation: command.navigation }
+          : command.closeDrawerBeforeRun
+            ? {}
+            : { busyLabel: command.busyLabel ?? defaultBusyLabel }),
         stageRank: (stage === state.stage ? 2 : 0) + (unavailable ? 0 : 1),
         ...(command.shortcut ? { shortcut: shortcutText(command.shortcut) } : {}),
         keywords: [command.label, command.home, ...(command.synonyms ?? [])],
         ...(unavailable ? { unavailable } : {}),
         yoursOnly: command.exposure === "person",
-        run: (event) => {
-          void runCommand(command, context, session, { event });
-        },
+        run: (event, onProgress) =>
+          runCommand(command, context, session, { event, ...(onProgress ? { onProgress } : {}) }),
       });
     }
   }
@@ -145,7 +227,7 @@ export function CommandPalette({
         category: "Shape",
         label: "Select " + part.label,
         description: "Select this part in the character.",
-        navigation: "Selection",
+        verb: "Select",
         keywords: [part.id],
         run: () => editor?.selectPart(part.id),
       });
@@ -157,8 +239,12 @@ export function CommandPalette({
         category: "Character",
         label: "Open " + (character.label ?? character.documentId),
         description: "Open this character from the current project.",
-        navigation: "Character",
-        run: () => editor?.chooseCharacter(character.documentId),
+        verb: "Open",
+        busyLabel: openingCharacterLabel,
+        run: () =>
+          session.perform(openingCharacterLabel, () =>
+            editor?.chooseCharacter(character.documentId),
+          ),
       });
   }
   if (mode === "?") {
@@ -202,7 +288,58 @@ export function CommandPalette({
     onClose();
     setQuery("");
     setCategory(null);
+    setStatus("");
     activation.current = null;
+    dismissAfter.current = null;
+  }
+
+  function setPendingCard(id: string, busy: PendingCard | undefined) {
+    setPending((current) => {
+      const next = new Map(current);
+      if (busy === undefined) next.delete(id);
+      else next.set(id, busy);
+      return next;
+    });
+  }
+
+  async function runInPlace(entry: Entry, event: Event, busyLabel: string) {
+    dismissAfter.current = pending.size ? null : entry.id;
+    setPendingCard(entry.id, false);
+    let revealTimer: ReturnType<typeof setTimeout> | undefined;
+    let minimumVisible: Promise<void> | undefined;
+    let handedOff = false;
+    function handOff() {
+      if (handedOff) return;
+      handedOff = true;
+      clearTimeout(revealTimer);
+      function releaseCard() {
+        setPendingCard(entry.id, false);
+        if (dismissAfter.current === entry.id) close();
+      }
+      if (minimumVisible) void minimumVisible.then(releaseCard);
+      else releaseCard();
+    }
+    const handoffTimer = setTimeout(handOff, progressHandoffAfter);
+    try {
+      const work = entry.run(event, ({ cancel }) => {
+        if (cancel) handOff();
+      });
+      if (!handedOff) {
+        revealTimer = setTimeout(() => {
+          setPendingCard(entry.id, busyLabel);
+          minimumVisible = new Promise((done) => setTimeout(done, minimumBusyTime));
+        }, revealProgressAfter);
+      }
+      await work;
+    } catch (error) {
+      store.set({ status: error instanceof Error ? error.message : String(error) });
+    } finally {
+      clearTimeout(revealTimer);
+      clearTimeout(handoffTimer);
+      if (minimumVisible) await minimumVisible;
+      setPendingCard(entry.id, undefined);
+      if (dismissAfter.current === entry.id) close();
+    }
   }
 
   return (
@@ -219,6 +356,7 @@ export function CommandPalette({
         data-agent-hidden
         data-workshop-modal
         onKeyDownCapture={(event) => {
+          dismissAfter.current = null;
           if (event.key === "Enter" && session.isTrusted(event.nativeEvent))
             activation.current = event.nativeEvent;
           const input = event.target;
@@ -262,6 +400,7 @@ export function CommandPalette({
           close();
         }}
         onClickCapture={(event) => {
+          dismissAfter.current = null;
           if (session.isTrusted(event.nativeEvent)) activation.current = event.nativeEvent;
         }}
       >
@@ -270,15 +409,29 @@ export function CommandPalette({
           aria-label="Workshop commands"
           controller={controller}
           query={query}
-          onQueryChange={setQuery}
+          onQueryChange={(value) => {
+            dismissAfter.current = null;
+            setQuery(value);
+            setStatus("");
+          }}
           filter={false}
           onAction={(id, { event }) => {
             const entry = filtered.find((item) => item.id === id);
             const current = session.isTrusted(event) ? event : activation.current;
             activation.current = null;
-            if (!entry || !current || !session.isTrusted(current)) return;
-            entry.run(current);
-            if (!entry.unavailable) close();
+            if (!entry || !current || !session.isTrusted(current) || pending.has(id)) return;
+            if (entry.unavailable) {
+              store.set({ status: entry.unavailable });
+              setStatus(entry.unavailable);
+              return;
+            }
+            setStatus("");
+            if (entry.busyLabel) {
+              void runInPlace(entry, current, entry.busyLabel);
+              return;
+            }
+            flushSync(close);
+            void entry.run(current);
           }}
         >
           <CommandInput
@@ -303,29 +456,12 @@ export function CommandPalette({
           <CommandEmpty>No matching commands.</CommandEmpty>
           <CommandList>
             {filtered.map((entry) => (
-              <CommandItem
-                key={entry.id}
-                value={entry.id}
-                data-navigation={entry.navigation ? "" : undefined}
-                data-unavailable={entry.unavailable ? "" : undefined}
-                aria-description={entry.yoursOnly ? "Only you" : undefined}
-              >
-                <span className="shell-command-icon" aria-hidden="true">
-                  {icons[entry.category]}
-                </span>
-                <span className="shell-command-copy">
-                  <strong>{entry.label}</strong>
-                  <small title={entry.unavailable ?? entry.description}>
-                    {entry.unavailable ?? entry.description}
-                  </small>
-                </span>
-                {entry.shortcut && <kbd>{entry.shortcut}</kbd>}
-                {entry.navigation && (
-                  <span className="shell-command-destination">Opens {entry.navigation} ›</span>
-                )}
-              </CommandItem>
+              <CommandCard key={entry.id} entry={entry} pending={pending.get(entry.id)} />
             ))}
           </CommandList>
+          <span role="status" data-workshop-sr-only>
+            {status || [...pending.values()].filter(Boolean).join(" ")}
+          </span>
         </Command>
       </DialogContent>
     </Dialog>

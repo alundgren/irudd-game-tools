@@ -1,81 +1,23 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { build } from "vite-plus";
-import { launchEditor, type Running } from "./editor-session.js";
-import { appDir, appEnvironment, electronExecutable } from "./electron.js";
+import { expect, type CDPSession, type Page } from "@playwright/test";
+import {
+  bounds,
+  cssSession,
+  focusable,
+  forcePseudo,
+  logGpu,
+  matchingNodes,
+  openStory,
+  renderedFrame,
+  sample,
+  visitStories,
+  withStorybook,
+} from "./storybook-session.js";
 
 const started = performance.now();
-const production = readFileSync(join(appDir, "dist", "renderer", "index.html"), "utf8");
-const metas = production.match(/<meta\b[^>]*>/gi) ?? [];
-const scratch = mkdtempSync(join(tmpdir(), "irudd-workshop-design-"));
-const renderer = join(scratch, "dist", "renderer");
-let running: Running | undefined;
-try {
-  await build({
-    configFile: false,
-    root: appDir,
-    base: "./",
-    logLevel: "error",
-    build: {
-      outDir: renderer,
-      emptyOutDir: true,
-      modulePreload: false,
-      cssCodeSplit: false,
-      target: "es2024",
-      rolldownOptions: {
-        input: join(appDir, "test", "ui", "design-system-fixture.tsx"),
-        output: { entryFileNames: "fixture.js", assetFileNames: "assets/[name][extname]" },
-      },
-    },
-  });
-  writeFileSync(
-    join(renderer, "index.html"),
-    `<!doctype html>
-<html lang="en" data-workshop-theme><head>
-${metas.join("\n")}
-<title>Workshop design system QA</title>
-<link rel="stylesheet" href="./assets/style.css">
-</head><body><main id="root"></main><script type="module" src="./fixture.js"></script></body></html>
-`,
-  );
-  writeFileSync(
-    join(scratch, "package.json"),
-    JSON.stringify({ main: "main.mjs", type: "module" }),
-  );
-  writeFileSync(
-    join(scratch, "main.mjs"),
-    `import { app, BrowserWindow } from "electron";
-import { fileURLToPath } from "node:url";
-app.on("window-all-closed", () => app.quit());
-app.whenReady().then(async () => {
-  const window = new BrowserWindow({
-    width: 1040, height: 760, show: process.env["IRUDD_QA_VISIBLE"] === "1",
-    webPreferences: { backgroundThrottling: false },
-  });
-  await window.loadFile(fileURLToPath(new URL("./dist/renderer/index.html", import.meta.url)));
-}).catch(error => { console.error(error); app.exit(1); });
-`,
-  );
+const defaultPart = (page: Page) => page.locator(sample("default"));
 
-  const problems: string[] = [];
-  running = await launchEditor(
-    electronExecutable(),
-    ["--force-device-scale-factor=1"],
-    join(scratch, "profile"),
-    appEnvironment(),
-    problems,
-    scratch,
-    true,
-  );
-  const { page, browser } = running;
-  page.setDefaultTimeout(5_000);
-  const requests: string[] = [];
-  page.on("request", (request) => {
-    if (/^https?:/.test(request.url())) requests.push(request.url());
-  });
-
+async function checkFonts(page: Page) {
   const fonts = await page.evaluate(async () => {
     const faces = [
       "400 18px Bungee",
@@ -92,211 +34,407 @@ app.whenReady().then(async () => {
     );
   });
   assert.deepEqual(fonts, Array<string>(8).fill("loaded"));
+}
 
-  const grid = page.getByRole("switch", { name: "Show grid" });
+async function checkKeyboard(page: Page) {
+  await openStory(page, "switch");
+  const grid = defaultPart(page).getByRole("switch", { name: "Show grid" });
   const thumb = grid.locator('[data-slot="switch-thumb"]');
   const resting = await thumb.boundingBox();
   await grid.press("Space");
-  assert.equal(await grid.getAttribute("aria-checked"), "true");
-  assert.ok(resting);
-  await thumb.evaluate(async (element) => {
-    await Promise.all(element.getAnimations().map((animation) => animation.finished));
-  });
-  const checkedThumb = await thumb.boundingBox();
-  assert.ok(checkedThumb && checkedThumb.x > resting.x, "checked switch moves its thumb");
-  const wireframe = page.getByRole("button", { name: "Wireframe" });
-  await wireframe.press("Space");
-  assert.equal(await wireframe.getAttribute("aria-pressed"), "true");
-  const span = page.getByRole("slider", { name: "Wingspan" });
-  await span.press("ArrowRight");
-  assert.equal(await span.inputValue(), "33");
-  await page.getByRole("tab", { name: "Body" }).press("ArrowRight");
-  assert.equal(
-    await page.getByRole("tab", { name: "Surface" }).getAttribute("aria-selected"),
+  await expect(grid).toHaveAttribute("aria-checked", "true");
+  const checked = await thumb.boundingBox();
+  assert.ok(resting && checked && checked.x > resting.x, "checked switch moves its thumb");
+
+  await openStory(page, "chip");
+  const wing = defaultPart(page).getByRole("button", { name: "Wing tip" });
+  await wing.press("Space");
+  await expect(wing).toHaveAttribute("aria-pressed", "true");
+
+  await openStory(page, "slider");
+  const slider = defaultPart(page).getByRole("slider", { name: "Wingspan" });
+  await slider.press("ArrowRight");
+  await expect(slider).toHaveValue("33");
+
+  await openStory(page, "tabs");
+  await defaultPart(page).getByRole("tab", { name: "Body" }).press("ArrowRight");
+  await expect(defaultPart(page).getByRole("tab", { name: "Surface" })).toHaveAttribute(
+    "aria-selected",
     "true",
   );
-  await page.getByRole("button", { name: "Atlas drafting" }).click();
-  await page.getByText("Agent connection").waitFor({ state: "visible" });
+
+  await openStory(page, "presence");
+  const presence = page.getByRole("button", { name: "Atlas drafting" });
+  await presence.press("Enter");
+  await expect(page.getByText("Agent connection")).toBeVisible();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Notify" }).click();
-  await page.getByRole("button", { name: "Dismiss View restored" }).waitFor({ state: "visible" });
-  await page.waitForFunction(() => {
-    const pin = document.querySelector("[data-workshop-pin]");
-    return pin !== null && getComputedStyle(pin).clipPath === "none";
-  });
+  await expect(page.getByText("Agent connection")).toBeHidden();
 
-  const disabled = page.getByRole("button", { name: "Export GLB" });
-  assert.ok(await disabled.isDisabled());
-  assert.ok((await disabled.getAttribute("data-unavailable")) !== null);
-  const disabledFace = await disabled.evaluate((control) => {
-    const face = getComputedStyle(control);
-    return {
-      border: face.borderTopStyle,
-      hatched: face.backgroundImage.includes("repeating-linear-gradient"),
-    };
-  });
-  assert.deepEqual(disabledFace, { border: "dashed", hatched: true });
-  const reason = page.getByText("Create a character first.", { exact: true });
-  assert.ok(await reason.isVisible());
-  assert.equal(await disabled.getAttribute("aria-describedby"), await reason.getAttribute("id"));
-  assert.equal(await reason.evaluate((node) => getComputedStyle(node).fontSize), "12px");
-  for (const trigger of await page
-    .locator("[data-workshop-choice-trigger], [data-workshop-menu-trigger]")
-    .all())
-    assert.ok(await trigger.locator("[data-workshop-chevron]").isVisible());
+  await openStory(page, "menu-button");
+  const playback = page.getByRole("button", { name: "Playback", exact: true });
+  const controls = page.getByRole("dialog", { name: "Playback", exact: true });
+  const finish = controls.getByRole("combobox", { name: "Surface finish" });
+  await finish.press("ArrowDown");
+  await expect(finish).toHaveAttribute("aria-expanded", "true");
+  await expect(playback).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(finish).toHaveText("Chalk", { useInnerText: true });
+  await expect(playback).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(playback).toHaveAttribute("aria-expanded", "false");
+  await page.getByRole("button", { name: "Open playback settings" }).click();
+  await expect(playback).toHaveAttribute("aria-expanded", "true");
+  await page.mouse.click(4, 4);
+  await expect(playback).toHaveAttribute("aria-expanded", "false");
+  const camera = defaultPart(page).getByRole("button", { name: "Camera" });
+  await camera.press("Enter");
+  await expect(camera).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("button", { name: "Frame character" }).press("Tab");
+  await expect(page.locator(sample("hover")).getByRole("button", { name: "Camera" })).toBeFocused();
+  await expect(camera).toHaveAttribute("aria-expanded", "false");
 
-  const visual = await page.evaluate(() => {
-    function style(selector: string, pseudo?: string) {
-      const target = document.querySelector(selector);
-      if (!target) throw new Error(`Missing ${selector}`);
-      return getComputedStyle(target, pseudo);
-    }
+  await openStory(page, "dropdown");
+  const choice = defaultPart(page).getByRole("combobox", { name: "Surface finish" });
+  const label = defaultPart(page).locator('[data-slot="select-label"]');
+  const [triggerBounds, labelBounds] = await Promise.all([
+    choice.boundingBox(),
+    label.boundingBox(),
+  ]);
+  assert.ok(
+    triggerBounds && labelBounds && triggerBounds.y - (labelBounds.y + labelBounds.height) > 5,
+    "the 2 px focus outline at a 3 px offset clears the choice label",
+  );
+
+  await openStory(page, "pin");
+  const disabledPin = page.locator(sample("disabled"));
+  const [pin, note] = await Promise.all([
+    disabledPin.locator("[data-workshop-pin]").boundingBox(),
+    disabledPin.locator("[data-workshop-reason]").boundingBox(),
+  ]);
+  assert.ok(
+    pin && note && Math.abs(note.x - pin.x) < 1 && note.y > pin.y + pin.height,
+    "the disabled reason is anchored below the pin",
+  );
+
+  await openStory(page, "toast");
+  const dismiss = page.getByRole("button", { name: "Dismiss View restored" });
+  await dismiss.press("Enter");
+  await expect(dismiss).toBeHidden();
+
+  await openStory(page, "button");
+  const button = defaultPart(page).getByRole("button", { name: "Draw variation" });
+  await button.press("Tab");
+  await page.keyboard.press("Shift+Tab");
+  await expect(button).toBeFocused();
+  assert.equal(await button.evaluate((node) => node.matches(":focus-visible")), true);
+}
+
+async function checkFaces(page: Page, cdp: CDPSession, id: string) {
+  const selector = `:is(${focusable}, [role=option], [role=menuitem])`;
+  const nodeIds = await matchingNodes(cdp, selector);
+  const faces = async () =>
+    page.locator(selector).evaluateAll((elements) =>
+      elements.map((element) => {
+        const style = getComputedStyle(element);
+        const part =
+          element.getAttribute("data-slot") ?? element.getAttribute("role") ?? element.tagName;
+        if (
+          !element.getClientRects().length ||
+          style.visibility !== "visible" ||
+          element.closest('[inert], [aria-hidden="true"]') ||
+          element.matches(":disabled")
+        )
+          return null;
+        const surface = element.closest('[data-slot="slider-thumb"]') ?? element;
+        const read = (style: CSSStyleDeclaration) => [
+          style.backgroundColor,
+          style.backgroundImage,
+          style.borderColor,
+          style.boxShadow,
+          style.color,
+          style.translate,
+          style.transform,
+          style.textDecoration,
+        ];
+        const canFocus = element.matches("button, input, a[href], [tabindex]");
+        const canPress = element.matches(
+          "button, input, a[href], [role=radio], [role=menuitem], [role=option], [role=tab], [role=combobox]",
+        );
+        return {
+          part,
+          canFocus,
+          canPress: canPress && !element.matches('[aria-disabled="true"], [data-disabled]'),
+          face: JSON.stringify([
+            read(getComputedStyle(surface)),
+            read(getComputedStyle(surface, "::before")),
+          ]),
+          outline: [
+            style.outlineWidth,
+            style.outlineStyle,
+            style.outlineColor,
+            style.outlineOffset,
+          ],
+        };
+      }),
+    );
+  const resting = await faces();
+  assert.equal(resting.length, nodeIds.length, `${id} CDP and DOM targets`);
+  const targets = nodeIds.filter((_, index) => resting[index]);
+  await Promise.all(targets.map((nodeId) => forcePseudo(cdp, nodeId, "hover")));
+  const hover = await faces();
+  await Promise.all(targets.map((nodeId) => forcePseudo(cdp, nodeId, "hover", "active")));
+  const pressed = await faces();
+  await Promise.all(targets.map((nodeId) => forcePseudo(cdp, nodeId, "focus", "focus-visible")));
+  const focused = await faces();
+  await Promise.all(targets.map((nodeId) => forcePseudo(cdp, nodeId)));
+
+  const accent = await page.evaluate(() => {
     const probe = document.createElement("span");
     document.body.append(probe);
-    const resolve = (value: string) => {
-      probe.style.color = value;
-      return getComputedStyle(probe).color;
-    };
-    const theme = {
-      edge: resolve("var(--control-edge)"),
-      text: resolve("var(--text)"),
-      fill: resolve("var(--accent-fill)"),
-      hover: resolve("var(--surface-hover)"),
-      accent: resolve("var(--accent)"),
-      transparent: resolve("transparent"),
-    };
+    probe.style.color = "var(--accent)";
+    const color = getComputedStyle(probe).color;
     probe.remove();
-    const moves = '[data-slot="button"][data-tier="1"]';
-    const detail = '[data-slot="button"][data-tier="3"]';
-    const pin = document.querySelector("[data-workshop-pin]");
+    return color;
+  });
+  return resting.flatMap((control, index) => {
+    if (!control) return [];
+    const name = `${id}/${control.part} #${index + 1}`;
+    const failures: string[] = [];
+    if (
+      control.canFocus &&
+      JSON.stringify(focused[index]?.outline) !== JSON.stringify(["2px", "solid", accent, "3px"])
+    )
+      failures.push(`${name} focus: ${focused[index]?.outline.join(" ")}`);
+    if (control.canPress && hover[index]?.face === control.face) failures.push(`${name} hover`);
+    if (control.canPress && pressed[index]?.face === hover[index]?.face)
+      failures.push(`${name} pressed`);
+    return failures;
+  });
+}
+
+async function checkReasons(page: Page, id: string) {
+  const failures = await page
+    .locator(
+      ":is([data-disabled], [data-unavailable]):is(button, input:not([type=hidden]), [role=option], [role=menuitem], [role=tab], [data-slot=slider], [data-slot=segmented-control])",
+    )
+    .evaluateAll((controls) =>
+      controls.flatMap((control) => {
+        if (!control.getClientRects().length) return [];
+        const reason = control
+          .getAttribute("aria-describedby")
+          ?.split(/\s+/)
+          .map((id) => document.getElementById(id))
+          .find(
+            (node) =>
+              node?.hasAttribute("data-workshop-reason") &&
+              node.textContent?.trim() &&
+              node.getClientRects().length &&
+              getComputedStyle(node).visibility === "visible",
+          );
+        const name = control.getAttribute("data-slot") ?? control.tagName;
+        const part = control.matches("input[type=range]")
+          ? control.closest('[data-slot="slider-thumb"]')
+          : control;
+        const decorative = control.matches('[data-slot="slider"], [data-slot="segmented-control"]');
+        if (!reason) return [`${name}: missing visible reason`];
+        if (!decorative && part) {
+          const style = getComputedStyle(
+            part,
+            part.matches('[data-slot="slider-thumb"]') ? "::before" : null,
+          );
+          if (
+            style.borderTopStyle !== "dashed" ||
+            !style.backgroundImage.includes("repeating-linear-gradient")
+          )
+            return [`${name}: missing dashed, hatched disabled face`];
+          if (part.matches("[data-workshop-pin]") && style.color !== getComputedStyle(reason).color)
+            return [`${name}: the disabled pin number must use the reason text color`];
+        }
+        return [];
+      }),
+    );
+  return failures.map((failure) => `${id}/${failure}`);
+}
+
+async function checkPairedSignals(page: Page) {
+  await openStory(page, "button");
+  const danger = page.locator(sample("danger")).getByRole("button", { name: /^Remove / });
+  await expect(danger).toHaveAttribute("data-tone", "danger");
+  await page.getByRole("button", { name: "Prepare export" }).click();
+  await expect(page.locator("[data-workshop-spinner]")).toBeVisible();
+  await expect(page.locator("[data-workshop-action-busy]")).toHaveText("Preparing export…");
+  await page.getByRole("button", { name: "Save variation" }).click();
+  await expect(page.locator("[data-workshop-done]")).toBeVisible();
+
+  await openStory(page, "draft-bar");
+  await expect(page.locator('[data-workshop-draft-bar][data-state="draft"]')).toContainText(
+    "Draft ready",
+  );
+  for (const [entry, part] of [
+    ["dropdown", "select-trigger"],
+    ["text-field", "input"],
+    ["slider", "slider-track"],
+  ] as const) {
+    await openStory(page, entry);
+    await expect(page.locator(sample("draft")).locator(`[data-slot="${part}"]`)).toHaveCSS(
+      "background-image",
+      /repeating-linear-gradient/,
+    );
+  }
+
+  await openStory(page, "presence");
+  const person = page.locator('[data-workshop-presence][data-author="person"]');
+  await expect(person).toContainText("You");
+  await expect(person.locator("[data-workshop-avatar]")).toHaveCSS("border-radius", "50%");
+  const agent = page
+    .locator(sample("agent-working"))
+    .locator('[data-workshop-presence][data-author="agent"]');
+  await expect(agent).toContainText("Atlas");
+  await expect(agent.locator("[data-workshop-avatar]")).toHaveCSS("rotate", "45deg");
+  await expect(agent.locator("[data-workshop-pulse]")).toBeVisible();
+
+  await openStory(page, "selection-identity");
+  await expect(page.locator("[data-workshop-selection-count]")).toHaveText(/^\d+ selected$/);
+  const brackets = page.locator("[data-workshop-selection-mark] path");
+  await expect(brackets).toHaveAttribute("d", /^[mM][^mM]+m[^mM]+m[^mM]+m[^mM]+$/);
+  assert.equal(
+    await brackets.evaluate((path) => {
+      const probe = document.createElement("span");
+      document.body.append(probe);
+      probe.style.color = "var(--person)";
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return getComputedStyle(path).stroke === color;
+    }),
+    true,
+    "selection brackets use the person token",
+  );
+
+  await openStory(page, "message-bar");
+  const update = page.locator(sample("update"));
+  await expect(update.getByRole("button", { name: "Review update" })).toBeVisible();
+  assert.notEqual(
+    await update.locator("[data-workshop-message-icon]").textContent(),
+    await page.locator(sample("info")).locator("[data-workshop-message-icon]").textContent(),
+  );
+  const warning = page.locator('[data-workshop-message-bar][data-tone="warning"]');
+  await expect(warning.locator("[data-workshop-message-icon]")).toHaveText("!");
+  const error = page.locator('[data-workshop-message-bar][data-tone="error"]');
+  await expect(error.locator("[data-workshop-message-icon]")).toHaveText("×");
+  await expect(error.getByRole("alert")).toBeVisible();
+}
+
+async function checkBusyTime(page: Page) {
+  await openStory(page, "operation-strip");
+  await expect(page.getByRole("progressbar", { name: /Step 2 of 3/ })).toHaveAttribute(
+    "aria-valuenow",
+    "67",
+  );
+  const duration = await page.locator(sample("timing")).evaluate(
+    (sample) =>
+      new Promise<number>((resolve, reject) => {
+        const button = sample.querySelector("button");
+        let shown: number | undefined;
+        const timeout = setTimeout(() => {
+          observer.disconnect();
+          reject(new Error("The operation did not show and clear its progress indicator"));
+        }, 3000);
+        const observer = new MutationObserver(() => {
+          if (sample.querySelector('[role="progressbar"]')) shown ??= performance.now();
+          else if (shown !== undefined) {
+            clearTimeout(timeout);
+            observer.disconnect();
+            resolve(performance.now() - shown);
+          }
+        });
+        observer.observe(sample, { childList: true, subtree: true });
+        button?.click();
+      }),
+  );
+  assert.ok(duration >= 400, `The 50 ms task's indicator stayed for ${duration.toFixed(1)} ms`);
+  return duration;
+}
+
+async function checkReducedMotion(page: Page) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openStory(page, "presence", false);
+  await expect(page.locator("[data-workshop-pulse]")).toBeVisible();
+  assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
+
+  const crossfade = await page.evaluate(() => {
+    const camera = document.createElement("div");
+    camera.dataset["workshopMotion"] = "camera-crossfade";
+    document.body.append(camera);
+    const style = getComputedStyle(camera);
+    const duration = getComputedStyle(document.documentElement)
+      .getPropertyValue("--motion-camera")
+      .trim();
     return {
-      theme,
-      heights: [
-        style(`${moves}[data-tone="primary"]`).height,
-        style(`${moves}:not([data-tone])`).height,
-        style('[data-size="hud"]').height,
-        style(detail).height,
-      ],
-      outline: style(`${moves}:not([data-tone])`).borderTopColor,
-      secondaryText: style(`${moves}:not([data-tone])`).color,
-      primaryFill: style(`${moves}[data-tone="primary"]`).backgroundColor,
-      pressedFill: style('[data-slot="toggle"][data-pressed]').backgroundColor,
-      checkedFill: style('[data-slot="switch"][data-checked]').backgroundColor,
-      detailBorder: style(detail).borderTopColor,
-      draftInput: style('[data-slot="input"]').borderTopStyle,
-      track: style('[data-slot="slider-track"]').height,
-      thumb: style('[data-slot="slider-thumb"]').width,
-      draftGhost: style('[data-slot="slider-thumb"]', "::after").borderTopStyle,
-      chip: style('[data-workshop-presence][data-author="agent"]').height,
-      pulse: style("[data-workshop-pulse]").animationName,
-      stamp: style("[data-workshop-toast-stamp]").width,
-      pin: pin === null ? null : Math.round(pin.getBoundingClientRect().x),
-      pinClip: style("[data-workshop-pin]").clipPath,
+      duration,
+      animationDuration: style.animationDuration,
+      running: document.getAnimations().length,
     };
   });
-  const { theme, ...appearance } = visual;
-  assert.deepEqual(appearance, {
-    heights: ["56px", "44px", "30px", "28px"],
-    outline: theme.edge,
-    secondaryText: theme.text,
-    primaryFill: theme.fill,
-    pressedFill: theme.hover,
-    checkedFill: theme.fill,
-    detailBorder: theme.transparent,
-    draftInput: "dashed",
-    track: "10px",
-    thumb: "24px",
-    draftGhost: "dashed",
-    chip: "34px",
-    pulse: "workshop-pulse",
-    stamp: "44px",
-    pin: 65,
-    pinClip: "none",
-  });
-
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  const secondary = page.getByRole("button", { name: "Draw variation" });
-  await secondary.hover();
-  assert.equal(
-    await secondary.evaluate((element) => getComputedStyle(element).borderTopColor),
-    theme.accent,
-  );
-  await page.mouse.move(0, 0);
-  await secondary.press("Tab");
-  await page.keyboard.press("Shift+Tab");
-  assert.equal(
-    await secondary.evaluate(
-      (element) => element.matches(":focus-visible") && getComputedStyle(element).outlineColor,
-    ),
-    theme.accent,
-  );
-  await page.keyboard.press("Tab");
-  const focusFailures = await page.evaluate((accent) => {
-    const controls = document.querySelectorAll<HTMLElement>(
-      'button:not(:disabled), input:not([type=hidden], :disabled), [tabindex="0"]',
-    );
-    return [...controls].flatMap((control) => {
-      if (!control.getClientRects().length) return [];
-      control.focus({ preventScroll: true });
-      if (document.activeElement !== control) return [];
-      const outline = getComputedStyle(control);
-      return control.matches(":focus-visible") &&
-        outline.outlineColor === accent &&
-        outline.outlineWidth === "2px" &&
-        outline.outlineOffset === "3px" &&
-        outline.outlineStyle === "solid"
-        ? []
-        : [
-            {
-              part: control.getAttribute("data-slot") ?? control.tagName,
-              visible: control.matches(":focus-visible"),
-              color: outline.outlineColor,
-              width: outline.outlineWidth,
-              offset: outline.outlineOffset,
-              style: outline.outlineStyle,
-            },
-          ];
-    });
-  }, theme.accent);
-  assert.deepEqual(focusFailures, []);
-  assert.equal(await page.evaluate(() => document.getAnimations().length), 0);
-  const crossfade = await page.locator("#camera").evaluate((camera) => {
-    camera.setAttribute("data-workshop-motion", "camera-crossfade");
-    const style = getComputedStyle(camera);
-    return [style.animationName, style.animationDuration, document.getAnimations().length];
-  });
-  assert.deepEqual(crossfade, ["workshop-fade", "0.12s", 1]);
+  assert.equal(crossfade.running, 1);
+  const milliseconds = (time: string) => Number.parseFloat(time) * (time.endsWith("ms") ? 1 : 1000);
+  assert.equal(milliseconds(crossfade.animationDuration), milliseconds(crossfade.duration));
   await page.waitForFunction(() => document.getAnimations().length === 0);
-
-  const security = await page.evaluate(() => ({
-    csp: document.documentElement.dataset["cspViolation"] ?? null,
-    styles: document.querySelectorAll("style").length,
-    injected: document.documentElement.dataset["injectedStyle"] ?? null,
-    external: performance.getEntriesByType("resource").filter(({ name }) => /^https?:/.test(name))
-      .length,
-  }));
-  assert.deepEqual(security, { csp: null, styles: 0, injected: null, external: 0 });
-  assert.deepEqual(requests, []);
-  assert.deepEqual(problems, []);
-
-  const cdp = await browser.newBrowserCDPSession();
-  const system: unknown = await cdp.send("SystemInfo.getInfo");
-  const gpu = typeof system === "object" && system !== null && "gpu" in system ? system.gpu : null;
-  const features =
-    typeof gpu === "object" && gpu !== null && "featureStatus" in gpu ? gpu.featureStatus : null;
-  const compositing =
-    typeof features === "object" && features !== null && "gpu_compositing" in features
-      ? features.gpu_compositing
-      : "unknown";
-  const frame = await running.capture({ x: 0, y: 0, width: 1000, height: 700 });
-  assert.equal(frame.subarray(1, 4).toString(), "PNG");
-  console.log(
-    `Design-system gate passed in ${Math.round(performance.now() - started)} ms. GPU compositing: ${String(compositing)}${compositing === "enabled" ? "" : " (software fallback)"}. Eight local fonts, zero CSP violations or external requests.`,
-  );
-} finally {
-  try {
-    await running?.close();
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
 }
+
+await withStorybook(
+  async (running, problems) => {
+    const { page, browser } = running;
+    await logGpu(browser);
+    await page.addInitScript(() => {
+      const record = () => {
+        document.documentElement.dataset["injectedStyle"] = "true";
+      };
+      new MutationObserver((mutations) => {
+        if (
+          mutations.some(({ addedNodes }) =>
+            [...addedNodes].some(
+              (node) =>
+                node instanceof Element && (node.matches("style") || node.querySelector("style")),
+            ),
+          )
+        )
+          record();
+      }).observe(document, { childList: true, subtree: true });
+    });
+    const security = await running.observeReload();
+    await checkFonts(page);
+    const cdp = await cssSession(page);
+    const failures: string[] = [];
+    await visitStories(page, async (id) => {
+      failures.push(...(await checkFaces(page, cdp, id)), ...(await checkReasons(page, id)));
+    });
+    assert.deepEqual(failures, []);
+    await cdp.detach();
+    await checkKeyboard(page);
+    await checkPairedSignals(page);
+    const busy = await checkBusyTime(page);
+    await checkReducedMotion(page);
+    await renderedFrame(page);
+    const png = await running.capture(bounds);
+    assert.equal(png.subarray(1, 4).toString(), "PNG");
+    assert.deepEqual(await security(), { requests: [], violations: [] });
+    assert.deepEqual(
+      await page.evaluate(() => ({
+        styles: document.querySelectorAll("style").length,
+        injected: document.documentElement.dataset["injectedStyle"] ?? null,
+        external: performance
+          .getEntriesByType("resource")
+          .filter(({ name }) => /^(https?|wss?):/.test(name)).length,
+      })),
+      { styles: 0, injected: null, external: 0 },
+    );
+    assert.deepEqual(problems, []);
+    console.log(
+      `Design-system gate passed. Eight local fonts, named control states, keyboard paths, reduced motion and a rendered frame. The 50 ms task showed progress for ${Math.round(busy)} ms. Zero injected styles, CSP violations or external requests.`,
+    );
+  },
+  { visible: process.env["IRUDD_QA_VISIBLE"] === "1" },
+);
+
+console.log(`Design-system gate took ${Math.round(performance.now() - started)} ms.`);

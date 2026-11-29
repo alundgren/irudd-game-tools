@@ -1,0 +1,109 @@
+body {
+  margin: 0;
+}
+
+.storybook {
+  max-inline-size: 1120px;
+  box-sizing: border-box;
+  margin-inline: auto;
+  padding: var(--space-6);
+}
+
+.story-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-block-end: var(--space-6);
+}
+
+.story-picker p {
+  margin: 0;
+}
+
+.storybook h1 {
+  margin: 0 0 var(--space-4);
+  font: 400 24px/1.25 var(--font-display);
+}
+
+.story-samples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  align-items: start;
+  gap: var(--space-4);
+}
+
+[data-story-sample] {
+  min-inline-size: 0;
+  padding: var(--space-3);
+}
+
+.story-state-label {
+  margin-bottom: var(--space-3);
+  font: 700 13px/1.35 var(--font-label);
+  color: var(--text-hint);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.story-sample-content {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  position: relative;
+}
+
+.story-sample-content
+  > :is(
+    [data-slot="slider"],
+    [data-slot="field"],
+    [data-workshop-panel-tabs],
+    [data-workshop-message-bar],
+    [data-workshop-disclosure]
+  ) {
+  inline-size: 100%;
+}
+
+[data-story-entry="draft-bar"] .story-samples {
+  grid-template-columns: 1fr;
+}
+
+.story-pin-line {
+  position: relative;
+  min-block-size: calc(var(--size-primary) + var(--space-4));
+}
+
+.story-sample-content .shell-operation-progress {
+  position: relative;
+  inset: auto;
+  translate: none;
+}
+
+.story-notification {
+  anchor-name: var(--story-toast-anchor);
+  inline-size: 100%;
+  min-block-size: calc(var(--size-primary) + var(--space-6));
+}
+
+.story-notification [data-slot="toast-region"] {
+  position: absolute;
+  position-anchor: var(--story-toast-anchor);
+  inset: auto;
+  top: anchor(top);
+  left: anchor(left);
+  margin: 0;
+  inline-size: anchor-size(width);
+}
+
+.story-notification [data-slot="toast"] {
+  position: relative;
+}
+
+[data-capture],
+[data-capture] *,
+[data-capture] *::before,
+[data-capture] *::after {
+  animation: none !important;
+  transition: none !important;
+  scroll-behavior: auto !important;
+}

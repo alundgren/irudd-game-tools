@@ -33,6 +33,7 @@ export const collaborationCommands: readonly WindowCommand[] = [
     tier: 2,
     exposure: "person",
     group: "files",
+    closeDrawerBeforeRun: true,
     run: ({ editor }) => editor?.changeProject(kind),
   })),
   {
@@ -56,6 +57,7 @@ export const collaborationCommands: readonly WindowCommand[] = [
     tier: 1,
     shortcut: "Mod+S",
     group: "files",
+    closeDrawerBeforeRun: true,
     unavailable: character,
     run: ({ editor }) => editor?.saveCharacter(),
   },
@@ -69,6 +71,7 @@ export const collaborationCommands: readonly WindowCommand[] = [
     tier: 2,
     shortcut: "Mod+O",
     group: "files",
+    closeDrawerBeforeRun: true,
     unavailable: project,
     run: ({ editor }) => editor?.openCharacter(),
   },
