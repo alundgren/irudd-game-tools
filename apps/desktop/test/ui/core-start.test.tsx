@@ -216,6 +216,7 @@ test.each([100, 1100])(
         documentId: undefined,
         document: undefined,
         selection: null,
+        revisionStatus: "",
         characterLoading: { verb: "Creating" },
       });
       expect(core.store.read().characterLoading?.label).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);

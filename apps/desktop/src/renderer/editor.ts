@@ -1032,6 +1032,7 @@ export function mountEditor(
       document: undefined,
       inspect: undefined,
       selection: null,
+      revisionStatus: "",
       characterLoading: loading,
       banner: null,
     });
