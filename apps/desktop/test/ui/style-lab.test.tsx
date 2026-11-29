@@ -1,7 +1,6 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { afterEach, expect, test } from "vite-plus/test";
-import { parseVariants } from "../../style-lab/registry.js";
 import { ScreenFixture } from "../../style-lab/screens.js";
 
 afterEach(cleanup);
@@ -37,16 +36,4 @@ test("Face stays visible with an explanation when body is selected", () => {
   });
   expect(face.hasAttribute("data-unavailable")).toBe(true);
   expect(face.hasAttribute("disabled")).toBe(true);
-});
-
-test("variant lists ignore unknown values and use a stable overlay order", () => {
-  expect(parseVariants("")).toEqual([]);
-  for (const level of ["painted-1", "painted-2", "painted-3"]) {
-    expect(parseVariants(level)).toEqual([level]);
-  }
-  expect(parseVariants("painted-3, invalid,painted-2,painted-1,painted-3")).toEqual([
-    "painted-1",
-    "painted-2",
-    "painted-3",
-  ]);
 });

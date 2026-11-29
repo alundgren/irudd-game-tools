@@ -114,24 +114,18 @@ export function checkPalette() {
   check("on-accent", "accent-fill", 4.5, { role: "paint-light", amount: 0.3292 });
   check("text", "s1", 4.5, { role: "paint-light", amount: 0.22 });
   check("you", "s3", 3, { role: "paint-light", amount: 0.2 });
-  check("on-accent", "accent-fill", 4.5, { role: "paint-light", amount: 0.24 });
-  check("on-accent", "accent-fill", 4.5, { role: "paint-light", amount: 0.3312 });
-  check("on-accent", "accent-fill", 4.5, { role: "paint-shade", amount: 0.16 });
-  check("text", "s3", 4.5, { role: "paint-light", amount: 0.24 });
-  check("accent", "s3", 3, { role: "paint-light", amount: 0.24 });
-  check("text-3", "s2", 4.5, { role: "paint-light", amount: 0.13 });
-  check("you", "s2", 4.5, { role: "paint-light", amount: 0.13 });
-  check("text-2", "s3", 4.5, { role: "paint-light", amount: 0.13 });
-  check("on-accent", "accent-fill", 4.5, { role: "paint-light", amount: 0.604 });
-  check("on-accent", "accent-fill", 4.5, { role: "paint-shade", amount: 0.18 });
-  check("text", "s3", 4.5, { role: "paint-light", amount: 0.32 });
-  check("text", "s3", 4.5, { role: "paint-shade", amount: 0.53 });
-  check("text-2", "s3", 4.5, { role: "paint-light", amount: 0.2 });
-  check("text-2", "s2", 4.5, { role: "paint-shade", amount: 0.62 });
-  check("you", "s2", 4.5, { role: "paint-light", amount: 0.2 });
-  check("text", "s3", 4.5, { role: "paint-light", amount: 0.1 });
-  check("text", "s2", 4.5, { role: "paint-shade", amount: 0.42 });
-  check("text", "s1", 4.5, { role: "paint-shade", amount: 0.34 });
+  check("on-accent", "accent-fill", 4.5, { role: "paint-light", amount: 0.4456 });
+  check("on-accent", "accent-fill", 4.5, { role: "paint-shade", amount: 0.165 });
+  check("text", "s3", 4.5, { role: "paint-light", amount: 0.27 });
+  check("text", "s3", 4.5, { role: "paint-shade", amount: 0.45 });
+  for (const surface of ["s2", "s3"]) {
+    for (const foreground of ["text", "text-2"]) {
+      check(foreground, surface, 4.5, { role: "paint-light", amount: 0.18 });
+      check(foreground, surface, 4.5, { role: "paint-shade", amount: 0.52 });
+    }
+  }
+  check("accent", "s3", 3, { role: "paint-light", amount: 0.18 });
+  check("you", "s2", 4.5, { role: "paint-light", amount: 0.18 });
   if (failures.length) throw new Error(failures.join("\n"));
   console.log(`WCAG AA role pairs passed for ${id}.`);
 }

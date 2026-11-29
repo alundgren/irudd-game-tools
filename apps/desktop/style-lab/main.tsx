@@ -5,9 +5,8 @@ import "./layout.css";
 import "./palettes/inkwell.css";
 import "./type/workshop.css";
 import "./styles/dusk-foundry.css";
-import "./variants/painted.css";
 import { Choice } from "./controls.js";
-import { lockedLook, parseVariants } from "./registry.js";
+import { lockedLook } from "./registry.js";
 import { isScreen, ScreenFixture, screens, type Screen } from "./screens.js";
 
 const screenChoices = Object.entries(screens).map(([value, label]) => ({
@@ -21,13 +20,12 @@ function readHash() {
   const screen: Screen = isScreen(value) ? value : "A";
   return {
     screen,
-    variants: parseVariants(hash.get("variant") ?? ""),
     capture: hash.has("capture"),
   };
 }
 
 function App() {
-  const [{ screen, variants, capture }, setState] = useState(readHash);
+  const [{ screen, capture }, setState] = useState(readHash);
 
   const navigate = useCallback((next: Screen) => {
     const hash = new URLSearchParams(location.hash.slice(1));
@@ -75,7 +73,6 @@ function App() {
           data-workshop-theme
           data-lab-scene
           {...lockedLook}
-          data-variant={variants.length ? variants.join(" ") : undefined}
           data-screen={screen}
           aria-label="Screen preview"
         >
