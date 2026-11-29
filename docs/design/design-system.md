@@ -150,7 +150,7 @@ Build each control from the listed component. Every control MUST have default, h
 
 ### Dropdown
 
-- **Use** for one choice from four or more options, or from options that change.
+- **Use** for one choice from more than four options, or from options that change.
 - **Instead:** for two to four fixed options, use a segmented control. For actions, use a split button.
 - **Look:** a raised face with a chevron in its own end cap, and an accent edge while open. The highlighted item has an accent start bar, and the selected item uses accent text. [Lab A, B](#reference-screens)
 
