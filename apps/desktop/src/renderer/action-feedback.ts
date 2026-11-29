@@ -46,10 +46,10 @@ export function scheduleProgress(reveal: () => void, delayMs = revealProgressAft
   }
   function show() {
     cancel();
-    reveal();
+    flushSync(reveal);
   }
-  function checkFrame(now: number) {
-    if (now >= deadline) show();
+  function checkFrame() {
+    if (performance.now() >= deadline) show();
     else frame = requestAnimationFrame(checkFrame);
   }
   const timer = setTimeout(show, delayMs);
@@ -141,3 +141,4 @@ export function runOperation<T>(
     }
   })();
 }
+import { flushSync } from "react-dom";
