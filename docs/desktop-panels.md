@@ -251,15 +251,15 @@ Style the shared components with their slots and workshop hooks. Each story samp
 | Toast | `toast-region`, `toast`, `toast-title`, `toast-description`, `toast-action`, `toast-close` | `data-workshop-toasts`, `data-workshop-toast-stamp`, `data-workshop-toast-copy` |
 | Reason slot | | `data-workshop-reason`, referenced by `aria-describedby` |
 | Presence chip | | `data-workshop-presence`, `data-workshop-avatar`, `data-workshop-presence-state`, `data-workshop-pulse` |
-| Draft bar | | `data-workshop-draft-bar`, `data-workshop-draft-copy`, `data-workshop-draft-actions`, `data-workshop-diamond`, `data-workshop-conflict` |
-| Pin | `button` | `data-workshop-pin` |
+| Draft bar | | `data-workshop-draft-bar`, `data-workshop-draft-copy`, `data-workshop-draft-actions`, `data-workshop-draft-accept-error`, `data-workshop-diamond`, `data-workshop-conflict` |
+| Pin | `button` | `data-workshop-pin`, `data-workshop-pin-with-reason` |
 | Selection identity | | `data-workshop-selection-identity`, `data-workshop-selection-count` |
 | Selection mark | | `data-workshop-selection-mark` |
 | Operation strip | `progress`, `progress-label`, `progress-track`, `progress-indicator` | |
 | Workshop banner | | `data-workshop-banner` and the message bar hooks |
 | Workshop status | | `data-workshop-revision` on the hidden revision label |
 
-Pass `open` and `onOpenChange` to `MenuButton` when a shortcut or parent control also opens it. Use `ActionButton` or mark a command trigger with `data-workshop-menu-item` to close the menu when that command runs. Embedded settings such as `ChoiceField` keep the menu open while the person edits them.
+Pass `open` and `onOpenChange` to `MenuButton` when a shortcut or parent control also opens it. Use `ActionButton` or mark a command trigger with `data-workshop-menu-item` to close the menu when that command runs. Embedded settings such as `ChoiceField` keep the menu open while the person edits them. The menu closes when focus leaves it.
 
 ## Design-system checks
 
@@ -267,11 +267,12 @@ Run `vp test run --project desktop-ui` during control edits. The storybook test 
 
 Run `vp run @irudd/desktop#qa:design-system` before merging changes to shared controls, theme styles, fonts or the renderer CSP. It builds the storybook under the production CSP and checks eight local fonts, injected styles and external requests, keyboard behavior, reduced motion, and a rendered frame. It forces hover, pressed and focus-visible through Chromium DevTools and checks the computed faces and resolved focus token. It also checks visible disabled reasons, paired color signals, and the 400 ms minimum for visible progress on a 50 ms task.
 
-Run `vp run @irudd/desktop#storybook:shots` before reviewing a shared component appearance change. It catches missing or clipped samples, incorrect capture bounds and failed frame captures. Run `vp run check:bundles` after building for the renderer CSP and `vp run check:bundles --packaged` after packaging to check the renderer's two HTML entries.
+Run `vp run @irudd/desktop#storybook:shots` before reviewing a shared component appearance change. It catches missing or clipped samples, incorrect capture bounds and failed frame captures. Run `vp run check:bundles` after building for the renderer CSP and `vp run check:bundles --packaged $packageDirectory` after packaging to inspect the packaged renderer HTML and check that the package excludes Storybook files. Pass the Windows application directory or the `.app` directory on macOS.
 
-Both commands build the storybook and start Electron with a fresh profile on every run. The timings are wall-clock times for the first measured run and its immediate repeat on Windows with hardware compositing and rasterization on an RTX 5070 Ti.
+Both commands build the storybook and start Electron with a fresh profile on every run. The timings are wall-clock times for the first measured run and its immediate repeat, run sequentially on a shared Windows workstation with hardware compositing and rasterization on an RTX 5070 Ti.
 
 | Command | Cold | Warm |
 | --- | ---: | ---: |
-| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE=1` | 10.73 s | 7.72 s |
-| `vp run @irudd/desktop#storybook:shots` at scale 1 | 6.47 s | 6.42 s |
+| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE=1` | 4.98 s | 4.96 s |
+| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE` unset | 12.53 s | 13.85 s |
+| `vp run @irudd/desktop#storybook:shots` at scale 1 | 5.98 s | 5.93 s |
