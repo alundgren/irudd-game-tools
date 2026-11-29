@@ -108,6 +108,7 @@ const cleanFiles: Files = {
   "apps/desktop/test/ui/controls.test.tsx": "export {};\n",
   "apps/desktop/src/preload/preload.ts": "export {};\n",
   "apps/desktop/src/renderer/main.tsx": "export {};\n",
+  "apps/desktop/src/renderer/storybook/main.tsx": "export {};\n",
   "apps/desktop/src/main/headless.ts": "export {};\n",
   "apps/desktop/src/main/main.ts":
     'import { platform } from "node:os";\n\nexport const describe = (): string => platform();\n',

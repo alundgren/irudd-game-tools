@@ -158,7 +158,7 @@ time("assemble", () => {
   mkdirSync(resources, { recursive: true });
   cpSync(dist, join(resources, "dist"), {
     recursive: true,
-    filter: (source) => !source.endsWith(".inputs.json"),
+    filter: (source) => source !== join(dist, "storybook") && !source.endsWith(".inputs.json"),
   });
   mkdirSync(join(resources, "player"));
   copyFileSync(playerPage, join(resources, "player", "player.html"));

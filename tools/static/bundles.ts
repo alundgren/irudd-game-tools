@@ -1,6 +1,6 @@
-import { readFileSync, statSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import { isBuiltin } from "node:module";
-import { basename, dirname, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { bundledStyles, bundleProbes, packagedBundleProbes } from "./policy.ts";
@@ -51,7 +51,7 @@ function checkRendererCsp(html: string): void {
     );
 }
 
-function check(probe: BundleProbe): void {
+function check(probe: BundleProbe, packaged: boolean): void {
   const output = resolve(root, probe.output);
   const file = statSync(output);
   if (!file.isFile() || file.size === 0) throw new Error(`empty artifact ${basename(output)}`);
@@ -72,6 +72,19 @@ function check(probe: BundleProbe): void {
     throw new Error("missing or invalid bundle inventory");
   if (!inventory.inputs.includes(probe.entry))
     throw new Error(`missing source entry ${probe.entry}`);
+  if (probe.name === "renderer" && packaged) {
+    const directory = dirname(output);
+    const entries = readdirSync(directory, { recursive: true, withFileTypes: true })
+      .filter((file) => file.isFile() && file.name.endsWith(".html"))
+      .map((file) => relative(directory, join(file.parentPath, file.name)).replaceAll("\\", "/"))
+      .sort();
+    const expected = ["index.html", "review/review.html"];
+    if (JSON.stringify(entries) !== JSON.stringify(expected))
+      throw new Error(
+        `expected renderer HTML entries ${expected.join(", ")}, got ${entries.join(", ")}`,
+      );
+    console.log(`renderer HTML entries: ${entries.join(", ")}`);
+  }
   for (const [style, bundles] of bundledStyles) {
     if (bundles.includes(probe.name) && !inventory.inputs.includes(style))
       throw new Error(`missing shared stylesheet ${style}`);
@@ -118,7 +131,7 @@ const { values } = parseArgs({ options: { packaged: { type: "boolean" } } });
 const probes = values.packaged ? [...bundleProbes, ...packagedBundleProbes] : bundleProbes;
 for (const probe of probes) {
   try {
-    check(probe);
+    check(probe, values.packaged ?? false);
   } catch (error) {
     console.error(`${probe.name}: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;

@@ -416,6 +416,7 @@ test("shown operation progress stays readable after a quick finish", async () =>
       />,
     );
     expect(screen.getByRole("progressbar", { name: "Preparing fit" })).toBeTruthy();
+    await act(() => vi.advanceTimersToNextFrame());
     rerender(<OperationStrip operations={[]} />);
     expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
     await act(async () => vi.advanceTimersByTimeAsync(399));

@@ -10,13 +10,13 @@ import {
   type ToastData,
   type ToastRegionProps,
 } from "@ui-sdk/react/toast";
-import { ActionButton, type ActionButtonProps } from "./controls.js";
+import { ActionButton, useDisabledReason, type ActionButtonProps } from "./controls.js";
 import type { WindowState } from "../window-state.js";
 
 type MessageTone = "update" | "info" | "warning" | "error";
 
 const messageIcons: Record<MessageTone, string> = {
-  update: "i",
+  update: "↓",
   info: "i",
   warning: "!",
   error: "\u00d7",
@@ -238,13 +238,26 @@ export function PresenceChip({ name, author, state }: PresenceChipProps) {
 type PinProps = Omit<ComponentProps<typeof Button>, "children" | "aria-label"> & {
   number: number;
   label: string;
+  reason?: string;
+  reasonTarget?: string;
 };
 
-export function Pin({ number, label, ...props }: PinProps) {
+export function Pin({ number, label, reason, reasonTarget, ...props }: PinProps) {
+  const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
   return (
-    <Button {...props} aria-label={`Pin ${number}: ${label}`} data-workshop-pin data-author="agent">
-      <span aria-hidden="true">{number}</span>
-    </Button>
+    <>
+      <Button
+        {...props}
+        {...unavailable.props}
+        aria-label={`Pin ${number}: ${label}`}
+        aria-describedby={unavailable.describe(props["aria-describedby"])}
+        data-workshop-pin
+        data-author="agent"
+      >
+        <span aria-hidden="true">{number}</span>
+      </Button>
+      {unavailable.slot}
+    </>
   );
 }
 

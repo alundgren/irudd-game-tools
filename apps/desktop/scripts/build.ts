@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { build } from "vite-plus";
 import { bundledAssets, codeNotices } from "@irudd/character";
@@ -71,7 +71,12 @@ function commit(): string {
   }
 }
 
-rmSync(dist, { recursive: true, force: true });
+if (existsSync(dist)) {
+  for (const entry of readdirSync(dist)) {
+    if (!development && entry === "storybook") continue;
+    rmSync(join(dist, entry), { recursive: true, force: true });
+  }
+}
 
 const started = performance.now();
 ensureElectron();
