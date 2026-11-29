@@ -73,24 +73,23 @@ test("the trusted Ctrl+Z command commits the person's undo while an agent step i
       Boolean(await session.runEdit((commit) => commit(command, label), { event })),
     say: vi.fn(),
   });
-  const applyUndo = (event?: Event) =>
-    undo(
-      false,
-      [
-        {
-          revision: 1,
-          kind: "edit",
-          actor: person,
-          author: person,
-          summary: "Your edit",
-          undone: false,
-          digest: "",
-          requestId: "prior",
-          changeCount: 1,
-        },
-      ],
-      event,
-    );
+  const history = [
+    {
+      revision: 1,
+      kind: "edit",
+      actor: person,
+      author: person,
+      summary: "Your edit",
+      undone: false,
+      digest: "",
+      requestId: "prior",
+      changeCount: 1,
+    },
+  ] as const;
+  const inspect = store.read().inspect;
+  assert.ok(inspect);
+  store.set({ inspect: { ...inspect, history } });
+  const applyUndo = (event?: Event) => undo(false, store.read().inspect?.history, event);
   const command = collaborationCommands.find(({ id }) => id === "undo");
   assert.ok(command);
   try {

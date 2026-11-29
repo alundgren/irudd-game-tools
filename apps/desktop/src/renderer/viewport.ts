@@ -1259,10 +1259,14 @@ export class EditorViewport {
   setVisibleArea(area: ViewportArea) {
     const prior = this.visibleArea;
     this.visibleArea = area;
-    const widthChanged = prior?.right !== area.right || prior.left !== area.left;
-    if (widthChanged || prior?.bottom !== area.bottom || prior.top !== area.top) {
+    if (
+      prior?.right !== area.right ||
+      prior.left !== area.left ||
+      prior.bottom !== area.bottom ||
+      prior.top !== area.top
+    ) {
       this.frameDraftInVisibleArea();
-      const framed = widthChanged && !this.draftGhost && !this.motion && this.reframeUnmoved();
+      const framed = !this.draftGhost && !this.motion && this.reframeUnmoved();
       if (this.motion) this.keepJointInView();
       else if (!framed && !this.draftGhost && this.selection) {
         const part = this.built?.parts.get(this.selection);

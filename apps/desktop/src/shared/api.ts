@@ -139,6 +139,7 @@ export interface UpdateStatus {
   readonly next?: string;
   readonly previous?: string;
   readonly output?: string;
+  readonly failedAction?: "rollback";
 }
 
 export const updateActions = ["status", "check", "cancel", "restart", "rollback"] as const;

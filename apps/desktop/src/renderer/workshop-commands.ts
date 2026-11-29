@@ -2,6 +2,7 @@ import {
   creatureEdits,
   creatureGenerator,
   currentCreature,
+  generatedCreature,
   shuffleCreature,
 } from "@irudd/character/creature";
 import { humanAdultId, lookDirections, newHumanLook, tintSkin } from "@irudd/character/human";
@@ -205,7 +206,13 @@ const builtIn: WindowCommand[] = [
     home: "Context bar › Display › Handles",
     tier: 2,
     exposure: "look",
-    unavailable: noCharacter,
+    unavailable: ({ state }) => {
+      if (!state.document) return "Open a character first.";
+      if (!generatedCreature(state.document)) return "Open a generated creature to show handles.";
+      if (state.tool !== "select" || state.shapeMode !== "Select")
+        return "Choose Select to show handles.";
+      return undefined;
+    },
     run: ({ editor }) => editor?.toggleHandles(),
   },
   {
