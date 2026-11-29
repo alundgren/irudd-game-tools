@@ -25,6 +25,8 @@ export function StartFiles({ children }: { children: ReactNode }) {
             className="core-launch-card"
             aria-label="Open character…"
             disabled={!state.project}
+            data-unavailable={!state.project || undefined}
+            title={!state.project ? "Open or create a project first." : undefined}
             aria-describedby={!state.project ? openReason : undefined}
             onClick={(event) => {
               if (session.isTrusted(event.nativeEvent)) void editor?.openCharacter();

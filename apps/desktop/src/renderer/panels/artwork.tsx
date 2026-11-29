@@ -245,7 +245,7 @@ function ArtComposer({
     return {
       ...item,
       disabled: !available,
-      label: available ? item.label : "Repaint existing geometry (requires a painted part)",
+      reason: "Select a painted part first.",
     };
   });
   const paint =
@@ -374,7 +374,7 @@ function ArtComposer({
     return true;
   }
   return (
-    <fieldset className="art-compose collab-fields" disabled={working}>
+    <fieldset className="art-compose collab-fields" aria-busy={working || undefined}>
       <legend>{seed.paint ? "Painted edit brief" : "Artwork brief"}</legend>
       <ChoiceField
         compact
@@ -467,6 +467,11 @@ function ArtComposer({
                       kind === "turnaround" &&
                       (lockset.has(id) || (sheet !== undefined && sheet !== texture?.atlas))
                     }
+                    reason={
+                      lockset.has(id)
+                        ? "Unlock that part first."
+                        : "Choose a part on the attached sheet."
+                    }
                     onCheckedChange={(on) =>
                       setParts(on ? [...chosen, id] : chosen.filter((part) => part !== id))
                     }
@@ -497,6 +502,7 @@ function ArtComposer({
         <ActionButton
           yoursOnly
           disabled={!sheet}
+          reason="Attach a sheet first."
           onClick={(event) => {
             if (!sheet || !session.isTrusted(event.nativeEvent)) return;
             const ticket = epoch.current.value;
@@ -655,6 +661,13 @@ function ArtComposer({
           yoursOnly
           busyLabel={"Sending brief\u2026"}
           disabled={!connected || !direction.trim() || !!needs.length}
+          reason={
+            !connected
+              ? "Connect a paired agent first."
+              : !direction.trim()
+                ? "Describe the direction first."
+                : "Fill in the remaining brief details."
+          }
           onClick={(event) => {
             return session.isTrusted(event.nativeEvent)
               ? perform(() => send(false), "Sending brief\u2026")
@@ -667,6 +680,11 @@ function ArtComposer({
           yoursOnly
           busyLabel={"Preparing brief\u2026"}
           disabled={!direction.trim() || !!needs.length}
+          reason={
+            !direction.trim()
+              ? "Describe the direction first."
+              : "Fill in the remaining brief details."
+          }
           onClick={(event) => {
             return session.isTrusted(event.nativeEvent)
               ? perform(() => send(true), "Preparing brief\u2026")

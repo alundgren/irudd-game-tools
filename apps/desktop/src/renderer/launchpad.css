@@ -108,14 +108,6 @@
   outline-offset: 3px;
 }
 
-.core-launch-card[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--surface-hover);
-  box-shadow:
-    inset 3px 0 var(--accent),
-    4px 5px var(--ink);
-}
-
 .core-launch-card-copy {
   display: grid;
   gap: var(--space-1);
@@ -143,10 +135,6 @@
   background: var(--surface-canvas);
   color: var(--text-secondary);
   font: 400 24px/1 var(--font-ui);
-}
-
-.core-launch-card[aria-pressed="true"] .core-launch-art {
-  color: var(--accent-text);
 }
 
 .core-launch-settings {

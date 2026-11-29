@@ -1,4 +1,5 @@
 import * as T from "three";
+import { themeColor } from "../ui/theme.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
   fittingSkin,
@@ -29,7 +30,7 @@ const frames: Record<FitRegion, readonly [number, number, number]> = {
 export interface ReferenceMarker {
   point: T.Vector3;
   side: "reference" | "human" | "both";
-  color: number;
+  color: T.ColorRepresentation;
   to?: T.Vector3;
   radius?: number;
 }
@@ -43,9 +44,8 @@ export function referenceViewport(
   renderer.setScissorTest(true);
   const scene = new T.Scene(),
     camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.01, 40);
-  const theme = getComputedStyle(stage);
-  const stageColor = theme.getPropertyValue("--surface-panel").trim();
-  const gridColor = theme.getPropertyValue("--divider").trim();
+  const stageColor = themeColor("--surface-panel", stage);
+  const gridColor = themeColor("--divider", stage);
   scene.background = new T.Color(stageColor);
   const light = new T.DirectionalLight(0xfffaf0, 2.1);
   scene.add(
@@ -233,9 +233,9 @@ export function referenceViewport(
       const area = mask ? vertexAreas(s.positions, indices) : undefined;
       const p = new T.Vector3(),
         shade = new T.Color(),
-        cool = new T.Color(theme.getPropertyValue("--accent-fill").trim()),
-        even = new T.Color(theme.getPropertyValue("--text").trim()),
-        warm = new T.Color(theme.getPropertyValue("--danger").trim());
+        cool = new T.Color(themeColor("--accent-fill", stage)),
+        even = new T.Color(themeColor("--text", stage)),
+        warm = new T.Color(themeColor("--danger", stage));
       const colors = new Float32Array(s.positions.length);
       const distances = new Float64Array(s.positions.length / 3).fill(NaN);
       const excluded = new Uint8Array(distances.length);

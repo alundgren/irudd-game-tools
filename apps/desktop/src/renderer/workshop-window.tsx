@@ -41,7 +41,7 @@ import { AgentPresence } from "./panels/agent-presence.js";
 import { hasOpenModal, ProjectConfirmation } from "./project-confirmation.js";
 import { FamilyPanels } from "./panels/family-registration.js";
 import { OperationStrip } from "./ui/action-progress.js";
-import { ActionButton, MenuButton } from "./ui/controls.js";
+import { disabledWith, ActionButton, MenuButton } from "./ui/controls.js";
 import { WorkshopBanner, WorkshopStatus, WorkshopToasts } from "./ui/feedback.js";
 import type { WindowSession } from "./window-session.js";
 import {
@@ -424,8 +424,7 @@ export function WorkshopWindow({
         aria-label={name}
         aria-keyshortcuts={command.viewportShortcut ? command.shortcut : undefined}
         aria-pressed={selected}
-        disabled={Boolean(reason)}
-        reason={reason}
+        {...disabledWith(reason)}
         title={
           reason ??
           [
@@ -584,7 +583,6 @@ export function WorkshopWindow({
                     draftBar={draftBar}
                     draft={!!draft}
                     slot={slot}
-                    commandButton={commandButton}
                   />
                 )}
               </section>

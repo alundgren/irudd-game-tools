@@ -94,6 +94,7 @@ function SkirtOutline({
       <MarkingPicture label="Pattern reference" picture={photo} blank />
       <ActionButton
         disabled={photo.marks.length < 3}
+        reason="Place at least three marks first."
         title={photo.marks.length < 3 ? "Mark at least three points to apply" : undefined}
         onClick={(event) =>
           void ops(event.nativeEvent, "Apply skirt outline", () =>

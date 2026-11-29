@@ -389,7 +389,7 @@ test("a split button shares its action reason and can explain disabled variants 
       action={{ children: "Shuffle" }}
       label="Shuffle scope"
       reason="Select a part."
-      variants={[{ ...variant, disabled: true }]}
+      variants={[{ ...variant, disabled: true, reason: "Select a part." }]}
     />,
   );
   expect(screen.getByRole("button", { name: "Shuffle" })).toHaveProperty("disabled", false);

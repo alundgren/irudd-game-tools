@@ -1,6 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { VisibleDraftChanges, NameEdit } from "./draft-fields.js";
 import { type PanelRegistration, visibleInspectorPanels } from "./panel-registry.js";
@@ -13,7 +12,7 @@ import {
   type WindowStore,
 } from "./window-state.js";
 import type { WindowSession } from "./window-session.js";
-import { ActionButton, Chevron } from "./ui/controls.js";
+import { ActionButton, MenuButton } from "./ui/controls.js";
 import { AgentSelectionLabel, PartSelectionIdentity } from "./panels/core-parts.js";
 
 const tabNames = {
@@ -208,31 +207,27 @@ export function Inspector({
             {label && (
               <h2>
                 {state.document ? (
-                  <Popover>
-                    <PopoverTrigger
-                      render={<ActionButton />}
-                      aria-label={part ? "Rename selected part" : "Rename character"}
-                      aria-describedby={subjectId}
-                      title={part ? "Rename selected part" : "Rename character"}
-                    >
+                  <MenuButton
+                    label={part ? "Rename selected part" : "Rename character"}
+                    popupTitle={part ? "Rename part" : "Rename character"}
+                    trigger={{ render: <ActionButton />, "aria-describedby": subjectId }}
+                    closeOnAction={false}
+                    text={
                       <span id={subjectId}>
                         {part ? <PartSelectionIdentity part={part} /> : label}
                       </span>
-                      <Chevron />
-                    </PopoverTrigger>
-                    <PopoverContent className="shell-menu">
-                      <PopoverTitle>{part ? "Rename part" : "Rename character"}</PopoverTitle>
-                      <NameEdit
-                        key={`${part?.id ?? state.document.id}:${label}`}
-                        partId={part?.id}
-                        label={label}
-                        session={session}
-                        store={store}
-                        disabled={state.inspect?.access.mode !== "writable"}
-                        pending={!!draft}
-                      />
-                    </PopoverContent>
-                  </Popover>
+                    }
+                  >
+                    <NameEdit
+                      key={`${part?.id ?? state.document.id}:${label}`}
+                      partId={part?.id}
+                      label={label}
+                      session={session}
+                      store={store}
+                      disabled={state.inspect?.access.mode !== "writable"}
+                      pending={!!draft}
+                    />
+                  </MenuButton>
                 ) : (
                   label
                 )}

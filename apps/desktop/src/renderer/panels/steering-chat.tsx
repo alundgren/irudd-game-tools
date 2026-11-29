@@ -199,12 +199,19 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
                   label="About this character"
                   checked={!!state.documentId && about}
                   disabled={!state.documentId}
+                  reason="Open or create a character first."
                   onCheckedChange={setAbout}
                 />
                 <ActionButton
                   yoursOnly
-                  disabled={!canSend || !draft.trim() || sending}
-                  onClick={(event) => void send(draft, event.nativeEvent)}
+                  disabled={!canSend || (!draft.trim() && !sending)}
+                  reason={
+                    !canSend
+                      ? "Connect a paired agent and open a character first."
+                      : "Write a message first."
+                  }
+                  busyLabel="Sending…"
+                  onClick={(event) => send(draft, event.nativeEvent)}
                 >
                   {recipient
                     ? `Send to ${recipient.name ?? recipient.agent}`

@@ -1,6 +1,8 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { expect, test } from "vite-plus/test";
+import * as ts from "typescript/unstable/ast";
+import { API } from "typescript/unstable/sync";
 
 const renderer = join(import.meta.dirname, "../../src/renderer");
 const design = readFileSync(
@@ -22,6 +24,105 @@ const theme = new Map(
     value.trim(),
   ]),
 );
+
+const filePickers = new Map([
+  ["panels/artwork-card.tsx:input", "Choose a picture or artwork map to import."],
+  ["panels/artwork-card.tsx:mapInput", "Choose the optional trace map for imported artwork."],
+  ["panels/artwork.tsx:fileInput", "Attach imported artwork to a proposal."],
+  ["panels/draft-controls.tsx:file", "Import a saved refinement reply."],
+  ["panels/fitting-room.tsx:file", "Choose a local 3D mesh for the fitting room."],
+  ["panels/marking-picture.tsx:file", "Choose a reference picture to mark up."],
+  ["panels/reference-tools.tsx:file", "Choose reference pictures or a 3D reference mesh."],
+]);
+
+const pointerRoles = new Set([
+  "application",
+  "button",
+  "checkbox",
+  "combobox",
+  "link",
+  "menuitem",
+  "option",
+  "radio",
+  "separator",
+  "slider",
+  "switch",
+  "tab",
+  "treeitem",
+]);
+
+test("renderer actions use the shared controls", () => {
+  const failures: string[] = [];
+  const api = new API();
+  const config = join(renderer, "../../tsconfig.renderer.json");
+  try {
+    using snapshot = api.updateSnapshot({ openProjects: [config] });
+    const project = snapshot.getProject(config);
+    if (!project) throw new Error("Cannot load the renderer TypeScript project.");
+    for (const entry of readdirSync(renderer, { recursive: true, encoding: "utf8" })) {
+      const path = entry.replaceAll("\\", "/");
+      if (!path.endsWith(".tsx") || /^(ui|storybook)\//.test(path)) continue;
+      const file = project.program.getSourceFile(join(renderer, path));
+      if (!file) throw new Error(`${path} is missing from the renderer TypeScript project.`);
+      const source = file;
+      const triggers = new Set(["MenuTrigger", "PopoverTrigger"]);
+      for (const statement of source.statements) {
+        if (!ts.isImportDeclaration(statement)) continue;
+        const bindings = statement.importClause?.namedBindings;
+        if (!bindings || !ts.isNamedImports(bindings)) continue;
+        for (const specifier of bindings.elements) {
+          if (triggers.has((specifier.propertyName ?? specifier.name).text))
+            triggers.add(specifier.name.text);
+        }
+      }
+
+      function visit(node: ts.Node) {
+        if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+          const tag = node.tagName.getText(source);
+          const attributes = new Map(
+            node.attributes.properties.flatMap((prop) =>
+              ts.isJsxAttribute(prop)
+                ? ([[prop.name.getText(source), prop.initializer]] as const)
+                : [],
+            ),
+          );
+          const literal = (name: string) => {
+            const value = attributes.get(name);
+            return value && ts.isStringLiteral(value) ? value.text : undefined;
+          };
+          const ref = attributes.get("ref");
+          const picker =
+            literal("type") === "file" &&
+            attributes.has("hidden") &&
+            ref &&
+            ts.isJsxExpression(ref) &&
+            ref.expression &&
+            ts.isIdentifier(ref.expression) &&
+            filePickers.has(`${path}:${ref.expression.text}`);
+          const pointer = [...attributes.keys()].some((name) =>
+            /^on(?:Click|DoubleClick|Pointer[A-Z])/.test(name),
+          );
+          const accessible =
+            tag === "summary" ||
+            (tag === "a" && attributes.has("href")) ||
+            pointerRoles.has(literal("role") ?? "");
+          const line = source.text.slice(0, node.getStart(source)).split("\n").length;
+          if (["button", "select", "textarea"].includes(tag) || (tag === "input" && !picker))
+            failures.push(`${path}:${line} <${tag}> needs a shared control.`);
+          if (pointer && /^[a-z]/.test(tag) && !accessible)
+            failures.push(`${path}:${line} <${tag}> needs an interactive role.`);
+          if (triggers.has(tag) || /\.(MenuTrigger|PopoverTrigger)$/.test(tag))
+            failures.push(`${path}:${line} <${tag}> needs MenuButton or SplitButton.`);
+        }
+        node.forEachChild(visit);
+      }
+      visit(source);
+    }
+  } finally {
+    api.close();
+  }
+  expect(failures).toEqual([]);
+});
 
 test("the theme defines the design system foundation tokens", () => {
   const documented = new Map<string, string | undefined>();

@@ -48,7 +48,8 @@
 }
 
 .shell-game-preflight > summary {
-  color: var(--person);
+  color: var(--text-secondary);
+  text-decoration: underline;
   cursor: pointer;
 }
 

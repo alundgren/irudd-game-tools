@@ -10,7 +10,12 @@ import {
   type ToastData,
   type ToastRegionProps,
 } from "@ui-sdk/react/toast";
-import { ActionButton, useDisabledReason, type ActionButtonProps } from "./controls.js";
+import {
+  ActionButton,
+  useDisabledReason,
+  type ActionButtonProps,
+  type DisabledProps,
+} from "./controls.js";
 import type { WindowState } from "../window-state.js";
 
 type MessageTone = "update" | "info" | "warning" | "error";
@@ -198,6 +203,9 @@ export function DraftBar({
           size="compact"
           yoursOnly
           disabled={acceptDisabled ?? false}
+          reason={
+            acceptError ?? "Resolve the draft conflict or wait for the current edit to finish."
+          }
           aria-describedby={acceptError ? acceptErrorId : undefined}
           onClick={onAccept}
           onActionError={onAcceptError}
@@ -210,6 +218,7 @@ export function DraftBar({
             tier={3}
             tone="danger"
             disabled={discardDisabled ?? false}
+            reason="Wait for the draft edit to finish."
             yoursOnly={discardYoursOnly ?? false}
             {...(discardAgentHidden ? { "data-agent-hidden": "" } : {})}
             onClick={onDiscard}
@@ -246,18 +255,18 @@ export function PresenceChip({ name, author, state }: PresenceChipProps) {
   );
 }
 
-type PinProps = Omit<ComponentProps<typeof Button>, "children" | "aria-label"> & {
-  number: number;
-  label: string;
-  reason?: string;
-  reasonTarget?: string;
-};
+type PinProps = Omit<ComponentProps<typeof Button>, "children" | "aria-label" | "disabled"> &
+  DisabledProps & {
+    number: number;
+    label: string;
+  };
 
 export function Pin({ number, label, reason, reasonTarget, ...props }: PinProps) {
   const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
   const pin = (
     <Button
       {...props}
+      disabled={props.disabled ?? false}
       {...unavailable.props}
       aria-label={`Pin ${number}: ${label}`}
       aria-describedby={unavailable.describe(props["aria-describedby"])}
@@ -320,6 +329,7 @@ function WorkshopToast({ toast }: { toast: ToastData<ReactNode> }) {
       </div>
       <ToastAction />
       <ToastClose
+        title={`Dismiss ${named ? label : "notification"}`}
         aria-label={rich ? undefined : `Dismiss ${named ? label : "notification"}`}
         aria-labelledby={rich ? `${dismissId} ${titleId}` : undefined}
         {...(toast.cancel?.onCancel ? { action: toast.cancel.onCancel } : {})}

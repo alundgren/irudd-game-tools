@@ -247,11 +247,18 @@ export function makeFields(
     );
     return read;
   }
-  function action(name: string, run: () => void, enabled = true, person = false) {
+  function action(
+    name: string,
+    run: () => void,
+    enabled = true,
+    person = false,
+    reason = "Select a part that supports this action.",
+  ) {
     rows.push(
       <ActionButton
         key={name}
         disabled={!enabled}
+        reason={reason}
         yoursOnly={person}
         {...(/^(Remove|Clear)/.test(name) ? { tone: "danger" as const } : {})}
         onClick={(event) => invoke(event.nativeEvent, run)}
@@ -260,12 +267,19 @@ export function makeFields(
       </ActionButton>,
     );
   }
-  function commit(name: string, run: () => void, enabled = true, related: Fields[] = []) {
+  function commit(
+    name: string,
+    run: () => void,
+    enabled = true,
+    related: Fields[] = [],
+    reason = "Select a part that supports this edit.",
+  ) {
     const modified = dirty.size > 0 || related.some((fields) => fields.modified());
     rows.push(
       <EditButton
         key={name}
         disabled={!enabled || !modified}
+        reason={enabled ? "Change an edit value first." : reason}
         title={!modified ? "No changes to apply" : undefined}
         editor={editPreview?.editor}
         character={editPreview?.character}

@@ -128,7 +128,9 @@ test("Start offers create choices before files and reveals one matching Create",
     ] as const) {
       const button = screen.getByRole("button", { name: `Choose ${form}` });
       act(() => {
-        button.dispatchEvent(core.personEvent("click"));
+        button.dispatchEvent(
+          core.personEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
+        );
       });
       expect(button.getAttribute("aria-pressed")).toBe("true");
       expect(screen.getByRole("combobox", { name: field })).toBeTruthy();
@@ -142,7 +144,9 @@ test("Start offers create choices before files and reveals one matching Create",
     act(() => {
       screen
         .getByRole("button", { name: "Choose Figure" })
-        .dispatchEvent(core.personEvent("click"));
+        .dispatchEvent(
+          core.personEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
+        );
     });
     expect(container.querySelector("[data-tone=primary]")).toBeNull();
     expect(screen.queryByLabelText("Starting seed")).toBeNull();
@@ -191,7 +195,25 @@ test.each([
     const started = new Promise<CallOutcome>((resolve) => {
       finishStart = resolve;
     });
-    const inspect = core.store.read().inspect;
+    const initialInspect = core.store.read().inspect;
+    if (!initialInspect) throw new Error("The fixture needs an inspected character.");
+    const author = { kind: "agent", id: "agent" } as const;
+    const draft = { proposalId: "prop-longer-crest", version: 2 };
+    const inspect = {
+      ...initialInspect,
+      proposals: [
+        {
+          id: draft.proposalId,
+          version: draft.version,
+          baseRevision: initialInspect.revision,
+          summary: "Lengthen the crest",
+          status: "draft",
+          author,
+          lastEditor: author,
+          changes: [],
+        },
+      ],
+    };
     const pickCharacterFile = vi.fn(async () => null);
     const importCharacterFile = vi.fn<DesktopApi["importCharacterFile"]>();
     const commitListeners = new Set<(notice: CommitNotice) => void>();
@@ -242,6 +264,7 @@ test.each([
       editor.selectPart(previous.parts[0]?.id ?? null);
       core.store.switchStage("start");
       core.store.set({ tab: "surface", inspectorSection: { id: "part-surface" } });
+      core.store.showDraft(draft, { kind: "human", id: "tester" });
       core.render(<View />);
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
       vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
@@ -263,11 +286,15 @@ test.each([
       }
       const choose = screen.getByRole("button", { name: "Choose Creature" });
       act(() => {
-        choose.dispatchEvent(core.personEvent("click"));
+        choose.dispatchEvent(
+          core.personEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
+        );
       });
       const create = screen.getByRole("button", { name: "Create creature" });
       await act(async () => {
-        create.dispatchEvent(core.personEvent("click"));
+        create.dispatchEvent(
+          core.personEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
+        );
       });
       expect(
         call.mock.calls.some(([method]) => method === "start"),
@@ -278,6 +305,7 @@ test.each([
         documentId: undefined,
         document: undefined,
         selection: null,
+        draftGhost: null,
         revisionStatus: "",
         characterLoading: { verb: "Creating" },
       });
@@ -335,6 +363,8 @@ test.each([
         characterLoading: null,
         selection: previous.parts[0]?.id ?? null,
         tab: "surface",
+        draftGhost: draft,
+        draftPreviewOwner: { kind: "human", id: "tester" },
         inspectorSection: { id: "part-surface" },
       });
       const restored = core.store.read().document;
@@ -353,6 +383,68 @@ test.each([
   },
 );
 
+test("a failed first Create selects and announces the character created by the agent", async () => {
+  const agentCharacter = { ...character("figure-42"), label: "Agent Form" };
+  const core = await coreFixture(agentCharacter);
+  const inspect = core.store.read().inspect;
+  let finishStart: (outcome: CallOutcome) => void = () => {};
+  const started = new Promise<CallOutcome>((resolve) => {
+    finishStart = resolve;
+  });
+  let added = false;
+  let announce: ((notice: CommitNotice) => void) | undefined;
+  vi.stubGlobal("fetch", async () => ({ json: async () => [] }));
+  const editor = mountStartEditor(core, {
+    onCommit: (listener) => {
+      const previous = announce;
+      announce = (notice) => {
+        previous?.(notice);
+        listener(notice);
+      };
+      return () => {};
+    },
+    call: async (method) => {
+      if (method === "documents")
+        return {
+          ok: true,
+          value: added
+            ? [{ documentId: agentCharacter.id, label: agentCharacter.label, revision: 1 }]
+            : [],
+        };
+      if (method === "inspect") return { ok: true, value: inspect };
+      if (method === "start") return started;
+      return { ok: true, value: method === "recipient.list" ? [] : { starters: [] } };
+    },
+  });
+  try {
+    await editor.ready;
+    expect(core.store.read().documentId).toBeUndefined();
+    const creating = editor.start.start("workshop-form", {}, "Juniper Fen");
+    await waitFor(() => expect(core.store.read().characterLoading).toBeTruthy());
+    added = true;
+    announce?.({
+      documentId: agentCharacter.id,
+      revision: 1,
+      sequence: 1,
+      command: "document.create",
+      actor: { kind: "agent", id: "quill", name: "Quill" },
+    });
+    finishStart({ ok: false, error: { _tag: "ProtocolError", message: "Example host error" } });
+    expect(await creating).toBeUndefined();
+    expect(core.store.read()).toMatchObject({
+      stage: "draft",
+      documentId: agentCharacter.id,
+      status: "Quill created the character",
+      characterLoading: null,
+      banner: { kind: "error" },
+    });
+  } finally {
+    vi.unstubAllGlobals();
+    editor.dispose();
+    core.session.dispose();
+  }
+});
+
 test("Escape returns from Start to the character's saved stage", async () => {
   const doc = character("figure-42");
   const core = await coreFixture(doc);
@@ -363,7 +455,9 @@ test("Escape returns from Start to the character's saved stage", async () => {
     act(() => {
       screen
         .getByRole("button", { name: "Choose Creature" })
-        .dispatchEvent(core.personEvent("click"));
+        .dispatchEvent(
+          core.personEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
+        );
     });
     const escape = core.personEvent(
       new KeyboardEvent("keydown", {
@@ -392,7 +486,8 @@ test("Start form choices and Create return draft requests", async () => {
     const launch = core.render(<Launchpad />);
     await core.driveAct(
       [
-        { ref: "Choose Figure", action: "press" },
+        { ref: "New character", action: "setValue", args: [["figure"]] },
+        { ref: "Choose Figure", action: "toggle" },
         { ref: "Figure form", action: "setValue", args: ["Humanoid"] },
         { ref: "Figure archetype", action: "setValue", args: ["female"] },
         { ref: "Starting seed", action: "setValue", args: [27] },
@@ -402,7 +497,7 @@ test("Start form choices and Create return draft requests", async () => {
     );
     await core.driveAct(
       [
-        { ref: "Choose Human", action: "press" },
+        { ref: "New character", action: "setValue", args: [["human"]] },
         { ref: "Adult archetype", action: "setValue", args: ["neutral"] },
         { ref: "Adult colour range", action: "setValue", args: ["Natural"] },
         { ref: "Create human", action: "press" },
@@ -411,7 +506,7 @@ test("Start form choices and Create return draft requests", async () => {
     );
     await core.driveAct(
       [
-        { ref: "Choose Creature", action: "press" },
+        { ref: "New character", action: "setValue", args: [["creature"]] },
         { ref: "Creature family", action: "setValue", args: ["glider"] },
         { ref: "Biome", action: "setValue", args: ["reef"] },
         { ref: "Colour range", action: "setValue", args: ["Natural"] },
@@ -459,7 +554,9 @@ test("the Start shelf opens examples and studies only from person input", async 
       expect(button.querySelector("[data-workshop-lock]")).toBeNull();
       button.click();
       act(() => {
-        button.dispatchEvent(core.personEvent("click"));
+        button.dispatchEvent(
+          core.personEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
+        );
       });
     }
     expect(start.mock.calls).toEqual([
@@ -556,7 +653,9 @@ test("a create notice arriving during a starter load still selects the starter",
     act(() => {
       screen
         .getByRole("button", { name: "Open example form" })
-        .dispatchEvent(core.personEvent("click"));
+        .dispatchEvent(
+          core.personEvent(new MouseEvent("click", { bubbles: true, cancelable: true })),
+        );
     });
     await waitFor(() => expect(starterListRequested).toBe(true));
     if (!starterId) throw new Error("The starter was not created.");

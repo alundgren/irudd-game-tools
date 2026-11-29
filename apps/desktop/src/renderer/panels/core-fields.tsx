@@ -9,24 +9,34 @@ import {
   ColorPickerSliderThumb,
   ColorPickerSwatch,
 } from "@ui-sdk/react/color-picker";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import { MenuButton, useDisabledReason, type DisabledProps } from "../ui/controls.js";
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
 export function NumberField({
   label,
   draft,
+  disabled,
+  reason,
+  reasonTarget,
   ...props
-}: Omit<ComponentProps<typeof NumberInput>, "children"> & {
-  label: string;
-  draft?: "draft" | undefined;
-}) {
+}: Omit<ComponentProps<typeof NumberInput>, "children" | "disabled"> &
+  DisabledProps & {
+    label: string;
+    draft?: "draft" | undefined;
+  }) {
+  const unavailable = useDisabledReason(disabled, { reason, reasonTarget });
   return (
     <Field data-state={draft}>
       <FieldLabel>{label}</FieldLabel>
-      <NumberInput {...props}>
+      <NumberInput {...props} disabled={disabled ?? false}>
         <NumberInputGroup>
-          <NumberInputControl aria-label={label} />
+          <NumberInputControl
+            {...unavailable.props}
+            aria-label={label}
+            aria-describedby={unavailable.describe(props["aria-describedby"])}
+          />
         </NumberInputGroup>
       </NumberInput>
+      {unavailable.slot}
     </Field>
   );
 }
@@ -51,25 +61,26 @@ export function ColorField({
       data-state={draft}
     >
       <span>{label}</span>
-      <Popover>
-        <PopoverTrigger
-          aria-label={`Choose ${label.toLowerCase()}`}
-          className="core-colour-trigger"
-        >
-          <ColorPickerSwatch />
-          <span>{value}</span>
-        </PopoverTrigger>
-        <PopoverContent className="shell-menu core-colour-popover">
-          <PopoverTitle>{label}</PopoverTitle>
-          <ColorPickerArea aria-label="Saturation and brightness">
-            <ColorPickerAreaThumb />
-          </ColorPickerArea>
-          <ColorPickerSlider channel="hue" aria-label="Hue">
-            <ColorPickerSliderThumb />
-          </ColorPickerSlider>
-          <ColorPickerInput aria-label={`${label} hex`} />
-        </PopoverContent>
-      </Popover>
+      <MenuButton
+        label={`Choose ${label.toLowerCase()}`}
+        className="core-colour-trigger"
+        contentClassName="core-colour-popover"
+        popupTitle={label}
+        text={
+          <>
+            <ColorPickerSwatch />
+            <span>{value}</span>
+          </>
+        }
+      >
+        <ColorPickerArea aria-label="Saturation and brightness">
+          <ColorPickerAreaThumb />
+        </ColorPickerArea>
+        <ColorPickerSlider channel="hue" aria-label="Hue">
+          <ColorPickerSliderThumb />
+        </ColorPickerSlider>
+        <ColorPickerInput aria-label={`${label} hex`} />
+      </MenuButton>
     </ColorPicker>
   );
 }

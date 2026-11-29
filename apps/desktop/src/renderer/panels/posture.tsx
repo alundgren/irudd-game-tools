@@ -116,12 +116,14 @@ export function PostureFields() {
       </ActionButton>
       <ActionButton
         disabled={!current}
+        reason="Change the posture first."
         onClick={(event) => current && apply(mirrorPosture(current), { event: event.nativeEvent })}
       >
         Mirror posture
       </ActionButton>
       <ActionButton
         disabled={current?.[axis] === undefined}
+        reason="Change this posture value first."
         onClick={(event) => {
           const next = { ...current };
           delete next[axis];

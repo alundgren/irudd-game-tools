@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { Dialog, DialogBackdrop, DialogContent, DialogTitle } from "@ui-sdk/react/dialog";
-import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
 import {
   adultWardrobeParams,
   appendLandmarks,
@@ -22,7 +21,7 @@ import {
 } from "@irudd/document";
 import { useActInput } from "../act-field.js";
 import { stagePicture } from "../art-files.js";
-import { ActionButton, ChoiceField } from "../ui/controls.js";
+import { ActionButton, ChoiceField, SegmentedField, disabledWith } from "../ui/controls.js";
 import type { EditorViewport } from "../viewport.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { useCoreEdit } from "./core-edit.js";
@@ -267,29 +266,14 @@ function PortraitWorkbench({
           <DialogTitle>Portrait workbench</DialogTitle>
           <ActionButton onClick={close}>Close portrait workbench</ActionButton>
         </header>
-        <SegmentedControl
-          aria-label="Portrait tool"
+        <SegmentedField
+          label="Portrait tool"
           value={mode ?? null}
+          items={modes.map((item) => ({ ...item, ...disabledWith(reasons[item.value]) }))}
           onValueChange={(next) => {
             if (next) setMode(next);
           }}
-        >
-          {modes.map(({ value, label }) => (
-            <SegmentedControlItem
-              value={value}
-              key={value}
-              disabled={!!reasons[value]}
-              title={reasons[value]}
-            >
-              {label}
-            </SegmentedControlItem>
-          ))}
-        </SegmentedControl>
-        {Object.values(reasons).map((reason) => (
-          <p className="micro" key={reason}>
-            {reason}
-          </p>
-        ))}
+        />
         {mode === "paint" && (
           <>
             <p>
@@ -346,17 +330,17 @@ function PortraitWorkbench({
         <div className="family-dialog-bar">
           {mode && (
             <ActionButton
-              disabled={!ready || busy}
-              title={
-                ready
-                  ? undefined
-                  : mode === "paint"
-                    ? "Load a front photo and mark both eyes and the lip seam."
-                    : "Add the required image and marks first."
+              disabled={!ready}
+              busyLabel="Applying portrait…"
+              reason={
+                mode === "paint"
+                  ? "Load a front photo and mark both eyes and the lip seam."
+                  : "Add the required image and marks first."
               }
-              onClick={(event) => {
+              onClick={async (event) => {
+                if (busy) return;
                 setBusy(true);
-                void edit(event.nativeEvent, async (commit, agent) => {
+                await edit(event.nativeEvent, async (commit, agent) => {
                   const label = labels[mode];
                   if (
                     (await commit(

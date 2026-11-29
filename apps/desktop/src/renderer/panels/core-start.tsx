@@ -1,6 +1,5 @@
 import { useActInput } from "../act-field.js";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import { Button } from "@ui-sdk/react/button";
 import { useCoreEdit } from "./core-edit.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -20,7 +19,7 @@ import {
   randomDressedAdult,
 } from "@irudd/character/human";
 import { creatureFamilies, isJson } from "@irudd/document";
-import { ActionButton, ChoiceField } from "../ui/controls.js";
+import { disabledWith, ActionButton, ChoiceCardGroup, ChoiceField } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { useWorkshopCommands, type WindowCommand } from "../commands.js";
 import { hasOpenModal } from "../project-confirmation.js";
@@ -303,30 +302,29 @@ export function Launchpad() {
         <h1 id="start-title">What are you making?</h1>
       </div>
       <div className="core-launch-create" data-chosen={!!selected || undefined}>
-        <div className="core-launch-cards" role="group" aria-label="New character">
-          {forms.map(({ id, label, art, description, shortcut }) => (
-            <Button
-              key={id}
-              className="core-launch-card"
-              aria-label={`Choose ${label}`}
-              aria-keyshortcuts={shortcut}
-              title={`${label} (${shortcut})`}
-              aria-pressed={id === card}
-              onClick={(event) => {
-                if (session.isTrusted(event.nativeEvent) || session.isAgentExecuting())
-                  setCard((current) => (current === id ? undefined : id));
-              }}
-            >
-              <span aria-hidden="true" className="core-launch-art">
-                {art}
-              </span>
-              <span className="core-launch-card-copy">
-                <strong>{label}</strong>
-                <small>{description}</small>
-              </span>
-            </Button>
-          ))}
-        </div>
+        <ChoiceCardGroup
+          className="core-launch-cards"
+          label="New character"
+          orientation={card ? "vertical" : "horizontal"}
+          value={card ? [card] : []}
+          items={forms.map(({ id, label, art, description, shortcut }) => ({
+            value: id,
+            label: `Choose ${label}`,
+            title: label,
+            icon: art,
+            description,
+            shortcut,
+          }))}
+          onValueChange={(values, details) => {
+            if (
+              details.source === "agent" ||
+              session.isAgentExecuting() ||
+              (details.event && session.isTrusted(details.event))
+            )
+              setCard(values[0]);
+            else details.cancel();
+          }}
+        />
         {selected && (
           <div className="core-launch-settings">
             <div className="core-launch-options">
@@ -416,8 +414,7 @@ export function Launchpad() {
             <ActionButton
               tier={1}
               tone="primary"
-              disabled={Boolean(unavailable)}
-              reason={unavailable}
+              {...disabledWith(unavailable)}
               aria-label={`Create ${selected.label.toLowerCase()}`}
               aria-keyshortcuts="Enter"
               onClick={(event) => {

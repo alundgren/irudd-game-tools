@@ -3,12 +3,11 @@
 import { generatedCreature } from "@irudd/character/creature";
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
 import { createParts } from "@ui-sdk/react/primitive";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { markLocation } from "@irudd/character";
 import type { SessionView } from "@irudd/workshop/wire";
 import type { DesktopApi } from "../shared/api.js";
 import { mountEditor, type Editor } from "./editor.js";
-import { ActionButton, Chevron } from "./ui/controls.js";
+import { ActionButton, MenuButton } from "./ui/controls.js";
 import { AgentSelectionLabel, PartSelectionIdentity } from "./panels/core-parts.js";
 import {
   type CameraAngle,
@@ -323,62 +322,60 @@ function PinMarker({ pin, number, runtime }: { pin: Pin; number: number; runtime
       data-agent-hidden
       hidden
     >
-      <Popover>
-        <PopoverTrigger className="viewport-pin-marker" aria-label={`Pin ${number}: ${pin.text}`}>
-          <span>{number}</span>
-          <Chevron />
-        </PopoverTrigger>
-        <PopoverContent className="viewport-pin-note">
-          <PopoverTitle>
-            {pin.author.name ?? pin.author.id} · Pin {number}
-          </PopoverTitle>
-          <p>{pin.text}</p>
-          <div className="viewport-pin-actions">
-            <ActionButton
-              size="hud"
-              onClick={(event) => {
-                if (!session.isTrusted(event.nativeEvent)) return;
-                store.set({ chatOpen: true });
-                fillSteering(`Re: pin ${number} — ${pin.text}\n\n`);
-              }}
-            >
-              Reply
-            </ActionButton>
-            <ActionButton
-              size="hud"
-              onClick={(event) => {
-                const part = store.read().document?.parts.find(({ id }) => id === pin.partId);
-                if (!part || !session.isTrusted(event.nativeEvent)) return;
-                const name = pin.text.slice(0, 48).trim();
-                void session
-                  .runEdit(
-                    async (commit) => {
-                      if (
-                        await commit(
-                          { type: "edit", ops: [markLocation(part, name, pin.point)] },
-                          "Mark pin location",
-                        )
+      <MenuButton
+        label={`Pin ${number}: ${pin.text}`}
+        className="viewport-pin-marker"
+        text={<span>{number}</span>}
+        contentClassName="viewport-pin-note"
+        popupTitle={`${pin.author.name ?? pin.author.id} · Pin ${number}`}
+        closeOnAction={false}
+      >
+        <p>{pin.text}</p>
+        <div className="viewport-pin-actions">
+          <ActionButton
+            size="hud"
+            onClick={(event) => {
+              if (!session.isTrusted(event.nativeEvent)) return;
+              store.set({ chatOpen: true });
+              fillSteering(`Re: pin ${number} — ${pin.text}\n\n`);
+            }}
+          >
+            Reply
+          </ActionButton>
+          <ActionButton
+            size="hud"
+            onClick={(event) => {
+              const part = store.read().document?.parts.find(({ id }) => id === pin.partId);
+              if (!part || !session.isTrusted(event.nativeEvent)) return;
+              const name = pin.text.slice(0, 48).trim();
+              void session
+                .runEdit(
+                  async (commit) => {
+                    if (
+                      await commit(
+                        { type: "edit", ops: [markLocation(part, name, pin.point)] },
+                        "Mark pin location",
                       )
-                        dismiss();
-                    },
-                    { event: event.nativeEvent },
-                  )
-                  .catch((error: unknown) => store.set({ status: String(error) }));
-              }}
-            >
-              Mark location
-            </ActionButton>
-            <ActionButton
-              size="hud"
-              onClick={(event) => {
-                if (session.isTrusted(event.nativeEvent)) dismiss();
-              }}
-            >
-              Dismiss
-            </ActionButton>
-          </div>
-        </PopoverContent>
-      </Popover>
+                    )
+                      dismiss();
+                  },
+                  { event: event.nativeEvent },
+                )
+                .catch((error: unknown) => store.set({ status: String(error) }));
+            }}
+          >
+            Mark location
+          </ActionButton>
+          <ActionButton
+            size="hud"
+            onClick={(event) => {
+              if (session.isTrusted(event.nativeEvent)) dismiss();
+            }}
+          >
+            Dismiss
+          </ActionButton>
+        </div>
+      </MenuButton>
     </div>
   );
 }

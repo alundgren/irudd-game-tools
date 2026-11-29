@@ -119,6 +119,7 @@ function AdultChoice({
       value={field.value}
       items={items}
       disabled={disabled}
+      reason="Switch this character to an editable adult body first."
       draft={field.drafting ? "draft" : undefined}
       onChange={(next, source) => {
         if (field.preview(next, source) || session.isTrusted(source.event)) change(next, source);
@@ -299,6 +300,7 @@ export function AdultAppearance() {
       />
       <ActionButton
         disabled={cast ? skinTone(params) === castSkin(cast) : !params.sourceSkin}
+        reason={cast ? "Change the skin tone first." : "Choose a source skin tone first."}
         onClick={(event) =>
           save(restoreSkin(params), "Restore source skin tone", { event: event.nativeEvent })
         }

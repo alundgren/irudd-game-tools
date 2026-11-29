@@ -368,7 +368,6 @@ test("deck and selection commands draft on a generated creature", async () => {
         draftBar={null}
         draft={false}
         slot={() => null}
-        commandButton={() => null}
       />
     );
   }

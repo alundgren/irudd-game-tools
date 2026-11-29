@@ -6,6 +6,7 @@ import { humanAdultId } from "@irudd/character/human";
 import { motionHold, motionPoses } from "@irudd/document";
 import { runCommand } from "../commands.js";
 import {
+  disabledWith,
   ActionButton,
   MenuButton,
   SwitchField,
@@ -118,8 +119,7 @@ export function MotionClips() {
           <ActionButton
             size="hud"
             yoursOnly={player.exposure === "person"}
-            disabled={!!playerReason}
-            reason={playerReason}
+            {...disabledWith(playerReason)}
             onClick={(event) =>
               void runCommand(player, context, session, { event: event.nativeEvent })
             }

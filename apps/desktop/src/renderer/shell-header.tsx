@@ -1,13 +1,18 @@
 import { useCallback, useState, useSyncExternalStore, type ReactNode } from "react";
 import { gpuInfo } from "@irudd/player";
 import { generatedCreature } from "@irudd/character/creature";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { createSegmentedControlController } from "@ui-sdk/react/segmented-control";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { Tabs, TabsList, TabsTab } from "@ui-sdk/react/tabs";
 import { shortcutText } from "./command-palette.js";
 import type { Editor } from "./editor.js";
-import { ActionButton, Chevron, SegmentedField, StaticTag } from "./ui/controls.js";
+import {
+  disabledWith,
+  ActionButton,
+  MenuButton,
+  SegmentedField,
+  StaticTag,
+} from "./ui/controls.js";
 import { runCommand, type CommandContext, type WindowCommand } from "./commands.js";
 import { useViewportMotion } from "./joint-hud.js";
 import type { DisplayMode } from "./viewport.js";
@@ -76,66 +81,68 @@ export function ShellHeader({
       tabIndex={-1}
       aria-label="Workshop navigation"
     >
-      <Popover open={brandOpen} onOpenChange={setBrandOpen}>
-        <PopoverTrigger
-          className="shell-brand"
-          data-workshop-menu-trigger
-          aria-label="Workshop menu"
-          aria-haspopup="dialog"
-          data-update={update.attention}
-          title="Workshop menu"
-        >
-          <img
-            src={new URL("../../brand/pivot-small.svg", import.meta.url).href}
-            width="28"
-            height="28"
-            alt=""
-          />
-          <span>
-            Irudd<small>Workshop</small>
-          </span>
-          <Chevron />
-          {update.attention && (
-            <span className="shell-brand-update" aria-hidden="true">
-              {update.attention === "error" ? "×" : ""}
+      <MenuButton
+        open={brandOpen}
+        onOpenChange={setBrandOpen}
+        className="shell-brand"
+        label="Workshop menu"
+        trigger={{ "aria-haspopup": "dialog", "data-update": update.attention }}
+        contentClassName="shell-brand-menu"
+        popupTitle="Irudd Workshop"
+        keepMounted
+        align="start"
+        closeOnAction={false}
+        text={
+          <>
+            <img
+              src={new URL("../../brand/pivot-small.svg", import.meta.url).href}
+              width="28"
+              height="28"
+              alt=""
+            />
+            <span>
+              Irudd<small>Workshop</small>
             </span>
-          )}
-        </PopoverTrigger>
-        <PopoverContent className="shell-menu shell-brand-menu" keepMounted align="start">
-          <PopoverTitle>Irudd Workshop</PopoverTitle>
-          <WorkshopUpdates update={update} session={session} />
-          <p className="muted">
-            Graphics device ·{" "}
-            {brandOpen && editor ? gpuInfo(editor.viewport.renderer).renderer : "Starting…"}
-          </p>
-          <ActionButton
-            size="hud"
-            yoursOnly
-            onClick={(event) => {
-              if (!session.isTrusted(event.nativeEvent)) return;
-              setBrandOpen(false);
-              setPaletteOpen(true);
-            }}
-          >
-            Everything drawer
-          </ActionButton>
-          <ActionButton
-            size="hud"
-            onClick={(event) =>
-              void session.runEdit(
-                () => {
-                  setBrandOpen(false);
-                  setHistoryOpen(true);
-                },
-                { event: event.nativeEvent },
-                false,
-              )
-            }
-          >
-            Revision history
-          </ActionButton>
-        </PopoverContent>
-      </Popover>
+            {update.attention && (
+              <span className="shell-brand-update" aria-hidden="true">
+                {update.attention === "error" ? "×" : ""}
+              </span>
+            )}
+          </>
+        }
+      >
+        <WorkshopUpdates update={update} session={session} />
+        <p className="muted">
+          Graphics device ·{" "}
+          {brandOpen && editor ? gpuInfo(editor.viewport.renderer).renderer : "Starting…"}
+        </p>
+        <ActionButton
+          size="hud"
+          yoursOnly
+          onClick={(event) => {
+            if (!session.isTrusted(event.nativeEvent)) return;
+            setBrandOpen(false);
+            setPaletteOpen(true);
+          }}
+        >
+          Everything drawer
+        </ActionButton>
+        <ActionButton
+          size="hud"
+          onClick={(event) =>
+            void session.runEdit(
+              () => {
+                setBrandOpen(false);
+                setHistoryOpen(true);
+              },
+              { event: event.nativeEvent },
+              false,
+            )
+          }
+        >
+          Revision history
+        </ActionButton>
+      </MenuButton>
       <span
         className="shell-character-title"
         data-current-character={state.documentId ?? ""}
@@ -250,8 +257,7 @@ export function StageContext({
             onFocus={(event) => {
               if (event.target === event.currentTarget) shadingControl.focus();
             }}
-            disabled={Boolean(reason)}
-            reason={reason}
+            {...disabledWith(reason)}
             onValueChange={(next, details) => {
               if (
                 !next ||

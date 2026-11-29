@@ -1,3 +1,4 @@
+import { themeColor } from "../ui/theme.js";
 import { useEffect, useRef, useState } from "react";
 import { definePrimitive } from "@ui-sdk/core";
 import { createParts } from "@ui-sdk/react/primitive";
@@ -113,8 +114,8 @@ export function MarkingPicture({
     if (!context) return;
     context.clearRect(0, 0, width, height);
     if (source) context.drawImage(source, 0, 0);
-    context.fillStyle = "#ffdc44";
-    context.strokeStyle = "#171410";
+    context.fillStyle = themeColor("--draft");
+    context.strokeStyle = themeColor("--ink");
     context.lineWidth = Math.max(1, width / 320);
     for (const [u, v] of marks) {
       context.beginPath();
@@ -162,6 +163,7 @@ export function MarkingPicture({
           <canvas
             ref={canvas}
             className="mark-picture"
+            role="application"
             aria-label={label + " image"}
             width={width}
             height={height}
@@ -178,7 +180,11 @@ export function MarkingPicture({
       )}
       {picture.maximum > 0 && (source || blank) && (
         <div className="row-actions">
-          <ActionButton disabled={!marks.length} onClick={picture.undo}>
+          <ActionButton
+            disabled={!marks.length}
+            reason="Place a mark first."
+            onClick={picture.undo}
+          >
             Undo {label.toLowerCase()} mark
           </ActionButton>
           <output>{marks.length} marks</output>

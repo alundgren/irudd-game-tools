@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { CharacterDocument } from "@irudd/document";
 import type { PreparedEdit } from "./action-feedback.js";
 import {
+  disabledWith,
   ActionButton,
   SplitButton,
   type ActionButtonProps,
@@ -107,8 +108,9 @@ export function EditButton({
   const action: ActionButtonProps & { "data-workshop-edit-preview"?: string | undefined } = {
     ...props,
     ...(prepare && !props.busyLabel ? { busyLabel: "Applying…" } : {}),
-    disabled: disabled || current?.unchanged === true,
-    reason: reason ?? (current?.unchanged ? "Change an edit value first." : undefined),
+    ...disabledWith(
+      disabled ? reason : current?.unchanged ? "Change an edit value first." : undefined,
+    ),
     title: current?.label ?? title,
     "data-workshop-edit-preview": current?.label ? "" : undefined,
     onPointerEnter: () => update("pointer", true),

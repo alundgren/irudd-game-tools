@@ -1,12 +1,11 @@
 import { useId, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { creatureScopes, generatedCreature } from "@irudd/character/creature";
 import { humanAdultId } from "@irudd/character/human";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { runCommand, type CommandContext, type WindowCommand } from "./commands.js";
 import { EditButton } from "./edit-button.js";
 import { LookDirection } from "./panels/core-registration.js";
 import { presets } from "./panels/export-settings.js";
-import { ActionButton, Chevron, ReasonSlot, type SplitButtonOptions } from "./ui/controls.js";
+import { disabledWith, ActionButton, MenuButton, type SplitButtonOptions } from "./ui/controls.js";
 import type { WorkshopSlot } from "./panel-registry.js";
 import type { ActionSource, WindowSession } from "./window-session.js";
 
@@ -32,12 +31,6 @@ export function ActionDeck({
   draftBar: Ref<HTMLDivElement>;
   draft: boolean;
   slot: (name: WorkshopSlot) => ReactNode;
-  commandButton: (
-    id: string,
-    label?: ReactNode,
-    selected?: boolean,
-    inToolbar?: boolean,
-  ) => ReactNode;
 }) {
   const { state } = runtime;
   const activeStage = state.stage;
@@ -79,8 +72,7 @@ export function ActionDeck({
                 id="check-file"
                 size="hud"
                 yoursOnly={checkFile.exposure === "person"}
-                disabled={!!checkFileReason}
-                reason={checkFileReason}
+                {...disabledWith(checkFileReason)}
                 onClick={(event) =>
                   runCommand(checkFile, runtime, session, { event: event.nativeEvent })
                 }
@@ -128,31 +120,21 @@ function DeckMove({
   const tone = primary ? { tone: "primary" as const } : {};
   if (command.id === "generate-coat" && state.document?.generation?.generator === humanAdultId)
     return (
-      <>
-        <Popover>
-          <PopoverTrigger
-            render={<ActionButton tier={1} {...tone} />}
-            disabled={!!reason}
-            aria-describedby={reason ? reasonId : undefined}
-            data-unavailable={reason ? "" : undefined}
-            title={command.shortcut}
-          >
-            Try new look <Chevron />
-          </PopoverTrigger>
-          <PopoverContent className="shell-menu">
-            <PopoverTitle>Try new look options</PopoverTitle>
-            <LookDirection />
-            <ActionButton
-              onClick={(event) =>
-                runCommand(command, runtime, session, { event: event.nativeEvent })
-              }
-            >
-              Generate look
-            </ActionButton>
-          </PopoverContent>
-        </Popover>
-        {reason && <ReasonSlot id={reasonId}>{reason}</ReasonSlot>}
-      </>
+      <MenuButton
+        label="Try new look"
+        popupTitle="Try new look options"
+        {...disabledWith(reason)}
+        trigger={{ render: <ActionButton tier={1} {...tone} /> }}
+        {...(command.shortcut ? { hint: command.shortcut } : {})}
+        closeOnAction={false}
+      >
+        <LookDirection />
+        <ActionButton
+          onClick={(event) => runCommand(command, runtime, session, { event: event.nativeEvent })}
+        >
+          Generate look
+        </ActionButton>
+      </MenuButton>
     );
 
   const exporting = command.id === "export";
@@ -217,8 +199,7 @@ function DeckMove({
         {...(exporting
           ? { "data-agent-hidden": "", "aria-description": "Saves a GLB to a local folder" }
           : {})}
-        disabled={!!reason}
-        reason={reason}
+        {...disabledWith(reason)}
         aria-describedby={shuffleDescription ? `${reasonId}-options` : undefined}
         title={command.shortcut}
         {...(command.busyLabel ? { busyLabel: command.busyLabel } : {})}

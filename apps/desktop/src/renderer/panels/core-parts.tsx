@@ -24,8 +24,7 @@ import {
   type Part,
   type Vec3,
 } from "@irudd/document";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import { MenuItem } from "@ui-sdk/react/menu";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from "@ui-sdk/react/tree";
 import { useWorkshopWindow } from "../workshop-context.js";
@@ -36,7 +35,7 @@ import {
   type WindowCommand,
   useWorkshopCommands,
 } from "../commands.js";
-import { ActionButton, Chevron, ChoiceField, ReasonSlot } from "../ui/controls.js";
+import { disabledWith, ActionButton, MenuButton, ChoiceField, ReasonSlot } from "../ui/controls.js";
 import { SelectionIdentity, SelectionMark } from "../ui/feedback.js";
 import { shortcutText } from "../command-palette.js";
 import { NumberField, randomSeed } from "./core-fields.js";
@@ -353,8 +352,7 @@ export function PartCommandButton({
       aria-pressed={pressed}
       aria-label={accessibleLabel}
       aria-keyshortcuts={small ? command.shortcut : undefined}
-      disabled={!!reason}
-      reason={reason}
+      {...disabledWith(reason)}
       title={shortcut}
       onClick={(event) =>
         void runCommand(command, context, context.session, { event: event.nativeEvent })
@@ -428,35 +426,34 @@ export function SelectionActions({
             protectedPart={entry.id === "part-protect" && locked}
           />
         ))}
-      <Menu modal={false} open={open} onOpenChange={onMenuOpenChange ?? setOpen}>
-        <MenuTrigger
-          render={<ToolbarButton />}
-          aria-label={outliner ? "Outliner branch actions" : "Selected part actions"}
-          aria-keyshortcuts={outliner ? undefined : "Shift+F10"}
-          title={outliner ? "Outliner branch actions" : "Selected part actions (Shift+F10)"}
-          data-workshop-menu-trigger
-          className="core-part-menu-trigger"
-        >
-          <span aria-hidden="true">⋯</span>
-          <Chevron />
-        </MenuTrigger>
-        <MenuContent className="shell-menu core-part-menu" aria-label="Part actions">
-          {available
-            .filter(
-              (entry) =>
-                (outliner || state.stage !== "refine" || entry.chip === "menu" || entry.shortcut) &&
-                !(entry.id === "part-protect" && locked),
-            )
-            .map((entry) => (
-              <PartMenuItem
-                key={entry.id}
-                command={entry}
-                reason={entry.unavailable?.(context)}
-                onSelect={(event) => void runCommand(entry, context, session, { event })}
-              />
-            ))}
-        </MenuContent>
-      </Menu>
+      <MenuButton
+        menu={{}}
+        inToolbar
+        open={open}
+        onOpenChange={onMenuOpenChange ?? setOpen}
+        label={outliner ? "Outliner branch actions" : "Selected part actions"}
+        trigger={{ "aria-keyshortcuts": outliner ? undefined : "Shift+F10" }}
+        hint={outliner ? "Outliner branch actions" : "Selected part actions (Shift+F10)"}
+        className="core-part-menu-trigger"
+        contentClassName="core-part-menu"
+        popupTitle="Part actions"
+        text={<span aria-hidden="true">⋯</span>}
+      >
+        {available
+          .filter(
+            (entry) =>
+              (outliner || state.stage !== "refine" || entry.chip === "menu" || entry.shortcut) &&
+              !(entry.id === "part-protect" && locked),
+          )
+          .map((entry) => (
+            <PartMenuItem
+              key={entry.id}
+              command={entry}
+              reason={entry.unavailable?.(context)}
+              onSelect={(event) => void runCommand(entry, context, session, { event })}
+            />
+          ))}
+      </MenuButton>
     </Toolbar>
   );
 }
@@ -478,6 +475,7 @@ function PartMenuItem({
       aria-label={command.label}
       aria-keyshortcuts={shortcut?.replace("Mod+", "Control+")}
       aria-describedby={reason ? reasonId : undefined}
+      title={reason}
       data-shortcut={shortcut && shortcutText(shortcut)}
       data-danger={command.id === "part-remove" || undefined}
       data-agent-hidden={command.exposure === "person" || undefined}
@@ -909,25 +907,22 @@ export function PartBuild({ empty = false }: { empty?: boolean } = {}) {
   );
   if (empty)
     return (
-      <Popover
+      <MenuButton
+        label={placing ? placementLabel : "Add part"}
+        popupTitle="New part"
+        closeOnAction={false}
+        trigger={{
+          render: <ActionButton tier={1} tone="primary" size="compact" />,
+          "aria-pressed": placing,
+        }}
         open={pickerOpen}
         onOpenChange={(open) => {
           if (open && placing && viewport?.cancelDetailPlacement()) return;
           setPickerOpen(open);
         }}
       >
-        <PopoverTrigger
-          render={<ActionButton tier={1} tone="primary" size="compact" />}
-          aria-pressed={placing}
-        >
-          {placing ? placementLabel : "Add part"}
-          <Chevron />
-        </PopoverTrigger>
-        <PopoverContent className="shell-menu">
-          <PopoverTitle>New part</PopoverTitle>
-          <div className="core-fields">{fields}</div>
-        </PopoverContent>
-      </Popover>
+        <div className="core-fields">{fields}</div>
+      </MenuButton>
     );
   return (
     <div className="core-fields">
