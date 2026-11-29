@@ -158,18 +158,19 @@ function DeckMove({
   const exporting = command.id === "export";
   let split: EditButtonSplit | undefined;
   if (command.id === "shuffle") {
+    const choiceSource = () => ({ source: session.isAgentExecuting() ? "agent" : "person" });
     split = {
       label: "Shuffle scope",
       variants: [
         ...creatureScopes.map((scope) => ({
           value: scope,
           label: scope,
-          onSelect: () => choices?.set({ scope }, { source: "person" }, session),
+          onSelect: () => choices?.set({ scope }, choiceSource(), session),
         })),
         ...strengths.map(({ value, label }) => ({
           value,
           label,
-          onSelect: () => choices?.set({ strength: value }, { source: "person" }, session),
+          onSelect: () => choices?.set({ strength: value }, choiceSource(), session),
         })),
       ],
     };

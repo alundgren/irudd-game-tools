@@ -341,7 +341,16 @@ test("deck and selection commands draft on a generated creature", async () => {
         .getByRole("button", { name: "Shuffle scope" })
         .querySelector("[data-workshop-chevron]"),
     ).toBeTruthy();
-    await core.drive("Shuffle body", "press", undefined, 1);
+    const [shuffle] = await core.driveAct(
+      [
+        { ref: "Shuffle scope", action: "setOpen", args: [true] },
+        { ref: "Shuffle scope", action: "press", args: ["Head"] },
+        { ref: "Shuffle body", action: "press" },
+      ],
+      1,
+    );
+    expect(shuffle?.command).toMatchObject({ summary: "Shuffle head" });
+    expect(core.editor.coreChoices.get().scope).toBe("Whole creature");
     await core.drive("Generate coat", "press", undefined, 1);
     await core.drive("Selected part actions", "press");
     await core.drive("Selected part actions", "press", ["Shuffle selected region"], 1);
