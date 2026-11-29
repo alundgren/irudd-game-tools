@@ -886,7 +886,8 @@ run: try {
     await page.locator("[data-viewport-pin]").waitFor();
     await page.locator("[data-viewport-pin] button").click();
     const pinNote = page.locator(".viewport-pin-note");
-    await expect(pinNote).toHaveCSS("display", "block");
+    await expect(pinNote).toHaveCSS("flex-direction", "column");
+    await expect(pinNote).toHaveCSS("flex-wrap", "nowrap");
     await expect(pinNote).toHaveCSS("border-top-width", "2px");
     await page.screenshot({ path: join(shots, "pin-note.png") });
     await page.keyboard.press("Escape");

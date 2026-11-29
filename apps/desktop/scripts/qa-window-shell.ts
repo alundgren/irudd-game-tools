@@ -592,7 +592,8 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await expect(brandMenu.getByText(/^Graphics device/)).toBeVisible();
       await expect(brandMenu.getByRole("button", { name: "Everything drawer" })).toBeVisible();
       await expect(brandMenu.getByRole("button", { name: "Revision history" })).toBeVisible();
-      await expect(brandMenu).toHaveCSS("display", "block");
+      await expect(brandMenu).toHaveCSS("flex-direction", "column");
+      await expect(brandMenu).toHaveCSS("flex-wrap", "nowrap");
       await picture(running, "brand-menu-1024", 1024, 700);
       await page.keyboard.press("Escape");
       await running.notifyUpdate({ phase: "unmanaged", message: "Local build" });
