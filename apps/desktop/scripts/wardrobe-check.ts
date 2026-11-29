@@ -12,7 +12,7 @@ import { contactSheet } from "./contact-sheet.js";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { changedPixels, hardwareRenderer, viewportScreenshot } from "./display-check.js";
 
 export async function verifyWardrobe(page: Page, directory: string) {
@@ -70,10 +70,12 @@ export async function verifyWardrobe(page: Page, directory: string) {
   await edit(select("Base outfit", "Work clothes"));
   await section(page, "Garments");
   const beforeCut = await shot("42-before-cut");
+  const cut = page.getByRole("button", { name: "Cut garment", exact: true });
   for (const kind of ["Cape", "Poncho", "Tabard", "Skirt"]) {
     await section(page, "Garments");
     await select("Garment cut", kind);
-    await edit(click("Cut garment"));
+    await expect(cut).toBeEnabled();
+    await edit(kind === "Cape" ? cut.click() : cut.press("Enter"));
     await section(page, "Layers");
     assert.match(
       await page.getByRole("combobox", { name: "Garment layer", exact: true }).innerText(),
