@@ -7,30 +7,30 @@ Run these commands from the repository root.
 ```powershell
 vp run @irudd/desktop#style-lab
 vp run @irudd/desktop#style-lab:contrast
-vp run @irudd/desktop#style-lab:shots --palette current --style flat-current
-vp run @irudd/desktop#style-lab:shots --palette current --style dusk-foundry
-vp run @irudd/desktop#style-lab:shots --palette current --style rust-steel
+vp run @irudd/desktop#style-lab:shots
+vp run @irudd/desktop#style-lab:shots --variant bold-stages
+vp run @irudd/desktop#style-lab:shots --variant painted-top
+vp run @irudd/desktop#style-lab:shots --variant 'bold-stages,painted-top'
 ```
 
-Open the Vite URL printed by the first command and choose a screen from A through H. The switcher applies palette, component style and type immediately. Compare places two independently configurable combinations on the same screen. It stacks them in narrow windows. The URL hash stores the selected screen and both combinations. Use `1`–`9` to choose a palette, `Shift+1`–`9` to choose a component style, and `S` to hide or show the switcher. Layer shortcuts follow the dropdown order and apply to the first preview. These shortcuts yield to text entry and open menus. `Ctrl+K` opens Everything.
+Open the Vite URL printed by the first command and choose a screen from A through H. The lab uses the [Inkwell palette](palettes/inkwell.css), [Dusk Foundry style](styles/dusk-foundry.css) and [Workshop type](type/workshop.css). The URL hash stores the screen and any optional variants. For example, `#screen=B&variant=bold-stages,painted-top` opens the header with both overlays. `Ctrl+K` opens Everything.
 
-The capture command accepts `--type` as well. It builds the same Vite entry, checks palettes, then captures with the desktop QA Electron pipeline. The captures use a hidden window with fixed 1120 × 720 content bounds and device scale 1. They wait for sources, fonts and the compositor and disable animation in the fixture. The command prints the GPU status and writes `A.png` through `H.png` under `apps/desktop/dist/style-lab/<palette>/<style>/<type>/`.
+The capture command builds the same Vite entry, checks palette contrast and captures with the desktop QA Electron pipeline. The hidden window uses fixed 1120 × 720 content bounds and device scale 1. Captures wait for sources, fonts and the compositor and disable animation in the fixture. The command prints the GPU status and writes `A.png` through `H.png` under `apps/desktop/dist/style-lab/<variants>/`. The folder is `baseline` when no variant is selected and uses the comma-separated IDs in registry order otherwise.
 
-## Add a proposal
+## Design layers and overlays
 
-Add your own `palettes/<id>.css` and `styles/<id>.css`. Use a unique lowercase, hyphen-separated ID. Each file is discovered by its filename. The selector inside must use that same ID. Vite picks up edits and newly added files. Add `type/<id>.css` only when proposing a different type stack. Keep your changes in these new layer files, so other proposals can land independently. Leave the registry, screen markup, layout, renderer and the other layer files to the harness maintainer. The reference is [current](palettes/current.css) with [flat-current](styles/flat-current.css). Compare opens with current and [Dusk Foundry](styles/dusk-foundry.css) on the right. [Rust & Steel](styles/rust-steel.css) is also available.
+The palette defines color roles inside `[data-palette="inkwell"]`. Write each role once as a three- or six-digit opaque sRGB hex color so the contrast task can verify the file without launching a browser. The type layer defines `--f-display`, `--f-ui`, `--f-cond` and `--f-mono` inside `[data-type="workshop"]`. The [renderer](../src/renderer/fonts/fonts.css) bundles the fonts.
 
-A palette defines color roles inside a single `[data-palette="<id>"]` rule. Write each role once as a three- or six-digit opaque sRGB hex color so the contrast task can verify the file without launching a browser.
+Component styles use normal, unlayered CSS under `[data-style="dusk-foundry"]`. To add a variant, register a lowercase, hyphen-separated ID in [registry.ts](registry.ts), then import its CSS in [main.tsx](main.tsx) after the locked layers. Scope the stylesheet under `[data-variant~="<id>"]` so overlays can work alone or together. Use palette roles for colors and tinted effects, including gradients and shadows. You can mix palette roles or mix a role with `transparent`. Keep control cues distinct and allow space for outlines and shadows at narrow widths.
 
-A component style scopes every selector to `[data-style="<id>"]`. Write normal, unlayered CSS so it takes precedence over the renderer and lab fallback layers. Colors and tinted effects come from palette variables, including gradient stops and shadows. You can mix palette roles or mix a role with `transparent`. Use properties and pseudo-elements to draw beads, ink, depth and surface texture. Keep the visual sign for each control clear. Raised surfaces indicate actions, inputs read as wells, menus have chevrons, and selected tabs meet their panel. Keep semantic and identity cues in the text or shape as well as the color. Leave space for outlines and hard shadows in narrow comparisons.
-
-A type file defines `--f-display`, `--f-ui`, `--f-cond` and `--f-mono` inside `[data-type="<id>"]`. Use the fonts already bundled in the [renderer](../src/renderer/fonts/fonts.css). The stacks are independent of color and component treatment.
+- [Bold stages](variants/bold-stages.css) enlarges the stage rail in Bungee and joins the selected tab to the context bar.
+- [Painted top](variants/painted-top.css) adds stronger cel bands, ink outlines and hard shadows to primary actions, the current stage, panel frames and section headings.
 
 ## Visual strength
 
 A view gives its one primary action the strongest outline, largest shadow offset, highest fill contrast and most generous size. The primary action can use a full accent fill. The current stage comes next, with a strong outline and a distinct neutral face. A narrow accent marker reinforces its selection. Other main navigation items and secondary buttons use clear neutral outlines, smaller offsets and quieter fills. In the header, the stage rail leads the Everything, Undo and Redo group.
 
-Context toolbar controls come next. Keep the mode selector, view and display dropdowns, and toggles such as Guides compact, with thin outlines, minimal lift and low-contrast neutral fills. Raised surfaces still indicate actions, the segmented control marks its checked segment, dropdowns keep their chevron, and toggles visibly distinguish on from off. Tertiary actions use legible text and an underline without a raised face. Static text and tags use plain, container-free type. Reserve accent for the primary action, small selection cues and visible keyboard focus. Keep semantic and identity colors in their assigned roles. Use neutral surface steps and depth to maintain the order across palettes.
+Context toolbar controls come next. Keep the mode selector, view and display dropdowns, and toggles such as Guides compact, with thin outlines, minimal lift and low-contrast neutral fills. Raised surfaces still indicate actions, the segmented control marks its checked segment, dropdowns keep their chevron, and toggles visibly distinguish on from off. Tertiary actions use legible text and an underline without a raised face. Static text and tags use plain, container-free type. Reserve accent for the primary action, small selection cues and visible keyboard focus. Keep semantic and identity colors in their assigned roles. Use neutral surface steps and depth to maintain the order across the locked look and overlays.
 
 ## Palette roles
 
@@ -62,7 +62,7 @@ The fast check requires 4.5:1 for text on neutral and colored surfaces, and 3:1 
 
 ## Component hooks
 
-Each preview has `[data-lab-scene]` and `[data-screen="A"]` through `[data-screen="H"]`. The three layer attributes live on that same element. Style the controls by `data-slot` and the surrounding parts by the `data-lab` or `data-workshop-*` hooks below. In the tables, slot names stand for `[data-slot="<name>"]` and lab names stand for `[data-lab="<name>"]`. The low-priority [layout CSS](layout.css) supplies the fallback geometry and surface treatment.
+Each preview has `[data-lab-scene]` and `[data-screen="A"]` through `[data-screen="H"]`. The three layer attributes and the optional space-separated `data-variant` list live on that same element. Style the controls by `data-slot` and the surrounding parts by the `data-lab` or `data-workshop-*` hooks below. In the tables, slot names stand for `[data-slot="<name>"]` and lab names stand for `[data-lab="<name>"]`. The low-priority [layout CSS](layout.css) supplies the fallback geometry and surface treatment.
 
 ### Controls
 
@@ -98,4 +98,4 @@ Every unavailable command stays visible and disabled, with a readable reason. Th
 | G · Everything     | `drawer`, `drawer-header`, `command`, `command-card`, `command-icon`, `command-copy`, `command-verb`; slots `command`, `command-input`, `command-list`, `command-item` and `command-empty`. The input retains focus as `[data-highlighted]` moves between items. Items may also be pending or disabled. Use `[data-navigation]` to style destinations and keep their verb and arrow visible.                                                                                                                                                                                                      |
 | H · Agent presence | `collaboration`, `presence-header`, `chat` and `chat-bubble` split by `[data-author="person"]` or `agent`. Renderer parts are `[data-workshop-presence]`, `[data-workshop-avatar]`, `[data-workshop-presence-state]`, `[data-workshop-pulse]`, `[data-workshop-draft-bar]`, `[data-workshop-draft-copy]`, `[data-workshop-draft-actions]` and `[data-workshop-diamond]`. The fixture switches between drafting and ready as the draft is resolved.                                                                                                                                                |
 
-The lab's own navigation and switcher sit outside the previews and have `data-lab-chrome` and `data-lab-switcher`. They use the current palette for a stable editing surface. The preview's heading uses `scene-heading` and `screen-letter`, and interactive status feedback uses `action-status`. Keep component styling inside the preview and use stylesheet rules for layout, color and states. For any runtime positioning use CSSOM. The production capture build uses the renderer's external-style CSP.
+The screen picker sits outside the preview in `data-lab-chrome` and uses the locked layers. The preview's heading uses `scene-heading` and `screen-letter`, and interactive status feedback uses `action-status`. Keep component styling inside the preview and use stylesheet rules for layout, color and states. For any runtime positioning use CSSOM. The production capture build uses the renderer's external-style CSP.
