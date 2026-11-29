@@ -419,7 +419,7 @@ const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8"
 const productPaths = ["apps", "packages", "pnpm-lock.yaml"];
 const measuredCommit = git("rev-parse", "HEAD");
 const buildPath = join(root, "apps/desktop/dist/build.json");
-const buildHint = "Build the desktop from this checkout with pnpm --filter @irudd/desktop build.";
+const buildHint = "Build the desktop from this checkout with vp run @irudd/desktop#build.";
 assert.ok(existsSync(buildPath), buildHint);
 const desktopBuild = JSON.parse(readFileSync(buildPath, "utf8")).build;
 assert.match(desktopBuild, /^[0-9a-f]{40}$/, buildHint);

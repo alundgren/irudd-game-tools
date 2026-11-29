@@ -129,6 +129,7 @@ export function DraftBar({
         <ActionButton
           tier={1}
           tone="primary"
+          busyLabel={"Applying draft\u2026"}
           size="compact"
           yoursOnly
           disabled={acceptDisabled ?? false}
@@ -245,7 +246,9 @@ function WorkshopToast({ toast }: { toast: ToastData<ReactNode> }) {
         aria-label={rich ? undefined : `Dismiss ${named ? label : "notification"}`}
         aria-labelledby={rich ? `${dismissId} ${titleId}` : undefined}
         {...(toast.cancel?.onCancel ? { action: toast.cancel.onCancel } : {})}
-      />
+      >
+        <span aria-hidden="true">{"\u00d7"}</span>
+      </ToastClose>
     </Toast>
   );
 }

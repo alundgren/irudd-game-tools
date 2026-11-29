@@ -174,7 +174,7 @@ export function GarmentLayers() {
   );
   const dye = f.color("Overdye", style?.dye ?? "#ffffff");
   const order = f.numeric("Layer order", style?.order ?? 0, 0, 15, 1);
-  f.action("Apply layer", () =>
+  f.commit("Apply layer", () =>
     edit("Restyle " + garment.label, () => [
       feature(
         outfitLayers.id,
@@ -200,7 +200,7 @@ export function GarmentLayers() {
       />
       {f.rows}
       {mantle && (
-        <CoreSection title="Adjust garment cut">
+        <CoreSection title="Garment shape">
           <GarmentCutFields
             key={garment.id}
             cut={mantle.cut}

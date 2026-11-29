@@ -3,7 +3,8 @@ import {
   partItems,
   choose,
   createHuman,
-  filesMenu,
+  openCharacter,
+  saveCharacter,
   openExample,
   press,
   redo,
@@ -225,12 +226,13 @@ const saved = join(files, "Portable walker.irudd-character");
 try {
   app = await step("launch without a project file or folder", () => launch([]));
   let page = app.page;
-  await page.waitForFunction(
-    () => document.querySelector("#character-open")?.hasAttribute("disabled") === false,
-  );
+  await page
+    .getByRole("button", { name: "Open character…", exact: true })
+    .and(page.locator(":enabled"))
+    .waitFor();
   await step("create a random human in memory and save it only on request", async () => {
-    assert.equal(await page.locator(".shell-project > span").textContent(), "Untitled project");
     const info = await call(page, "project.info", {});
+    assert.equal(Reflect.get(Object(info), "label"), "Untitled project");
     const directory: unknown = Reflect.get(Object(info), "directory");
     assert.equal(Reflect.get(Object(info), "file"), ":memory:");
     assert.ok(typeof directory === "string");
@@ -244,8 +246,7 @@ try {
     const humanFile = join(files, "First human.irudd-character");
     assert.ok(app);
     await app.answerDialogs({ save: humanFile });
-    await filesMenu(page);
-    await press(page, "Save character");
+    await saveCharacter(page);
     await waitStatus(page, /Saved /);
     assert.ok(existsSync(humanFile));
   });
@@ -260,8 +261,7 @@ try {
       "document",
     );
     await app?.answerDialogs({ save: file });
-    await filesMenu(page);
-    await press(page, "Save character");
+    await saveCharacter(page);
     await waitStatus(page, new RegExp("as " + name));
     studies.push({ id, file, revision, document });
   }
@@ -417,8 +417,7 @@ try {
     });
     const savedText = await step("click Save character… and write the file", async () => {
       await app?.answerDialogs({ save: saved });
-      await filesMenu(page);
-      await press(page, "Save character");
+      await saveCharacter(page);
       const text = await waitStatus(page, /^Saved /);
       assert.ok(existsSync(saved));
       const f = entries(saved);
@@ -436,8 +435,9 @@ try {
       return `${text} (${readFileSync(saved).length} bytes)`;
     });
     void savedText;
-    await step("quit project A", async () => {
-      await app?.close();
+    await step("quit project A after discarding its unsaved test characters", async () => {
+      assert.ok(app);
+      await app.close({ discardUntitled: true });
       app = undefined;
     });
 
@@ -445,9 +445,10 @@ try {
       launch(["--project", projectB, "--create"]),
     );
     page = app.page;
-    await page.waitForFunction(
-      () => document.querySelector("#character-open")?.hasAttribute("disabled") === false,
-    );
+    await page
+      .getByRole("button", { name: "Open character…", exact: true })
+      .and(page.locator(":enabled"))
+      .waitFor();
     const brokenArt = repack(saved, "missing-picture.irudd-character", (f) => {
       const name = [...f.keys()].find((n) => n.startsWith("assets/"));
       if (name) f.delete(name);
@@ -467,8 +468,7 @@ try {
         `Open character… refuses ${file.split(/[\\/]/).pop() ?? ""} and lists the problem`,
         async () => {
           await app?.answerDialogs({ open: file });
-          await filesMenu(page);
-          await press(page, "Open character");
+          await openCharacter(page);
           await page.waitForSelector("[data-workshop-banner]:not([hidden]) .problems li", {
             timeout: 20_000,
           });
@@ -483,8 +483,7 @@ try {
       );
     await step("Open character… opens the saved file with its history and pictures", async () => {
       await app?.answerDialogs({ open: saved });
-      await filesMenu(page);
-      await press(page, "Open character");
+      await openCharacter(page);
       const text = await waitStatus(page, /^Opened /);
       assert.equal(await currentCharacter(page), documentId);
       await waitRevision(page, 9);
@@ -541,8 +540,7 @@ try {
       async () => {
         for (const study of studies) {
           await app?.answerDialogs({ open: study.file });
-          await filesMenu(page);
-          await press(page, "Open character");
+          await openCharacter(page);
           await page.waitForFunction(
             (id) =>
               document
@@ -562,9 +560,11 @@ try {
             const exports = join(projectB, "exports");
             const previous = new Set(existsSync(exports) ? readdirSync(exports) : []);
             await press(page, "Export GLB");
-            await page
-              .getByRole("button", { name: "Return to Export", exact: true })
-              .waitFor({ timeout: 120000 });
+            await page.waitForFunction(
+              () => document.querySelector("#status")?.textContent?.startsWith("Exported "),
+              null,
+              { timeout: 120000 },
+            );
             const filename = readdirSync(exports).find(
               (name) => !previous.has(name) && name.endsWith(".glb"),
             );
@@ -589,7 +589,6 @@ try {
                 clip,
               );
             writeFileSync(join(out, "motion", humanPose ? "human.glb" : "creature.glb"), bytes);
-            await press(page, "Return to Export");
           }
           const restored: unknown = Reflect.get(
             Object(await call(page, "current", { documentId: study.id })),

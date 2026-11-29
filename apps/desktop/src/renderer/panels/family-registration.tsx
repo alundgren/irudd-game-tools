@@ -22,6 +22,7 @@ import {
   AdultStyling,
 } from "./adult-view.js";
 import { AdultWings, CreatureFields, EditablePlanCopy } from "./creature-view.js";
+import { creatureSelection } from "./creature-selection.js";
 import { BaseOutfit, GarmentLayers, Garments, SavedOutfits, Tailoring } from "./wardrobe-view.js";
 import { FitReferenceTools, HeadFamilyTools, ReferencePictures } from "./reference-tools.js";
 import { PortraitTools } from "./portrait-workbench.js";
@@ -35,14 +36,54 @@ const generated = (state: WindowState) => !!(state.document && generatedCreature
 const hasDoc = (state: WindowState) => !!state.document;
 const hybrid = (state: WindowState) => creature(state) && !generated(state);
 const part = (state: WindowState) => state.document?.parts.find(({ id }) => id === state.selection);
+const plan = (state: WindowState) => state.document && currentCreature(state.document);
+const titleCase = (value: string) => value.charAt(0).toUpperCase() + value.slice(1);
+const groups = (count: number) => `${count} ${count === 1 ? "group" : "groups"}`;
 
 export const familyPanels: readonly PanelRegistration[] = [
+  ...(
+    [
+      ["plan", "Body shape"],
+      ["limbs", "Limb shape"],
+      ["wings", "Wing shape"],
+      ["head", "Head shape"],
+      ["tail", "Tail shape"],
+      ["back", "Back growth"],
+    ] as const
+  ).map(([region, title]): PanelRegistration => ({
+    id: `part-creature-${region}`,
+    tab: "part",
+    title,
+    tier: 2,
+    order: -1,
+    visible: (state) =>
+      (state.stage === "draft" || (state.stage === "refine" && region === "wings")) &&
+      creatureSelection(state)?.region === region,
+    component: function SelectedCreatureFields() {
+      const { state } = useWorkshopWindow();
+      const selected = creatureSelection(state);
+      return selected?.region === region ? (
+        <CreatureFields
+          region={region === "tail" ? "head" : region}
+          partRegion={region}
+          {...("index" in selected ? { groupIndex: selected.index } : {})}
+        />
+      ) : null;
+    },
+  })),
   {
     id: "family-body-plan",
     tab: "body",
-    title: "Body plan",
+    title: "Spine and family",
     tier: 3,
     visible: generated,
+    summary: (state) => {
+      const body = plan(state);
+      return (
+        body &&
+        [titleCase(body.family ?? "wild"), `${body.spine.length.toFixed(2)} m spine`].join(" · ")
+      );
+    },
     component: () => <CreatureFields region="plan" />,
   },
   {
@@ -51,6 +92,15 @@ export const familyPanels: readonly PanelRegistration[] = [
     title: "Limb groups",
     tier: 3,
     visible: generated,
+    summary: (state) => {
+      const limbs = plan(state)?.limbs;
+      return (
+        limbs &&
+        [groups(limbs.length), [...new Set(limbs.map(({ kind }) => kind))].join(", ")]
+          .filter(Boolean)
+          .join(" · ")
+      );
+    },
     component: () => <CreatureFields region="limbs" />,
   },
   {
@@ -59,6 +109,20 @@ export const familyPanels: readonly PanelRegistration[] = [
     title: "Wings",
     tier: 3,
     visible: generated,
+    summary: (state) => {
+      const wings = plan(state)?.limbs.filter((limb) => limb.kind === "wing") ?? [];
+      const first = wings[0];
+      if (!first) return "No wing groups";
+      const structures = [...new Set(wings.map(({ structure }) => structure))];
+      const lengths = wings.map(({ length }) => length);
+      const min = Math.min(...lengths),
+        max = Math.max(...lengths);
+      return [
+        groups(wings.length),
+        structures.length === 1 ? titleCase(first.structure) : "Mixed structures",
+        (min === max ? min.toFixed(2) : `${min.toFixed(2)}–${max.toFixed(2)}`) + " m",
+      ].join(" · ");
+    },
     component: () => <CreatureFields region="wings" />,
   },
   {
@@ -67,6 +131,18 @@ export const familyPanels: readonly PanelRegistration[] = [
     title: "Head and tail",
     tier: 3,
     visible: generated,
+    summary: (state) => {
+      const body = plan(state);
+      return (
+        body &&
+        [
+          body.head.count
+            ? `${body.head.count} ${body.head.count === 1 ? "head" : "heads"}`
+            : "No heads",
+          body.tail.kind === "none" ? "No tail" : `${body.tail.kind} tail`,
+        ].join(" · ")
+      );
+    },
     component: () => <CreatureFields region="head" />,
   },
   {
@@ -75,6 +151,10 @@ export const familyPanels: readonly PanelRegistration[] = [
     title: "Back growth",
     tier: 3,
     visible: generated,
+    summary: (state) => {
+      const back = plan(state)?.back;
+      return back?.kind && back.kind !== "none" ? titleCase(back.kind) : "No back growth";
+    },
     component: () => <CreatureFields region="back" />,
   },
   {
@@ -83,6 +163,10 @@ export const familyPanels: readonly PanelRegistration[] = [
     title: "Equipment",
     tier: 3,
     visible: generated,
+    summary: (state) => {
+      const kind = plan(state)?.equipment?.kind;
+      return kind && kind !== "none" ? titleCase(kind) : "No carried equipment";
+    },
     component: () => <CreatureFields region="equipment" />,
   },
   {
@@ -107,6 +191,7 @@ export const familyPanels: readonly PanelRegistration[] = [
     title: "Anatomy",
     tier: 3,
     visible: adult,
+    summary: () => "Body and face measurements",
     component: AdultAnatomy,
   },
   {
@@ -115,6 +200,10 @@ export const familyPanels: readonly PanelRegistration[] = [
     title: "Archetype and stature",
     tier: 3,
     visible: adult,
+    summary: (state) => {
+      const height = state.document && adultWardrobeParams(state.document)?.human["height"];
+      return height === undefined ? "Adult body proportions" : height.toFixed(2) + " m tall";
+    },
     component: AdultArchetype,
   },
   {
@@ -237,7 +326,7 @@ export const familyPanels: readonly PanelRegistration[] = [
   {
     id: "family-reference-fit",
     tab: "refs",
-    title: "Fit to reference",
+    title: "Reference fitting",
     tier: 2,
     hideTitle: true,
     order: -2,
@@ -265,33 +354,16 @@ export const familyPanels: readonly PanelRegistration[] = [
 ];
 
 const reveal = (
-  { state, store }: CommandContext,
+  { store }: CommandContext,
   stage: "draft" | "refine",
-  tab: "wear" | "body" | "surface",
+  tab: "wear" | "part" | "surface",
   id: string,
 ) => {
-  const doc = state.document;
-  const plan = doc && currentCreature(doc);
-  const match = /\b(left|right) (leg|arm|wing|fin|tentacle) (\d+)\b/i.exec(
-    part(state)?.label ?? "",
-  );
-  let ordinal = Number(match?.[3]);
-  const index = plan?.limbs.findIndex(({ kind, side, pairs }) => {
-    if (kind !== match?.[2] || (side !== "both" && side !== match[1])) return false;
-    ordinal -= pairs;
-    return ordinal <= 0;
-  });
   store.switchStage(stage);
   store.set({
     inspectorOpen: true,
     tab,
-    inspectorSection: {
-      id,
-      focus: true,
-      ...((id === "family-limbs" || id === "family-wings") && index !== undefined && index >= 0
-        ? { item: String(index) }
-        : {}),
-    },
+    inspectorSection: { id, focus: true },
   });
 };
 
@@ -299,26 +371,25 @@ const regionCommands = [
   {
     id: "creature-wing-region",
     label: "Edit wing group",
-    match: /\bwing\b/i,
-    target: "family-wings",
+    regions: ["wings"],
   },
   {
     id: "creature-limb-region",
     label: "Edit limb group",
-    match: /\b(leg|arm|fin|tentacle)\b/i,
-    target: "family-limbs",
+    regions: ["limbs"],
   },
   {
     id: "creature-head-region",
     label: "Edit head and tail",
-    match: /\b(head|neck|tail|jaw|eye|beak|muzzle)\b/i,
-    target: "family-head-tail",
+    regions: ["head", "tail"],
   },
 ] as const;
 
 export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
   {
     id: "toggle-base-shape",
+    category: "Surface",
+    description: "Show the underlying anatomy or restore the outfit.",
     label: "Toggle base shape",
     home: "Refine › Wear",
     tier: 2,
@@ -344,6 +415,9 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
   },
   {
     id: "cut-garment-here",
+    category: "Surface",
+    description: "Start a garment using the selected region.",
+    navigation: "Refine",
     label: "Cut garment here",
     home: "Refine › Wear › Garments",
     group: "selection",
@@ -361,6 +435,9 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
   },
   {
     id: "painted-edit",
+    category: "Agent",
+    description: "Brief the agent on a painted change to the selected part.",
+    navigation: "Agent chat",
     label: "Painted edit",
     home: "Refine › Chat › Artwork",
     group: "selection",
@@ -377,22 +454,31 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
         variationChat: false,
       }),
   },
-  ...regionCommands.map(({ id, label, match, target }): SelectionCommand => ({
+  ...regionCommands.map(({ id, label, regions }): SelectionCommand => ({
     id,
     label,
-    home: "Draft › Body plan",
+    home: "Draft › Part",
+    category: "Shape",
+    description: "Open the body plan controls for the selected region.",
+    navigation: "Draft",
     group: "selection",
     chip: "menu",
     tier: 2,
     exposure: "look",
     unavailable: ({ state }) =>
-      generated(state) && match.test(part(state)?.label ?? "")
+      regions.some((region) => region === creatureSelection(state)?.region)
         ? undefined
         : "Select a matching creature region.",
-    run: (context) => reveal(context, "draft", "body", target),
+    run: (context) => {
+      const selected = creatureSelection(context.state);
+      if (selected) reveal(context, "draft", "part", `part-creature-${selected.region}`);
+    },
   })),
   {
     id: "creature-region-coat",
+    category: "Surface",
+    description: "Choose colours and markings for the selected part.",
+    navigation: "Refine",
     label: "Edit creature coat",
     home: "Refine › Surface › Coat",
     group: "selection",
@@ -405,6 +491,8 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
   },
   {
     id: "shuffle-creature-region",
+    category: "Shape",
+    description: "Generate a new shape for the selected region.",
     label: "Shuffle region",
     home: "Draft › Body plan › Shuffle",
     tier: 2,
@@ -435,6 +523,9 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
   },
   {
     id: "ask-agent-for-variation",
+    category: "Agent",
+    description: "Brief the agent on a different direction.",
+    navigation: "Agent chat",
     label: "Ask agent for a variation",
     home: "Draft › Variation",
     tier: 2,
@@ -446,6 +537,9 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
   },
   {
     id: "replay-variation-direction",
+    category: "Character",
+    description: "Use a saved code to restore a variation.",
+    navigation: "Draft",
     label: "Replay variation direction",
     home: "Draft › Variation › Direction code",
     tier: 3,

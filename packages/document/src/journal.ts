@@ -75,6 +75,7 @@ const ReceiptRecord = Schema.Struct({
   revision: Count,
   documentDigest: Digest,
   appended: Schema.Boolean,
+  affectedParts: Schema.optionalKey(Schema.Array(Schema.String)),
   proposal: Schema.optionalKey(
     Schema.Struct({ id: Schema.String, version: Count, status: Status }),
   ),

@@ -466,7 +466,9 @@ try {
   await choose(page, "Colour range", "Natural");
   await createCreature(page, 8);
   await page.locator('[data-stage="draft"]').waitFor();
-  await page.locator("#viewport").press("h");
+  const interactiveViewport = page.locator("#viewport:not([inert])");
+  await interactiveViewport.waitFor();
+  await interactiveViewport.press("h");
   await page.locator(".creature-handle").first().waitFor();
   const creatureTail = await namedPart(page, /\btail\b/i);
   await quiet();
@@ -681,7 +683,7 @@ try {
   assert.match(runCli("--capture-scene", cliScene), /"reason":"scene requested"/);
   assert.ok(readFileSync(cliScene).equals(scenePng), "CLI and MCP scene captures match");
   await page.keyboard.press("Control+k");
-  await page.getByRole("dialog", { name: "Command palette" }).waitFor();
+  await page.getByRole("dialog", { name: "Everything drawer" }).waitFor();
   const covered = (await agent.call("session_read", { capture: true }))["structuredContent"];
   assert.ok(isJsonObject(covered) && isJsonObject(covered["image"]));
   assert.equal(covered["image"]["overlays"], "scene-only");

@@ -2,6 +2,7 @@ import {
   pickCharacter,
   characterChoices,
   choose,
+  createCreature,
   namedPart,
   openExample,
   partItems,
@@ -196,10 +197,52 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           stage.toLowerCase(),
         );
         assert.equal((await agent.call("session.read", {})).state.stage, stage.toLowerCase());
+        if (stage === "Draft" || stage === "Export") {
+          const overlapping = await page
+            .getByRole("toolbar", { name: "Action deck" })
+            .getByRole("button")
+            .evaluateAll((buttons) => {
+              const viewport = document.querySelector(".shell-viewport")?.getBoundingClientRect();
+              const inspector = document.querySelector(".shell-inspector")?.getBoundingClientRect();
+              if (!viewport) throw new Error("Missing action deck viewport");
+              const right = inspector?.width
+                ? Math.min(viewport.right, inspector.left)
+                : viewport.right;
+              return buttons
+                .filter((button) => {
+                  const box = button.getBoundingClientRect();
+                  return box.width && (box.left < viewport.left || box.right > right);
+                })
+                .map((button) => button.textContent?.trim());
+            });
+          assert.deepEqual(overlapping, [], `${stage} action deck at ${width}×${height}`);
+        }
         counts[stage] = (await countControls(page)).total;
         if (mode === "host")
           await picture(running, `${stage.toLowerCase()}-${width}`, width, height);
+        if (mode === "host" && stage === "Export") {
+          await page.keyboard.press("Control+k");
+          await page.getByRole("dialog", { name: "Everything drawer" }).waitFor();
+          await picture(running, `everything-drawer-${width}`, width, height);
+          await page.keyboard.press("Escape");
+          const presence = page.getByRole("button", { name: /Workshop presence and access/ });
+          await presence.click();
+          await page.getByRole("button", { name: "Connect Claude Code / Codex" }).waitFor();
+          await picture(running, `agent-presence-${width}`, width, height);
+          await page.keyboard.press("Escape");
+        }
         if (mode === "host" && stage === "Refine") {
+          await page.getByText("Click a part to shape it", { exact: true }).waitFor();
+          const addPart = page.getByRole("button", { name: "Add part", exact: true });
+          await addPart.click();
+          const shape = page.getByRole("combobox", { name: "New part shape", exact: true });
+          await shape.waitFor();
+          await addPart.click();
+          await shape.waitFor({ state: "hidden" });
+          assert.equal(
+            (await countControls(page)).controls.includes("Selected part controls"),
+            false,
+          );
           const partId = await partItems(page).first().getAttribute("data-part-id");
           assert.ok(partId);
           await selectPart(page, partId);
@@ -208,8 +251,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           if (visible) {
             await page.locator("#viewport").press("o");
             await page.locator("#outliner").waitFor();
-            if (width < 1280)
-              assert.equal(await page.locator(".shell-inspector").isVisible(), false);
+            await page.locator(".shell-inspector").waitFor();
             await picture(running, `outliner-tree-${width}`, width, height);
             await page.locator("#viewport").press("o");
             await page.locator("#viewport").press("Shift+F10");
@@ -312,7 +354,10 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       ] as const) {
         await running.notifyUpdate(status);
         await page.locator(`.shell-brand[data-update="${status.phase}"]`).waitFor();
-        await page.getByText(status.message, { exact: true }).filter({ visible: true }).waitFor();
+        await page
+          .getByRole("region", { name: "Notifications" })
+          .getByText(status.message, { exact: true })
+          .waitFor();
       }
       await running.notifyUpdate({ phase: "unmanaged", message: "Local build" });
     }
@@ -324,69 +369,54 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     await page.getByRole("button", { name: "Close history", exact: true }).waitFor();
     await page.getByRole("button", { name: "Close history", exact: true }).click();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Workshop presence and access", exact: true }).click();
+    await page.getByRole("button", { name: /Workshop presence and access/ }).click();
     await page.getByRole("button", { name: "Disconnect Shell QA", exact: true }).waitFor();
-    await page.getByText("The lock marks actions reserved for you", { exact: false }).waitFor();
+    await page.getByRole("switch", { name: "Agent edits need your approval" }).waitFor();
     const accessView = (await agent.call("session.read", {})).snapshot;
     assert.ok(Array.isArray(accessView));
     assert.ok(
       accessView
         .filter(isJsonObject)
-        .every(({ label }) => label !== "Allow direct agent edits" && label !== "Pair an agent"),
+        .every(
+          ({ label }) =>
+            label !== "Agent edits need your approval" && label !== "Other agents (advanced)",
+        ),
     );
     await page.keyboard.press("Escape");
-    const fileMenu = page.getByRole("button", { name: "Character and file actions", exact: true });
-    const saved = page.getByRole("button", { name: "Save character", exact: true });
-    const open = page.getByRole("button", { name: "Open character", exact: true });
-    await fileMenu.click();
-    await saved.waitFor();
-    assert.equal(await saved.getAttribute("data-agent-hidden"), "");
-    assert.equal(await open.getAttribute("data-agent-hidden"), "");
+    await tab(page, "Start");
+    const open = page.getByRole("button", { name: "Open character…", exact: true });
+    await open.waitFor();
     const fileView = (await agent.call("session.read", {})).snapshot;
     assert.ok(Array.isArray(fileView));
     assert.ok(
       fileView
         .filter(isJsonObject)
-        .every(({ label }) => label !== "Save character" && label !== "Open character"),
+        .every(({ label }) => label !== "Save character" && label !== "Open character…"),
     );
-    await page.keyboard.press("Escape");
-    await saved.waitFor({ state: "hidden" });
-    assert.ok(await fileMenu.evaluate((button) => button === document.activeElement));
-    await fileMenu.click();
-    await saved.waitFor();
-    await page.locator("#status").click();
-    await saved.waitFor({ state: "hidden" });
-    await fileMenu.click();
-    await saved.waitFor();
-    await page.keyboard.press("Alt+2");
-    await saved.waitFor({ state: "hidden" });
-    await page.keyboard.press("Alt+3");
+    await tab(page, "Refine");
+    await open.waitFor({ state: "hidden" });
     await page.keyboard.press("Control+k");
     await page.getByRole("combobox", { name: "Search workshop commands" }).fill("export");
-    assert.match(
-      await page.locator('[data-slot="command-item"]').first().innerText(),
-      /^Export GLB\b/,
-    );
-    assert.match(await page.locator('[data-slot="command-item"]').first().innerText(), /Ctrl E/);
+    await page.getByRole("button", { name: "Files", exact: true }).click();
+    const exportGlb = page.getByRole("option", { name: /Export GLB/ }).first();
+    assert.match(await exportGlb.innerText(), /Ctrl\+E/);
+    assert.equal(await exportGlb.getAttribute("aria-description"), "Only you");
+    assert.equal(await exportGlb.locator("[data-workshop-lock]").count(), 0);
     assert.equal(
-      await page
-        .locator('[data-slot="command-item"]')
-        .first()
-        .locator("[data-workshop-lock]")
-        .count(),
-      1,
+      await page.getByRole("option", { name: /Check file/ }).getAttribute("data-navigation"),
+      "",
     );
     await page
       .getByRole("combobox", { name: "Search workshop commands" })
       .fill(">garment coverage");
-    await page.getByText("Compare a proposal's game export", { exact: false }).waitFor();
+    await page.getByRole("option", { name: /Compare a proposal's game export/ }).waitFor();
     await page.keyboard.press("Escape");
-    await page.getByRole("dialog", { name: "Command palette" }).waitFor({ state: "hidden" });
+    await page.getByRole("dialog", { name: "Everything drawer" }).waitFor({ state: "hidden" });
     const beforeShading = (await agent.call("session.read", {})).state.camera;
     await page.keyboard.press("Control+k");
     await page.getByRole("combobox", { name: "Search workshop commands" }).fill("Cycle shading");
     await page.keyboard.press("Enter");
-    await page.getByRole("dialog", { name: "Command palette" }).waitFor({ state: "hidden" });
+    await page.getByRole("dialog", { name: "Everything drawer" }).waitFor({ state: "hidden" });
     let afterShading = beforeShading;
     for (let attempt = 0; attempt < 10; attempt++) {
       afterShading = (await agent.call("session.read", {})).state.camera;
@@ -596,7 +626,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.match(fonts.rail, /^Bungee\b/);
     assert.match(fonts.inspector, /Barlow Condensed/);
     assert.match(fonts.console, /JetBrains Mono/);
-    assert.equal(fonts.selected, "rgb(77, 255, 154)");
+    assert.equal(fonts.selected, "rgb(53, 181, 111)");
     for (const family of ["Barlow", "Bungee", "Barlow Condensed", "JetBrains Mono"])
       assert.ok(fonts.loaded.includes(family), JSON.stringify(fonts));
     assert.equal(fonts.canvasCount, 1);
@@ -610,6 +640,59 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.deepEqual(await observed(), { requests: [], violations: [] });
     assert.deepEqual(problems, []);
     if (visible && mode === "host") {
+      await running.sizeWindow(1024, 700);
+      await createCreature(page, 4242, "glider");
+      await tab(page, "Body plan");
+      const grip = page.getByRole("separator", { name: "Inspector width" });
+      await expect(grip).toHaveAttribute("aria-valuenow", "448");
+      const bounds = await grip.boundingBox();
+      const workspace = await page.locator(".shell-workspace").boundingBox();
+      assert.ok(bounds && workspace);
+      const y = bounds.y + bounds.height / 2;
+      await page.mouse.move(bounds.x + bounds.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(workspace.x + workspace.width - 320, y);
+      await page.mouse.up();
+      await expect(grip).toHaveAttribute("aria-valuenow", "320");
+      const camera = async () => {
+        await quiet(agent);
+        return (await agent.call("session.read", {})).state.camera;
+      };
+      const narrow = await camera();
+      await grip.dblclick();
+      await expect(grip).toHaveAttribute("aria-valuenow", "448");
+      await expect.poll(camera).not.toEqual(narrow);
+      const wide = await camera();
+      await section(page, "Wings");
+      await tab(page, "Scale");
+      await expect(grip).toHaveAttribute("aria-valuenow", "448");
+      assert.deepEqual(await camera(), wide);
+      const canvas = await page.locator("#viewport").boundingBox();
+      const inspector = await page.locator(".shell-inspector").boundingBox();
+      assert.ok(canvas && inspector && canvas.x + canvas.width <= inspector.x + 1);
+
+      const leftWing = await namedPart(page, /^left wing 1$/i);
+      await page.locator("#viewport").press("i");
+      await quiet(agent);
+      const draftState = await agent.call("session.read", {});
+      const selected = await agent.call("session.act", {
+        stamp: draftState.state.stamp,
+        steps: [{ ref: "Viewport", action: "selectPart", args: [leftWing] }],
+      });
+      assert.equal(selected.completedSteps, 1, JSON.stringify(selected));
+      await expect(page.locator(".shell-inspector")).toBeHidden();
+      await page.locator("#viewport").press("i");
+      await expect(page.getByRole("tab", { name: "Scale", exact: true })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await selectPart(page, await namedPart(page, /^right wing 1$/i));
+      await expect(page.getByRole("tab", { name: "Part", exact: true })).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
+      await expect(page.locator(".core-group-scope")).toContainText("both wings (wing group 1)");
+
       await running.sizeWindow(1440, 900);
       await tab(page, "Start");
       await press(page, "Choose Creature");
@@ -627,10 +710,8 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await viewport.press("Shift+F10");
       await page.getByRole("menu", { name: "Part actions" }).waitFor();
       await page.getByRole("menuitem", { name: "Edit limb group", exact: true }).click();
-      await page.locator('[data-inspector-section="family-limbs"] :focus').waitFor();
-      await expect(page.getByRole("combobox", { name: "Limb group", exact: true })).toContainText(
-        /Leg group [2-9]/,
-      );
+      await page.locator('[data-inspector-section="part-creature-limbs"] :focus').waitFor();
+      await expect(page.locator(".core-group-scope")).toContainText(/Leg group [2-9]/);
       const limbs = await countControls(page);
       console.log("Family Draft limb group", limbs);
       await picture(running, "family-limb-group-landing", 1440, 900);

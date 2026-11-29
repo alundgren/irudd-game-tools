@@ -2,7 +2,8 @@ import {
   currentCharacter,
   choose as chooseControl,
   createHuman,
-  filesMenu,
+  openCharacter,
+  saveCharacter,
   press,
   redo,
   section,
@@ -778,8 +779,7 @@ async function applySave(label: string) {
   assert.equal(await snapshot(), after);
   const file = join(work, label + ".irudd-character");
   await editor.answerDialogs({ save: file });
-  await filesMenu(desk);
-  await press(desk, "Save character");
+  await saveCharacter(desk);
   await desk.waitForFunction(
     (name) => document.querySelector("#status")?.textContent?.includes(name),
     label + ".irudd-character",
@@ -796,8 +796,7 @@ async function applySave(label: string) {
   );
   try {
     await loaded.answerDialogs({ open: file });
-    await filesMenu(loaded.page);
-    await press(loaded.page, "Open character");
+    await openCharacter(loaded.page);
     const id = await currentCharacter(desk);
     await loaded.page.waitForFunction(
       (id) =>
@@ -986,7 +985,7 @@ async function studio() {
   await web.locator("#human-delta").press("End");
   await web.click("#human-apply");
   await tab(desk, "Draft");
-  await tab(desk, "Body");
+  await tab(desk, "Body plan");
   await section(desk, "Anatomy");
   await chooseControl(desk, "Region", "Face");
   await chooseControl(desk, "Measurement", "Jaw");
@@ -1072,7 +1071,6 @@ async function studio() {
     return credits;
   }
   await exportGlb("studioHair");
-  await desk.getByRole("button", { name: /^Return to / }).click();
   await web.click('[data-tab="sculpt"]');
   const clothing = "Hoodie and joggers";
   await style("outfit", clothing);

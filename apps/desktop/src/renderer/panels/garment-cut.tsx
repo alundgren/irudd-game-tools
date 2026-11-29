@@ -73,7 +73,7 @@ export function GarmentCutFields({
     <div className="core-fields">
       {f.rows}
       {cut.kind === "Skirt" && (
-        <CoreSection title="Trace waist to hem">
+        <CoreSection title="Waist-to-hem tracing">
           <SkirtOutline apply={(outline) => apply({ ...cut, outline }, color, surface)} />
         </CoreSection>
       )}
@@ -94,6 +94,7 @@ function SkirtOutline({
       <MarkingPicture label="Pattern reference" picture={photo} blank />
       <ActionButton
         disabled={photo.marks.length < 3}
+        title={photo.marks.length < 3 ? "Mark at least three points to apply" : undefined}
         onClick={(event) =>
           void ops(event.nativeEvent, "Apply skirt outline", () =>
             apply(traceSkirt(photo.marks.map(([u, v]) => [u * photo.width, v * photo.height]))),

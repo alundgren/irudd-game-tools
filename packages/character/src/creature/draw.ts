@@ -131,6 +131,14 @@ export interface CreatureDirection {
   readonly strength: "subtle" | "exploratory" | "radical";
   readonly decks: ReadonlyArray<{ readonly label: string; readonly value: string }>;
 }
+function distinctValue(draw: number, previous: number, min: number, max: number) {
+  const distance = 0.25;
+  const low = Math.max(0, previous - distance - min);
+  const high = Math.max(0, max - previous - distance);
+  const pick = draw * (low + high);
+  return pick < low ? min + pick : max - (low + high - pick);
+}
+
 export function shuffleCreature(
   p: CreaturePlan,
   scope: Scope,
@@ -139,6 +147,32 @@ export function shuffleCreature(
 ): CreaturePlan {
   const choice = (label: string) =>
     direction?.decks.find((d) => d.label.toLowerCase() === label)?.value.toLowerCase();
+  const coatFamily = coatFamilies.find((family) => family === choice("coat"));
+  const skinChoice = choice("skin");
+  const tint = skinChoice && /^#[0-9a-f]{6}$/.test(skinChoice) ? { base: skinChoice } : {};
+  if (scope === "Coat") {
+    const coat = drawCoat(p, seed);
+    const previous = p.skin.coat;
+    const draw = randomStream(seed ^ 0xad73f25b);
+    const alternatives = coatFamilies.filter((family) => family !== previous?.family);
+    const preferred = coatFamily ?? coat.family;
+    return {
+      ...p,
+      skin: {
+        ...p.skin,
+        ...tint,
+        coat: {
+          ...coat,
+          family:
+            preferred !== previous?.family
+              ? preferred
+              : (alternatives[Math.floor(draw() * alternatives.length)] ?? coat.family),
+          contrast: previous ? distinctValue(draw(), previous.contrast, 0, 1) : coat.contrast,
+          density: previous ? distinctValue(draw(), previous.density, 0.55, 1.8) : coat.density,
+        },
+      },
+    };
+  }
   const family = creatureFamilies.find((f) => f === choice("family"));
   const fresh = randomCreature(
     seed,
@@ -192,11 +226,9 @@ export function shuffleCreature(
     neck: mix(p.head.neck, fresh.head.neck),
   };
   const tail = { ...fresh.tail, length: mix(p.tail.length, fresh.tail.length) };
-  const coat = scope === "Coat" ? drawCoat(p, seed) : fresh.skin.coat;
-  const coatFamily = coatFamilies.find((f) => f === choice("coat"));
-  const skinChoice = choice("skin");
+  const coat = fresh.skin.coat;
   const skin = {
-    ...(scope === "Coat" ? p.skin : fresh.skin),
+    ...fresh.skin,
     ...(coat
       ? {
           coat: {
@@ -207,7 +239,7 @@ export function shuffleCreature(
           },
         }
       : {}),
-    ...(skinChoice && /^#[0-9a-f]{6}$/.test(skinChoice) ? { base: skinChoice } : {}),
+    ...tint,
   };
   return {
     ...(whole ? fresh : p),
@@ -216,6 +248,6 @@ export function shuffleCreature(
     ...(whole || scope === "Tail, back and details"
       ? { tail, back: fresh.back, details: fresh.details }
       : {}),
-    ...(whole || scope === "Colours and markings" || scope === "Coat" ? { skin } : {}),
+    ...(whole || scope === "Colours and markings" ? { skin } : {}),
   };
 }

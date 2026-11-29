@@ -33,6 +33,7 @@ import { scuteGeometry } from "../src/surfaces/scute.js";
 import { sweepGeometry } from "../src/surfaces/sweep.js";
 import { buildView } from "../src/view.js";
 import { addDetail } from "../src/surface-edit.js";
+import { buildCharacter, clayMaterials, partBounds } from "../src/index.js";
 import {
   arrangePlates,
   repeatedPlates,
@@ -58,6 +59,36 @@ const result = readDocument(
 );
 if (!result.ok) throw new Error(JSON.stringify(result.diagnostics));
 const source = result.value;
+
+test("drawn appendages keep the authored length on a small parent", () => {
+  const parent = addDetail(undefined, "ellipsoid");
+  const branches = (["Horn", "Tail", "Fin", "Walking limb"] as const).map((kind, i) =>
+    drawAppendage(
+      parent,
+      [
+        [i * 0.18, 0, 0],
+        [i * 0.18, 0.3, 0],
+      ],
+      kind,
+      0.04,
+      "#956a48",
+    ),
+  );
+  const built = buildCharacter(
+    { ...source, features: {}, parts: [parent, ...branches] },
+    { materials: clayMaterials() },
+  );
+  try {
+    for (const branch of branches) {
+      const part = built.parts.get(branch.id);
+      assert.ok(part);
+      const height = partBounds(part.object).getSize(new T.Vector3()).y;
+      assert.ok(Math.abs(height - 0.3) < 0.005, `${branch.label} has height ${height}`);
+    }
+  } finally {
+    built.dispose();
+  }
+});
 function apply(doc: CharacterDocument, raw: readonly object[]) {
   const ops = decodeOperations(raw);
   assert.ok(ops.ok, JSON.stringify(ops));

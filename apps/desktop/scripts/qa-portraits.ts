@@ -3,7 +3,8 @@ import {
   camera,
   choose,
   createHuman,
-  filesMenu,
+  openCharacter,
+  saveCharacter,
   namedPart,
   openExample,
   press,
@@ -85,7 +86,7 @@ async function load(selector: string, file: string) {
 async function refs(title: string) {
   await tab(page, "Refine");
   await tab(page, "Refs");
-  if (title === "Trace") await section(page, title);
+  if (title === "Tracing") await section(page, title);
 }
 async function portrait(mode: string) {
   await refs("Portrait");
@@ -119,8 +120,7 @@ async function save(name: string) {
   const id = await currentCharacter(page);
   const path = join(work, name + ".irudd-character");
   await running.answerDialogs({ save: path });
-  await filesMenu(page);
-  await press(page, "Save character");
+  await saveCharacter(page);
   await page.getByText(new RegExp("Saved.*" + name)).waitFor();
   saved.push({ path, id, digest: await current(id) });
 }
@@ -347,7 +347,10 @@ try {
   await save("Depth study");
   await tab(page, "Export");
   await section(page, "Game export");
-  await press(page, "Inspect game export");
+  await page.keyboard.press("Control+l");
+  const fileCheck = page.getByRole("region", { name: "Check file", exact: true });
+  await fileCheck.getByText("Check the current character", { exact: true }).click();
+  await fileCheck.getByRole("button", { name: "Inspect Game preset", exact: true }).click();
   await page.locator("#game-results img").first().waitFor({ timeout: 90000 });
   assert.match(await page.locator("#game-results").innerText(), /triangles.*joints/);
   await tab(page, "Start");
@@ -367,7 +370,7 @@ try {
   await ready();
   await tab(page, "Refine");
   await selectPart(page, await namedPart(page, /Courier body/i));
-  await refs("Trace");
+  await refs("Tracing");
   await press(page, "Trace another region");
   await page.getByRole("textbox", { name: "Region name" }).fill("Courier head");
   await choose(page, "Region shape", "Solid hull");
@@ -385,7 +388,7 @@ try {
   ]);
   await act("Build traced form");
   await selectPart(page, await namedPart(page, /Courier body/i));
-  await refs("Trace");
+  await refs("Tracing");
   await press(page, "Reuse turnaround");
   await load(artwork, join(root, "character-view/coast-portrait.atlas.webp"));
   await act("Repaint selected regions");
@@ -403,10 +406,10 @@ try {
 
   await tab(page, "Draft");
   await tab(page, "Variation");
-  await section(page, "Keep variation");
+  await section(page, "Variation archive");
   await page.getByRole("textbox", { name: "Variation name" }).fill("Courier alternate");
   await press(page, "Keep current variation");
-  await filesMenu(page);
+  await tab(page, "Start");
   await section(page, "Variations and alternates");
   await page.getByRole("button", { name: "Compare Courier alternate" }).waitFor();
   await page.keyboard.press("Escape");
@@ -415,7 +418,7 @@ try {
   revision++;
   await ready();
   assert.notEqual(await current(traced), painted);
-  await filesMenu(page);
+  await tab(page, "Start");
   await section(page, "Variations and alternates");
   await press(page, "Compare Courier alternate");
   await page.getByRole("button", { name: "Discard draft", exact: true }).waitFor({
@@ -423,7 +426,7 @@ try {
   });
   await page.keyboard.press("Escape");
   await press(page, "Discard draft");
-  await filesMenu(page);
+  await tab(page, "Start");
   await section(page, "Variations and alternates");
   await press(page, "Remove Courier alternate");
   await page
@@ -461,8 +464,7 @@ try {
     running = await launch("reload-" + index);
     page = running.page;
     await running.answerDialogs({ open: item.path });
-    await filesMenu(page);
-    await press(page, "Open character");
+    await openCharacter(page);
     await page.waitForFunction(
       (id) =>
         document

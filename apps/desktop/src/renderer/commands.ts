@@ -1,13 +1,16 @@
 import { useEffect } from "react";
+import type { Operation, PreparedEdit } from "./action-feedback.js";
 import type { Editor } from "./editor.js";
 import type { ActionSource, DocumentCommit, WindowSession } from "./window-session.js";
 import type { InspectorTab, Stage, WindowState, WindowStore } from "./window-state.js";
 import type { DisplayMode } from "./viewport.js";
+import type { PanelRegistry } from "./panel-registry.js";
 
 export interface CommandContext {
   state: WindowState;
   store: WindowStore;
   editor: Editor | null;
+  panels?: PanelRegistry;
   event?: Event;
   viewAction?: { signal?: AbortSignal; display?: DisplayMode };
   offerStage?: (label: string, stage: Stage) => void;
@@ -19,9 +22,15 @@ export type CommandTier =
   | { tier: 1; stage: Stage; deck: DeckMove }
   | { tier: 1 | 2 | 3; stage?: Stage; deck?: never };
 
+export type CommandCategory = "Character" | "Shape" | "Surface" | "Motion" | "Files" | "Agent";
+
 export type WindowCommand = {
   id: string;
   label: string;
+  category: CommandCategory;
+  description: string;
+  navigation?: string;
+  drawerLabel?: string;
   synonyms?: readonly string[];
   home: string;
   tab?: InspectorTab;
@@ -32,7 +41,11 @@ export type WindowCommand = {
   shortcutStage?: Stage;
   viewportShortcut?: boolean;
   unavailable?: (context: CommandContext) => string | undefined;
-  run: (context: CommandContext & { commit: DocumentCommit }) => void | Promise<unknown>;
+  prepare?: (context: CommandContext) => PreparedEdit | undefined;
+  busyLabel?: string;
+  run?: (
+    context: CommandContext & { commit: DocumentCommit; operation: Operation },
+  ) => void | Promise<unknown>;
 } & CommandTier;
 
 export function createCommandRegistry() {
@@ -93,6 +106,7 @@ export function runCommand(
   context: CommandContext,
   session: WindowSession,
   source?: ActionSource,
+  prepared?: PreparedEdit,
 ) {
   const unavailable = command.unavailable?.(context);
   if (unavailable) {
@@ -100,7 +114,7 @@ export function runCommand(
     return;
   }
   const action = session.runEdit(
-    (commit, agent) => {
+    (commit, agent, operation) => {
       if (agent && (command.exposure === "person" || command.featureHome))
         throw new Error("This command needs a person.");
       const text = command.id.startsWith("camera-")
@@ -109,19 +123,24 @@ export function runCommand(
           ? "focused the view"
           : undefined;
       const signal = agent && text ? session.beginCameraCommand(text) : undefined;
-      const result = command.run({
+      const edit = prepared ?? command.prepare?.(context);
+      if (edit) return commit(edit.command, edit.summary);
+      const result = command.run?.({
         ...context,
+        operation,
         ...(source?.event ? { event: source.event } : {}),
         ...(signal ? { viewAction: { ...context.viewAction, signal } } : {}),
         commit,
       });
       const stage = command.stage;
       if (agent || !stage || stage === context.state.stage || command.tier !== 1) return result;
-      return Promise.resolve(result).then(() => {
-        if (context.store.read().stage !== stage) context.offerStage?.(command.label, stage);
+      return Promise.resolve(result).then((value) => {
+        if (value === undefined && context.store.read().stage !== stage)
+          context.offerStage?.(command.label, stage);
+        return value;
       });
     },
-    source,
+    { ...source, ...(command.busyLabel ? { busyLabel: command.busyLabel } : {}) },
     command.exposure === "draft",
   );
   return action.catch((error: unknown) => {
@@ -130,9 +149,5 @@ export function runCommand(
 }
 
 export function revealInspector(store: WindowStore, tab: InspectorTab) {
-  store.set({
-    inspectorOpen: true,
-    tab,
-    ...(globalThis.matchMedia?.("(width < 1280px)").matches ? { outlinerOpen: false } : {}),
-  });
+  store.set({ inspectorOpen: true, tab });
 }

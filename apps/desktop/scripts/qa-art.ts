@@ -511,7 +511,7 @@ try {
 
   await step("pair the agent and bind its inbox", async () => {
     await page.getByRole("button", { name: "Workshop presence and access" }).click();
-    await page.getByRole("button", { name: "Pair an agent", exact: true }).click();
+    await page.getByRole("button", { name: "Other agents (advanced)", exact: true }).click();
     await page.getByRole("textbox", { name: "Agent ID" }).fill("claude");
     await page.getByRole("button", { name: "Pair", exact: true }).click();
     await page.waitForSelector("#agents p:has-text('Paired claude')");
@@ -1693,9 +1693,7 @@ try {
     try {
       for (const entry of kept) {
         await replay.answerDialogs({ open: entry.file });
-        const menu = replay.page.getByRole("button", { name: "Character and file actions" });
-        if ((await menu.getAttribute("aria-expanded")) !== "true") await menu.click();
-        await replay.page.getByRole("button", { name: "Open character", exact: true }).click();
+        await replay.page.keyboard.press("Control+o");
         await replay.page.waitForFunction(
           (name) => document.querySelector("#status")?.textContent?.includes(`from ${name}`),
           basename(entry.file),

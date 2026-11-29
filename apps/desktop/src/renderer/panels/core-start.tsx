@@ -207,6 +207,8 @@ export function Launchpad() {
       ...forms.map(({ id, shortcut, label }): WindowCommand => ({
         id: `start-${id}`,
         label: `Choose ${label}`,
+        category: "Character",
+        description: "Use this family as a starting form.",
         shortcut,
         shortcutStage: "start",
         home: "Start › Launchpad",
@@ -217,6 +219,8 @@ export function Launchpad() {
       {
         id: "start-create",
         label: "Create selected form",
+        category: "Character",
+        description: "Build a character with the settings on Start.",
         shortcut: "Enter",
         shortcutStage: "start",
         home: "Start › Launchpad",
@@ -343,6 +347,7 @@ export function Launchpad() {
         <ActionButton
           tier={1}
           tone="primary"
+          busyLabel={"Creating\u2026"}
           disabled={disabled}
           aria-keyshortcuts="Enter"
           onClick={(event) => void edit(event.nativeEvent, create)}

@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { creatureScopes, generatedCreature } from "@irudd/character/creature";
 import { humanAdultId, lookDirections } from "@irudd/character/human";
-import { changePlateTip, viewPart } from "@irudd/character";
+import { acceptsGuide, adultWardrobeParams, changePlateTip, viewPart } from "@irudd/character";
 import { figurePlateSite, figureSweep } from "@irudd/document";
 import type { WindowState } from "../window-state.js";
 import { useWorkshopWindow } from "../workshop-context.js";
@@ -124,7 +124,10 @@ function BuildParts() {
   return (
     <>
       <PartBuild />
-      <details open={state.inspectorSection?.item === "graft" || undefined}>
+      <details
+        data-inspector-subsection="graft"
+        open={state.inspectorSection?.item === "graft" || undefined}
+      >
         <summary>Graft</summary>
         <ShapeSection name="Graft a saved part" />
       </details>
@@ -139,7 +142,7 @@ const adult = (state: WindowState) => state.document?.generation?.generator === 
 const refine = (state: WindowState) => state.stage === "refine";
 const test = (state: WindowState) => state.stage === "test";
 
-const panels: readonly PanelRegistration[] = [
+export const corePanels: readonly PanelRegistration[] = [
   { id: "core-launchpad", slot: "launchpad", component: Launchpad },
   { id: "core-outliner", slot: "outliner", component: Outliner },
   { id: "core-tool", slot: "tool", component: ToolOptions },
@@ -153,7 +156,7 @@ const panels: readonly PanelRegistration[] = [
   },
   {
     id: "part-transform",
-    visible: hasSelection,
+    visible: (state) => refine(state) && hasSelection(state),
     tab: "part",
     title: "Transform",
     tier: 3,
@@ -161,18 +164,43 @@ const panels: readonly PanelRegistration[] = [
   },
   {
     id: "part-nudge-fields",
-    visible: (state) => hasSelection(state) && state.inspectorSection?.id === "part-nudge-fields",
+    visible: (state) =>
+      refine(state) && hasSelection(state) && state.inspectorSection?.id === "part-nudge-fields",
     tab: "part",
-    title: "Nudge",
+    title: "Precise placement",
     tier: 3,
     component: PartNudge,
   },
-  { id: "part-build", tab: "part", title: "Build parts", tier: 3, component: BuildParts },
+  {
+    id: "part-start",
+    tab: "part",
+    title: "New part",
+    hideTitle: true,
+    tier: 2,
+    visible: (state) =>
+      refine(state) && !hasSelection(state) && state.inspectorSection?.item !== "graft",
+    component: () => (
+      <div className="core-fields">
+        <p>Click a part to shape it</p>
+        <PartBuild empty />
+      </div>
+    ),
+  },
+  {
+    id: "part-build",
+    tab: "part",
+    title: "Part construction",
+    tier: 3,
+    visible: (state) =>
+      refine(state) && (hasSelection(state) || state.inspectorSection?.item === "graft"),
+    component: BuildParts,
+  },
   {
     id: "part-shape",
     tab: "part",
-    title: "Shape",
+    title: "Sculpt",
     tier: 3,
+    visible: (state) => refine(state) && hasSelection(state),
     component: () => <ShapeSection name="Shape" />,
   },
   {
@@ -180,6 +208,7 @@ const panels: readonly PanelRegistration[] = [
     visible: (state) => {
       const part = selectedPart(state);
       return (
+        refine(state) &&
         !!part &&
         !/\bwing\b/i.test(part.label) &&
         !!(figurePlateSite.read(part.features) || figureSweep.read(part.features))
@@ -194,12 +223,24 @@ const panels: readonly PanelRegistration[] = [
     id: "part-fit",
     visible: (state) => {
       const part = selectedPart(state);
-      if (!part || /\bwing\b/i.test(part.label)) return false;
+      if (
+        !refine(state) ||
+        !part ||
+        /\bwing\b/i.test(part.label) ||
+        (part.slot && state.document && adultWardrobeParams(state.document))
+      )
+        return false;
       const built = viewPart(part);
       return !!(
         built.hand ||
         built.piece?.piece === "head" ||
         built.anatomy === "face" ||
+        built.wear.role === "head" ||
+        built.groom ||
+        state.document?.parts.some(
+          (entry) =>
+            (entry.id === part.id || entry.parent === part.id) && acceptsGuide(viewPart(entry)),
+        ) ||
         (built.sweep && built.wear.role === "hand") ||
         (part.parent && (built.cage || built.sweep || built.scute))
       );
@@ -210,6 +251,33 @@ const panels: readonly PanelRegistration[] = [
     component: () => <SurfacePanel group="fit" />,
   },
   {
+    id: "part-surface",
+    tab: "surface",
+    title: "Part surface",
+    tier: 2,
+    hideTitle: true,
+    visible: (state) => {
+      const part = selectedPart(state);
+      return (
+        refine(state) &&
+        !!part &&
+        !(part.slot && state.document && adultWardrobeParams(state.document))
+      );
+    },
+    component: function SelectedSurface() {
+      const { state } = useWorkshopWindow();
+      const part = selectedPart(state);
+      return (
+        part && (
+          <div className="inspector-selected-surface">
+            <h3>Your selection · {part.label}</h3>
+            <SurfacePanel group="partSurface" />
+          </div>
+        )
+      );
+    },
+  },
+  {
     id: "core-surface",
     tab: "surface",
     title: "Surface",
@@ -218,23 +286,16 @@ const panels: readonly PanelRegistration[] = [
   },
   {
     id: "core-face-detail",
-    visible: refine,
+    visible: (state) => refine(state) && adult(state),
     tab: "face",
     title: "Face details",
     tier: 2,
-    component: () => <SurfacePanel group="face" />,
+    component: () => <SurfacePanel group="faceMarks" />,
   },
-  {
-    id: "core-groom",
-    tab: "hair",
-    title: "Groom",
-    tier: 2,
-    component: () => <SurfacePanel group="hair" />,
-  },
-  { id: "core-trace", tab: "refs", title: "Trace", tier: 3, component: TraceTools },
+  { id: "core-trace", tab: "refs", title: "Tracing", tier: 3, component: TraceTools },
   { id: "core-clips", tab: "motion", title: "Clips and playback", tier: 3, component: MotionClips },
   { id: "core-joints", tab: "pose", title: "Joint and guide", tier: 2, component: PoseJoints },
-  { id: "core-save-pose", tab: "pose", title: "Save named pose", tier: 3, component: SavePose },
+  { id: "core-save-pose", tab: "pose", title: "Named poses", tier: 3, component: SavePose },
   { id: "core-arms", tab: "pose", title: "Arms", tier: 3, component: PoseArms },
   {
     id: "core-posture",
@@ -257,6 +318,8 @@ const panels: readonly PanelRegistration[] = [
 export const corePanelCommands: readonly SelectionCommand[] = [
   {
     id: "show-joints",
+    category: "Motion",
+    description: "Show or hide the rig in the viewport.",
     label: "Toggle joint guides",
     home: "Test › Motion",
     stage: "test",
@@ -264,7 +327,12 @@ export const corePanelCommands: readonly SelectionCommand[] = [
     shortcut: "J",
     viewportShortcut: true,
     exposure: "look",
-    unavailable: ({ state }) => (state.stage === "test" ? undefined : "Open Test first."),
+    unavailable: ({ state, editor }) =>
+      state.stage !== "test"
+        ? "Open Test first."
+        : editor?.motion.get().preview?.playing
+          ? "Pause motion to show joints."
+          : undefined,
     run: ({ editor }) => {
       if (editor) editor.motion.showJoints(!editor.motion.get().bones);
     },
@@ -276,6 +344,8 @@ export const corePanelCommands: readonly SelectionCommand[] = [
     ] as const
   ).map(([tool, label, shortcut]): SelectionCommand => ({
     id: "motion-" + tool,
+    category: "Motion",
+    description: "Pick a joint in the viewport to guide it to a target.",
     label,
     home: "Test › Pose › Guide",
     stage: "test",
@@ -296,6 +366,10 @@ export const corePanelCommands: readonly SelectionCommand[] = [
   })),
   ...([true, false] as const).map((pin): SelectionCommand => ({
     id: pin ? "part-plate-tip" : "unpin-plate-tip",
+    category: "Shape",
+    description: pin
+      ? "Try another tip while keeping the rest of the field."
+      : "Allow the tip to follow the next field variation.",
     label: pin ? "Reroll this tip" : "Unpin plate tip",
     home: "Refine › Part › Spine plates",
     group: "selection",
@@ -320,6 +394,9 @@ export const corePanelCommands: readonly SelectionCommand[] = [
   })),
   {
     id: "edit-cage-face",
+    category: "Shape",
+    description: "Work with the faces of the selected control cage.",
+    navigation: "Refine",
     label: "Cage face operations",
     home: "Refine › Tool › Cage",
     group: "selection",
@@ -339,7 +416,7 @@ export const corePanelCommands: readonly SelectionCommand[] = [
 
 export function CorePanels() {
   const { panels: registry, registry: commandRegistry, editor, state } = useWorkshopWindow();
-  useWorkshopPanels(registry, panels);
+  useWorkshopPanels(registry, corePanels);
   useWorkshopCommands(commandRegistry, corePanelCommands);
   useCorePartCommands();
   useEffect(() => {

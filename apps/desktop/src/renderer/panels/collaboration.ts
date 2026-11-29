@@ -5,7 +5,7 @@ import { Agents } from "./agent-controls.js";
 import { DraftComparison, DraftControls, RefinementComposer } from "./draft-controls.js";
 import { Timeline } from "./timeline.js";
 import { ExportSettings } from "./export-settings.js";
-import { Library, RecentGlbs } from "./glb-library.js";
+import { CheckFile, ExportResult } from "./check-file.js";
 import { Alternates } from "./alternates.js";
 import type { PanelRegistration } from "../panel-registry.js";
 
@@ -24,8 +24,8 @@ export const collaborationPanels = [
     tier: 3,
     component: ExportSettings,
   },
-  { id: "recent-glbs", tab: "library", title: "Recent GLBs", tier: 2, component: RecentGlbs },
-  { id: "library", slot: "library", component: Library },
+  { id: "check-file", slot: "checkFile", component: CheckFile },
+  { id: "export-result", slot: "exportResult", component: ExportResult },
   {
     id: "variation-settings",
     tab: "variation",
@@ -33,5 +33,5 @@ export const collaborationPanels = [
     tier: 2,
     component: VariationSettings,
   },
-  { id: "alternates", slot: "characterMenu", component: Alternates },
+  { id: "alternates", slot: "startFiles", component: Alternates },
 ] satisfies readonly PanelRegistration[];

@@ -8,8 +8,18 @@ import { isJsonObject } from "@irudd/document";
 import { callEditor, launchEditor, type Running } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
 
-export async function checkLibrary(executable: string, output?: string): Promise<void> {
-  const root = mkdtempSync(join(tmpdir(), "irudd-player-library-"));
+async function waitForIdle(agent: WorkshopClient) {
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    const read = await agent.call("session.read", {});
+    if (read.state.control === "idle" && (read.state.quietUntil ?? 0) <= Date.now()) return read;
+    assert.ok(Date.now() < deadline, "The player did not release person control.");
+    await new Promise((resolve) => setTimeout(resolve, 80));
+  }
+}
+
+export async function checkExportPlayer(executable: string, output?: string): Promise<void> {
+  const root = mkdtempSync(join(tmpdir(), "irudd-export-player-"));
   const problems: string[] = [];
   let app: Running | undefined;
   let agent: WorkshopClient | undefined;
@@ -31,17 +41,25 @@ export async function checkLibrary(executable: string, output?: string): Promise
     await page.locator('[data-stage="draft"]').waitFor();
     await page.keyboard.press("Alt+5");
     await page.getByRole("button", { name: "Export GLB", exact: true }).click();
+    const resultCard = page.getByRole("region", { name: "Export result" });
+    await resultCard.waitFor({ timeout: 30_000 });
+    assert.match(await resultCard.innerText(), /Exported .+\.glb[\s\S]+KiB/);
+    assert.equal(await page.getByRole("region", { name: "Check file", exact: true }).count(), 0);
+    assert.equal(
+      await page
+        .getByRole("tablist", { name: "Workshop stages" })
+        .getByRole("tab", { name: "Export", exact: true })
+        .getAttribute("aria-selected"),
+      "true",
+    );
+    await resultCard.getByRole("button", { name: "Check file" }).click();
     await page.getByText("Workshop export:", { exact: false }).waitFor({ timeout: 30_000 });
-    const shellBounds = await page.locator(".shell-library-view").boundingBox();
-    const libraryBounds = await page.locator("#library").boundingBox();
-    assert.ok(shellBounds && libraryBounds);
-    assert.equal(libraryBounds.x, shellBounds.x, "the Library starts at the window's content edge");
-    assert.equal(libraryBounds.width, shellBounds.width, "the Library uses the available width");
     assert.match(await page.locator("#status").innerText(), /^Exported .+\.glb\.$/);
+    assert.match(await page.getByRole("heading", { name: /^Player ·/ }).innerText(), /\.glb$/);
     const player = page.locator("#player-controls");
     const paired = await callEditor(page, "pair.agent", {
-      agent: "library-qa",
-      name: "Library QA",
+      agent: "export-player-qa",
+      name: "Export Player QA",
     });
     assert.ok(
       !!paired &&
@@ -53,12 +71,10 @@ export async function checkLibrary(executable: string, output?: string): Promise
       credential: { role: "agent", file: paired["credentialFile"] },
       stateDir,
     });
-    let read = await agent.call("session.read", {});
-    const deadline = Date.now() + 6_000;
-    while (read.state.control !== "idle" && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, 80));
-      read = await agent.call("session.read", {});
-    }
+    const read = await waitForIdle(agent);
+    assert.equal(read.state.tab, "check-file");
+    assert.equal(read.state.stage, "export");
+    assert.ok(await page.getByRole("toolbar", { name: "Action deck" }).isVisible());
     const names = Array.isArray(read.snapshot)
       ? read.snapshot.filter(isJsonObject).map((entry) => entry["label"])
       : [];
@@ -88,23 +104,26 @@ export async function checkLibrary(executable: string, output?: string): Promise
     if (output) {
       const directory = resolve(output);
       mkdirSync(directory, { recursive: true });
-      await page.screenshot({ path: join(directory, "collaboration-library.png") });
+      await page.screenshot({ path: join(directory, "export-check-1440x900.png") });
     }
-    await page.getByRole("button", { name: "Return to Export", exact: true }).click();
-    await page.locator("#viewport canvas").waitFor();
+    const close = page.getByRole("button", { name: "Close Check file" });
+    await close.click();
     const editorCanvas = await page.locator("#viewport canvas").elementHandle();
-    const playerCanvas = await page.locator("#player canvas").elementHandle();
-    assert.ok(editorCanvas && playerCanvas);
+    assert.ok(editorCanvas);
     for (let visit = 0; visit < 20; visit++) {
       await page.keyboard.press("Control+l");
-      await page.getByRole("button", { name: "Return to Export" }).waitFor();
+      await page.getByRole("heading", { name: /^Player ·/ }).waitFor();
+      const playerCanvas = page.locator("#player canvas");
+      await playerCanvas.waitFor();
       assert.ok(
         await playerCanvas.evaluate(
-          (canvas) => canvas === document.querySelector("#player canvas"),
+          (canvas) =>
+            canvas instanceof HTMLCanvasElement &&
+            canvas.getContext("webgl2")?.isContextLost() === false,
         ),
       );
-      await page.getByRole("button", { name: "Return to Export" }).click();
-      await page.locator("#viewport canvas").waitFor();
+      await close.click();
+      await page.locator("#player canvas").waitFor({ state: "detached" });
       assert.ok(
         await editorCanvas.evaluate(
           (canvas) =>
@@ -114,12 +133,13 @@ export async function checkLibrary(executable: string, output?: string): Promise
         ),
       );
     }
+    await waitForIdle(agent);
     const viewport = await agent.call("session.read", { capture: true });
     assert.ok(viewport.image && viewport.image.byteLength > 1_000);
     assert.deepEqual(await security(), { requests: [], violations: [] });
     assert.deepEqual(problems, []);
     console.log(
-      `Packaged Library, GLB provenance, Camera, Surface, inspection sheet and 20 visits with both WebGL contexts alive passed. ${renderer}`,
+      `Packaged Export player, GLB provenance, camera, surface, inspection sheet and 20 visits with the editor context alive passed. ${renderer}`,
     );
   } finally {
     agent?.close();

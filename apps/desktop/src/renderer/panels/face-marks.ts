@@ -64,7 +64,7 @@ export function markControls(
   const custom = f.check("Use custom tone", !!mark.tone),
     tone = f.color("Mark tone", mark.tone ?? params.skin);
   const change = (next: FaceMark) => save(marks.map((m, n) => (n === i ? next : m)));
-  f.action("Apply face mark", () =>
+  f.commit("Apply face mark", () =>
     edit("Adjust " + mark.kind, () => {
       const { tone: _tone, ...previous } = mark;
       return change({

@@ -1,6 +1,7 @@
 import {
   app,
   BrowserWindow,
+  Menu,
   clipboard,
   dialog,
   ipcMain,
@@ -12,6 +13,7 @@ import {
 import { referenceModels } from "../shared/reference-models.js";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import { createConnection } from "node:net";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -26,6 +28,8 @@ import {
   type CharacterFileOutcome,
   type CharacterProblem,
   type ExportRequest,
+  type FileAction,
+  type LeaveChoice,
   type InspectionSave,
   type LibraryEntry,
   type ProjectState,
@@ -34,6 +38,7 @@ import {
   type ViewportCaptureResult,
   updateActions,
 } from "../shared/api.js";
+import { agentRegistration } from "./agent-registration.js";
 import { humanHosting, humanPackPaths, type HumanHosting } from "./human.js";
 import { bitmapSize, captureRect, fitLongEdge } from "./capture-geometry.js";
 import { isGlb, Library, maxGlbBytes, safeName } from "./library.js";
@@ -50,7 +55,6 @@ import { Updater } from "./update/updates.js";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dist = path.resolve(here, "..");
 const rendererPage = path.join(dist, "renderer", "index.html");
-const rendererUrl = pathToFileURL(rendererPage).href;
 const preload = path.join(dist, "preload", "preload.cjs");
 const formsDir = path.join(dist, "forms");
 
@@ -65,6 +69,7 @@ const { values: args } = parseArgs({
     create: { type: "boolean", default: false },
     hidden: { type: "boolean", default: false },
     "user-data": { type: "string" },
+    "dev-server": { type: "string" },
     open: { type: "string", multiple: true },
   },
   strict: false,
@@ -72,6 +77,30 @@ const { values: args } = parseArgs({
 });
 const hidden = args.hidden === true;
 if (typeof args["user-data"] === "string") app.setPath("userData", path.resolve(args["user-data"]));
+
+const devPage =
+  !app.isPackaged &&
+  app.getAppPath() === dist &&
+  path.basename(dist) === "dist-dev" &&
+  typeof args["dev-server"] === "string"
+    ? new URL(args["dev-server"])
+    : undefined;
+if (devPage && !/^http:\/\/127\.0\.0\.1(?::\d+)?\/index\.html$/.test(devPage.href))
+  throw new Error("The workshop development renderer must use a local Vite URL.");
+const rendererUrl = devPage?.href ?? pathToFileURL(rendererPage).href;
+if (devPage) {
+  const address = { host: devPage.hostname, port: Number(devPage.port || 80) };
+  const watchdog = setInterval(() => {
+    const probe = createConnection(address).unref();
+    probe.once("connect", () => probe.destroy());
+    probe.once("error", () => {
+      clearInterval(watchdog);
+      setTimeout(() => process.exit(0), 250).unref();
+      app.exit(0);
+    });
+    probe.setTimeout(750, () => probe.destroy());
+  }, 500).unref();
+}
 
 function readBuild(): string {
   try {
@@ -95,22 +124,167 @@ let untitled = false;
 const unsaved = new Map<string, number>();
 let generation = 0;
 
-function canLeaveProject(): boolean {
-  if (!untitled || unsaved.size === 0) return true;
-  return (
-    dialog.showMessageBoxSync({
-      type: "question",
-      message: "Discard unsaved character changes?",
-      detail: "Use Save character to keep your work before leaving this untitled project.",
-      buttons: ["Keep editing", "Discard changes"],
+let fileActionsReady = false;
+let leaveRequest: { id: string; answer: (choice: LeaveChoice | null) => void } | undefined;
+let leaving: Promise<boolean> | undefined;
+let opening = false;
+let quitPending = false;
+
+function sendUnsavedCharacters() {
+  if (fileActionsReady && window && !window.isDestroyed())
+    window.webContents.send(channels.unsavedCharacters, [...unsaved.keys()]);
+}
+
+function enableFileItems(enabled: boolean) {
+  const file = Menu.getApplicationMenu()?.getMenuItemById("workshop-file");
+  for (const item of file?.submenu?.items ?? [])
+    if (item.type !== "separator") item.enabled = enabled;
+}
+
+async function askToLeave(): Promise<LeaveChoice | null> {
+  const active = window;
+  if (!fileActionsReady || !active || active.isDestroyed() || active.webContents.isCrashed())
+    return null;
+  const contents = active.webContents;
+  const id = randomUUID();
+  let resolve = (_choice: LeaveChoice | null): void => {};
+  const promise = new Promise<LeaveChoice | null>((answer) => {
+    resolve = answer;
+  });
+  const unavailable = () => resolve(null);
+  leaveRequest = { id, answer: resolve };
+  contents.once("render-process-gone", unavailable);
+  active.once("unresponsive", unavailable);
+  active.once("closed", unavailable);
+  try {
+    contents.send(channels.leaveProject, id);
+    const answer = await promise;
+    if (answer === null && !contents.isDestroyed() && !contents.isCrashed())
+      contents.send(channels.leaveProject, null);
+    return answer;
+  } finally {
+    leaveRequest = undefined;
+    contents.off("render-process-gone", unavailable);
+    active.off("unresponsive", unavailable);
+    active.off("closed", unavailable);
+  }
+}
+
+async function confirmLeave(closing: boolean): Promise<boolean> {
+  const active = window;
+  let answer = await askToLeave();
+  if (answer === null && closing) {
+    const hasWindow = Boolean(active && !active.isDestroyed());
+    const options = {
+      type: "none" as const,
+      title: "Irudd Workshop",
+      message: "Save changes before leaving?",
+      detail: "Save your work to character files before leaving this untitled project.",
+      buttons: hasWindow
+        ? ["Save character…", "Discard", "Keep editing"]
+        : ["Save character…", "Discard"],
       defaultId: 0,
-      cancelId: 0,
-    }) === 1
+      ...(hasWindow ? { cancelId: 2 } : { noLink: true }),
+    };
+    const { response } =
+      active && !active.isDestroyed()
+        ? await dialog.showMessageBox(active, options)
+        : await dialog.showMessageBox(options);
+    answer = response === 0 ? "save" : response === 1 ? "discard" : "keep";
+  }
+  if (answer === "discard") return true;
+  if (answer !== "save") return false;
+  const documents = Array.from(unsaved.keys());
+  for (const documentId of documents) {
+    const result = await saveCharacter(documentId);
+    if (!result.ok) {
+      if (!result.canceled) window?.webContents.send(channels.fileProblem, result.error.message);
+      return false;
+    }
+  }
+  return unsaved.size === 0;
+}
+
+function canLeaveProject(closing = false): Promise<boolean> {
+  if (!untitled || unsaved.size === 0) return Promise.resolve(true);
+  if (!leaving) {
+    enableFileItems(false);
+    leaving = confirmLeave(closing)
+      .catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : String(error);
+        if (window && !window.isDestroyed()) window.webContents.send(channels.fileProblem, message);
+        return false;
+      })
+      .finally(() => {
+        leaving = undefined;
+        enableFileItems(true);
+      });
+  }
+  return leaving;
+}
+
+function installMenu() {
+  const file = (
+    label: string,
+    action: FileAction,
+    accelerator?: string,
+  ): Electron.MenuItemConstructorOptions => ({
+    label,
+    ...(accelerator ? { accelerator, registerAccelerator: false } : {}),
+    click: () => {
+      if (fileActionsReady && !leaving) window?.webContents.send(channels.fileAction, action);
+    },
+  });
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(process.platform === "darwin" ? [{ role: "appMenu" as const }] : []),
+      {
+        id: "workshop-file",
+        label: "File",
+        submenu: [
+          file("New character", "new-character", "CommandOrControl+N"),
+          file("New untitled project", "untitled"),
+          file("New folder project…", "folder"),
+          file("Open project…", "open-project"),
+          file("Open character…", "open-character", "CommandOrControl+O"),
+          file("Save character…", "save-character", "CommandOrControl+S"),
+          { type: "separator" },
+          { role: process.platform === "darwin" ? "close" : "quit" },
+        ],
+      },
+      {
+        label: "Edit",
+        submenu: [
+          { role: "undo", registerAccelerator: false },
+          { role: "redo", registerAccelerator: false },
+          { type: "separator" },
+          { role: "cut" },
+          { role: "copy" },
+          { role: "paste" },
+          { role: "delete" },
+          { role: "selectAll" },
+        ],
+      },
+      {
+        label: "View",
+        submenu: [
+          { role: "resetZoom" },
+          { role: "zoomIn" },
+          { role: "zoomOut" },
+          { type: "separator" },
+          { role: "togglefullscreen" },
+          ...(!app.isPackaged ? [{ role: "toggleDevTools" as const }] : []),
+        ],
+      },
+      { role: "windowMenu" },
+    ]),
   );
 }
 
 function exportDirectory(): string | undefined {
-  return untitled ? path.join(app.getPath("documents"), "Irudd Workshop") : link?.directory;
+  if (!untitled) return link?.directory;
+  const isolated = process.env["IRUDD_STATE_DIR"];
+  return isolated ? path.resolve(isolated) : path.join(app.getPath("documents"), "Irudd Workshop");
 }
 let library: Library;
 let reviewWorker: ReviewWorker | undefined;
@@ -168,6 +342,7 @@ async function closeProject(): Promise<void> {
   link = undefined;
   untitled = false;
   unsaved.clear();
+  sendUnsavedCharacters();
   library.setProject(undefined);
   await closeWindowSession();
   await current?.close();
@@ -179,8 +354,11 @@ async function openDirectory(
   inMemory = false,
 ): Promise<ProjectState> {
   const resolved = path.resolve(directory);
-  if (link?.directory === resolved || !canLeaveProject()) return state();
+  if (link?.directory === resolved || opening || closingProject) return state();
+  opening = true;
   try {
+    if (!(await canLeaveProject())) return state();
+    const confirmedGeneration = generation;
     hosting ??= humanHosting(assetsDir).catch((error: unknown) => {
       hosting = undefined;
       throw error;
@@ -201,6 +379,10 @@ async function openDirectory(
           }
         : {}),
     });
+    if (untitled && generation !== confirmedGeneration && !(await canLeaveProject())) {
+      await next.close();
+      return state();
+    }
     await closeProject();
     link = next;
     untitled = inMemory;
@@ -208,7 +390,10 @@ async function openDirectory(
     library.setProject(exportDirectory());
     if (!inMemory) remember(resolved);
     const offCommit = link.onCommit((notice) => {
-      if (inMemory) unsaved.set(notice.documentId, ++generation);
+      if (inMemory && notice.command !== "document.open") {
+        unsaved.set(notice.documentId, ++generation);
+        sendUnsavedCharacters();
+      }
       window?.webContents.send(channels.commit, notice);
     });
     const offArt = link.onArt((notice) => window?.webContents.send(channels.art, notice));
@@ -221,6 +406,9 @@ async function openDirectory(
     window?.setTitle(`${link.label} — Irudd Workshop`);
   } catch (error) {
     lastError = error instanceof Error ? error.message : String(error);
+  } finally {
+    opening = false;
+    if (quitPending) requestQuit();
   }
   return state();
 }
@@ -490,7 +678,12 @@ async function saveCharacter(documentId: string): Promise<CharacterFileOutcome> 
     const savedGeneration = unsaved.get(documentId);
     const report = await current.characterFile("document.save", { documentId, path: written });
     if (replace) fs.renameSync(written, target);
-    if (current === link && savedGeneration === unsaved.get(documentId)) unsaved.delete(documentId);
+    if (
+      current === link &&
+      savedGeneration === unsaved.get(documentId) &&
+      unsaved.delete(documentId)
+    )
+      sendUnsavedCharacters();
     return {
       ok: true,
       action: "saved",
@@ -572,6 +765,33 @@ function registerBridge(build: string): void {
     return clipboard.writeText(code);
   });
   handle(channels.app, () => info);
+  handle(channels.agentRegistration, (action) => {
+    if (
+      action !== "status" &&
+      action !== "connect" &&
+      action !== "disconnect" &&
+      action !== "restore"
+    )
+      throw new Error("Unknown agent registration action.");
+    return agentRegistration(
+      dist,
+      action,
+      qaSession ? process.env["IRUDD_AGENT_COMMAND"] : undefined,
+    );
+  });
+  handle(channels.fileActionsReady, (ready) => {
+    fileActionsReady = ready === true;
+    if (fileActionsReady) sendUnsavedCharacters();
+    else leaveRequest?.answer(null);
+  });
+  handle(channels.respondToLeave, (id, choice) => {
+    if (
+      leaveRequest &&
+      id === leaveRequest.id &&
+      (choice === "save" || choice === "discard" || choice === "keep")
+    )
+      leaveRequest.answer(choice);
+  });
   handle(channels.projectState, () => state());
   handle(channels.openProject, async (directory) => {
     if (typeof directory === "string" && readRecent().includes(directory))
@@ -778,16 +998,26 @@ function createWindow(): BrowserWindow {
     }
     return { action: "deny" };
   });
-  win.webContents.on("will-navigate", (event) => event.preventDefault());
+  win.webContents.on("will-navigate", (event) => {
+    if (!devPage || event.url.split("#")[0] !== rendererUrl) event.preventDefault();
+  });
   win.once("ready-to-show", () => {
     if (!hidden) win.show();
   });
   const hash = new URLSearchParams();
   if (typeof args.study === "string") hash.set("study", args.study);
   if (args.compare === "3d") hash.set("compare", "3d");
-  void win.loadFile(rendererPage, hash.size ? { hash: hash.toString() } : {});
+  if (devPage) {
+    const location = new URL(devPage);
+    location.hash = hash.toString();
+    void win.loadURL(location.href);
+  } else {
+    void win.loadFile(rendererPage, hash.size ? { hash: hash.toString() } : {});
+  }
   win.on("close", (event) => {
-    if (!quitting && !canLeaveProject()) event.preventDefault();
+    if (quitting) return;
+    event.preventDefault();
+    requestQuit();
   });
   return win;
 }
@@ -800,12 +1030,36 @@ app.on("web-contents-created", (_event, contents) => {
 });
 
 let quitting = false;
+let closingProject = false;
+
+function requestQuit() {
+  if (closingProject) return;
+  if (opening) {
+    quitPending = true;
+    return;
+  }
+  quitPending = false;
+  closingProject = true;
+  void canLeaveProject(true)
+    .then(async (leave) => {
+      if (!leave) return;
+      quitting = true;
+      await closeProject();
+      app.quit();
+    })
+    .catch((error: unknown) => {
+      console.warn(String(error));
+      if (quitting) app.quit();
+    })
+    .finally(() => {
+      closingProject = false;
+    });
+}
+
 app.on("before-quit", (event) => {
-  if (quitting || !link) return;
+  if (quitting || (!link && !opening)) return;
   event.preventDefault();
-  if (window && !window.isDestroyed() && !canLeaveProject()) return;
-  quitting = true;
-  void closeProject().finally(() => app.quit());
+  requestQuit();
 });
 
 app.on("window-all-closed", () => app.quit());
@@ -842,6 +1096,7 @@ async function start(): Promise<void> {
     quit: () => app.quit(),
   });
   registerBridge(build);
+  installMenu();
   for (const file of Array.isArray(args.open) ? args.open : [])
     if (typeof file === "string") library.open(file);
   const startup = typeof args.project === "string" ? args.project : readRecent()[0];
@@ -850,7 +1105,11 @@ async function start(): Promise<void> {
   else if (typeof args.project !== "string") await openUntitled();
   window = createWindow();
   window.webContents.on("did-start-navigation", (details) => {
-    if (details.isMainFrame && !details.isSameDocument) void closeWindowSession();
+    if (details.isMainFrame && !details.isSameDocument) {
+      fileActionsReady = false;
+      leaveRequest?.answer(null);
+      void closeWindowSession();
+    }
   });
   window.webContents.on("render-process-gone", () => void closeWindowSession());
   window.webContents.once("did-finish-load", () => {

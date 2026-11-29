@@ -258,6 +258,7 @@ export const projects: readonly ProjectPolicy[] = [
       "axe-core",
       "jsdom",
       "vite-plus",
+      "@vitejs/plugin-react",
     ],
   },
   {
@@ -301,12 +302,16 @@ export const projects: readonly ProjectPolicy[] = [
 
 export const privilegedAdapters: readonly { readonly path: string; readonly reason: string }[] = [
   {
-    path: "^apps/desktop/scripts/(launch|qa|qa-design-system|qa-player|qa-review|package|rehearse)\\.ts$",
+    path: "^apps/desktop/scripts/(dev|electron|launch|qa|qa-design-system|qa-player|qa-review|package|rehearse)\\.ts$",
     reason: "Build, launch and verify the desktop distribution and its installer.",
   },
   { path: "^tools/", reason: "Local tooling starts compilers and linters." },
   { path: "^verification/", reason: "Gates start local processes." },
   { path: "^apps/desktop/src/main/update/", reason: "Stage and activate managed source updates." },
+  {
+    path: "^apps/desktop/src/main/agent-registration\\.ts$",
+    reason: "Run the fixed Irudd CLI agent-registration command from the desktop presence menu.",
+  },
   {
     path: "^apps/cli/src/agents\\.ts$",
     reason: "Register the MCP server through the claude and codex command-line tools.",

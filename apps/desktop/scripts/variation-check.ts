@@ -80,9 +80,7 @@ export async function verifyVariation(
       return original(buffer);
     };
   });
-  const draw = page
-    .getByRole("complementary", { name: "Inspector" })
-    .getByRole("button", { name: "Draw variation", exact: true });
+  const draw = page.getByRole("button", { name: "Draw variation", exact: true });
   const beforeDraw = await agent.call("current", { documentId });
   await draw.click();
   const rows = page
@@ -185,7 +183,7 @@ export async function verifyVariation(
   await page.getByRole("button", { name: "Close chat" }).click();
   await tab(page, "Refine");
   await press(page, "Keep shape");
-  await tab(page, "All");
+  await tab(page, "Part");
   await agent.call("inbox.ack", { messageId: request.messageId });
   const requestId = "qa-steering-protected-part";
   const changed = await agent.call("apply", {

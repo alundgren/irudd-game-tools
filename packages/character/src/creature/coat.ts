@@ -175,6 +175,21 @@ export function creatureCoatField(
         if (!skin.limbFade) out.lerp(dark, 0.32 * end);
         out.lerp(light, belly * 0.05 * (1 - end));
       }
+      if (coat.graded) {
+        const field = flow * 4.1 + phase;
+        const pattern =
+          coat.family === "pelt"
+            ? Math.sin(field + 2.3 * y) * Math.sin(field * 0.63 - p.x * 13)
+            : coat.family === "plumage"
+              ? Math.sin(field * 0.62 - 3.8 * Math.abs(y))
+              : coat.family === "scutes"
+                ? Math.sin(field * 0.78 + 1.6 * y) * Math.cos(6.2 * y - phase)
+                : Math.sin(field * 0.46 + 2 * Math.sin(y * 2.1 - phase));
+        const strength = (limb ? 0.45 : 0.7) * (0.53 + c * 0.47);
+        out
+          .lerp(ink, edge(pattern, -0.08, 0.71) * strength)
+          .lerp(light, edge(-pattern, 0.19, 0.88) * strength * 0.9);
+      }
       for (const eye of eyes) {
         const dx = p.x - eye.at.x;
         const dy = (p.y - eye.at.y) * 1.3;

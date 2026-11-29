@@ -1209,16 +1209,13 @@ function layerAt(layers: ReadonlyArray<Layer | undefined>, i: number): Layer {
   return layer;
 }
 
-function rasterizeHideAtlas(
+function* rasterizeHideAtlas(
   scene: HideScene,
   charts: ReadonlyArray<Chart>,
   evaluator: Evaluator,
-  size = HIDE_SIZE,
-): {
-  readonly albedo: Uint8ClampedArray;
-  readonly roughData: Uint8ClampedArray;
-  readonly normalData: Uint8ClampedArray;
-} {
+  size: number,
+  shouldPause: () => boolean,
+) {
   const count = size * size;
   const albedo = new Uint8ClampedArray(count * 4);
   const roughData = new Uint8ClampedArray(count * 4);
@@ -1280,6 +1277,7 @@ function rasterizeHideAtlas(
     if (!selfLayer) continue;
 
     for (let ti = 0; ti < tris.length; ti++) {
+      if ((ti & 31) === 0 && shouldPause()) yield;
       const t = tris[ti] ?? 0;
       const i0 = corner(idx, t, 0);
       const i1 = corner(idx, t, 1);
@@ -1332,6 +1330,7 @@ function rasterizeHideAtlas(
       }
 
       for (let py = minY; py <= maxY; py++) {
+        if ((py & 3) === 0 && shouldPause()) yield;
         const dy = py - y0;
         const row = py * size;
         for (let px = minX; px <= maxX; px++) {
@@ -1394,6 +1393,7 @@ function rasterizeHideAtlas(
   for (let pass = 0; pass < 6; pass++) {
     let any = false;
     for (let y = 0; y < size; y++) {
+      if ((y & 7) === 0 && shouldPause()) yield;
       const row = y * size;
       for (let x = 0; x < size; x++) {
         const i = row + x;
@@ -1439,6 +1439,7 @@ function rasterizeHideAtlas(
   const normalData = new Uint8ClampedArray(count * 4);
   const bumpMetres = evaluator.bumpMetres;
   for (let y = 0; y < size; y++) {
+    if ((y & 7) === 0 && shouldPause()) yield;
     const top = y > 0 ? y - 1 : 0;
     const bot = y + 1 < size ? y + 1 : size - 1;
     const dySpan = Math.max(1, bot - top);
@@ -1483,11 +1484,12 @@ function canvasFromPixels(
   return c;
 }
 
-export function bakeCreatureHide(
+export function* bakeCreatureHide(
   scene: HideScene,
   limbTints: ReadonlyMap<string, LimbTint>,
   textures: T.Texture[],
-): Set<string> {
+  shouldPause: () => boolean,
+): Generator<void, Set<string>> {
   const handled = new Set<string>();
   const { plan } = scene;
   const skin = plan.skin;
@@ -1506,7 +1508,13 @@ export function bakeCreatureHide(
   if (!charts.length) return handled;
   packHideCharts(charts, HIDE_SIZE);
   const evaluator = createHideEvaluator(scene, limbTints);
-  const { albedo, roughData, normalData } = rasterizeHideAtlas(scene, charts, evaluator, HIDE_SIZE);
+  const { albedo, roughData, normalData } = yield* rasterizeHideAtlas(
+    scene,
+    charts,
+    evaluator,
+    HIDE_SIZE,
+    shouldPause,
+  );
   const map = new T.CanvasTexture(canvasFromPixels(scene.raster, albedo, HIDE_SIZE));
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 4;

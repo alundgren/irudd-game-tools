@@ -1,3 +1,4 @@
+import { EditButton } from "../edit-button.js";
 import { useCoreEdit } from "./core-edit.js";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
@@ -23,6 +24,7 @@ import {
   type Vec3,
 } from "@irudd/document";
 import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from "@ui-sdk/react/tree";
 import { useWorkshopWindow } from "../workshop-context.js";
@@ -50,17 +52,29 @@ const canCopy = (
 function openPart(context: Pick<ReturnType<typeof useWorkshopWindow>, "store">, id: string) {
   context.store.switchStage("refine");
   revealInspector(context.store, "part");
-  context.store.set({ inspectorSection: { id } });
+  context.store.set({
+    inspectorSection: {
+      id: id === "part-build" && !context.store.read().selection ? "part-start" : id,
+    },
+  });
 }
 
 type SelectionCommand = WindowCommand & { chip?: "quick" | "menu" };
 const chip = (
-  command: Omit<SelectionCommand, "home" | "tier" | "group" | "deck">,
-): SelectionCommand => ({ home: "Refine › Part", tier: 2, group: "selection", ...command });
+  command: Omit<SelectionCommand, "home" | "tier" | "group" | "deck" | "category">,
+): SelectionCommand => ({
+  home: "Refine › Part",
+  tier: 2,
+  group: "selection",
+  category: "Shape",
+  ...command,
+});
 
 export const partCommands: readonly SelectionCommand[] = [
   chip({
     id: "part-nudge",
+    description: "Adjust the position of the selected part.",
+    navigation: "Refine",
     label: "Nudge",
     exposure: "look",
     chip: "quick",
@@ -69,6 +83,7 @@ export const partCommands: readonly SelectionCommand[] = [
   }),
   chip({
     id: "part-protect",
+    description: "Keep the selected shape available but protected during agent edits.",
     label: "Keep shape in AI edits",
     exposure: "look",
     chip: "quick",
@@ -84,6 +99,8 @@ export const partCommands: readonly SelectionCommand[] = [
   }),
   chip({
     id: "part-add",
+    description: "Find the construction tools for this part.",
+    navigation: "Refine",
     label: "Add a part",
     exposure: "look",
     chip: "menu",
@@ -93,6 +110,9 @@ export const partCommands: readonly SelectionCommand[] = [
     chip({
       id: mirror ? "part-mirror" : "part-duplicate",
       label: mirror ? "Mirror branch" : "Duplicate branch",
+      description: mirror
+        ? "Copy the selected branch on the opposite side."
+        : "Copy the selected branch.",
       exposure: "draft",
       chip: "menu",
       shortcut: mirror ? "Mod+M" : "Shift+D",
@@ -122,6 +142,7 @@ export const partCommands: readonly SelectionCommand[] = [
   ),
   chip({
     id: "part-remove",
+    description: "Delete the selected part and its descendants.",
     label: "Remove branch",
     exposure: "draft",
     chip: "menu",
@@ -153,6 +174,7 @@ export const partCommands: readonly SelectionCommand[] = [
   }),
   chip({
     id: "part-seat",
+    description: "Fit the selected surface onto the parent.",
     label: "Seat or release",
     exposure: "look",
     chip: "menu",
@@ -161,6 +183,7 @@ export const partCommands: readonly SelectionCommand[] = [
   }),
   chip({
     id: "part-release",
+    description: "Free the selected surface from its parent fit.",
     label: "Release seated surface",
     exposure: "draft",
     chip: "menu",
@@ -177,6 +200,7 @@ export const partCommands: readonly SelectionCommand[] = [
   }),
   chip({
     id: "part-shuffle-region",
+    description: "Explore another shape for the selected region.",
     label: "Shuffle selected region",
     exposure: "draft",
     chip: "menu",
@@ -213,6 +237,8 @@ export const partCommands: readonly SelectionCommand[] = [
   }),
   chip({
     id: "part-graft-open",
+    description: "Choose a donor and an attachment mode.",
+    navigation: "Refine",
     label: "Choose a graft source",
     exposure: "look",
     chip: "menu",
@@ -224,6 +250,7 @@ export const partCommands: readonly SelectionCommand[] = [
   }),
   chip({
     id: "part-pin",
+    description: "Leave a viewport marker for your agent.",
     label: "Pin selection",
     exposure: "look",
     chip: "menu",
@@ -544,22 +571,25 @@ export function PartTransform() {
 }
 
 function TransformFields({ part }: { part: Part }) {
-  const { session } = useWorkshopWindow();
-  const { ops } = useCoreEdit();
+  const { editor, state, session } = useWorkshopWindow();
+  const { preview } = useCoreEdit();
   const [size, setSize, sizeDraft] = useActInput<Vec3>(session, part.size);
   const [position, setPosition, positionDraft] = useActInput<Vec3>(session, part.position);
   const [turn, setTurn, turnDraft] = useActInput<Vec3>(session, [0, 0, 0]);
-  const apply = (event: Event) =>
-    ops(event, `Transform ${part.label}`, () => {
-      const rotation = quatMultiply(
-        quatMultiply(
-          quatMultiply(part.rotation, quatFromAxisAngle(units.X, (turn[0] * Math.PI) / 180)),
-          quatFromAxisAngle(units.Y, (turn[1] * Math.PI) / 180),
-        ),
-        quatFromAxisAngle(units.Z, (turn[2] * Math.PI) / 180),
-      );
-      return [{ op: "part.set", part: part.id, set: { size, position, rotation } }];
-    });
+  const dirty =
+    turn.some((value) => value !== 0) ||
+    position.some((value, axis) => value !== part.position[axis]) ||
+    size.some((value, axis) => value !== part.size[axis]);
+  const apply = preview(`Transform ${part.label}`, () => {
+    const rotation = quatMultiply(
+      quatMultiply(
+        quatMultiply(part.rotation, quatFromAxisAngle(units.X, (turn[0] * Math.PI) / 180)),
+        quatFromAxisAngle(units.Y, (turn[1] * Math.PI) / 180),
+      ),
+      quatFromAxisAngle(units.Z, (turn[2] * Math.PI) / 180),
+    );
+    return [{ op: "part.set", part: part.id, set: { size, position, rotation } }];
+  });
   return (
     <div className="core-fields">
       {(
@@ -592,14 +622,15 @@ function TransformFields({ part }: { part: Part }) {
           ))}
         </fieldset>
       ))}
-      <ActionButton
-        onClick={(event) => {
-          if (session.isTrusted(event.nativeEvent) || session.isAgentExecuting())
-            void apply(event.nativeEvent);
-        }}
+      <EditButton
+        {...apply}
+        editor={editor}
+        character={state.document}
+        disabled={!dirty}
+        title={!dirty ? "No changes to apply" : undefined}
       >
         Apply transform
-      </ActionButton>
+      </EditButton>
     </div>
   );
 }
@@ -675,6 +706,8 @@ function NudgeFields({ part }: { part: Part }) {
         tier={1}
         tone="primary"
         size="compact"
+        disabled={amount === 0}
+        title={amount === 0 ? "No changes to apply" : undefined}
         onClick={(event) =>
           void ops(
             event.nativeEvent,
@@ -698,12 +731,22 @@ function NudgeFields({ part }: { part: Part }) {
   );
 }
 
-export function PartBuild() {
-  const { editor, state, session } = useWorkshopWindow();
-  const { ops } = useCoreEdit();
+export function PartBuild({ empty = false }: { empty?: boolean } = {}) {
+  const { editor, state, session, store } = useWorkshopWindow();
+  const { ops, report } = useCoreEdit();
   const [shape, setShape, draft] = useActInput<(typeof detailShapes)[number]>(session, "ellipsoid");
-  return (
-    <div className="core-fields">
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const viewport = editor?.viewport;
+  const placing = state.detailPlacement;
+  const placementLabel = "Placing… Esc to cancel";
+  useEffect(
+    () => () => {
+      viewport?.cancelDetailPlacement();
+    },
+    [viewport, state.stage, shape],
+  );
+  const fields = (
+    <>
       <ChoiceField
         label="New part shape"
         draft={draft}
@@ -716,27 +759,82 @@ export function PartBuild() {
         tone="primary"
         size="compact"
         disabled={!state.document}
+        aria-pressed={placing}
+        aria-description="Place the shape on the selected part, or on the main part when no part is selected. Keyboard and agent activation attach it at the surface nearest the view centre."
         onClick={(event) => {
-          let id: string;
-          void ops(
-            event.nativeEvent,
-            `Add ${shape}`,
-            () => {
-              const part = addDetail(selection(state), shape);
-              id = part.id;
-              return [{ op: "part.add", part }];
-            },
-            () => editor?.selectPart(id),
-          );
+          const current = store.read();
+          const parent =
+            selection(current) ?? current.document?.parts.find(({ parent }) => parent === null);
+          const source = event.nativeEvent;
+          if (placing && session.isTrusted(source) && viewport?.cancelDetailPlacement()) return;
+          const attach = (part: Part, input: Event) =>
+            void ops(
+              input,
+              `Add ${shape}`,
+              () => [{ op: "part.add", part }],
+              () => editor?.selectPart(part.id),
+            );
+          try {
+            if (parent && viewport && source.detail > 0 && session.isTrusted(source)) {
+              viewport.cancelDetailPlacement();
+              editor?.setShapeMode("Select");
+              const name = parent.label.charAt(0).toUpperCase() + parent.label.slice(1);
+              const status = `Click on ${name} to place the ${shape}`;
+              const previous = store.read().status;
+              viewport.beginDetailPlacement(parent, shape, attach, () => {
+                const current = store.read().status;
+                const ownsStatus =
+                  current === status ||
+                  current?.startsWith(`No front-facing surface on ${parent.label}`);
+                store.set({ detailPlacement: false, ...(ownsStatus ? { status: previous } : {}) });
+              });
+              store.set({ status, detailPlacement: true });
+            } else {
+              attach(
+                parent && viewport
+                  ? viewport.detailAtViewCentre(parent, shape)
+                  : addDetail(parent, shape),
+                source,
+              );
+            }
+            setPickerOpen(false);
+          } catch (error) {
+            report(error);
+          }
         }}
       >
-        Add part
+        {placing ? placementLabel : empty ? "Create part" : "Add part"}
       </ActionButton>
-      {partCommands
-        .filter(({ id }) => ["part-duplicate", "part-mirror", "part-remove"].includes(id))
-        .map((command) => (
-          <PartCommandButton key={command.id} command={command} />
-        ))}
+    </>
+  );
+  if (empty)
+    return (
+      <Popover
+        open={pickerOpen}
+        onOpenChange={(open) => {
+          if (open && placing && viewport?.cancelDetailPlacement()) return;
+          setPickerOpen(open);
+        }}
+      >
+        <PopoverTrigger
+          render={<ActionButton tier={1} tone="primary" size="compact" />}
+          aria-pressed={placing}
+        >
+          {placing ? placementLabel : "Add part"}
+        </PopoverTrigger>
+        <PopoverContent className="shell-menu">
+          <PopoverTitle>New part</PopoverTitle>
+          <div className="core-fields">{fields}</div>
+        </PopoverContent>
+      </Popover>
+    );
+  return (
+    <div className="core-fields">
+      {fields}
+      {state.selection &&
+        partCommands
+          .filter(({ id }) => ["part-duplicate", "part-mirror", "part-remove"].includes(id))
+          .map((command) => <PartCommandButton key={command.id} command={command} />)}
     </div>
   );
 }

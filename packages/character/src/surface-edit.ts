@@ -51,8 +51,26 @@ function newId() {
   return id.value;
 }
 
-export function addDetail(parent: Part | undefined, shape: DetailShape): Part {
-  const size: Vec3 = shape === "sweep" || shape === "head" ? [1, 1, 1] : [0.14, 0.24, 0.14];
+export interface DetailAttachment {
+  readonly point: Vec3;
+  readonly normal: Vec3;
+  readonly span: number;
+}
+
+export function addDetail(
+  parent: Part | undefined,
+  shape: DetailShape,
+  contact?: DetailAttachment,
+): Part {
+  const scale = contact?.span ?? 1;
+  const base: Vec3 = shape === "sweep" || shape === "head" ? [1, 1, 1] : [0.14, 0.24, 0.14];
+  const size: Vec3 = [base[0] * scale, base[1] * scale, base[2] * scale];
+  const position: Vec3 = contact?.point ?? (parent ? [0, 0.14, 0.06] : [0, 0.9, 0.25]);
+  const rotation = contact
+    ? new T.Quaternion()
+        .setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(...contact.normal).normalize())
+        .toArray()
+    : ([0, 0, 0, 1] as const);
   const features: Record<string, Part["features"][string]> = {
     [figureAssembly.id]: figureAssembly.json({ order: 0, frameSize: size }),
   };
@@ -110,8 +128,8 @@ export function addDetail(parent: Part | undefined, shape: DetailShape): Part {
     parent: parent?.id ?? null,
     shape: primitive,
     size,
-    position: parent ? [0, 0.14, 0.06] : [0, 0.9, 0.25],
-    rotation: [0, 0, 0, 1],
+    position,
+    rotation,
     color: "#c99563",
     features,
     sculpt: [],

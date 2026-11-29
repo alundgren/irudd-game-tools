@@ -108,6 +108,13 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
   };
   vi.stubGlobal("workshop", {
     app: unused,
+    agentRegistration: async () => ({ clients: [] }),
+    fileActionsReady: unused,
+    respondToLeave: unused,
+    onUnsavedCharacters: () => () => {},
+    onLeaveProject: unused,
+    onFileAction: unused,
+    onFileProblem: unused,
     projectState: unused,
     call: unused,
     onCommit: unused,
@@ -174,6 +181,7 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
     variationBrief: unused,
     host,
     peekDraft: unused,
+    predictEdit: () => undefined,
     exportGlb: unused,
     saveCharacter: unused,
     openCharacter: unused,

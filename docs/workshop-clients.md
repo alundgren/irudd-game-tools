@@ -3,15 +3,22 @@
 ## Connect an agent
 
 1. Open a character in the desktop workshop.
-2. Start Claude Code or Codex and ask it to read the workshop.
-3. Open **Agent chat**, choose its name and send a message. Review any changes
-   in the draft bar.
+2. Beside **Open agent chat**, open the presence menu and choose **Connect Claude
+   Code / Codex**. The menu shows which installed clients are set up. You can
+   also reach the connection menu from the empty chat.
+3. Start a new agent session and ask it to use Irudd Workshop. Open **Agent
+   chat** to talk to the agent and review any changes in the draft bar.
 
-The installer registers the workshop MCP server for your Claude Code and
-Codex sessions. New sessions connect to the project open in the desktop app.
+The installer sets up Claude Code and Codex when it finds them. Use the presence
+menu to repeat or remove setup, or open **Other agents (advanced)** to pair
+another client. An installed app registers a stable launcher through updates.
+From a source run, the menu shows the checkout path and offers **Restore
+installed launcher** when one is available.
 
-```
-irudd agents connect      # what the installer runs; repeat it after installing an agent
+If you cannot use the desktop menu, run these through the installed launcher.
+
+```text
+irudd agents connect
 irudd agents status
 irudd agents disconnect
 ```
@@ -133,6 +140,10 @@ and edit operations.
 | `session_act` | Run viewport and live form steps with `state.stamp`. Look for labels in the step results to see what happened. The Viewport entry lists positional arguments. A pin takes a part ID, a part-local point `[x,y,z]` in metres, and a note. |
 | `session_wait` | Wait for a steering message or another session event after the cursor from your latest result. |
 
+While the person checks a file, the session reports `state.stage: "export"`
+and `state.tab: "check-file"`. Use the available player controls to inspect the
+GLB. The character viewport capture is unavailable while the player is open.
+
 Read the session first. After a step, wait with the latest cursor. A delivered
 steering event contains the message, so use its message ID to acknowledge it.
 Read again after an event and use the returned cursor on timeout. When the
@@ -194,6 +205,21 @@ to cap the total wait. On timeout the command prints the current cursor
 and exits 2.
 
 Development gates and timing samples are in [the parity guide](parity.md#run-the-gates-locally).
+
+
+Character edit receipts expose `affectedParts`, an array of stable part IDs.
+The list includes added and removed parts and parts whose geometry, placement,
+colour or surface changed. A metadata-only edit can return an empty list.
+Inspect `session_act.applied[].receipt.affectedParts` for the edit or draft
+you just submitted. In an open workshop, `session_read.state.affectedParts`
+describes the last committed edit at the current revision when available.
+Older saved receipts can omit the field. Receipts are checked against the journal
+entry digest on load. Affected IDs describe the recorded edit for presentation
+and are outside replay and edit-policy decisions.
+
+A live read can include `state.operations`. Each entry carries the current
+`label` and whether it is `cancellable`. A no-op step can report
+`result.unchanged: true` without advancing the revision.
 
 ## Inspect an exported character
 
