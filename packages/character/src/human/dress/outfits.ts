@@ -10,7 +10,7 @@ import {
   button,
   caster,
   collar,
-  garment,
+  garmentSteps,
   hood,
   landmarks,
   patch,
@@ -66,16 +66,18 @@ const part = (
   type,
 });
 
-function shoes(
+function* shoes(
   body: DressBody,
   m: Landmarks,
   parts: OutfitPart[],
+  shouldPause: () => boolean,
   o: Parameters<typeof shoe>[3] = {},
   tone = "leather",
   soleTone = "sole",
   name = "Shoe",
-): void {
+): Generator<void, void> {
   for (const side of ["l", "r"]) {
+    if (shouldPause()) yield;
     const made = shoe(body, m, side, o);
     parts.push(part(made.upper, tone, "foot_" + side, name, "leather"));
     parts.push({
@@ -85,10 +87,11 @@ function shoes(
   }
 }
 
-function boots(
+function* boots(
   body: DressBody,
   m: Landmarks,
   parts: OutfitPart[],
+  shouldPause: () => boolean,
   {
     from = 1.5,
     ease = 0.011,
@@ -99,10 +102,20 @@ function boots(
     readonly cuff?: number;
   } = {},
   tone = "leather",
-): Shell[] {
+): Generator<void, Shell[]> {
   const shafts: Shell[] = [];
-  shoes(body, m, parts, { collar: 0.1, sole: 0.015, heel: 0.008, ...o }, tone, "sole", "Boot");
+  yield* shoes(
+    body,
+    m,
+    parts,
+    shouldPause,
+    { collar: 0.1, sole: 0.015, heel: 0.008, ...o },
+    tone,
+    "sole",
+    "Boot",
+  );
   for (const side of ["l", "r"]) {
+    if (shouldPause()) yield;
     const leg = shaft(body, m, side, { from, ease, foot: 0.07 }),
       piece = new Piece().shell(leg.s);
     if (cuff) band(piece, leg.s, highest(leg), { width: cuff * m.k, rise: 0.003 * m.k });
@@ -273,13 +286,19 @@ function pocket(
     });
 }
 
-function jeans(
+function* jeans(
   body: DressBody,
   m: Landmarks,
+  shouldPause: () => boolean,
   o: GarmentOptions = {},
-): { g: Garment; piece: Piece } {
+): Generator<void, { g: Garment; piece: Piece }> {
   const k = m.k,
-    g = garment(body, m, { waist: m.waistband, taper: 0.07, ease: 0.008, ...o }),
+    g = yield* garmentSteps(body, m, shouldPause, {
+      waist: m.waistband,
+      taper: 0.07,
+      ease: 0.008,
+      ...o,
+    }),
     piece = finish(g, k, { waist: 0.032, legs: 0.014, rise: 0.002 });
   return { g, piece };
 }
@@ -365,15 +384,29 @@ function surfaceOf(piece: Piece): Shell {
   return s;
 }
 
-type Outfit = (body: DressBody, m: Landmarks) => OutfitPart[];
+type OutfitSteps = (
+  body: DressBody,
+  m: Landmarks,
+  shouldPause: () => boolean,
+) => Generator<void, OutfitPart[]>;
 
-function wayfarer(body: DressBody, m: Landmarks, hooded: boolean) {
+function* wayfarer(
+  body: DressBody,
+  m: Landmarks,
+  hooded: boolean,
+  shouldPause: () => boolean,
+): Generator<void, OutfitPart[]> {
   const parts: OutfitPart[] = [],
     k = m.k,
     seam = m.waist - 0.01 * k;
-  const legs = garment(body, m, { waist: m.waistband, leg: 1.6, ease: 0.009, taper: 0.25 });
+  const legs = yield* garmentSteps(body, m, shouldPause, {
+    waist: m.waistband,
+    leg: 1.6,
+    ease: 0.009,
+    taper: 0.25,
+  });
   parts.push(part(new Piece().shell(legs.s), "dark", "pelvis", "Breeches"));
-  const tunic = garment(body, m, {
+  const tunic = yield* garmentSteps(body, m, shouldPause, {
     sleeve: 1.93,
     hem: seam - 0.03 * k,
     ease: 0.012,
@@ -385,6 +418,7 @@ function wayfarer(body: DressBody, m: Landmarks, hooded: boolean) {
     passes: 7,
     neck: { v: 0.06 },
   });
+  if (shouldPause()) yield;
   const tails = skirt(body, m, {
     top: seam + 0.012 * k,
     bottom: m.crotch - (hooded ? 0.2 : 0.13) * k,
@@ -448,6 +482,7 @@ function wayfarer(body: DressBody, m: Landmarks, hooded: boolean) {
         split: 0.3,
         flare: 0.06,
       };
+  if (shouldPause()) yield;
   const cloak = mantle(body, m, [tunic.s, surfaceOf(tails.piece)], shape);
   if (hooded)
     hood(cloak.cloth, body, [tunic.s, surfaceOf(cloak.cloth)], tunic.s, tunic.upper, m, {
@@ -490,7 +525,11 @@ function wayfarer(body: DressBody, m: Landmarks, hooded: boolean) {
     );
   }
   parts.push(part(metal, "metal", "spine_03", "Clasp and buckle", "metal"));
-  boots(body, m, parts, { from: hooded ? 1.42 : 1.26, cuff: 0.05, ease: 0.016 });
+  yield* boots(body, m, parts, shouldPause, {
+    from: hooded ? 1.42 : 1.26,
+    cuff: 0.05,
+    ease: 0.016,
+  });
   return parts;
 }
 
@@ -517,11 +556,16 @@ function garmentSheet(skin: (p: Vec) => Skin) {
   };
 }
 
-function bomber(body: DressBody, m: Landmarks, rolled: boolean) {
+function* bomber(
+  body: DressBody,
+  m: Landmarks,
+  rolled: boolean,
+  shouldPause: () => boolean,
+): Generator<void, OutfitPart[]> {
   const parts: OutfitPart[] = [],
     k = m.k,
     waist = m.waist + 0.012 * k;
-  const legs = garment(body, m, {
+  const legs = yield* garmentSteps(body, m, shouldPause, {
     waist,
     leg: rolled ? 1.84 : 1.98,
     ease: 0.015,
@@ -544,7 +588,7 @@ function bomber(body: DressBody, m: Landmarks, rolled: boolean) {
       z: m.pelvis[2],
     });
   parts.push(part(lower, "dark", "pelvis", rolled ? "Cuffed wide trousers" : "Wide trousers"));
-  const tee = garment(body, m, {
+  const tee = yield* garmentSteps(body, m, shouldPause, {
     sleeve: 0.3,
     hem: waist - 0.03 * k,
     ease: 0.005,
@@ -563,7 +607,7 @@ function bomber(body: DressBody, m: Landmarks, rolled: boolean) {
     part(leather, "leather", "pelvis", "Belt", "leather"),
     part(metal, "metal", "pelvis", "Buckle", "metal"),
   );
-  const jacket = garment(body, m, {
+  const jacket = yield* garmentSteps(body, m, shouldPause, {
     sleeve: rolled ? 1.22 : 1.93,
     hem: waist - 0.012 * k,
     ease: 0.03,
@@ -629,12 +673,22 @@ function bomber(body: DressBody, m: Landmarks, rolled: boolean) {
     part(ribs, "accent", "spine_03", "Ribbing"),
   );
   if (rolled)
-    shoes(body, m, parts, { collar: 0.05, sole: 0.012, heel: 0.014 }, "leather", "sole", "Loafer");
-  else
-    shoes(
+    yield* shoes(
       body,
       m,
       parts,
+      shouldPause,
+      { collar: 0.05, sole: 0.012, heel: 0.014 },
+      "leather",
+      "sole",
+      "Loafer",
+    );
+  else
+    yield* shoes(
+      body,
+      m,
+      parts,
+      shouldPause,
       { collar: 0.066, sole: 0.024, toe: 0.004 },
       "light",
       "light",
@@ -643,11 +697,16 @@ function bomber(body: DressBody, m: Landmarks, rolled: boolean) {
   return parts;
 }
 
-function bodiced(body: DressBody, m: Landmarks, draped: boolean) {
+function* bodiced(
+  body: DressBody,
+  m: Landmarks,
+  draped: boolean,
+  shouldPause: () => boolean,
+): Generator<void, OutfitPart[]> {
   const parts: OutfitPart[] = [],
     k = m.k,
     seam = m.waist - 0.02 * k;
-  const bodice = garment(body, m, {
+  const bodice = yield* garmentSteps(body, m, shouldPause, {
     sleeve: draped ? 0.46 : 0.16,
     hem: seam - 0.026 * k,
     ease: 0.007,
@@ -681,6 +740,7 @@ function bodiced(body: DressBody, m: Landmarks, draped: boolean) {
       );
     }
   const length = draped ? m.ankle + 0.05 * k : mix(m.knee, m.ankle, 0.42);
+  if (shouldPause()) yield;
   const lower = skirt(body, m, {
     top: seam + 0.015 * k,
     bottom: length,
@@ -762,12 +822,22 @@ function bodiced(body: DressBody, m: Landmarks, draped: boolean) {
   );
   if (studs.tri.length) parts.push(part(studs, "metal", "spine_01", "Girdle studs", "metal"));
   if (draped)
-    shoes(body, m, parts, { collar: 0.05, sole: 0.008, heel: 0.025 }, "dark", "sole", "Dress shoe");
-  else
-    shoes(
+    yield* shoes(
       body,
       m,
       parts,
+      shouldPause,
+      { collar: 0.05, sole: 0.008, heel: 0.025 },
+      "dark",
+      "sole",
+      "Dress shoe",
+    );
+  else
+    yield* shoes(
+      body,
+      m,
+      parts,
+      shouldPause,
       { collar: 0.11, sole: 0.01, heel: 0.024 },
       "leather",
       "sole",
@@ -776,14 +846,14 @@ function bodiced(body: DressBody, m: Landmarks, draped: boolean) {
   return parts;
 }
 
-export const presetOutfits = {
-  "Split mantle": (body, m) => wayfarer(body, m, false),
-  "Hooded shoulder cloak": (body, m) => wayfarer(body, m, true),
-  "Evening gown"(body, m) {
+const presetOutfitSteps = {
+  "Split mantle": (body, m, shouldPause) => wayfarer(body, m, false, shouldPause),
+  "Hooded shoulder cloak": (body, m, shouldPause) => wayfarer(body, m, true, shouldPause),
+  *"Evening gown"(body, m, shouldPause) {
     const k = m.k,
       seam = m.waist - 0.027 * k,
       parts: OutfitPart[] = [];
-    const bodice = garment(body, m, {
+    const bodice = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 0.27,
       hem: seam - 0.026 * k,
       ease: 0.008,
@@ -796,6 +866,7 @@ export const presetOutfits = {
     parts.push(part(top, "main", "spine_03", "Evening bodice", "satin"));
     const skirtTop = seam + 0.015 * k,
       skirtEnd = m.ankle + 0.045 * k;
+    if (shouldPause()) yield;
     const lower = skirt(body, m, {
       top: skirtTop,
       bottom: skirtEnd,
@@ -894,21 +965,30 @@ export const presetOutfits = {
       buckle: false,
     });
     parts.push(part(sash, "dark", "spine_01", "Sash", "satin"));
-    shoes(body, m, parts, { collar: 0.05, sole: 0.008, heel: 0.025 }, "dark", "sole", "Dress shoe");
+    yield* shoes(
+      body,
+      m,
+      parts,
+      shouldPause,
+      { collar: 0.05, sole: 0.008, heel: 0.025 },
+      "dark",
+      "sole",
+      "Dress shoe",
+    );
     return parts;
   },
-  "Bomber and wide trousers": (body, m) => bomber(body, m, false),
-  "Rolled bomber and cuffed trousers": (body, m) => bomber(body, m, true),
-  "Bodice and gored skirt": (body, m) => bodiced(body, m, false),
-  "Draped bodice gown": (body, m) => bodiced(body, m, true),
+  "Bomber and wide trousers": (body, m, shouldPause) => bomber(body, m, false, shouldPause),
+  "Rolled bomber and cuffed trousers": (body, m, shouldPause) => bomber(body, m, true, shouldPause),
+  "Bodice and gored skirt": (body, m, shouldPause) => bodiced(body, m, false, shouldPause),
+  "Draped bodice gown": (body, m, shouldPause) => bodiced(body, m, true, shouldPause),
 
-  "T-shirt and jeans"(body, m) {
+  *"T-shirt and jeans"(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k,
-      lower = jeans(body, m);
+      lower = yield* jeans(body, m, shouldPause);
     backPockets(lower.piece, lower.g, body, m);
     parts.push(part(lower.piece, "dark", "pelvis", "Jeans"));
-    const tee = garment(body, m, {
+    const tee = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 0.5,
       hem: m.hip - 0.02 * k,
       ease: 0.008,
@@ -924,13 +1004,22 @@ export const presetOutfits = {
         "T-shirt",
       ),
     );
-    shoes(body, m, parts, { collar: 0.06, sole: 0.014 }, "light", "light", "Trainer");
+    yield* shoes(
+      body,
+      m,
+      parts,
+      shouldPause,
+      { collar: 0.06, sole: 0.014 },
+      "light",
+      "light",
+      "Trainer",
+    );
     return parts;
   },
-  "Hoodie and joggers"(body, m) {
+  *"Hoodie and joggers"(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k;
-    const legs = garment(body, m, {
+    const legs = yield* garmentSteps(body, m, shouldPause, {
       waist: m.waistband,
       leg: 1.92,
       ease: 0.013,
@@ -938,7 +1027,7 @@ export const presetOutfits = {
       flare: 0.8,
     });
     parts.push(part(finish(legs, k, { legs: 0.04, rise: 0.003 }), "dark", "pelvis", "Joggers"));
-    const fleece = garment(body, m, {
+    const fleece = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 1.9,
       hem: m.hip - 0.035 * k,
       ease: 0.016,
@@ -979,13 +1068,22 @@ export const presetOutfits = {
         ny: 8,
       });
     parts.push(part(piece, "main", "spine_03", "Hoodie"));
-    shoes(body, m, parts, { collar: 0.062, sole: 0.016 }, "light", "light", "Trainer");
+    yield* shoes(
+      body,
+      m,
+      parts,
+      shouldPause,
+      { collar: 0.062, sole: 0.016 },
+      "light",
+      "light",
+      "Trainer",
+    );
     return parts;
   },
-  "Shirt and chinos"(body, m) {
+  *"Shirt and chinos"(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k;
-    const shirt = garment(body, m, {
+    const shirt = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 1.42,
       hem: m.waistband - 0.03 * k,
       ease: 0.008,
@@ -1012,7 +1110,11 @@ export const presetOutfits = {
       rise: 0.002,
     });
     parts.push(part(top, "main", "spine_03", "Shirt"), part(studs, "light", "spine_03", "Buttons"));
-    const legs = garment(body, m, { waist: m.waistband + 0.012 * k, taper: 0.05, ease: 0.011 }),
+    const legs = yield* garmentSteps(body, m, shouldPause, {
+        waist: m.waistband + 0.012 * k,
+        taper: 0.05,
+        ease: 0.011,
+      }),
       lower = finish(legs, k, { legs: 0.012 });
     backPockets(lower, legs, body, m);
     parts.push(part(lower, "dark", "pelvis", "Chinos"));
@@ -1024,13 +1126,13 @@ export const presetOutfits = {
       part(leather, "leather", "pelvis", "Belt", "leather"),
       part(metal, "metal", "pelvis", "Buckle", "metal"),
     );
-    shoes(body, m, parts, { collar: 0.052, sole: 0.008, heel: 0.01 });
+    yield* shoes(body, m, parts, shouldPause, { collar: 0.052, sole: 0.008, heel: 0.01 });
     return parts;
   },
-  "Sweater and skirt"(body, m) {
+  *"Sweater and skirt"(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k;
-    const tights = garment(body, m, {
+    const tights = yield* garmentSteps(body, m, shouldPause, {
       waist: m.waistband,
       leg: 1.97,
       ease: 0.0025,
@@ -1039,7 +1141,7 @@ export const presetOutfits = {
       passes: 2,
     });
     parts.push(part(new Piece().shell(tights.s, { close: false }), "dark", "pelvis", "Tights"));
-    const knit = garment(body, m, {
+    const knit = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 1.93,
       hem: m.waist - 0.05 * k,
       ease: 0.013,
@@ -1058,6 +1160,7 @@ export const presetOutfits = {
         "Sweater",
       ),
     );
+    if (shouldPause()) yield;
     const lower = skirt(body, m, {
       top: m.waist + 0.005 * k,
       bottom: m.knee + 0.01 * k,
@@ -1074,10 +1177,11 @@ export const presetOutfits = {
       buckle: false,
     });
     parts.push(part(lower.piece, "accent", "pelvis", "Skirt"));
-    shoes(
+    yield* shoes(
       body,
       m,
       parts,
+      shouldPause,
       { collar: 0.11, sole: 0.01, heel: 0.022 },
       "leather",
       "sole",
@@ -1085,11 +1189,11 @@ export const presetOutfits = {
     );
     return parts;
   },
-  "Day dress"(body, m) {
+  *"Day dress"(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k,
       seam = m.waist - 0.01 * k;
-    const bodice = garment(body, m, {
+    const bodice = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 0.36,
       hem: seam - 0.02 * k,
       ease: 0.008,
@@ -1101,6 +1205,7 @@ export const presetOutfits = {
       neck: { scoop: 0.07, scoopWidth: 0.08 },
     });
     const piece = finish(bodice, k, { neck: 0.01, cuff: 0.012, rise: 0.0015 });
+    if (shouldPause()) yield;
     const lower = skirt(body, m, {
       top: seam + 0.01 * k,
       bottom: m.knee - 0.05 * k,
@@ -1123,13 +1228,22 @@ export const presetOutfits = {
       buckle: false,
     });
     parts.push(part(sash, "dark", "spine_01", "Sash"));
-    shoes(body, m, parts, { collar: 0.04, sole: 0.006, heel: 0.004 }, "dark", "sole", "Flat");
+    yield* shoes(
+      body,
+      m,
+      parts,
+      shouldPause,
+      { collar: 0.04, sole: 0.006, heel: 0.004 },
+      "dark",
+      "sole",
+      "Flat",
+    );
     return parts;
   },
-  "Running kit"(body, m) {
+  *"Running kit"(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k;
-    const shorts = garment(body, m, {
+    const shorts = yield* garmentSteps(body, m, shouldPause, {
       waist: m.waistband,
       leg: 0.58,
       ease: 0.014,
@@ -1144,7 +1258,7 @@ export const presetOutfits = {
         "Shorts",
       ),
     );
-    const vest = garment(body, m, {
+    const vest = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 0.06,
       hem: m.hip,
       ease: 0.009,
@@ -1162,13 +1276,22 @@ export const presetOutfits = {
       socks.shell(sock.s);
     }
     parts.push(part(socks, "light", "pelvis", "Socks"));
-    shoes(body, m, parts, { collar: 0.06, sole: 0.018 }, "accent", "light", "Trainer");
+    yield* shoes(
+      body,
+      m,
+      parts,
+      shouldPause,
+      { collar: 0.06, sole: 0.018 },
+      "accent",
+      "light",
+      "Trainer",
+    );
     return parts;
   },
-  Coveralls(body, m) {
+  *Coveralls(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k;
-    const suit = garment(body, m, {
+    const suit = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 1.93,
       leg: 1.93,
       ease: 0.014,
@@ -1209,10 +1332,11 @@ export const presetOutfits = {
       part(webbing, "dark", "spine_01", "Belt"),
       part(metal, "metal", "spine_01", "Buckle", "metal"),
     );
-    shoes(
+    yield* shoes(
       body,
       m,
       parts,
+      shouldPause,
       { collar: 0.12, sole: 0.017, heel: 0.008, toe: 0.006 },
       "leather",
       "sole",
@@ -1220,20 +1344,20 @@ export const presetOutfits = {
     );
     return parts;
   },
-  "Chore jacket"(body, m) {
+  *"Chore jacket"(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k,
-      lower = jeans(body, m, { taper: 0.035, ease: 0.012 });
+      lower = yield* jeans(body, m, shouldPause, { taper: 0.035, ease: 0.012 });
     cargoPockets(lower.piece, lower.g, body, m);
     parts.push(part(lower.piece, "dark", "pelvis", "Work trousers"));
-    const tee = garment(body, m, {
+    const tee = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 0.3,
       hem: m.waistband - 0.02 * k,
       ease: 0.005,
       neck: {},
     });
     parts.push(part(new Piece().shell(tee.s), "light", "spine_03", "Undershirt"));
-    const coat = garment(body, m, {
+    const coat = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 1.93,
       hem: m.hip - 0.05 * k,
       ease: 0.017,
@@ -1274,10 +1398,11 @@ export const presetOutfits = {
       part(piece, "main", "spine_03", "Chore jacket"),
       part(studs, "metal", "spine_03", "Buttons", "metal"),
     );
-    shoes(
+    yield* shoes(
       body,
       m,
       parts,
+      shouldPause,
       { collar: 0.12, sole: 0.017, heel: 0.008, toe: 0.006 },
       "leather",
       "sole",
@@ -1285,11 +1410,15 @@ export const presetOutfits = {
     );
     return parts;
   },
-  "Workshop apron"(body, m) {
+  *"Workshop apron"(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k;
-    const legs = garment(body, m, { waist: m.waistband + 0.012 * k, taper: 0.05, ease: 0.011 });
-    const shirt = garment(body, m, {
+    const legs = yield* garmentSteps(body, m, shouldPause, {
+      waist: m.waistband + 0.012 * k,
+      taper: 0.05,
+      ease: 0.011,
+    });
+    const shirt = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 1.3,
       hem: m.waistband - 0.03 * k,
       ease: 0.008,
@@ -1309,10 +1438,11 @@ export const presetOutfits = {
       part(made.piece, "main", "spine_02", "Apron", "leather"),
       part(made.ties, "leather", "spine_02", "Apron ties", "leather"),
     );
-    shoes(
+    yield* shoes(
       body,
       m,
       parts,
+      shouldPause,
       { collar: 0.11, sole: 0.015, heel: 0.008 },
       "leather",
       "sole",
@@ -1320,13 +1450,17 @@ export const presetOutfits = {
     );
     return parts;
   },
-  Overcoat(body, m) {
+  *Overcoat(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k,
       seam = m.waist - 0.015 * k;
-    const legs = garment(body, m, { waist: m.waistband, taper: 0.05, ease: 0.01 });
+    const legs = yield* garmentSteps(body, m, shouldPause, {
+      waist: m.waistband,
+      taper: 0.05,
+      ease: 0.01,
+    });
     parts.push(part(finish(legs, k, { legs: 0.012 }), "dark", "pelvis", "Trousers"));
-    const coat = garment(body, m, {
+    const coat = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 1.95,
       hem: seam - 0.02 * k,
       ease: 0.02,
@@ -1340,6 +1474,7 @@ export const presetOutfits = {
     const piece = finish(coat, k, { cuff: 0.03, rise: 0.002 }),
       cast = caster([coat.s]);
     collar(piece, coat.s, coat.upper, m, { stand: 0.026, fall: 0.056 });
+    if (shouldPause()) yield;
     const tails = skirt(body, m, {
       top: seam + 0.012 * k,
       bottom: m.knee,
@@ -1375,16 +1510,21 @@ export const presetOutfits = {
       sides: 14,
     });
     parts.push(part(scarf, "accent", "neck_01", "Scarf"));
-    shoes(body, m, parts, { collar: 0.055, sole: 0.009, heel: 0.012 });
+    yield* shoes(body, m, parts, shouldPause, { collar: 0.055, sole: 0.009, heel: 0.012 });
     return parts;
   },
-  Traveller(body, m) {
+  *Traveller(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k,
       seam = m.waist - 0.01 * k;
-    const legs = garment(body, m, { waist: m.waistband, leg: 1.6, ease: 0.009, taper: 0.25 });
+    const legs = yield* garmentSteps(body, m, shouldPause, {
+      waist: m.waistband,
+      leg: 1.6,
+      ease: 0.009,
+      taper: 0.25,
+    });
     parts.push(part(new Piece().shell(legs.s), "dark", "pelvis", "Breeches"));
-    const under = garment(body, m, {
+    const under = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 1.93,
       hem: seam - 0.03 * k,
       ease: 0.004,
@@ -1393,7 +1533,7 @@ export const presetOutfits = {
     parts.push(
       part(finish(under, k, { cuff: 0.02, neck: 0.012 }), "light", "spine_03", "Undershirt"),
     );
-    const tunic = garment(body, m, {
+    const tunic = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 1.05,
       hem: seam - 0.02 * k,
       ease: 0.013,
@@ -1406,6 +1546,7 @@ export const presetOutfits = {
       neck: { v: 0.075 },
     });
     const piece = finish(tunic, k, { neck: 0.014, cuff: 0.018, rise: 0.002 });
+    if (shouldPause()) yield;
     const tails = skirt(body, m, {
       top: seam + 0.012 * k,
       bottom: m.crotch - 0.12 * k,
@@ -1454,13 +1595,13 @@ export const presetOutfits = {
       { length: 0.19, thick: 0.022, stand: 0.02, front: 0.45 },
     );
     parts.push(part(cloak.piece, "accent", "spine_03", "Cloak"));
-    boots(body, m, parts, { from: 1.32, cuff: 0.05, ease: 0.016 });
+    yield* boots(body, m, parts, shouldPause, { from: 1.32, cuff: 0.05, ease: 0.016 });
     return parts;
   },
-  "Pressure suit"(body, m) {
+  *"Pressure suit"(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k;
-    const suit = garment(body, m, {
+    const suit = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 1.97,
       leg: 1.97,
       ease: 0.034,
@@ -1530,10 +1671,11 @@ export const presetOutfits = {
       const glove = sleeveGuard(body, m, side, { from: 1.9, ease: 0.008, passes: 4 });
       parts.push(part(new Piece().shell(glove.s), "dark", "hand_" + side, "Suit glove", "leather"));
     }
-    shoes(
+    yield* shoes(
       body,
       m,
       parts,
+      shouldPause,
       { collar: 0.13, sole: 0.024, heel: 0.004, toe: 0.01, ease: 0.012 },
       "dark",
       "sole",
@@ -1541,13 +1683,13 @@ export const presetOutfits = {
     );
     return parts;
   },
-  Explorer(body, m) {
+  *Explorer(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k,
-      lower = jeans(body, m, { taper: 0.04, ease: 0.012 });
+      lower = yield* jeans(body, m, shouldPause, { taper: 0.04, ease: 0.012 });
     cargoPockets(lower.piece, lower.g, body, m);
     parts.push(part(lower.piece, "dark", "pelvis", "Field trousers"));
-    const coat = garment(body, m, {
+    const coat = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 1.93,
       hem: m.hip - 0.04 * k,
       ease: 0.017,
@@ -1590,10 +1732,11 @@ export const presetOutfits = {
     const webbing = new Piece();
     belt(webbing, body, m, [coat.s], m.waist - 0.02 * k, { height: 0.036, thick: 0.004 });
     parts.push(part(webbing, "leather", "spine_01", "Belt", "leather"));
-    shoes(
+    yield* shoes(
       body,
       m,
       parts,
+      shouldPause,
       { collar: 0.12, sole: 0.018, heel: 0.008, toe: 0.005 },
       "leather",
       "sole",
@@ -1601,19 +1744,19 @@ export const presetOutfits = {
     );
     return parts;
   },
-  Parka(body, m) {
+  *Parka(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k,
       seam = m.waist - 0.02 * k;
     const footwear: OutfitPart[] = [],
-      shafts = boots(body, m, footwear, {
+      shafts = yield* boots(body, m, footwear, shouldPause, {
         from: 1.55,
         cuff: 0,
         ease: 0.011,
         sole: 0.02,
         toe: 0.006,
       });
-    const legs = garment(body, m, {
+    const legs = yield* garmentSteps(body, m, shouldPause, {
       waist: m.waistband,
       taper: 0.03,
       ease: 0.015,
@@ -1621,7 +1764,7 @@ export const presetOutfits = {
       over: shafts,
     });
     parts.push(part(new Piece().shell(legs.s), "dark", "pelvis", "Snow trousers"));
-    const coat = garment(body, m, {
+    const coat = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 1.96,
       hem: seam - 0.02 * k,
       ease: 0.03,
@@ -1635,15 +1778,16 @@ export const presetOutfits = {
     });
     const piece = finish(coat, k, { cuff: 0.035, rise: 0.003 }),
       cast = caster([coat.s]);
-    const yoke = 0.016,
-      tails = skirt(body, m, {
-        top: seam + 0.012 * k,
-        bottom: m.crotch - 0.1 * k,
-        ease: 0.03,
-        flare: 0.02,
-        shells: [coat.s, legs.s],
-        yoke,
-      });
+    const yoke = 0.016;
+    if (shouldPause()) yield;
+    const tails = skirt(body, m, {
+      top: seam + 0.012 * k,
+      bottom: m.crotch - 0.1 * k,
+      ease: 0.03,
+      flare: 0.02,
+      shells: [coat.s, legs.s],
+      yoke,
+    });
     front(piece, cast, body, m, {
       top: m.neck[1] + 0.01 * k,
       bottom: seam + 0.02 * k,
@@ -1695,13 +1839,18 @@ export const presetOutfits = {
     parts.push(...footwear);
     return parts;
   },
-  "Leather armour"(body, m) {
+  *"Leather armour"(body, m, shouldPause) {
     const parts: OutfitPart[] = [],
       k = m.k,
       seam = m.waist - 0.015 * k;
-    const legs = garment(body, m, { waist: m.waistband, leg: 1.6, ease: 0.009, taper: 0.25 });
+    const legs = yield* garmentSteps(body, m, shouldPause, {
+      waist: m.waistband,
+      leg: 1.6,
+      ease: 0.009,
+      taper: 0.25,
+    });
     parts.push(part(new Piece().shell(legs.s), "dark", "pelvis", "Breeches"));
-    const tunic = garment(body, m, {
+    const tunic = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 1.93,
       hem: seam - 0.03 * k,
       ease: 0.008,
@@ -1710,6 +1859,7 @@ export const presetOutfits = {
       sleeveEase: 0.003,
       neck: {},
     });
+    if (shouldPause()) yield;
     const tails = skirt(body, m, {
       top: seam + 0.01 * k,
       bottom: m.crotch - 0.1 * k,
@@ -1723,7 +1873,7 @@ export const presetOutfits = {
       part(finish(tunic, k, { neck: 0.014 }), "main", "spine_03", "Tunic"),
       part(tails.piece, "main", "pelvis", "Tunic skirt"),
     );
-    const vest = garment(body, m, {
+    const vest = yield* garmentSteps(body, m, shouldPause, {
       sleeve: 0.05,
       hem: seam,
       ease: 0.02,
@@ -1786,10 +1936,10 @@ export const presetOutfits = {
       part(strapPiece, "dark", "spine_01", "Belt", "leather"),
       part(metal, "metal", "spine_01", "Buckle", "metal"),
     );
-    boots(body, m, parts, { from: 1.28, cuff: 0.05, ease: 0.016 });
+    yield* boots(body, m, parts, shouldPause, { from: 1.28, cuff: 0.05, ease: 0.016 });
     return parts;
   },
-} satisfies Readonly<Record<OutfitPattern, Outfit>>;
+} satisfies Readonly<Record<OutfitPattern, OutfitSteps>>;
 
 export const toneFields = {
   clothSecond: "dark",
@@ -1882,9 +2032,22 @@ export function concealed(
   pieces: ReadonlyArray<Piece>,
   margin = 0.04,
 ): Set<number> {
+  const steps = concealedSteps(body, pieces, () => false, margin);
+  for (let next = steps.next(); ; next = steps.next()) {
+    if (next.done) return next.value;
+  }
+}
+
+function* concealedSteps(
+  body: DressBody,
+  pieces: ReadonlyArray<Piece>,
+  shouldPause: () => boolean,
+  margin = 0.04,
+): Generator<void, Set<number>> {
   const hidden = new Set<number>();
   for (const piece of pieces)
     for (const s of piece.shells) {
+      if (shouldPause()) yield;
       const over = cover(body, s, margin * body.scale);
       for (let v = 0; v < body.count; v++) if (over[v]) hidden.add(body.surface.ids[v] ?? -1);
     }
@@ -1908,6 +2071,11 @@ export interface OutfitFinish {
   readonly cloth?: (mesh: T.Mesh, m: Landmarks) => void;
 }
 
+interface OutfitFinishSteps {
+  readonly raster: Raster;
+  readonly clothSteps: (mesh: T.Mesh, m: Landmarks) => Generator<void, void>;
+}
+
 export function dressPreset(
   surface: HumanSurface,
   name: OutfitPattern,
@@ -1915,13 +2083,30 @@ export function dressPreset(
   material: (tone: string, type: string) => T.Material,
   finish?: OutfitFinish,
 ): DressedOutfit {
+  const steps = dressPresetSteps(surface, name, style, material, () => false, finish);
+  for (let next = steps.next(); ; next = steps.next()) {
+    if (next.done) return next.value;
+  }
+}
+
+export function* dressPresetSteps(
+  surface: HumanSurface,
+  name: OutfitPattern,
+  style: Parameters<typeof outfitPalette>[0],
+  material: (tone: string, type: string) => T.Material,
+  shouldPause: () => boolean,
+  finish?: OutfitFinish | OutfitFinishSteps,
+): Generator<void, DressedOutfit> {
+  if (shouldPause()) yield;
   const body = analyse(surface),
     m = landmarks(body),
     tones = outfitPalette(style),
     meshes: OutfitMesh[] = [],
     worn: Piece[] = [];
   let ground = body.floor;
-  for (const p of presetOutfits[name](body, m)) {
+  const pieces = yield* presetOutfitSteps[name](body, m, shouldPause);
+  for (const p of pieces) {
+    if (shouldPause()) yield;
     if (!p.piece.tri.length) continue;
     worn.push(p.piece);
     const base = material(tones[p.tone] ?? p.tone, p.type),
@@ -1929,7 +2114,8 @@ export function dressPreset(
     made.mesh.userData["styleType"] = p.type;
     if (finish) {
       finishFootwear(finish.raster, made.mesh, p.piece.shoeUV);
-      finish.cloth?.(made.mesh, m);
+      if ("clothSteps" in finish) yield* finish.clothSteps(made.mesh, m);
+      else finish.cloth?.(made.mesh, m);
       if (p.piece.draped) {
         const own = made.mesh.material === base ? base.clone() : made.mesh.material;
         if (!Array.isArray(own)) {
@@ -1941,5 +2127,6 @@ export function dressPreset(
     meshes.push({ ...made, type: p.type, tone: p.tone });
     if (p.ground !== undefined) ground = Math.min(ground, p.ground);
   }
-  return { meshes, ground, hidden: concealed(body, worn), landmarks: m };
+  const hidden = yield* concealedSteps(body, worn, shouldPause);
+  return { meshes, ground, hidden, landmarks: m };
 }

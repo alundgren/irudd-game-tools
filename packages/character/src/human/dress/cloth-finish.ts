@@ -606,7 +606,7 @@ function context(raster: Raster, width: number, height: number): CanvasRendering
   return ctx;
 }
 
-function swatchMap(
+function* swatchMapSteps(
   raster: Raster,
   chart: Chart,
   dye: T.Color,
@@ -616,8 +616,12 @@ function swatchMap(
   outfit: string | null,
   depth: number,
   meshName: string,
+  shouldPause: () => boolean,
   thread?: Uint8Array,
-): { readonly texture: T.CanvasTexture; readonly surface: T.CanvasTexture | null } {
+): Generator<
+  void,
+  { readonly texture: T.CanvasTexture; readonly surface: T.CanvasTexture | null }
+> {
   const width = clamp(Math.round(chart.du * 720), 128, 704),
     height = clamp(Math.round(chart.dv * 720), 128, 704);
   const ctx = context(raster, width, height);
@@ -641,6 +645,7 @@ function swatchMap(
   const fabOut = new Float64Array(4);
   const wash = washes[fabric] * depth * fade;
   for (let row = 0, i = 0; row < height; row++) {
+    if (shouldPause()) yield;
     const y = chart.v0 + chart.dv * (1 - (row + 0.5) / height);
     for (let col = 0; col < width; col++, i += 4) {
       const x = chart.u0 + (chart.du * (col + 0.5)) / width;
@@ -689,7 +694,7 @@ function swatchMap(
   return { texture, surface };
 }
 
-function weave(
+function* weaveSteps(
   raster: Raster,
   mesh: T.Mesh,
   fabric: Fabric,
@@ -698,8 +703,9 @@ function weave(
   outfit: string | null,
   m: Landmarks,
   depth: number,
+  shouldPause: () => boolean,
   thread?: Uint8Array,
-): void {
+): Generator<void, void> {
   const source = mesh.material;
   if (!(source instanceof T.MeshStandardMaterial)) return;
   const material = source.clone();
@@ -718,7 +724,7 @@ function weave(
   material.name = mesh.name + " · " + fabric;
   const position = mesh.geometry.getAttribute("position");
   const chart = patternChart(mesh, m) ?? clothChart(position, m);
-  const { texture, surface } = swatchMap(
+  const { texture, surface } = yield* swatchMapSteps(
     raster,
     chart,
     dye,
@@ -728,6 +734,7 @@ function weave(
     outfit,
     depth,
     mesh.name,
+    shouldPause,
     thread,
   );
   mesh.geometry.setAttribute("uv", chart.uv);
@@ -752,11 +759,23 @@ export function finishCloth(
   style: ClothStyle,
   m: Landmarks,
 ): void {
+  const steps = finishClothSteps(raster, mesh, outfit, style, m, () => false);
+  for (let next = steps.next(); !next.done; next = steps.next()) continue;
+}
+
+export function* finishClothSteps(
+  raster: Raster,
+  mesh: T.Mesh,
+  outfit: string,
+  style: ClothStyle,
+  m: Landmarks,
+  shouldPause: () => boolean,
+): Generator<void, void> {
   const design = style.clothDesign,
     fabric = fabrics[mesh.name];
   if (!fabric || !design || design === "Plain cloth") return;
   const depth = directedFields.some((field) => style[field]) ? 1 : 0;
-  weave(
+  yield* weaveSteps(
     raster,
     mesh,
     fabric,
@@ -765,6 +784,7 @@ export function finishCloth(
     outfit,
     m,
     depth,
+    shouldPause,
     style.brocade,
   );
 }
@@ -775,6 +795,16 @@ export function finishTailored(
   style: ClothStyle,
   m: Landmarks,
 ): void {
+  const steps = finishTailoredSteps(raster, meshes, style, m);
+  for (let next = steps.next(); !next.done; next = steps.next()) continue;
+}
+
+function* finishTailoredSteps(
+  raster: Raster,
+  meshes: ReadonlyArray<T.Mesh>,
+  style: ClothStyle,
+  m: Landmarks,
+): Generator<void, void> {
   const design = style.clothDesign,
     second = style.secondDesign;
   if (!design || design === "Plain cloth" || design === "Outfit swatch") return;
@@ -793,7 +823,7 @@ export function finishTailored(
         : second && second !== "Plain cloth" && mesh.userData["styleRegion"] === "pelvis"
           ? second
           : "Quiet weave";
-    weave(
+    yield* weaveSteps(
       raster,
       mesh,
       fabric,
@@ -802,6 +832,7 @@ export function finishTailored(
       null,
       m,
       1,
+      () => false,
       style.brocade,
     );
   }

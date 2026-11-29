@@ -95,22 +95,27 @@ function stromaSampler(map: Uint8Array, rotation: number) {
 }
 
 export function irisSwatch(paint: HumanPaint, name: string): T.Color {
-  const side = 32,
-    pixels = irisPixels(paint, name, 0, side),
-    i = (side * 16 + Math.round(side * 0.76)) * 4;
-  return new T.Color(
-    (pixels[i] ?? 0) / 255,
-    (pixels[i + 1] ?? 0) / 255,
-    (pixels[i + 2] ?? 0) / 255,
-  );
+  const side = 32;
+  const steps = irisPixelsSteps(paint, name, 0, side, () => false);
+  for (let next = steps.next(); ; next = steps.next()) {
+    if (!next.done) continue;
+    const pixels = next.value,
+      i = (side * 16 + Math.round(side * 0.76)) * 4;
+    return new T.Color(
+      (pixels[i] ?? 0) / 255,
+      (pixels[i + 1] ?? 0) / 255,
+      (pixels[i + 2] ?? 0) / 255,
+    );
+  }
 }
 
-function irisPixels(
+function* irisPixelsSteps(
   paint: HumanPaint,
   name: string,
   seed: number,
   size: number,
-): Uint8ClampedArray {
+  shouldPause: () => boolean,
+): Generator<void, Uint8ClampedArray> {
   const tones = irisTones[name] ?? irisTones["brown"],
     next = randomStream(seed ^ 0x9e3779b9);
   if (!tones) throw new Error("No iris tones.");
@@ -118,7 +123,8 @@ function irisPixels(
   const sample = stromaSampler(map, next());
   const pupil = irisRadius * (0.31 + 0.05 * next()),
     out = new Uint8ClampedArray(size * size * 4);
-  for (let j = 0; j < size; j++)
+  for (let j = 0; j < size; j++) {
+    if (shouldPause()) yield;
     for (let i = 0; i < size; i++) {
       const x = ((i + 0.5) / size) * 2 - 1,
         y = 1 - ((j + 0.5) / size) * 2,
@@ -147,10 +153,15 @@ function irisPixels(
       }
       out.set(c.concat(255), (j * size + i) * 4);
     }
+  }
   return out;
 }
 
-function scleraPixels(seed: number, size: number): Uint8ClampedArray {
+function* scleraPixelsSteps(
+  seed: number,
+  size: number,
+  shouldPause: () => boolean,
+): Generator<void, Uint8ClampedArray> {
   const next = randomStream(seed ^ 0x2c1b3c6d),
     out = new Uint8ClampedArray(size * size * 4);
   const vessels = Array.from({ length: 14 }, (_, k) => {
@@ -166,7 +177,8 @@ function scleraPixels(seed: number, size: number): Uint8ClampedArray {
       gain: 0.5 + 0.5 * next(),
     };
   });
-  for (let j = 0; j < size; j++)
+  for (let j = 0; j < size; j++) {
+    if (shouldPause()) yield;
     for (let i = 0; i < size; i++) {
       const x = ((i + 0.5) / size) * 2 - 1,
         y = 1 - ((j + 0.5) / size) * 2;
@@ -193,6 +205,7 @@ function scleraPixels(seed: number, size: number): Uint8ClampedArray {
         (j * size + i) * 4,
       );
     }
+  }
   return out;
 }
 
@@ -228,44 +241,60 @@ export function eyeTexture(
   seed: number,
   complexion: string | undefined,
 ): T.CanvasTexture {
+  const steps = eyeTextureSteps(raster, paint, name, seed, complexion, () => false);
+  for (let next = steps.next(); ; next = steps.next()) {
+    if (next.done) return next.value;
+  }
+}
+
+export function* eyeTextureSteps(
+  raster: Raster,
+  paint: HumanPaint,
+  name: string,
+  seed: number,
+  complexion: string | undefined,
+  shouldPause: () => boolean,
+): Generator<void, T.CanvasTexture> {
   const k = complexion === undefined ? -1 : capturedSkinNames.indexOf(complexion);
   const axis = k >= 0 ? capturedAxes[k] : undefined;
   const key = "eye/" + name + "/" + seed + (axis ? "/" + (complexion ?? "") : "");
-  return cached(paint, key, () => {
-    const size = 256,
-      pixels = new Uint8ClampedArray(2 * size * size * 4);
-    const front = irisPixels(paint, name, seed, size),
-      back = scleraPixels(seed, size);
-    if (axis) {
-      const values = paint.capturedIris(axis),
-        captureSize = 96;
-      const tint = (irisTones[name] ?? irisTones["brown"])?.[1] ?? [0, 0, 0];
-      const sclera = [0.9, 0.88, 0.87];
-      const sample = (value: number) =>
-        Math.min(captureSize - 1, Math.max(0, Math.floor(((value + 1) * captureSize) / 2)));
-      for (let y = 0; y < size; y++)
-        for (let x = 0; x < size; x++) {
-          const u = (((x + 0.5) / size) * 2 - 1) / irisRadius,
-            v = (((y + 0.5) / size) * 2 - 1) / irisRadius;
-          const radius = Math.hypot(u, v),
-            coverage = 1 - smooth(radius, 0.86, 1.04);
-          const grain = Math.min(1.45, at(values, sample(v) * captureSize + sample(u)) / 142);
-          const offset = 4 * (y * size + x);
-          for (let c = 0; c < 3; c++) {
-            const iris =
-              (radius < 0.29 ? 12 : at(tint, c) * (0.4 + 0.5 * smooth(radius, 0.29, 0.46))) * grain;
-            front[offset + c] =
-              coverage * iris + (1 - coverage) * at(front, offset + c) * at(sclera, c);
-            back[offset + c] = at(back, offset + c) * at(sclera, c);
-          }
+  const existing = caches.get(paint)?.get(key);
+  if (existing) return existing;
+  const size = 256,
+    pixels = new Uint8ClampedArray(2 * size * size * 4);
+  const front = yield* irisPixelsSteps(paint, name, seed, size, shouldPause);
+  const back = yield* scleraPixelsSteps(seed, size, shouldPause);
+  if (axis) {
+    const values = paint.capturedIris(axis),
+      captureSize = 96;
+    const tint = (irisTones[name] ?? irisTones["brown"])?.[1] ?? [0, 0, 0];
+    const sclera = [0.9, 0.88, 0.87];
+    const sample = (value: number) =>
+      Math.min(captureSize - 1, Math.max(0, Math.floor(((value + 1) * captureSize) / 2)));
+    for (let y = 0; y < size; y++) {
+      if (shouldPause()) yield;
+      for (let x = 0; x < size; x++) {
+        const u = (((x + 0.5) / size) * 2 - 1) / irisRadius,
+          v = (((y + 0.5) / size) * 2 - 1) / irisRadius;
+        const radius = Math.hypot(u, v),
+          coverage = 1 - smooth(radius, 0.86, 1.04);
+        const grain = Math.min(1.45, at(values, sample(v) * captureSize + sample(u)) / 142);
+        const offset = 4 * (y * size + x);
+        for (let c = 0; c < 3; c++) {
+          const iris =
+            (radius < 0.29 ? 12 : at(tint, c) * (0.4 + 0.5 * smooth(radius, 0.29, 0.46))) * grain;
+          front[offset + c] =
+            coverage * iris + (1 - coverage) * at(front, offset + c) * at(sclera, c);
+          back[offset + c] = at(back, offset + c) * at(sclera, c);
         }
+      }
     }
-    for (let j = 0; j < size; j++) {
-      pixels.set(front.subarray(j * size * 4, (j + 1) * size * 4), j * 2 * size * 4);
-      pixels.set(back.subarray(j * size * 4, (j + 1) * size * 4), (j * 2 + 1) * size * 4);
-    }
-    return texture(raster, pixels, 2 * size, size, true);
-  });
+  }
+  for (let j = 0; j < size; j++) {
+    pixels.set(front.subarray(j * size * 4, (j + 1) * size * 4), j * 2 * size * 4);
+    pixels.set(back.subarray(j * size * 4, (j + 1) * size * 4), (j * 2 + 1) * size * 4);
+  }
+  return cached(paint, key, () => texture(raster, pixels, 2 * size, size, true));
 }
 
 const eyeRoughness = { cornea: 0.26, white: 0.5 };

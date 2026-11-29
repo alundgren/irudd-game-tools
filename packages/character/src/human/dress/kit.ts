@@ -566,6 +566,17 @@ export interface RelaxOptions {
 }
 
 export function relax(s: Shell, options: RelaxOptions = {}): Shell {
+  const steps = relaxSteps(s, options, () => false);
+  for (let next = steps.next(); ; next = steps.next()) {
+    if (next.done) return next.value;
+  }
+}
+
+export function* relaxSteps(
+  s: Shell,
+  options: RelaxOptions,
+  shouldPause: () => boolean,
+): Generator<void, Shell> {
   const {
     passes = 6,
     strength = 0.5,
@@ -578,6 +589,7 @@ export function relax(s: Shell, options: RelaxOptions = {}): Shell {
   const { neighbours, next, prev } = topology(s),
     n = s.count;
   for (let pass = 0; pass < passes; pass++) {
+    if (shouldPause()) yield;
     const fresh = s.pos.slice();
     for (let i = 0; i < n; i++) {
       const open = at(next, i) >= 0 && at(prev, i) >= 0,
