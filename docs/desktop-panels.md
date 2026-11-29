@@ -80,7 +80,7 @@ The header, context bar and tool rail have the same visible control counts at bo
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Controls | 7 | 14 | 15 | 15 | 14 |
 
-On Windows with an RTX 5070 Ti and concurrent local QA, a cold hidden shell run took 270.5 seconds including build and packaging. The gate command took 250.9 seconds. A warm run used a prepared package with a fresh profile and project and took 310.5 seconds.
+On Windows with an RTX 5070 Ti, building and packaging took 11.9 seconds. Measured in sequence against the package with fresh profiles and projects, the hidden shell gate took 210.7 seconds and the visible shell gate took 185.5 seconds. The cold hidden run including packaging took 222.6 seconds.
 
 Run `qa:viewport` after viewport, session-action or capture changes. The visible packaged gate compares real MCP acts with mouse input to catch handler drift. It also interrupts an in-flight camera move with trusted input to catch takeover regressions and checks selection and capture while minimized.
 
@@ -120,7 +120,7 @@ The pointer transform callback keeps the trusted pointer-up event until Three.js
 
 The UI coverage runs the Start, Parts and Surface, Shape and Trace, and Display and Test fixtures in separate workers. It checks visible names, captured edit requests and the absence of person commits for agent steps. The Start fixture loads the real adult pack. Run the focused UI file during edits to its controls and the full suite after changing session attribution or command registration.
 
-Use `qa:window-shell` after changes to keyboard routing, panel layout or the docked frame. The gate reports hit-tested totals at 1440×900 and 1024×700, including the visible part chip, body handles and messages. See [Local verification](#local-verification) for the fixed frame counts. The gate checks the 100-entry snapshot limit. The 52-part human produced 27 snapshot entries with branches collapsed and 28 with branches expanded. The Parts Tree entry described all 52 rows.
+Use `qa:window-shell` after changes to keyboard routing, panel layout or the docked frame. The gate reports hit-tested totals at 1440×900 and 1024×700, including the visible part chip, body handles and messages. See [Local verification](#local-verification) for the fixed frame counts. The gate checks the 100-entry snapshot limit. The 52-part human produced 20 snapshot entries with branches collapsed and 20 with branches expanded. The Parts Tree entry described all 52 rows.
 
 ## Artwork requests and refinements
 
