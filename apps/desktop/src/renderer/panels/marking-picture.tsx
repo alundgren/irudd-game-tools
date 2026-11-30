@@ -129,9 +129,8 @@ export function MarkingPicture({
       {importable ? (
         <>
           <ActionButton
-            yoursOnly
             onClick={(event) => {
-              if (session.isTrusted(event.nativeEvent)) file.current?.click();
+              if (session.allows(event.nativeEvent)) file.current?.click();
             }}
           >
             Choose {label.toLowerCase()}…
@@ -140,13 +139,12 @@ export function MarkingPicture({
             ref={file}
             type="file"
             hidden
-            data-agent-hidden
             aria-label={label}
             accept="image/png,image/jpeg,image/webp"
             onChange={(event) => {
               const selected = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
-              if (selected && session.isTrusted(event.nativeEvent)) void picture.load(selected);
+              if (selected && session.allows(event.nativeEvent)) void picture.load(selected);
             }}
           />
         </>
@@ -168,7 +166,7 @@ export function MarkingPicture({
             width={width}
             height={height}
             onClick={(event) => {
-              if (!session.isTrusted(event.nativeEvent) || !picture.available) return;
+              if (!session.allows(event.nativeEvent) || !picture.available) return;
               const box = event.currentTarget.getBoundingClientRect();
               picture.mark(
                 (event.clientX - box.left) / box.width,

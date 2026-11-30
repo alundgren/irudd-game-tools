@@ -39,7 +39,6 @@ type Entry = {
   shortcut?: string;
   keywords?: readonly string[];
   unavailable?: string;
-  yoursOnly?: boolean;
   run: (event: Event, onProgress?: ActionSource["onProgress"]) => void | Promise<unknown>;
 };
 
@@ -102,7 +101,6 @@ const help = [
 
 function CommandCard({ entry, pending }: { entry: Entry; pending: PendingCard | undefined }) {
   const reasonId = useId();
-  const accessId = useId();
   const { unavailable, navigation, busyLabel } = entry;
   return (
     <CommandItem
@@ -113,10 +111,7 @@ function CommandCard({ entry, pending }: { entry: Entry; pending: PendingCard | 
       aria-busy={pending !== undefined || undefined}
       aria-disabled={pending !== undefined || undefined}
       aria-label={unavailable ? entry.label : undefined}
-      aria-describedby={
-        unavailable ? (entry.yoursOnly ? `${reasonId} ${accessId}` : reasonId) : undefined
-      }
-      aria-description={!unavailable && entry.yoursOnly ? "Only you" : undefined}
+      aria-describedby={unavailable ? reasonId : undefined}
     >
       <span className="shell-command-icon" aria-hidden="true">
         {icons[entry.category]}
@@ -124,14 +119,7 @@ function CommandCard({ entry, pending }: { entry: Entry; pending: PendingCard | 
       <span className="shell-command-copy">
         <strong>{entry.label}</strong>
         {unavailable ? (
-          <>
-            <ReasonSlot id={reasonId}>{unavailable}</ReasonSlot>
-            {entry.yoursOnly && (
-              <span id={accessId} data-workshop-sr-only>
-                Only you
-              </span>
-            )}
-          </>
+          <ReasonSlot id={reasonId}>{unavailable}</ReasonSlot>
         ) : (
           <small title={entry.description}>{entry.description}</small>
         )}
@@ -214,7 +202,6 @@ export function CommandPalette({
         ...(command.shortcut ? { shortcut: shortcutText(command.shortcut) } : {}),
         keywords: [command.label, command.home, ...(command.synonyms ?? [])],
         ...(unavailable ? { unavailable } : {}),
-        yoursOnly: command.exposure === "person",
         run: (event, onProgress) =>
           runCommand(command, context, session, { event, ...(onProgress ? { onProgress } : {}) }),
       });
@@ -353,11 +340,10 @@ export function CommandPalette({
       <DialogContent
         className="shell-palette"
         initialFocus="#command-search"
-        data-agent-hidden
         data-workshop-modal
         onKeyDownCapture={(event) => {
           dismissAfter.current = null;
-          if (event.key === "Enter" && session.isTrusted(event.nativeEvent))
+          if (event.key === "Enter" && session.allows(event.nativeEvent))
             activation.current = event.nativeEvent;
           const input = event.target;
           if (
@@ -401,7 +387,7 @@ export function CommandPalette({
         }}
         onClickCapture={(event) => {
           dismissAfter.current = null;
-          if (session.isTrusted(event.nativeEvent)) activation.current = event.nativeEvent;
+          if (session.allows(event.nativeEvent)) activation.current = event.nativeEvent;
         }}
       >
         <DialogTitle>Everything drawer</DialogTitle>
@@ -417,9 +403,9 @@ export function CommandPalette({
           filter={false}
           onAction={(id, { event }) => {
             const entry = filtered.find((item) => item.id === id);
-            const current = session.isTrusted(event) ? event : activation.current;
+            const current = session.allows(event) ? event : activation.current;
             activation.current = null;
-            if (!entry || !current || !session.isTrusted(current) || pending.has(id)) return;
+            if (!entry || !current || !session.allows(current) || pending.has(id)) return;
             if (entry.unavailable) {
               store.set({ status: entry.unavailable });
               setStatus(entry.unavailable);

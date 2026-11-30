@@ -181,7 +181,7 @@ export function mountEditor(
     base?: { readonly documentId: string; readonly revision: number },
     event?: Event,
   ): Promise<boolean> {
-    if (!event || !session.isTrusted(event)) return false;
+    if (!event || !session.allows(event)) return false;
     const controlled = actionObserver(event);
     try {
       return (await session.runEdit((apply) => apply(command, what, base), { event })) === true;

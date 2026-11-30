@@ -226,7 +226,7 @@ export function WorkshopViewport({
         perform={(action, args) => performViewportAction(runtime, action, args)}
         onPointerDown={(event) => {
           previewPart();
-          if (session.isTrusted(event.nativeEvent) && event.target instanceof HTMLCanvasElement)
+          if (session.allows(event.nativeEvent) && event.target instanceof HTMLCanvasElement)
             host.current?.focus({ preventScroll: true });
         }}
         onPointerMove={(event) => {
@@ -315,13 +315,7 @@ function PinMarker({ pin, number, runtime }: { pin: Pin; number: number; runtime
     store.set({ viewportPins: store.read().viewportPins.filter(({ id }) => id !== pin.id) });
   }
   return (
-    <div
-      className="viewport-pin"
-      data-viewport-pin={pin.id}
-      data-message-id={pin.messageId}
-      data-agent-hidden
-      hidden
-    >
+    <div className="viewport-pin" data-viewport-pin={pin.id} data-message-id={pin.messageId} hidden>
       <MenuButton
         label={`Pin ${number}: ${pin.text}`}
         className="viewport-pin-marker"
@@ -335,7 +329,7 @@ function PinMarker({ pin, number, runtime }: { pin: Pin; number: number; runtime
           <ActionButton
             size="hud"
             onClick={(event) => {
-              if (!session.isTrusted(event.nativeEvent)) return;
+              if (!session.allows(event.nativeEvent)) return;
               store.set({ chatOpen: true });
               fillSteering(`Re: pin ${number} — ${pin.text}\n\n`);
             }}
@@ -346,7 +340,7 @@ function PinMarker({ pin, number, runtime }: { pin: Pin; number: number; runtime
             size="hud"
             onClick={(event) => {
               const part = store.read().document?.parts.find(({ id }) => id === pin.partId);
-              if (!part || !session.isTrusted(event.nativeEvent)) return;
+              if (!part || !session.allows(event.nativeEvent)) return;
               const name = pin.text.slice(0, 48).trim();
               void session
                 .runEdit(
@@ -369,7 +363,7 @@ function PinMarker({ pin, number, runtime }: { pin: Pin; number: number; runtime
           <ActionButton
             size="hud"
             onClick={(event) => {
-              if (session.isTrusted(event.nativeEvent)) dismiss();
+              if (session.allows(event.nativeEvent)) dismiss();
             }}
           >
             Dismiss

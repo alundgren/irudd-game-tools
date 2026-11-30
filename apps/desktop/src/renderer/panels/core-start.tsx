@@ -422,7 +422,7 @@ export function Launchpad() {
                   void edit(event.nativeEvent, (commit, agent) =>
                     create(agent ? commit : undefined),
                   );
-                else if (session.isTrusted(event.nativeEvent)) void create().catch(report);
+                else if (session.allows(event.nativeEvent)) void create().catch(report);
               }}
             >
               Create
@@ -466,7 +466,7 @@ function StarterShelf({ service }: { service: StarterShelfService }) {
   const [studyId, setStudyId] = useState("");
   const study = studies.find(({ starter }) => starter === studyId) ?? studies[0];
   return (
-    <div className="core-starter-options" data-agent-hidden>
+    <div className="core-starter-options">
       {choices.length > 0 && (
         <>
           <ChoiceField
@@ -477,7 +477,7 @@ function StarterShelf({ service }: { service: StarterShelfService }) {
           />
           <ActionButton
             onClick={(event) => {
-              if (!session.isTrusted(event.nativeEvent)) return;
+              if (!session.allows(event.nativeEvent)) return;
               const [id, preset] = (example || choices[0]?.value || "").split("/");
               if (id) void service.start(id, undefined, undefined, preset);
             }}
@@ -496,7 +496,7 @@ function StarterShelf({ service }: { service: StarterShelfService }) {
           />
           <ActionButton
             onClick={(event) => {
-              if (session.isTrusted(event.nativeEvent)) void service.start(study.starter);
+              if (session.allows(event.nativeEvent)) void service.start(study.starter);
             }}
           >
             Open study

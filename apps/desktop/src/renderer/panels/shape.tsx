@@ -965,34 +965,30 @@ export function mountShape(
         </ComboboxContent>
       </Combobox>,
     );
-    graft.action(
-      "Use a saved form",
-      () => {
-        const seq = ++request;
-        void ctx.api
-          .openCharacterDonor()
-          .then((opened) => {
-            if (!opened.ok) {
-              if (!opened.canceled) throw new Error(opened.error.message);
-              return;
-            }
-            if (opened.action !== "opened") throw new Error("Expected a donor character.");
-            const result = readDocument(opened.document, { registry: registry() });
-            if (!result.ok) throw new Error("The donor character is invalid.");
-            const d = result.value;
-            if (seq === request) {
-              values.delete("Graft a saved partSource character");
-              values.delete("Graft a saved partSource part");
-              donor = d;
-              sourcePart = "";
-              shelfKey = "";
-              render();
-            }
-          })
-          .catch((e) => ctx.showBanner("error", failure(e)));
-      },
-      { person: true },
-    );
+    graft.action("Use a saved form", () => {
+      const seq = ++request;
+      void ctx.api
+        .openCharacterDonor()
+        .then((opened) => {
+          if (!opened.ok) {
+            if (!opened.canceled) throw new Error(opened.error.message);
+            return;
+          }
+          if (opened.action !== "opened") throw new Error("Expected a donor character.");
+          const result = readDocument(opened.document, { registry: registry() });
+          if (!result.ok) throw new Error("The donor character is invalid.");
+          const d = result.value;
+          if (seq === request) {
+            values.delete("Graft a saved partSource character");
+            values.delete("Graft a saved partSource part");
+            donor = d;
+            sourcePart = "";
+            shelfKey = "";
+            render();
+          }
+        })
+        .catch((e) => ctx.showBanner("error", failure(e)));
+    });
     if (donor && p) {
       const selected = donor;
       const list = shelfKey

@@ -615,10 +615,8 @@ try {
     await press(page, "Focus view");
     await capture("57-painted-edit-before");
     const before = await editorPixels(page);
-    await assert.rejects(
-      paired.call("project.image", { digest: bodyAtlas, offset: 0 }),
-      /person|forbidden/i,
-    );
+    const atlas = await paired.call("project.image", { digest: bodyAtlas, offset: 0 });
+    assert.equal(atlas.digest, bodyAtlas);
     const staged = await uploadArt(paired, jacket, "image/webp");
     const submitted = await paired.call("art.submit", {
       artId: turnaround.artId,

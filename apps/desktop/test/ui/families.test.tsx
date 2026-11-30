@@ -643,7 +643,7 @@ test("tailored-piece fields, ordering and removal are available to the agent", a
   }
 }, 65000);
 
-test("hybrid references and variation settings are reachable while file choices stay person-only", async () => {
+test("hybrid references, variation settings and file choices are reachable for the agent", async () => {
   const core = await coreFixture(character("lantern-grazer"));
   core.registry.register(collaborationCommands);
   vi.stubGlobal(
@@ -686,7 +686,7 @@ test("hybrid references and variation settings are reachable while file choices 
       createAgent()
         .snapshot()
         .map(({ label }) => label),
-    ).not.toContain("Add visual references…");
+    ).toContain("Add visual references…");
     await core.driveAct(
       [
         open("Variation decks"),
@@ -782,7 +782,7 @@ test("cut width, fabric and order on an existing garment are staged in the same 
   }
 });
 
-test("portrait depth strength is a document request and the file chooser is yours", async () => {
+test("portrait depth strength is a document request and the file chooser is reachable", async () => {
   const doc = character("fitted-portrait");
   const viewport = viewportFixture();
   const image = document.createElement("canvas");
@@ -800,7 +800,7 @@ test("portrait depth strength is a document request and the file chooser is your
       createAgent()
         .snapshot()
         .map(({ label }) => label),
-    ).not.toContain("Choose grayscale depth map…");
+    ).toContain("Choose grayscale depth map…");
     const mix = screen.getByLabelText<HTMLInputElement>("Depth strength");
     const previous = mix.value;
     const requests = await edit(core, [["Depth strength", 0.4]], "Adjust portrait depth");

@@ -148,9 +148,10 @@ test("Part controls and the Tree route selection and edits through the session",
     core.store.switchStage("refine");
     const chip = core.render(<SelectionActions />);
     await core.drive("Open nudge controls", "press");
-    expect(
-      screen.getByRole("button", { name: "Keep shape" }).hasAttribute("data-agent-hidden"),
-    ).toBe(true);
+    await core.drive("Keep shape", "press");
+    expect(core.editor.isProtected(part.id)).toBe(false);
+    await core.drive("Keep shape", "press");
+    expect(core.editor.isProtected(part.id)).toBe(true);
     for (const [label, requests] of [
       ["Add a part", 0],
       ["Mirror branch", 1],

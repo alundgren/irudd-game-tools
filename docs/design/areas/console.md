@@ -15,7 +15,7 @@ Hovering a mark shows its sentence. Selecting an activity or revision opens [rev
 
 ## Revision history
 
-Revision history is a drawer opened from the brand menu or a timeline mark. It lists every revision with its author, filters by Everyone, You or Agents, and offers restore and undo. Restoring is the person's only.
+Revision history is a drawer opened from the brand menu or a timeline mark. It lists every revision with its author, filters by Everyone, You or Agents, and offers restore and undo.
 
 ## Agent prompt
 
@@ -23,4 +23,4 @@ The prompt reads **› Ask ‹agent›…** with a paired agent, or **Open agent
 
 ## Status line
 
-The status line reports what just happened, why a command can't run and the revision state, in one sentence each. A character saved in an older file format opens read-only, and the console offers **Upgrade to edit**, which is the person's only.
+The status line reports what just happened, why a command can't run and the revision state, in one sentence each. A character saved in an older file format opens read-only, and the console offers **Upgrade to edit**, which the agent can also run.

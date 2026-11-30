@@ -2,6 +2,8 @@ import { createAgent } from "@ui-sdk/react/agent";
 import { CharacterLoading } from "../../src/renderer/panels/character-loading.js";
 import { Launchpad, StartExamples } from "../../src/renderer/panels/core-start.js";
 import { StartFiles } from "../../src/renderer/panels/start-files.js";
+import { ShellHeader } from "../../src/renderer/shell-header.js";
+import { useWorkshopUpdates } from "../../src/renderer/workshop-updates.js";
 import { mountEditor } from "../../src/renderer/editor.js";
 import type { EditorViewport } from "../../src/renderer/viewport.js";
 import { WorkshopPanelContext } from "../../src/renderer/workshop-context.js";
@@ -586,6 +588,51 @@ test("every commit refreshes the project's character list, whatever its command"
   }
 });
 
+test("the agent opens a recent character and changes stage like the person", async () => {
+  const core = await coreFixture(character("figure-42"));
+  const choose = vi.spyOn(core.editor, "chooseCharacter").mockResolvedValue(undefined);
+  const updates = {
+    onUpdate: () => () => {},
+    update: async () => ({ phase: "idle", message: "No update is pending." }) as const,
+  };
+  function Header() {
+    const state = useSyncExternalStore(core.store.subscribe, core.store.read);
+    const update = useWorkshopUpdates(updates);
+    return (
+      <ShellHeader
+        state={state}
+        store={core.store}
+        session={core.session}
+        editor={core.editor}
+        name="Figure"
+        update={update}
+        setPaletteOpen={() => {}}
+        setHistoryOpen={() => {}}
+        commandButton={() => null}
+      />
+    );
+  }
+  try {
+    core.store.set({
+      characters: [{ documentId: "doc-other", label: "Other figure", revision: 3 }],
+    });
+    core.store.switchStage("start");
+    core.render(
+      <>
+        <Header />
+        <StartFiles>{null}</StartFiles>
+      </>,
+    );
+    await core.drive("Other figure", "press");
+    expect(choose).toHaveBeenCalledWith("doc-other");
+    await core.drive("Workshop stages", "setValue", ["refine"]);
+    expect(core.store.read().stage).toBe("refine");
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+});
+
 test("Escape returns from Start to the character's saved stage", async () => {
   const doc = character("figure-42");
   const core = await coreFixture(doc);
@@ -662,7 +709,7 @@ test("Start form choices and Create return draft requests", async () => {
   }
 }, 30_000);
 
-test("the Start shelf opens examples and studies only from person input", async () => {
+test("the Start shelf opens examples and studies for the person and the agent, not a stray script click", async () => {
   const core = await coreFixture(character("figure-42"));
   const start = vi.spyOn(core.editor.start, "start").mockResolvedValue("doc-started");
   vi.spyOn(core.editor.start, "getShelf").mockReturnValue({
@@ -688,8 +735,8 @@ test("the Start shelf opens examples and studies only from person input", async 
     expect(
       createAgent()
         .snapshot()
-        .some(({ label }) => label === "Open example form" || label === "Open study"),
-    ).toBe(false);
+        .map(({ label }) => label),
+    ).toEqual(expect.arrayContaining(["Open example form", "Open study"]));
     for (const label of ["Open example form", "Open study"]) {
       const button = screen.getByRole("button", { name: label });
       expect(button.querySelector("[data-workshop-lock]")).toBeNull();
@@ -704,6 +751,8 @@ test("the Start shelf opens examples and studies only from person input", async 
       ["shore-figure", undefined, undefined, undefined],
       ["marsh-study"],
     ]);
+    await core.drive("Open study", "press");
+    expect(start.mock.calls.at(-1)).toEqual(["marsh-study"]);
   } finally {
     core.session.dispose();
     cleanup();

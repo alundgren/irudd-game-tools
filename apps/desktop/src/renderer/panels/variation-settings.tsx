@@ -91,11 +91,10 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
         />
         <div className="row-actions">
           <ActionButton
-            yoursOnly
             disabled={!direction}
             reason="Set a variation direction first."
             onClick={(event) => {
-              if (session.isTrusted(event.nativeEvent)) void variation.copy();
+              if (session.allows(event.nativeEvent)) void variation.copy();
             }}
           >
             Copy code
@@ -117,15 +116,8 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
         </div>
       </CoreSection>
       <CoreSection title="Variation archive">
-        <TextField
-          label="Variation name"
-          maxLength={120}
-          value={name}
-          data-agent-hidden
-          onValueChange={setName}
-        />
+        <TextField label="Variation name" maxLength={120} value={name} onValueChange={setName} />
         <ActionButton
-          yoursOnly
           disabled={!state.document || !!state.draftGhost}
           reason={
             state.draftGhost
@@ -134,7 +126,7 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
           }
           busyLabel="Saving variation…"
           onClick={async (event) => {
-            if (!editor || !session.isTrusted(event.nativeEvent) || saving) return;
+            if (!editor || !session.allows(event.nativeEvent) || saving) return;
             setSaving(true);
             await Promise.resolve(editor.proposals.saveCurrent(name))
               .then(() => setName(""))

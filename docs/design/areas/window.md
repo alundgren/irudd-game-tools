@@ -42,7 +42,7 @@ Two stages change the screen itself. Start replaces the viewport with the launch
 - Creating a character moves from Start to Draft. Opening a character restores its saved stage, or Refine for a character that has been exported. No other action changes the stage on its own.
 - A move run from Everything that belongs to another stage, such as Export GLB from Refine, runs in place.
 - The current stage is saved per character.
-- The agent marks the stage its last action relates to on the rail, and can suggest a stage in chat. Only the person changes stage.
+- The agent marks the stage its last action relates to on the rail. It changes stage through the rail like the person.
 
 ## Tiers
 

@@ -600,7 +600,6 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     }
     const redo = page.getByRole("button", { name: "Redo", exact: true });
     await redo.waitFor();
-    assert.equal(await redo.getAttribute("data-agent-hidden"), "");
     await workshopMenu.click();
     await page.getByRole("button", { name: "Revision history", exact: true }).click();
     await page.getByRole("button", { name: "Close history", exact: true }).waitFor();
@@ -611,14 +610,11 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     await page.getByRole("switch", { name: "Agent edits need your approval" }).waitFor();
     const accessView = (await agent.call("session.read", {})).snapshot;
     assert.ok(Array.isArray(accessView));
-    assert.ok(
-      accessView
-        .filter(isJsonObject)
-        .every(
-          ({ label }) =>
-            label !== "Agent edits need your approval" && label !== "Other agents (advanced)",
-        ),
-    );
+    for (const name of ["Agent edits need your approval", "Other agents (advanced)"])
+      assert.ok(
+        accessView.filter(isJsonObject).some(({ label }) => label === name),
+        `The agent sees ${name}`,
+      );
     await page.keyboard.press("Escape");
     await tab(page, "Start");
     const open = page.getByRole("button", { name: "Open character…", exact: true });
@@ -626,9 +622,8 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     const fileView = (await agent.call("session.read", {})).snapshot;
     assert.ok(Array.isArray(fileView));
     assert.ok(
-      fileView
-        .filter(isJsonObject)
-        .every(({ label }) => label !== "Save character" && label !== "Open character…"),
+      fileView.filter(isJsonObject).some(({ label }) => label === "Open character…"),
+      "The agent sees Open character…",
     );
     await tab(page, "Refine");
     await open.waitFor({ state: "hidden" });
@@ -637,7 +632,6 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     await page.getByRole("button", { name: "Files", exact: true }).click();
     const exportGlb = page.getByRole("option", { name: /Export GLB/ }).first();
     assert.match(await exportGlb.innerText(), /Ctrl\+E/);
-    assert.equal(await exportGlb.getAttribute("aria-description"), "Only you");
     assert.equal(await exportGlb.locator("[data-workshop-lock]").count(), 0);
     assert.equal(
       await page.getByRole("option", { name: /Check file/ }).getAttribute("data-navigation"),
@@ -691,21 +685,28 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     );
     await page.keyboard.press("Escape");
     await quiet(agent);
-    assert.ok(
-      !snapshot.some(
-        (item) =>
-          typeof item["label"] === "string" &&
-          /^(Undo|Redo|Save character|Workshop presence)/.test(item["label"]),
-      ),
-    );
+    for (const label of ["Undo", "Redo", "Workshop access"]) {
+      const found = await agent.call("session.query", { query: { text: label } });
+      assert.ok(
+        Array.isArray(found.result) &&
+          found.result
+            .filter(isJsonObject)
+            .some((item) => typeof item["label"] === "string" && item["label"].includes(label)),
+        `The agent reaches ${label}`,
+      );
+    }
     const rail = snapshot.find((item) => item["label"] === "Workshop stages");
-    assert.ok(rail && typeof rail["ref"] === "string");
-    const refused = await agent.call("session.act", {
-      stamp: session.state.stamp,
-      steps: [{ ref: rail["ref"], action: "setValue", args: ["Test"] }],
-    });
-    assert.equal(refused.completedSteps, 0);
-    assert.equal((await agent.call("session.read", {})).state.stage, "refine");
+    const railRef = rail?.["ref"];
+    assert.ok(typeof railRef === "string");
+    for (const stage of ["test", "refine"] as const) {
+      const moved: { completedSteps: number } = await agent.call("session.act", {
+        stamp: session.state.stamp,
+        steps: [{ ref: railRef, action: "setValue", args: [stage] }],
+      });
+      assert.equal(moved.completedSteps, 1, JSON.stringify(moved));
+      const read = await agent.call("session.read", {});
+      assert.equal(read.state.stage, stage);
+    }
     const camera = await agent.call("session.act", {
       stamp: session.state.stamp,
       steps: [
@@ -1026,7 +1027,9 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       const paint = page.getByRole("combobox", { name: "Painted edit", exact: true });
       await expect(paint).toContainText("Redesign this part");
       await paint.click();
-      await expect(page.getByRole("option", { name: /requires a painted part/ })).toBeDisabled();
+      const repaint = page.getByRole("option", { name: /^Repaint existing geometry/ });
+      await expect(repaint).toBeDisabled();
+      await expect(repaint).toHaveAccessibleDescription(/Select a painted part first\./);
       await page.getByRole("option", { name: "Fit an isolated garment to this part" }).click();
       await expect(paint).toContainText("Fit an isolated garment");
       await press(page, "Close chat");

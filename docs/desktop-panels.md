@@ -37,7 +37,7 @@ Packaging took 12.1 s. The visible gate took 17.0–17.5 s per run with a fresh 
 
 ## Edits and permissions
 
-Use `look` for UI changes, `draft` for character edits and `person` for reserved actions such as files, pairing or accepting a draft. Use `yoursOnly` for the reserved controls. A command whose edits use a legacy handler sets `legacy: true` and stays out of the agent's view.
+Use `look` for UI changes and decisions such as files, pairing or accepting a draft, and `draft` for character edits. Every control is in the agent's view. Gate a handler with `session.allows(event)`, which accepts a person's trusted event or a step of the agent's running act, and never with `isTrusted` alone. Keep `isTrusted` for raw keyboard and pointer input.
 
 Use the `commit` supplied to a registered command. A standalone click handler uses `session.runEdit((commit) => …, { event: event.nativeEvent })`. A field uses `session.runDraftValue((commit) => …, details)` for an agent-sourced change. The latter keeps the field's local value and returns the edit as a document request. Keep asynchronous preparation and the commit inside the callback and return its promise.
 
@@ -171,7 +171,7 @@ vp run @irudd/desktop#qa:agent-drafts -- $packagedExecutable $screenshotDirector
 vp run @irudd/desktop#qa:agent-drafts -- $packagedExecutable $screenshotDirectory real-client
 ```
 
-The gate uses the packaged client and a fresh visible GPU window. It sends steering through the chat, compares the same ear draft under agent and person preview at a fixed camera, and checks acceptance, discard, replacement and person-only controls. The guardrails phase inventories protected controls from the desktop views, exercises Duplicate branch, and uses Graft branch to test a handler that awaits a host asset write. A seeded adult supplies the posture slider. Run `draft-in-view`, `point-ask` or `guardrails` to focus a run. The `real-client` phase uses a signed-in Claude Code client with a strict local MCP configuration and records its tool calls and results.
+The gate uses the packaged client and a fresh visible GPU window. It sends steering through the chat, compares the same ear draft under agent and person preview at a fixed camera, and checks acceptance, discard and replacement. The guardrails phase inventories protected controls from the desktop views, exercises Duplicate branch, and uses Graft branch to test a handler that awaits a host asset write. A seeded adult supplies the posture slider. Run `draft-in-view`, `point-ask` or `guardrails` to focus a run. The `real-client` phase uses a signed-in Claude Code client with a strict local MCP configuration and records its tool calls and results.
 
 The act result reports `preview: "shown" | "waiting"` for a show request. A default wait can return a draft event with `kind`, `proposalId`, `version`, and `outcome`. Its outcomes are `shown`, `waiting`, `replaced`, `accepted`, and `discarded`.
 
@@ -203,7 +203,7 @@ The timings used Windows x64 with an RTX 5070 Ti and hardware rendering. Packagi
 
 ## Family panel verification
 
-Run the desktop UI suite after changing a family form, its Inspector registration, or its session binding. It uses generated creature and adult documents, an imported hybrid, a fitted garment, and portraits with front, profile and depth pictures. Group staged field changes and Apply in one agent act to check the captured document request, transient draft values and field reset. The fixture requires zero person commits. Portrait pictures and local reference files use the person-only file picker.
+Run the desktop UI suite after changing a family form, its Inspector registration, or its session binding. It uses generated creature and adult documents, an imported hybrid, a fitted garment, and portraits with front, profile and depth pictures. Group staged field changes and Apply in one agent act to check the captured document request, transient draft values and field reset. The fixture requires zero person commits. Portrait pictures and local reference files use a native file chooser that the person answers.
 
 Use a fresh project and visible packaged window for geometry, reference and export checks.
 
