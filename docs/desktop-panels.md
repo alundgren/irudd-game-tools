@@ -109,6 +109,18 @@ On the same machine, the cold viewport run took 94.4 seconds including build and
 
 On the RTX 5070 Ti, resizing a 2432×1070 compositor frame to 1568×690 and encoding it took 217 ms on the first bitmap run and 216 ms at the median of 14 repeats. Encoding an intermediate PNG took 473 ms on the first run and 457 ms at the median from the same frame. These timings exclude copying the frame from the compositor.
 
+Run `vp run @irudd/desktop#qa:tab-switch -- --executable $packagedExecutable` after changes to stage switching, inspector tabs or the Test motion preview. It opens the Chore jacket, braid adult human and a seed 4242 creature in a visible 1440×900 window. It clicks each stage tab and inspector tab five times and returns to the characters from Start. Each switch is timed in the page from the input event to the first frame after the target stage or tab shows, its long tasks end and no frame gap exceeds 50 ms. The first switch of each kind is the cold value. `--repeats` changes the count, `--json` writes the summary and `--profile <dir>` saves a CPU profile of the first two switches of each kind for attribution.
+
+| Switch | Cold | Warm median |
+| --- | ---: | ---: |
+| Stage tabs other than into Test | 4–76 ms | 10–14 ms |
+| Inspector tabs | 6–69 ms | 8–14 ms |
+| Refine to Test, human | 1.13–1.23 s | 11–12 ms |
+| Refine to Test, creature | 331–344 ms | 13 ms |
+| Start to the other recent character | 1.8–2.3 s | 1.8–2.1 s |
+
+The first entry to Test skins the character and links its skinned shaders. Later entries reuse the rig until the character is rebuilt. Opening another recent character rebuilds it, including the creature hide bake. On the RTX 5070 Ti, packaging took 17.6 s and each run took 161–177 s against the package.
+
 The minimized check verifies Electron's native window state. On an isolated Windows desktop, Chromium can omit the page visibility change. In that case the QA harness supplies the hidden flag to exercise the synchronous frame path and reports that it did so.
 
 Run the same shell gate with `--hidden` after changes to the session field bridge. Agent-entered values stay in a draft overlay while ui-sdk settles the field. The session restores the committed values at the end of the act and preserves the SDK values and appeared controls in the result. Electron can pause animation frames while leaving document.hidden false. Each SDK act uses a 40 ms timer fallback for missing animation callbacks, then restores the normal scheduler. The two-step regression tests run with real animation frames and with animation frames suspended. Both check the following button press and enforce a sub-second result.
