@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -135,6 +136,8 @@ test("prune keeps linked and named builds and removes the rest", async () => {
 async function updateFixture(
   name: string,
   prepareBuild: () => Promise<string> = async () => assert.fail("the build is already prepared"),
+  activateBuild = async (build: string, installRoot: string, expectedCurrent: string) =>
+    activate(installRoot, build, { expectedCurrent }),
 ) {
   const root = path.join(scratch, name);
   const a = fakeBuild(root, commit(1));
@@ -152,8 +155,7 @@ async function updateFixture(
     {
       remoteHead: async () => commit(2),
       prepareBuild,
-      activateBuild: async (build, installRoot, expectedCurrent) =>
-        activate(installRoot, build, { expectedCurrent }),
+      activateBuild,
     },
   );
   return { root, b, updater };
@@ -201,6 +203,45 @@ test("a refused activation lets quit proceed and preserves the prepared build", 
   assert.equal(warn.mock.callCount(), 1);
   assert.deepEqual(readState(root), { current: commit(1), prepared: commit(2) });
   assert.equal(commitOfLink(root, "current"), commit(1));
+});
+
+test("a timeout during pruning keeps the committed update and the next prune clears the remainder", async (t) => {
+  const { root, b, updater } = await updateFixture(
+    "quit-pruning-timeout",
+    undefined,
+    async (build, installRoot, expectedCurrent) => {
+      await activate(installRoot, build, { expectedCurrent });
+      await prune(installRoot, [], {
+        observe(step) {
+          if (step !== "pruning") return;
+          const builds = path.dirname(build);
+          const removing = readdirSync(builds).find((name) => name.startsWith(".removing."));
+          assert.ok(removing);
+          rmSync(path.join(appDirectoryOf(path.join(builds, removing)), "package.json"));
+          throw new Error("The activator timed out while pruning.");
+        },
+      });
+    },
+  );
+  const obsolete = fakeBuild(root, commit(3));
+  await prepare(root, b);
+  await updater.check();
+  assert.equal(updater.status().phase, "ready");
+  const warn = t.mock.method(console, "warn", () => {});
+
+  await updater.installOnQuit();
+  assert.equal(warn.mock.callCount(), 0, "the committed switch counts as success");
+  const builds = path.dirname(obsolete);
+  assert.ok(readdirSync(builds).some((name) => name.startsWith(".removing.")));
+  const committed = { current: commit(2), previous: commit(1) };
+  assert.deepEqual(readState(root), committed);
+  assert.equal(commitOfLink(root, "current"), commit(2));
+  assert.equal(readInstallation(appDirectoryOf(b))?.commit, commit(2));
+
+  await repair(root);
+  await prune(root);
+  assert.deepEqual(readState(root), committed);
+  assert.deepEqual(readdirSync(builds).sort(), [commit(1), commit(2)]);
 });
 
 test("activation for a running Workshop checks the prepared build under its lock", async () => {
