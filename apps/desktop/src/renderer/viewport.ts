@@ -573,6 +573,7 @@ export class EditorViewport {
       if (!this.motion) this.fan?.show(true);
       this.setDisplay(display);
     }
+    if (!parked) this.renderer.compile(this.motion.rig.actor, this.camera, this.scene);
     return this.motion;
   }
 
