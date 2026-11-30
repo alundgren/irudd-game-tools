@@ -163,6 +163,14 @@
   background: var(--surface-control);
 }
 
+[data-body-card] [data-workshop-disclosure-chevron] {
+  align-items: start;
+}
+
+[data-body-card] [data-workshop-chevron] {
+  margin-block-start: calc((1lh - 12px) / 2);
+}
+
 [data-body-card] [data-workshop-disclosure-copy] {
   display: grid;
   gap: var(--space-1);
@@ -175,7 +183,7 @@
 
 .core-section [data-slot="collapsible-trigger"] {
   display: flex;
-  justify-content: center;
+  justify-content: start;
   gap: var(--item-gap);
   width: 100%;
   min-height: 32px;
@@ -184,7 +192,7 @@
   color: var(--text);
   padding-inline: 0.35rem;
   font: 700 1rem/1.2 var(--font-ui);
-  text-align: center;
+  text-align: start;
 }
 
 .core-section [data-slot="collapsible-trigger"] [data-workshop-chevron] {

@@ -209,8 +209,7 @@ test("Display HUD changes shading, camera presets and focus through the session"
       expect(setDisplay).toHaveBeenLastCalledWith(mode);
     }
     for (const preset of cameraPresets) {
-      await core.drive("Camera angles", "press");
-      await core.drive(`${preset.label} camera`, "press");
+      await core.drive("Camera angles", "press", [preset.label]);
       expect(setAngle.mock.lastCall?.[0]).toBe(preset.angle);
     }
     await core.drive("Focus view", "press");

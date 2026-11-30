@@ -18,11 +18,19 @@ const insetSurfaces = [
   "[data-slot=select-content]",
 ].join(",");
 
-const menus = "[role=menu], [role=listbox], .shell-palette, .viewport-camera-menu";
+const menus = "[role=menu], [role=listbox], .shell-palette";
+const rows = [
+  "[data-workshop-disclosure-chevron]",
+  "[data-slot=tree-label]",
+  "[role=menuitem]",
+  "[role=menuitemradio]",
+  "[role=menuitemcheckbox]",
+  "[role=option]",
+].join(",");
 
 export function measureLayout(page: Page) {
   return page.evaluate(
-    ({ insetSurfaces, menus }) => {
+    ({ insetSurfaces, menus, rows }) => {
       const started = performance.now();
       const failures: string[] = [];
       const visible = (element: Element) =>
@@ -52,10 +60,8 @@ export function measureLayout(page: Page) {
         });
 
       let buttons = 0;
-      for (const button of document.querySelectorAll(
-        "button:not([role=switch], [role=checkbox]), [role=button]",
-      )) {
-        if (!visible(button) || button.matches("[data-slot=tree-indicator]")) continue;
+      for (const button of document.querySelectorAll("button:not([role]), [role=button]")) {
+        if (!visible(button) || button.matches(rows + ", [data-slot=tree-indicator]")) continue;
         const active = button.querySelector(
           "[data-workshop-action-busy], [data-workshop-action-idle]:not([data-busy])",
         );
@@ -82,6 +88,51 @@ export function measureLayout(page: Page) {
           );
         if (x > 1 || y > 1)
           failures.push(`Center ${label(button)} (x ${x.toFixed(2)}, y ${y.toFixed(2)} px)`);
+      }
+
+      let startRows = 0;
+      for (const row of document.querySelectorAll(rows)) {
+        if (!visible(row)) continue;
+        const boxes = content(row).filter(({ width }) => width > 0);
+        if (!boxes.length) continue;
+        startRows++;
+        const style = getComputedStyle(row);
+        const frame = row.getBoundingClientRect();
+        const rtl = style.direction === "rtl";
+        const start = rtl ? frame.right : frame.left;
+        const end = rtl ? frame.left : frame.right;
+        const inset = (edge: "Start" | "End") =>
+          parseFloat(style[`borderInline${edge}Width`]) + parseFloat(style[`paddingInline${edge}`]);
+        const first = rtl
+          ? Math.max(...boxes.map(({ right }) => right))
+          : Math.min(...boxes.map(({ left }) => left));
+        const startOffset = rtl ? start - first : first - start;
+        const startAligned = ["start", rtl ? "right" : "left"].includes(style.textAlign);
+        if (!startAligned || Math.abs(startOffset - inset("Start")) > 1)
+          failures.push(`Align ${label(row)} at the start of its row`);
+        const shortcut = row.querySelector("kbd");
+        if (shortcut && visible(shortcut) && row.closest("[role=menu]")) {
+          const key = shortcut.getBoundingClientRect();
+          const endOffset = rtl ? key.left - end : end - key.right;
+          if (Math.abs(endOffset - inset("End")) > 1)
+            failures.push(`Align the shortcut at the end of ${label(row)}`);
+        }
+      }
+
+      const chat = document.querySelector(".shell-chat:not([hidden])");
+      if (chat && visible(chat)) {
+        const frame = chat.getBoundingClientRect();
+        for (const overlay of document.querySelectorAll(
+          ".viewport-part-chip[data-positioned], .shell-outliner, .shell-hud, .shell-deck",
+        )) {
+          if (!visible(overlay)) continue;
+          const box = overlay.getBoundingClientRect();
+          if (
+            Math.min(frame.right, box.right) - Math.max(frame.left, box.left) > 1 &&
+            Math.min(frame.bottom, box.bottom) - Math.max(frame.top, box.top) > 1
+          )
+            failures.push(`Keep chat clear of ${overlay.className}`);
+        }
       }
 
       let panels = 0;
@@ -122,8 +173,8 @@ export function measureLayout(page: Page) {
         if (visible(key) && !key.closest(menus))
           failures.push(`Show ${label(key)} in a menu or tooltip`);
       }
-      return { failures, buttons, panels, milliseconds: performance.now() - started };
+      return { failures, buttons, panels, startRows, milliseconds: performance.now() - started };
     },
-    { insetSurfaces, menus },
+    { insetSurfaces, menus, rows },
   );
 }

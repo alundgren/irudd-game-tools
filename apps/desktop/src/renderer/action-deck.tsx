@@ -69,6 +69,7 @@ export function ActionDeck({
       ) : (
         <div
           className="shell-moves"
+          data-shuffle-deck={deck.some(({ command }) => command.id === "shuffle") || undefined}
           role="toolbar"
           aria-label={playing ? "Transport" : "Action deck"}
         >
@@ -88,7 +89,7 @@ export function ActionDeck({
             </div>
           )}
           {deck.map((move) => (
-            <div key={move.command.id} className="shell-deck-move">
+            <div key={move.command.id} className="shell-deck-move" data-move={move.command.id}>
               <DeckMove
                 {...move}
                 primary={move === primaryMove}

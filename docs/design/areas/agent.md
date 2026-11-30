@@ -25,7 +25,7 @@ The chip opens the **Workshop access** menu, which is the person's only:
 
 After connecting, the person starts a fresh agent session and asks it to use Irudd Workshop. [Connect agents to the workshop](../../workshop-clients.md) has the details.
 
-Workshop access uses the same panel inset for registration status, client actions and advanced pairing. Each paired agent gets an inset group with a full-height start rule and an aligned row of connection actions that wraps as needed.
+Workshop access uses the same panel inset for registration status, client actions and advanced pairing. The title stays visible while registration and pairing controls scroll. Each paired agent gets a full-height rule in the agent colour and a start-aligned stack of connection actions.
 
 ## What the agent can do
 
@@ -45,7 +45,7 @@ While connected, the agent always sees the live window. There is no sharing swit
 
 ## Chat
 
-The chat drawer opens from the console prompt over the end of the viewport and closes with Escape. It fits beside the inspector and above the action deck or draft bar. Its heading, fields and actions share the panel inset. It holds the conversation, a steering field with an **About this character** switch, **Send to ‹agent›** and, without an agent, **Pair an agent**. Agent actions appear inline as mono log lines, such as "turned camera → Side". References to pins, drafts, locked parts and revisions are chips that highlight their target on hover.
+The chat drawer opens from the console prompt over the end of the viewport and closes with Escape. It fits beside the inspector, clear of the floating viewport controls, and above the action deck or draft bar. Its heading, fields and actions share the panel inset. Send aligns with the field’s end edge. It holds the conversation, a steering field with an **About this character** switch, **Send to ‹agent›** and, without an agent, **Pair an agent**. Agent actions appear inline as mono log lines, such as "turned camera → Side". References to pins, drafts, locked parts and revisions are chips that highlight their target on hover.
 
 ## Drafts
 

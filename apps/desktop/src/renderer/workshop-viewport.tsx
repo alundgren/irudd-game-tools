@@ -165,31 +165,40 @@ export function WorkshopViewport({
     const layer = anchors.current;
     if (!viewport || !layer || !showing) return;
     const chip = layer.querySelector<HTMLElement>("[data-part-chip]");
+    const chat = layer.closest(".shell-workspace")?.querySelector(".shell-chat");
     const pointer = layer.querySelector<HTMLElement>("[data-agent-pointer]");
     const markers = [...layer.querySelectorAll<HTMLElement>("[data-viewport-pin]")];
     let chipSize = { width: 0, height: 0 };
     let previous = -1;
+    let previousChatTop: number | undefined;
     const observer =
-      chip &&
-      new ResizeObserver(([entry]) => {
-        if (!entry) return;
-        const box = entry.borderBoxSize[0];
-        chipSize = {
-          width: box?.inlineSize ?? entry.contentRect.width,
-          height: box?.blockSize ?? entry.contentRect.height,
-        };
+      (chip || chat) &&
+      new ResizeObserver((entries) => {
+        const entry = entries.find(({ target }) => target === chip);
+        if (entry) {
+          const box = entry.borderBoxSize[0];
+          chipSize = {
+            width: box?.inlineSize ?? entry.contentRect.width,
+            height: box?.blockSize ?? entry.contentRect.height,
+          };
+        }
         previous = -1;
         viewport.request();
       });
     if (observer && chip) observer.observe(chip);
+    if (observer && chat) observer.observe(chat);
     const place = () => {
       const area = availableArea.current;
       const stamp = viewport.projectionStamp();
-      if (!area || stamp === previous) return;
+      if (!area) return;
+      const box = chat?.getBoundingClientRect();
+      const chatTop = box?.height ? box.top - layer.getBoundingClientRect().top : undefined;
+      if (stamp === previous && chatTop === previousChatTop) return;
       previous = stamp;
+      previousChatTop = chatTop;
       positionAnchors(
         viewport,
-        area,
+        chatTop === undefined ? area : { ...area, bottom: Math.min(area.bottom, chatTop - 8) },
         pins,
         markers,
         chip,
@@ -205,7 +214,7 @@ export function WorkshopViewport({
       observer?.disconnect();
       stop();
     };
-  }, [viewport, showing, showPartChip, part?.id, pins, cue]);
+  }, [viewport, showing, showPartChip, part?.id, pins, cue, state.chatOpen]);
 
   function previewPart(id?: string) {
     if (id === hovered.current) return;

@@ -207,14 +207,23 @@
   gap: var(--item-gap);
 }
 
+.shell-chat .steer-compose > .row-actions > [data-slot="button"] {
+  margin-inline-start: auto;
+}
+
 .shell-access #agents {
   gap: var(--group-gap);
 }
 
 .shell-access .steer-identity .row-actions {
-  justify-content: start;
-  gap: var(--space-1) var(--item-gap);
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
   margin: 0;
+}
+
+.shell-access .steer-identity .row-actions [data-workshop-action-reserve]::after {
+  content: none;
 }
 
 .shell-access .steer-identity [data-tier="3"] {

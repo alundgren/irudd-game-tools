@@ -7,7 +7,7 @@ The viewport shows the live character and keeps its overlays to the edges, so th
 The top of the viewport holds a caption and the view controls:
 
 - **Caption**: the character name and the stage, such as **Slatewing › Draft**, in mono.
-- **Camera** shows the current view with a chevron. The menu lists Front, Side, Back, Three-quarter and Portrait on keys 1–5. Help for orbit, pan and zoom appears in the menu and tooltip. Portrait is a head-and-shoulders view.
+- **Camera** shows the current view with a chevron. The menu lists Front, Side, Back, Three-quarter and Portrait on keys 1–5. Menu labels align to the start and shortcut keys align to the end. A check marks the current view. Help for orbit, pan and zoom appears as a menu caption and in the tooltip. Portrait is a head-and-shoulders view.
 - **Focus** (F) frames the selection, or the whole character with nothing selected. While a draft is pending, Focus moves into the Camera menu to leave room for the draft bar.
 
 Shading, Handles and Joints are in the [context bar](header.md#context-bar).

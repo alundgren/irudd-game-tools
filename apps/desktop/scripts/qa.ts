@@ -595,7 +595,7 @@ async function run() {
   };
   const pickTransform = async (name: "Select" | "Move") => {
     await page.getByRole("button", { name: "Transform tools" }).click();
-    await page.getByRole("button", { name, exact: true }).click();
+    await page.getByRole("menuitemradio", { name, exact: true }).click();
   };
   const xArrow = async () => {
     const canvas = async () => {

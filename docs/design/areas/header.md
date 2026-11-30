@@ -29,7 +29,7 @@ When an update needs attention, a small dot on the trigger points to it: accent 
 The context bar is 30 px tall and sits under the header row on the canvas surface. All of its controls are toolbar controls on rung 4, so they stay quieter than the stage rail.
 
 - At the start, **Subject** shows what edits apply to as a static tag, such as **body · Part** or **Whole character**. With nothing to edit, it shows the stage's purpose.
-- At the end, **Display** holds Shading (Colour, Clay and Silhouette) and Joints in Test (J). In Draft and Refine, a generated creature also has a Handles button (H) with an inset pressed face when handles are on. Choose Select to use it. V cycles shading and holding Shift+V shows the silhouette.
+- At the end, **Display** holds Shading (Colour, Clay and Silhouette) and Joints in Test (J). In Draft and Refine, a generated creature also has a Handles button (H) that reads Handles on or Handles off, with an inset pressed face when handles are on. Choose Select to use it. V cycles shading and holding Shift+V shows the silhouette.
 
 The [tool rail](tool-rail.md) holds the active tool.
 

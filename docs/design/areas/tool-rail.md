@@ -1,6 +1,6 @@
 # Tool rail
 
-The tool rail is a 56 px column at the start of the window. Each group is a raised menu trigger with a tool mark and a chevron. The active tool’s shortcut appears in the tooltip. The rail is empty on Start.
+The tool rail is a 56 px column at the start of the window. Each group is a raised menu trigger with a tool mark and a chevron. Rows align tool names at the start and shortcuts at the end. A check marks the selected tool or an open panel. The trigger tooltip also gives the active tool’s shortcut. The rail is empty on Start.
 
 | Group | Tools | Stages |
 | --- | --- | --- |

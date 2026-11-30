@@ -14,6 +14,12 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@ui-sdk/react/dialog";
+import {
+  MenuCheckboxItem,
+  MenuItemIndicator,
+  MenuRadioGroup,
+  MenuRadioItem,
+} from "@ui-sdk/react/menu";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { createToaster } from "@ui-sdk/react/toast";
 import type { DesktopApi } from "../shared/api.js";
@@ -43,7 +49,7 @@ import { FamilyPanels } from "./panels/family-registration.js";
 import { OperationStrip } from "./ui/action-progress.js";
 import { disabledWith, ActionButton, MenuButton } from "./ui/controls.js";
 import { WorkshopBanner, WorkshopStatus, WorkshopToasts } from "./ui/feedback.js";
-import type { WindowSession } from "./window-session.js";
+import type { ActionSource, WindowSession } from "./window-session.js";
 import {
   activeDraft,
   stages,
@@ -443,6 +449,11 @@ export function WorkshopWindow({
     );
   }
 
+  function chooseRailCommand(id: string, source: ActionSource) {
+    const command = commands.find((entry) => entry.id === id);
+    if (command) void runCommand(command, runtime, session, source);
+  }
+
   return (
     <WorkshopPanelContext.Provider value={runtime}>
       <CorePanels />
@@ -476,40 +487,53 @@ export function WorkshopWindow({
           >
             {showingCharacter && state.document && (
               <>
-                <MenuButton
-                  inToolbar
+                <RailToolMenu
                   label="Transform tools"
-                  hint={`${transformTool.label} (${transformTool.shortcut})`}
-                  text={<ToolMark shortcut={transformTool.shortcut} />}
-                >
-                  {transformTools.map(({ id, tool }) =>
-                    commandButton(
-                      id,
-                      undefined,
-                      state.tool === tool && state.shapeMode === "Select",
-                    ),
-                  )}
-                </MenuButton>
+                  tools={transformTools}
+                  current={transformTool}
+                  selected={state.shapeMode === "Select" ? transformTool.id : null}
+                  onChoose={chooseRailCommand}
+                />
                 {activeStage === "refine" &&
                   (slot("toolRail") ?? (
-                    <MenuButton
-                      inToolbar
+                    <RailToolMenu
                       label="Sculpt tools"
-                      hint={`${sculptTool.label} (${sculptTool.shortcut})`}
-                      text={<ToolMark shortcut={sculptTool.shortcut} />}
-                    >
-                      {sculptTools.map(({ id, label }) =>
-                        commandButton(id, undefined, state.shapeMode === label),
-                      )}
-                    </MenuButton>
+                      tools={sculptTools}
+                      current={sculptTool}
+                      selected={state.shapeMode === sculptTool.label ? sculptTool.id : null}
+                      onChoose={chooseRailCommand}
+                    />
                   ))}
                 <MenuButton
                   inToolbar
                   label="Workshop panels"
+                  menu={{}}
                   text={<span aria-hidden="true">▤</span>}
                 >
-                  {commandButton("outliner-toggle", "Outliner", state.outlinerOpen)}
-                  {commandButton("inspector-toggle", "Inspector", state.inspectorOpen)}
+                  <MenuCheckboxItem
+                    value="outliner-toggle"
+                    label="Outliner"
+                    aria-keyshortcuts="O"
+                    checked={state.outlinerOpen}
+                    closeOnSelect
+                    onCheckedChange={(_, source) => chooseRailCommand("outliner-toggle", source)}
+                  >
+                    <MenuItemIndicator />
+                    <span>Outliner</span>
+                    <kbd aria-hidden="true">O</kbd>
+                  </MenuCheckboxItem>
+                  <MenuCheckboxItem
+                    value="inspector-toggle"
+                    label="Inspector"
+                    aria-keyshortcuts="I"
+                    checked={state.inspectorOpen}
+                    closeOnSelect
+                    onCheckedChange={(_, source) => chooseRailCommand("inspector-toggle", source)}
+                  >
+                    <MenuItemIndicator />
+                    <span>Inspector</span>
+                    <kbd aria-hidden="true">I</kbd>
+                  </MenuCheckboxItem>
                 </MenuButton>
               </>
             )}
@@ -633,7 +657,7 @@ export function WorkshopWindow({
                   deckHeight
                     ? {
                         bottom: deckHeight + 12,
-                        maxHeight: `min(76vh, calc(100% - ${deckHeight + 24}px))`,
+                        maxBlockSize: `min(76vh, calc(100% - var(--chat-top) - ${deckHeight + 12}px))`,
                       }
                     : undefined
                 }
@@ -768,6 +792,48 @@ const toolIcons: Readonly<Record<string, string>> = {
   C: "◇",
   K: "◇",
 };
+
+type RailTool = { id: string; label: string; shortcut: string };
+
+function RailToolMenu({
+  label,
+  tools,
+  current,
+  selected,
+  onChoose,
+}: {
+  label: string;
+  tools: readonly RailTool[];
+  current: RailTool;
+  selected: string | null;
+  onChoose: (id: string, source: ActionSource) => void;
+}) {
+  return (
+    <MenuButton
+      inToolbar
+      label={label}
+      menu={{}}
+      hint={`${current.label} (${current.shortcut})`}
+      text={<ToolMark shortcut={current.shortcut} />}
+    >
+      <MenuRadioGroup aria-label={label} value={selected} onValueChange={onChoose}>
+        {tools.map(({ id, label, shortcut }) => (
+          <MenuRadioItem
+            key={id}
+            value={id}
+            label={label}
+            aria-keyshortcuts={shortcut}
+            closeOnSelect
+          >
+            <MenuItemIndicator />
+            <span>{label}</span>
+            <kbd aria-hidden="true">{shortcut}</kbd>
+          </MenuRadioItem>
+        ))}
+      </MenuRadioGroup>
+    </MenuButton>
+  );
+}
 
 function ToolMark({ shortcut }: { shortcut: string }) {
   return (

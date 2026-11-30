@@ -102,8 +102,8 @@ function ArtPanel({ controller }: { controller: ArtworkController }) {
           else details.cancel();
         }}
       >
-        <DisclosureTrigger>
-          Artwork {requests.length ? `· ${requests.length}` : ""}
+        <DisclosureTrigger chevron="end">
+          Artwork briefs {requests.length ? `· ${requests.length}` : ""}
         </DisclosureTrigger>
         <CollapsiblePanel>
           {snapshot.error && <p role="status">{snapshot.error}</p>}

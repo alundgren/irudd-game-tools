@@ -148,7 +148,8 @@ Reserve space for the spinner and busy verb so the control doesn't move. A place
 **Rules**
 
 - Content MUST clear each edge of its panel, card or popover by at least the panel padding. Each nested surface has its own inset. Leave room for borders, focus outlines and hard shadows.
-- A button MUST centre its visible content group horizontally and vertically within 1 px. This includes full-width buttons and busy states.
+- Command buttons MUST centre their visible content group horizontally and vertically within 1 px. This includes full-width buttons and busy states.
+- List rows, menu items, disclosures, tab panel contents, form labels and body text MUST align to the inline start. Put a menu shortcut at the inline end of its row.
 - A persistent control MUST use at most a label, one leading icon and one trailing affordance. Show key badges in menus and give shortcuts in tooltips.
 - An icon MUST communicate the control it belongs to. A switch track and thumb belong to a switch. A pressed button communicates its state through the button face.
 - Use the shared chevron for dropdowns and menus. An expandable row uses one disclosure chevron, rotated to show whether the row is open. Item actions have their own button.
@@ -158,7 +159,7 @@ Reserve space for the spinner and busy verb so the control doesn't move. A place
 
 - **Keep options near the action.** Use a compact menu whose label names the current choice. Use inline controls when people need to see and adjust several settings together.
 - **Keep related actions aligned.** Group text actions on a common inset with a fixed gap. Wrap the whole group when space runs out.
-- **Keep the work in view.** Size popovers to the available workspace and let long contents scroll within their frame.
+- **Keep the work in view.** Size popovers to the available workspace. Keep the title visible and scroll the body when content exceeds the available height. Leave room for floating viewport controls.
 
 ## Visual-strength ladder
 

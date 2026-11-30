@@ -202,22 +202,10 @@
   .steer-identity {
     display: grid;
     gap: var(--item-gap);
-    border-inline-start: 3px solid var(--divider);
+    border-inline-start: 3px solid var(--agent);
     padding: var(--panel-padding);
     background: var(--surface-control);
     border-radius: var(--radius-control);
-  }
-  .steer-identity[data-state="ready"] {
-    border-left-color: var(--control-edge);
-  }
-  .steer-identity[data-state="offline"],
-  .steer-identity[data-state="gone"] {
-    border-left-color: var(--danger);
-  }
-  .steer-identity[data-state="inbox-only"],
-  .steer-identity[data-state="unchecked"],
-  .steer-identity[data-state="unbound"] {
-    border-left-color: var(--draft);
   }
   .row-actions {
     display: flex;
@@ -425,11 +413,25 @@
 
 .shell-access[data-open] {
   display: grid;
-  gap: var(--group-gap);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--item-gap);
   width: 432px;
   max-width: calc(100vw - var(--space-8));
-  max-height: 65vh;
+  max-height: min(76vh, var(--available-height, 76vh));
+  overflow: hidden;
+}
+
+.shell-access [data-workshop-popover-body] {
+  display: grid;
+  gap: var(--item-gap);
+  min-block-size: 0;
+  padding: var(--space-1);
   overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.shell-access [data-slot="popover-title"] {
+  padding-inline: var(--space-1);
 }
 
 .shell-access p {
@@ -691,6 +693,7 @@
   height: auto;
   min-height: 27px;
   padding: var(--space-1) var(--space-1) var(--space-1) var(--core-indent, 0);
+  text-align: start;
   white-space: normal;
   cursor: pointer;
 }
@@ -740,6 +743,10 @@
   rotate: 90deg;
 }
 
+.core-outliner-row .core-selection-actions {
+  padding: 0;
+}
+
 .core-outliner-row .core-part-menu-trigger {
   min-inline-size: 24px;
   inline-size: 24px;
@@ -760,8 +767,9 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
-  padding: 2px 4px;
-  margin-inline-end: 2px;
+  min-inline-size: 24px;
+  inline-size: 24px;
+  padding: 2px 0;
 }
 
 .core-outliner-row:hover .core-tree-lock,
@@ -913,7 +921,7 @@
   top: 65px;
   max-height: calc(100% - 141px);
   left: 12px;
-  width: 188px;
+  width: var(--outliner-width);
 }
 
 .shell-outliner .outliner {
@@ -1065,27 +1073,23 @@
 
 .shell-chat {
   --chat-inspector-width: 0px;
+  --chat-outliner-width: 0px;
+  --chat-top: 160px;
   inset-inline-end: calc(var(--chat-inspector-width) + var(--panel-padding));
   inset-block-end: var(--panel-padding);
-  inline-size: min(440px, calc(100% - var(--chat-inspector-width) - 2 * var(--panel-padding)));
+  inline-size: min(
+    440px,
+    calc(100% - var(--chat-inspector-width) - var(--chat-outliner-width) - 2 * var(--panel-padding))
+  );
+  max-block-size: min(76vh, calc(100% - var(--chat-top) - var(--panel-padding)));
 }
 
-.shell-workspace[data-inspector="open"] > .shell-chat:not([hidden]) {
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  overflow: hidden;
-}
-
-.shell-chat-content {
-  min-block-size: 0;
-  min-inline-size: 0;
-  overflow: auto;
-  padding: var(--space-1);
-  overscroll-behavior: contain;
-}
-
-.shell-chat {
+.shell-workspace[data-inspector="open"] > .shell-chat {
   --chat-inspector-width: var(--inspector-width);
+}
+
+.shell-workspace:has(.shell-outliner:not([hidden])) > .shell-chat {
+  --chat-outliner-width: calc(var(--outliner-width) + var(--panel-padding));
 }
 
 .shell-history {
@@ -1192,6 +1196,7 @@
 }
 
 .shell-workspace {
+  --outliner-width: 188px;
   --inspector-default-width: 320px;
   --inspector-width: min(
     attr(data-inspector-width px, var(--inspector-default-width)),

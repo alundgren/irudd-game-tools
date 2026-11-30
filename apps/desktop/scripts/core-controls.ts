@@ -181,7 +181,7 @@ export async function setShading(page: Page, name: string) {
 
 export async function camera(page: Page, name: string) {
   await press(page, "Camera angles");
-  await press(page, `${name} camera`);
+  await page.getByRole("menuitemradio", { name: `${name} camera`, exact: true }).click();
   await page.locator('[data-workshop-motion="camera-crossfade"]').waitFor({ state: "hidden" });
 }
 

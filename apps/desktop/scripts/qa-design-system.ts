@@ -445,6 +445,7 @@ await withStorybook(
     let layoutMs = 0;
     let layoutButtons = 0;
     let layoutPanels = 0;
+    let layoutRows = 0;
     await visitStories(page, async (id) => {
       const faces = await checkFaces(page, cdp, id);
       sampled += faces.sampled;
@@ -454,6 +455,7 @@ await withStorybook(
       layoutMs += measured.milliseconds;
       layoutButtons += measured.buttons;
       layoutPanels += measured.panels;
+      layoutRows += measured.startRows;
       failures.push(
         ...faces.failures,
         ...(await checkReasons(page, id)),
@@ -461,7 +463,7 @@ await withStorybook(
       );
     });
     console.log(
-      `Measured ${layoutButtons} button faces and ${layoutPanels} surfaces in ${layoutMs.toFixed(2)} ms.`,
+      `Measured ${layoutButtons} button faces, ${layoutRows} rows and ${layoutPanels} surfaces in ${layoutMs.toFixed(2)} ms.`,
     );
     assert.deepEqual(failures, []);
     console.log(

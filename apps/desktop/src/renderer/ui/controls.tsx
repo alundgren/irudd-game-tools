@@ -586,6 +586,7 @@ export function MenuButton({
   menu,
   contentClassName,
   popupTitle,
+  scrollBody = false,
   keepMounted = false,
   align,
   closeOnAction = true,
@@ -611,6 +612,7 @@ export function MenuButton({
   };
   contentClassName?: string;
   popupTitle?: ReactNode;
+  scrollBody?: boolean;
   keepMounted?: boolean;
   align?: NonNullable<ComponentProps<typeof PopoverContent>["align"]>;
   closeOnAction?: boolean;
@@ -695,7 +697,7 @@ export function MenuButton({
             <PopoverTitle data-workshop-sr-only={popupTitle ? undefined : true}>
               {popupTitle ?? label}
             </PopoverTitle>
-            {children}
+            {scrollBody ? <div data-workshop-popover-body>{children}</div> : children}
           </PopoverContent>
         </Popover>
       )}
@@ -758,7 +760,7 @@ export function ActionOptions({
           title={disabled ? triggerReason : label}
           disabled={disabled}
         >
-          {text ?? label}
+          <span>{text ?? label}</span>
           <Chevron />
         </MenuTrigger>
         <MenuContent {...(groups ? { "data-workshop-action-options": "" } : {})}>
@@ -965,16 +967,18 @@ export function ChoiceCardGroup<T extends string>({
 
 export function DisclosureTrigger({
   children,
+  chevron = "start",
   ...props
-}: ComponentProps<typeof CollapsibleTrigger>) {
+}: ComponentProps<typeof CollapsibleTrigger> & { chevron?: "start" | "end" }) {
   return (
-    <CollapsibleTrigger {...props}>
+    <CollapsibleTrigger {...props} data-workshop-disclosure-chevron={chevron}>
       {(state) => (
         <>
-          <Chevron />
+          {chevron === "start" && <Chevron />}
           <span data-workshop-disclosure-copy>
             {typeof children === "function" ? children(state) : children}
           </span>
+          {chevron === "end" && <Chevron />}
         </>
       )}
     </CollapsibleTrigger>

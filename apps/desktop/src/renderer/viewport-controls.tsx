@@ -1,8 +1,15 @@
 import type { ReactNode } from "react";
 import { Toolbar } from "@ui-sdk/react/toolbar";
+import {
+  MenuGroupLabel,
+  MenuItem,
+  MenuItemIndicator,
+  MenuRadioGroup,
+  MenuRadioItem,
+} from "@ui-sdk/react/menu";
 import { MenuButton } from "./ui/controls.js";
 import { cameraPresets, type CameraAngle } from "./viewport.js";
-import type { CommandContext, CommandRegistry } from "./commands.js";
+import { runCommand, type CommandContext, type CommandRegistry } from "./commands.js";
 import type { WindowSession } from "./window-session.js";
 import type { useViewportMotion } from "./joint-hud.js";
 
@@ -42,7 +49,9 @@ export function ViewportControls({
     inToolbar?: boolean,
   ) => ReactNode;
 }) {
-  const { state } = runtime;
+  const { state, registry, session } = runtime;
+  const commands = registry.read();
+  const focus = commands.find(({ id }) => id === "focus-selection");
   const pickedCamera = cameraPresets.find(({ angle }) => angle === hud.preset);
   return (
     <div className="shell-hud" hidden={!showing}>
@@ -54,27 +63,47 @@ export function ViewportControls({
           inToolbar
           className="shell-menu-trigger viewport-hud-button"
           label="Camera angles"
-          contentClassName="shell-menu shell-control-menu viewport-camera-menu"
+          contentClassName="shell-menu viewport-camera-menu"
+          menu={{}}
           hint={cameraHelp}
           text={pickedCamera?.label ?? "Camera"}
         >
-          <p className="viewport-camera-help">{cameraHelp}</p>
-          {cameraPresets.map(({ angle, label, key }) =>
-            commandButton(
-              `camera-${angle}`,
-              <>
-                {label} <kbd>{key}</kbd>
-              </>,
-              hud.preset === angle,
-            ),
+          <MenuRadioGroup
+            name="camera"
+            aria-label="Camera view"
+            value={hud.preset}
+            onValueChange={(angle, details) => {
+              const command = commands.find(({ id }) => id === `camera-${angle}`);
+              if (command) void runCommand(command, runtime, session, details);
+            }}
+          >
+            <MenuGroupLabel className="viewport-camera-help">{cameraHelp}</MenuGroupLabel>
+            {cameraPresets.map(({ angle, label, key }) => (
+              <MenuRadioItem
+                key={angle}
+                value={angle}
+                label={label}
+                aria-label={`${label} camera`}
+                aria-keyshortcuts={key}
+                closeOnSelect
+              >
+                <MenuItemIndicator />
+                <span>{label}</span>
+                <kbd aria-hidden="true">{key}</kbd>
+              </MenuRadioItem>
+            ))}
+          </MenuRadioGroup>
+          {pending && focus && (
+            <MenuItem
+              value={focus.id}
+              aria-label={focus.label}
+              aria-keyshortcuts="F"
+              onSelect={(event) => void runCommand(focus, runtime, session, { event })}
+            >
+              <span>{focus.label}</span>
+              <kbd aria-hidden="true">F</kbd>
+            </MenuItem>
           )}
-          {pending &&
-            commandButton(
-              "focus-selection",
-              <>
-                Focus view <kbd>F</kbd>
-              </>,
-            )}
         </MenuButton>
         {!pending &&
           commandButton(

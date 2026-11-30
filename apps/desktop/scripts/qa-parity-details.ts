@@ -344,9 +344,7 @@ try {
   await page.keyboard.press("j");
   assert.equal(await jointToggle.getAttribute("aria-pressed"), "true");
   await page.keyboard.press("Escape");
-  await page
-    .getByRole("dialog", { name: "Camera angles", exact: true })
-    .waitFor({ state: "hidden" });
+  await page.getByRole("menu", { name: "Camera angles", exact: true }).waitFor({ state: "hidden" });
   console.log(
     "PASS J works over the viewport with button focus, except in fields and while Camera is open",
   );

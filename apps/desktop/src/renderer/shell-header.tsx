@@ -277,7 +277,13 @@ export function StageContext({
           {(stage === "draft" || stage === "refine") &&
             state.document &&
             generatedCreature(state.document) &&
-            commandButton("body-handles", "Handles", handles, false, "Handles")}
+            commandButton(
+              "body-handles",
+              handles ? "Handles on" : "Handles off",
+              handles,
+              false,
+              "Handles",
+            )}
           {stage === "test" &&
             commandButton(
               "show-joints",

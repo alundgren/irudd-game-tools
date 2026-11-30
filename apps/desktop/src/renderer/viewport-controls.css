@@ -32,16 +32,15 @@
   vertical-align: middle;
 }
 
-.hudbar kbd {
-  color: var(--text-secondary);
-  font: 600 11px/1 var(--font-mono);
-}
-
 .viewport-camera-help {
   margin: 0;
-  padding: 6px 8px;
-  color: var(--text);
-  font: 12px/1.4 var(--font-ui);
+  padding: 0 0 var(--item-gap);
+  color: var(--text-secondary);
+  font: 13px/1.4 var(--font-ui);
+}
+
+.viewport-camera-menu > [data-slot="menu-item"] {
+  padding-inline-start: calc(var(--space-4) + 1rem);
 }
 
 .shell-hud {

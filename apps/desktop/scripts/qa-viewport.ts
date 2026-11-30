@@ -114,7 +114,7 @@ try {
   };
   const camera = async (label: string) => {
     await page.getByRole("button", { name: "Camera angles", exact: true }).click();
-    await page.getByRole("button", { name: label + " camera", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: label + " camera", exact: true }).click();
   };
   const readScenePng = async () =>
     inlineCapture(await agent.call("session_read", { capture: "scene" }));
@@ -312,12 +312,12 @@ try {
   await page.getByRole("button", { name: "Camera angles", exact: true }).click();
   assert.equal(
     await page
-      .getByRole("button", { name: "Front camera", exact: true })
-      .getAttribute("aria-pressed"),
+      .getByRole("menuitemradio", { name: "Front camera", exact: true })
+      .getAttribute("aria-checked"),
     "true",
   );
   assert.match(
-    await page.getByRole("button", { name: "Front camera", exact: true }).innerText(),
+    await page.getByRole("menuitemradio", { name: "Front camera", exact: true }).innerText(),
     /Front\s+1/,
   );
   await snap("viewport-hud.png");
