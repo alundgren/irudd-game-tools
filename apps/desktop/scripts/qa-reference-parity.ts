@@ -28,7 +28,7 @@ import { chromium, type Locator, type Page } from "@playwright/test";
 import { appDir, electronExecutable, appEnvironment } from "./electron.js";
 import { launchEditor, callEditor } from "./editor-session.js";
 import { contactSheet } from "./contact-sheet.js";
-import { build } from "vite-plus";
+import { build } from "../../../tools/build/warnings.js";
 import type {} from "../qa/shape/probe.js";
 
 const stages = ["body", "head", "marks", "family", "studio"];

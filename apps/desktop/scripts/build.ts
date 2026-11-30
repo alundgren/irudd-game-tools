@@ -2,10 +2,10 @@ import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { build } from "vite-plus";
+import { buildRenderer } from "./build-bundles.js";
 import { bundledAssets, codeNotices } from "@irudd/character";
 import { humanPackFiles, humanPaintFile, rocketboxLicense } from "@irudd/character/human";
-import { bundleReport, repository } from "../../../tools/build/bundle-report.js";
+import { repository } from "../../../tools/build/bundle-report.js";
 import { buildElectron } from "./electron-build.js";
 import { appDir, devDist, ensureElectron } from "./electron.js";
 import { stageForms } from "./forms.js";
@@ -81,36 +81,7 @@ if (existsSync(dist)) {
 const started = performance.now();
 ensureElectron();
 
-await build({
-  configFile: false,
-  root: join(root, "src", "renderer"),
-  base: "./",
-  logLevel: "warn",
-  build: {
-    outDir: join(dist, "renderer"),
-    emptyOutDir: true,
-    target: "es2024",
-    assetsInlineLimit: (filePath) => (filePath.endsWith(".woff2") ? false : undefined),
-    modulePreload: false,
-    chunkSizeWarningLimit: 4096,
-    rolldownOptions: {
-      onLog(level, log, handler) {
-        if (
-          log.code === "MODULE_LEVEL_DIRECTIVE" &&
-          log.message.includes('"use client"') &&
-          /(?:^|[/\\])node_modules[/\\]@ui-sdk[/\\]react[/\\]dist[/\\]/.test(log.id ?? "")
-        )
-          return;
-        handler(level, log);
-      },
-      input: {
-        ...(development ? {} : { index: join(root, "src", "renderer", "index.html") }),
-        review: join(root, "src", "renderer", "review", "review.html"),
-      },
-    },
-  },
-  plugins: [bundleReport("renderer", join(dist, "renderer"))],
-});
+await buildRenderer(dist, development);
 
 await buildElectron(dist);
 

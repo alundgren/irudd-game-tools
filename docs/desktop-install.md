@@ -46,6 +46,10 @@ vp run check:comments
 vp test run --project desktop-ui
 ```
 
+Builds must be warning-free. All Vite+/Rolldown builds use the shared policy in `tools/build/warnings.ts`: any bundler or Vite warning fails the command and includes the diagnostic. The sole exception is the `"use client"` module directive inside `@ui-sdk/` packages. The Electron renderer, review page and player are client-only bundles with no server rendering, so this directive is redundant. Other directives and the same directive outside ui-sdk still fail.
+
+`vp run check` also builds the renderer and review page, main, preload, CLI, MCP, host, activation helper and offline player. This bundle-only check does not launch Electron or prepare study data. It uses temporary desktop output and rebuilds `apps/player/dist`. The warning regression test builds small fixtures to verify the exception and failures from other packages, application source, plugin warnings and Vite warnings. Run the normal package command at the installation gate; it uses the same policy.
+
 When upgrading Vite+, update the `vite` override to the core version reported by `vp toolchain vite-plus-core`. React Fast Refresh uses that same Vite core. [Workspace dependency pins](../pnpm-workspace.yaml)
 
 See the [desktop feature checklist](parity.md) for editing tools and planned additions.

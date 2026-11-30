@@ -7,7 +7,7 @@
     "build": "node scripts/build.mjs",
     "test": "node --test \"character-view/**/*.test.js\" \"examples/**/*.test.js\"",
     "references": "node scripts/local-references.mjs",
-    "check": "node scripts/check-comments.mjs && node tools/static/check.ts",
+    "check": "node scripts/check-comments.mjs && node tools/static/check.ts && node --import ./packages/document/test/support/register.ts --test apps/desktop/scripts/build-warnings.test.ts && node --import ./packages/document/test/support/register.ts apps/desktop/scripts/check-build.ts",
     "check:bundles": "node tools/static/bundles.ts",
     "check:fixtures": "node tools/static/fixtures.ts",
     "format": "node tools/static/check.ts --write-format",
