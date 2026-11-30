@@ -19,14 +19,14 @@ function pauses(root: string): Observe | undefined {
   };
 }
 
-const [mode, root, build] = process.argv.slice(2);
+const [mode, root, build, expectedCurrent] = process.argv.slice(2);
 try {
   if (!root) throw new Error("Give the installation root.");
   const observe = pauses(root);
   const options = observe ? { observe } : {};
   if (mode === "prepare" && build) await prepare(root, build, options);
   else if (mode === "activate" && build) {
-    await activate(root, build, options);
+    await activate(root, build, { ...options, expectedCurrent });
     await prune(root, [], options);
   } else if (mode === "rollback") process.stdout.write(`${await rollback(root, options)}\n`);
   else if (mode === "repair") await repair(root, options);

@@ -1102,24 +1102,25 @@ function requestQuit() {
   }
   quitPending = false;
   closingProject = true;
-  void canLeaveProject(true)
-    .then(async (leave) => {
-      if (!leave) return;
-      quitting = true;
-      await closeProject();
-      app.quit();
-    })
-    .catch((error: unknown) => {
+  void (async () => {
+    try {
+      if (!(await canLeaveProject(true))) return;
+      const updateReady = updater?.status().phase === "ready";
+      await closeProject().catch((error: unknown) => console.warn(String(error)));
+      if (updateReady) await updater?.installOnQuit();
+    } catch (error) {
       console.warn(String(error));
-      if (quitting) app.quit();
-    })
-    .finally(() => {
-      closingProject = false;
-    });
+    }
+    quitting = true;
+    app.quit();
+  })().finally(() => {
+    closingProject = false;
+  });
 }
 
 app.on("before-quit", (event) => {
-  if (quitting || (!link && !opening)) return;
+  if (quitting || (!closingProject && !link && !opening && updater?.status().phase !== "ready"))
+    return;
   event.preventDefault();
   requestQuit();
 });
