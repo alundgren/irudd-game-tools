@@ -28,7 +28,7 @@ export function ExportResult() {
   const entry = state.savedExport;
   if (!entry) return null;
   return (
-    <section className="shell-export-result" aria-label="Export result" data-agent-hidden>
+    <section className="shell-export-result" aria-label="Export result">
       <div className="shell-export-result-heading">
         <strong>Exported {entry.name}</strong>
         <ActionButton
@@ -45,7 +45,7 @@ export function ExportResult() {
       <div className="row-actions">
         <ActionButton
           onClick={(event) => {
-            if (!session.isTrusted(event.nativeEvent)) return;
+            if (!session.allows(event.nativeEvent)) return;
             void api
               .revealExport(entry.id)
               .catch((error: unknown) => store.set({ status: failure(error) }));
@@ -55,7 +55,7 @@ export function ExportResult() {
         </ActionButton>
         <ActionButton
           onClick={(event) => {
-            if (!session.isTrusted(event.nativeEvent)) return;
+            if (!session.allows(event.nativeEvent)) return;
             store.set({ checkFileOpen: true, checkFileId: entry.id, outlinerOpen: false });
           }}
         >
@@ -246,7 +246,7 @@ export function CheckFile() {
           className="library-file-name"
           title={entry.name}
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent))
+            if (session.allows(event.nativeEvent))
               void loadFile(() => api.readLibrary(entry.id), "The file could not be read.");
           }}
         >
@@ -275,9 +275,8 @@ export function CheckFile() {
         <h3>Exported files</h3>
         <ActionButton
           id="library-open"
-          yoursOnly
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) void loadFile(() => api.openGlb());
+            if (session.allows(event.nativeEvent)) void loadFile(() => api.openGlb());
           }}
         >
           Open GLB…
@@ -482,14 +481,13 @@ export function CheckFile() {
                 </ActionButton>
                 <ActionButton
                   id="save-sheet"
-                  yoursOnly
                   disabled={(working !== undefined && working !== "save") || !state.project}
                   reason={
                     working ? "Wait for the file operation to finish." : "Open a project first."
                   }
                   busyLabel="Saving sheet…"
                   onClick={(event) =>
-                    session.isTrusted(event.nativeEvent) ? examine("save") : undefined
+                    session.allows(event.nativeEvent) ? examine("save") : undefined
                   }
                 >
                   Save inspection sheet

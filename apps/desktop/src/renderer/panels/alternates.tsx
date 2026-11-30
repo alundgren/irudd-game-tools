@@ -105,7 +105,7 @@ function AlternateShelf({ project }: { project: string }) {
     <Collapsible id="alternate-shelf" className="core-section">
       <CollapsibleTrigger>Variations and alternates</CollapsibleTrigger>
       <CollapsiblePanel className="collab-fields">
-        <div data-agent-hidden>
+        <div>
           <TextField
             label="Variation name"
             maxLength={120}
@@ -113,7 +113,6 @@ function AlternateShelf({ project }: { project: string }) {
             onValueChange={setLabel}
           />
           <ActionButton
-            yoursOnly
             disabled={!state.document || !!state.draftGhost}
             reason={
               !state.document
@@ -122,7 +121,7 @@ function AlternateShelf({ project }: { project: string }) {
             }
             busyLabel="Saving variation…"
             onClick={async (event) => {
-              if (session.isTrusted(event.nativeEvent) && !busy) await save();
+              if (session.allows(event.nativeEvent) && !busy) await save();
             }}
           >
             Keep current variation
@@ -140,10 +139,9 @@ function AlternateShelf({ project }: { project: string }) {
               Compare {cover.title}
             </ActionButton>
             <ActionButton
-              yoursOnly
               aria-label={`Remove ${cover.title}`}
               onClick={(event) => {
-                if (session.isTrusted(event.nativeEvent)) setRemove(cover);
+                if (session.allows(event.nativeEvent)) setRemove(cover);
               }}
             >
               Remove
@@ -159,7 +157,7 @@ function AlternateShelf({ project }: { project: string }) {
         }}
       >
         <AlertDialogBackdrop data-agent-hidden />
-        <AlertDialogContent className="shell-confirm" data-agent-hidden>
+        <AlertDialogContent className="shell-confirm">
           <AlertDialogTitle>Remove {remove?.title} from alternates?</AlertDialogTitle>
           <AlertDialogDescription>
             The saved character stays in this project.
@@ -167,10 +165,9 @@ function AlternateShelf({ project }: { project: string }) {
           <div className="row-actions">
             <ActionButton onClick={() => setRemove(undefined)}>Cancel</ActionButton>
             <ActionButton
-              yoursOnly
               tone="danger"
               onClick={(event) => {
-                if (!remove || !session.isTrusted(event.nativeEvent)) return;
+                if (!remove || !session.allows(event.nativeEvent)) return;
                 void removeAlternate(remove).catch((error: unknown) => setNote(failure(error)));
                 setRemove(undefined);
               }}

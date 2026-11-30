@@ -85,7 +85,6 @@ export function AgentPresence({
       contentClassName="shell-menu shell-access"
       popupTitle="Workshop access"
       trigger={{ "data-workshop-presence-trigger": true }}
-      hiddenFromAgent
       keepMounted
       closeOnAction={false}
       open={shown}
@@ -128,7 +127,7 @@ export function AgentPresence({
           disabled={state.inspect?.access.mode !== "writable"}
           reason="Open a character with edit access first."
           onCheckedChange={(approval, details) => {
-            if (details.event && session.isTrusted(details.event))
+            if (details.event && session.allows(details.event))
               void editor?.setAgentPolicy(!approval, details.event);
           }}
         />
@@ -169,7 +168,7 @@ export function AgentPresence({
             : "Wait for connection status to load."
         }
         onClick={(event) => {
-          if (session.isTrusted(event.nativeEvent)) void run("connect");
+          if (session.allows(event.nativeEvent)) void run("connect");
         }}
       >
         Connect Claude Code / Codex
@@ -183,7 +182,7 @@ export function AgentPresence({
               : "Wait for connection status to load."
           }
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) void run("disconnect");
+            if (session.allows(event.nativeEvent)) void run("disconnect");
           }}
         >
           Remove from Claude Code / Codex
@@ -198,7 +197,7 @@ export function AgentPresence({
               : "Wait for connection status to load."
           }
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) void run("restore");
+            if (session.allows(event.nativeEvent)) void run("restore");
           }}
         >
           Restore installed launcher
@@ -206,10 +205,8 @@ export function AgentPresence({
       )}
       {connected && (
         <ActionButton
-          yoursOnly
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent))
-              void editor?.disconnectAgent(connected.actor.id);
+            if (session.allows(event.nativeEvent)) void editor?.disconnectAgent(connected.actor.id);
           }}
         >
           Disconnect {name}

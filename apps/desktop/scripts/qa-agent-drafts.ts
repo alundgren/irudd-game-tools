@@ -649,149 +649,60 @@ run: try {
         assert.ok(open.draftId);
         await pending.waitFor();
         const checked = new Set<string>();
-        let refusals = 0;
-        async function reservedInView() {
-          const labels = await page.evaluate(() => {
+        async function everyControlInView() {
+          const controls = await page.evaluate(() => {
             const selector =
               "button,input,select,textarea,[role=button],[role=combobox],[role=switch],[role=slider],[role=menuitem]";
-            return [
-              ...new Set(
-                [...document.querySelectorAll<HTMLElement>(selector)]
-                  .filter(
-                    (node) =>
-                      node.closest("[data-agent-hidden], [aria-description='Only you']") &&
-                      node.checkVisibility({ checkVisibilityCSS: true }) &&
-                      node.getBoundingClientRect().width > 0,
-                  )
-                  .map(
-                    (node) =>
-                      node.getAttribute("aria-label") ??
-                      node
-                        .getAttribute("aria-labelledby")
-                        ?.split(" ")
-                        .map((id) => document.getElementById(id)?.textContent)
-                        .join(" ") ??
-                      (node instanceof HTMLInputElement
-                        ? node.labels?.[0]?.textContent
-                        : node.textContent) ??
-                      "",
-                  )
-                  .map((label) => label.replace(/\s+/g, " ").trim())
-                  .filter(Boolean),
-              ),
-            ];
+            const clean = (label: string | null | undefined) =>
+              (label ?? "").replace(/\s+/g, " ").trim();
+            return [...document.querySelectorAll<HTMLElement>(selector)]
+              .filter(
+                (node) =>
+                  !node.closest("[data-agent-hidden]") &&
+                  node.checkVisibility({ checkVisibilityCSS: true }) &&
+                  node.getBoundingClientRect().width > 0,
+              )
+              .map((node) => {
+                const next = node.nextElementSibling;
+                const popup =
+                  node.matches("[data-workshop-menu-trigger]") &&
+                  next?.matches("[data-slot=popover-content], [data-slot=menu-content]")
+                    ? next
+                    : undefined;
+                return [
+                  clean(node.getAttribute("aria-label")),
+                  clean(popup?.getAttribute("aria-label")),
+                ].filter(Boolean);
+              })
+              .filter((names) => names.length > 0);
           });
-          const snapshot = await quiet(agent);
-          const entries = snapshot.value["snapshot"];
-          assert.ok(isJsonArray(entries));
           const named = (entry: Json, label: string) =>
             isJsonObject(entry) &&
             (entry["label"] === label ||
               (isJsonArray(entry["buttons"]) && entry["buttons"].includes(label)));
-          for (const label of labels) {
-            assert.ok(
-              !entries.some((entry) => named(entry, label)),
-              `Reserved snapshot control ${label}`,
-            );
+          const view = (await quiet(agent)).value["snapshot"];
+          assert.ok(isJsonArray(view));
+          for (const names of controls) {
+            const [label = ""] = names;
             if (checked.has(label)) continue;
-            const query = payload(await agent.call("session_query", { query: { text: label } }));
-            const matches = query["result"];
-            assert.ok(isJsonArray(matches));
-            assert.ok(
-              !matches.some((entry) => named(entry, label)),
-              `Reserved query control ${label}`,
-            );
             checked.add(label);
-            const attempt = await act(
-              agent,
-              snapshot.state.stamp,
-              [{ ref: label, action: "expect", args: [null] }],
-              "look",
-            );
-            assert.deepEqual(attempt.requests, []);
-            const result = attempt.result;
-            assert.ok(
-              isJsonObject(result) && result["ok"] === false && isJsonObject(result["error"]),
-              label,
-            );
-            const reason = result["error"]["message"];
-            assert.ok(typeof reason === "string", label);
-            if (reason === `"${label}" isn't available to agents here. Ask the person.`) {
-              console.log("Protected ref refusal", label, reason);
-              refusals++;
-            } else if (!reason.startsWith(`No component "${label}" on the page.`)) {
-              const [_, otherLabel, otherRef] =
-                /^(.*?) \((c\d+)\) is .*?, not null\.$/.exec(reason) ?? [];
-              assert.ok(
-                otherLabel &&
-                  otherLabel !== label &&
-                  entries.some(
-                    (entry) =>
-                      isJsonObject(entry) &&
-                      entry["ref"] === otherRef &&
-                      entry["label"] === otherLabel,
-                  ),
-                reason,
-              );
+            let reached = names.some((name) => view.some((entry) => named(entry, name)));
+            for (const name of reached ? [] : names) {
+              const query = payload(await agent.call("session_query", { query: { text: name } }));
+              const matches = query["result"];
+              assert.ok(isJsonArray(matches));
+              reached ||= matches.some((entry) => named(entry, name));
             }
+            assert.ok(reached, `The agent can't reach ${names.join(" / ")}`);
           }
         }
-        await reservedInView();
-        const snapshot = await quiet(agent);
-        const entries = snapshot.value["snapshot"];
-        assert.ok(isJsonArray(entries));
-        const refs = new Set(
-          entries.flatMap((entry) =>
-            isJsonObject(entry) && typeof entry["ref"] === "string" ? [entry["ref"]] : [],
-          ),
-        );
-        let protectedRef: string | undefined;
-        const highest = Math.max(
-          ...[...refs].filter((ref) => /^c\d+$/.test(ref)).map((ref) => Number(ref.slice(1))),
-        );
-        for (let candidate = 1; candidate < highest && !protectedRef; candidate++) {
-          const ref = `c${candidate}`;
-          if (refs.has(ref)) continue;
-          const response = await agent.call(
-            "session_act",
-            {
-              stamp: snapshot.state.stamp,
-              steps: [{ ref, action: "expect", args: [null] }],
-              intent: "look",
-            },
-            true,
-          );
-          if (!isJsonObject(response["structuredContent"])) {
-            assert.equal(response["isError"], true);
-            assert.match(
-              JSON.stringify(response),
-              /That control is outside the visible workshop view/,
-            );
-            continue;
-          }
-          const attempt = payload(response);
-          const result = attempt["result"];
-          assert.equal(response["isError"], true, JSON.stringify(response));
-          assert.ok(
-            isJsonObject(result) && result["ok"] === false && isJsonObject(result["error"]),
-          );
-          assert.deepEqual(attempt["requests"], []);
-          const reason = result["error"]["message"];
-          assert.ok(typeof reason === "string");
-          if (reason === "That control is reserved for the person.") {
-            protectedRef = ref;
-            console.log("Protected numeric ref refusal", ref, reason);
-          } else {
-            assert.ok(reason.startsWith(`No component "${ref}" on the page.`), reason);
-          }
-        }
-        assert.ok(protectedRef, "A registered protected ref is refused for person-only access.");
+        await everyControlInView();
         for (const menu of [/Workshop presence and access/, /^Workshop menu$/]) {
           await page.getByRole("button", { name: menu }).click();
-          await reservedInView();
+          await everyControlInView();
           await page.keyboard.press("Escape");
         }
-        assert.ok(refusals > 0, "A direct protected ref is refused with a person-only reason.");
+        assert.ok(checked.size > 0, "The window has labelled controls to reach.");
         await quiet(agent);
         const duplicate = completed(
           await act(
@@ -833,7 +744,7 @@ run: try {
         await press(page, "Discard draft");
         await pending.waitFor({ state: "hidden" });
         await tab(page, "Export");
-        await reservedInView();
+        await everyControlInView();
 
         await createHuman(page, 4242);
         const adultId = await currentCharacter(page);
@@ -865,9 +776,7 @@ run: try {
         for (const field of ["revision", "history", "policy", "documentDigest"])
           assert.deepEqual(adultAfter[field], adult[field], field);
         console.log("guardrails", {
-          hiddenLabels: checked.size,
-          refusals,
-          protectedRef,
+          reachableLabels: checked.size,
           duplicateRequests: duplicate.requests.length,
           graftRequests: graft.requests.length,
           sliderRequests: slider.requests.length,

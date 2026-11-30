@@ -109,9 +109,8 @@ export function ArtCard({
       <div className="row-actions">
         <ActionButton
           tier={3}
-          yoursOnly
           onClick={(event) => {
-            return session.isTrusted(event.nativeEvent)
+            return session.allows(event.nativeEvent)
               ? perform(() => controller.saveBrief(request))
               : undefined;
           }}
@@ -121,9 +120,8 @@ export function ArtCard({
         {undelivered(request) && (
           <ActionButton
             tier={3}
-            yoursOnly
             onClick={(event) => {
-              return session.isTrusted(event.nativeEvent)
+              return session.allows(event.nativeEvent)
                 ? perform(() => controller.resend(request))
                 : undefined;
             }}
@@ -135,9 +133,8 @@ export function ArtCard({
           <>
             <ActionButton
               tier={3}
-              yoursOnly
               onClick={(event) => {
-                if (!session.isTrusted(event.nativeEvent) || !input.current) return;
+                if (!session.allows(event.nativeEvent) || !input.current) return;
                 picking.current = true;
                 input.current.click();
               }}
@@ -147,9 +144,8 @@ export function ArtCard({
             <ActionButton
               tier={3}
               tone="danger"
-              yoursOnly
               onClick={(event) => {
-                return session.isTrusted(event.nativeEvent)
+                return session.allows(event.nativeEvent)
                   ? perform(() => controller.cancel(request))
                   : undefined;
               }}
@@ -171,7 +167,6 @@ export function ArtCard({
         type="file"
         accept={picture ? "image/png,image/jpeg,image/webp" : "application/json,.json"}
         hidden
-        data-agent-hidden
         onChange={(event) => {
           const file = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
@@ -255,9 +250,8 @@ function Reply({
       {map && (
         <ActionButton
           tier={3}
-          yoursOnly
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent))
+            if (session.allows(event.nativeEvent))
               downloadArtworkJson(item.submissionId + "-trace-map.json", map);
           }}
         >
@@ -329,11 +323,10 @@ function ArtImage({
       </figcaption>
       {picture && (
         <a
-          data-agent-hidden
           href={picture}
           download={`${name}.${extensionOf(file.mediaType)}`}
           onClick={(event) => {
-            if (!session.isTrusted(event.nativeEvent)) event.preventDefault();
+            if (!session.allows(event.nativeEvent)) event.preventDefault();
           }}
         >
           Save
@@ -377,7 +370,7 @@ function ImportArtwork({
       }}
     >
       <DialogBackdrop className="shell-backdrop" data-agent-hidden />
-      <DialogContent className="shell-confirm collab-fields" data-agent-hidden>
+      <DialogContent className="shell-confirm collab-fields">
         <DialogTitle>Import {file.name}</DialogTitle>
         {fields.map(([key, label, maxLength]) => (
           <TextField
@@ -391,9 +384,8 @@ function ImportArtwork({
         {request.brief.paintAction && (
           <div className="row-actions">
             <ActionButton
-              yoursOnly
               onClick={(event) => {
-                if (session.isTrusted(event.nativeEvent)) mapInput.current?.click();
+                if (session.allows(event.nativeEvent)) mapInput.current?.click();
               }}
             >
               Choose trace map
@@ -405,9 +397,8 @@ function ImportArtwork({
               aria-label="Trace map (optional)"
               accept=".json"
               hidden
-              data-agent-hidden
               onChange={(event) => {
-                if (session.isTrusted(event.nativeEvent)) setMap(event.currentTarget.files?.[0]);
+                if (session.allows(event.nativeEvent)) setMap(event.currentTarget.files?.[0]);
               }}
             />
           </div>
@@ -426,10 +417,9 @@ function ImportArtwork({
         )}
         <div className="row-actions">
           <ActionButton
-            yoursOnly
             busyLabel="Importing artwork…"
             onClick={async (event) => {
-              if (!session.isTrusted(event.nativeEvent) || busy) return;
+              if (!session.allows(event.nativeEvent) || busy) return;
               setBusy(true);
               const used = Object.fromEntries(
                 Object.entries(credit).flatMap(([key, value]) =>

@@ -40,7 +40,7 @@ export function workshopInstructions(
         actions.sessionAct,
         actions.sessionWait,
       ],
-      text: `Read the live state with ${name(actions.sessionRead)}. When steering refers to the character on screen, read with ${cli ? "--capture" : "capture: true"} to see the person's view. While Export shows the file player, state.tab is "check-file". Read its visible player controls. Find part IDs in state.parts and controls with ${name(actions.sessionQuery)}. Use ${name(actions.sessionAct)} with the latest state.stamp for viewport and live form actions. For a live form edit that needs review, use ${cli ? "--intent draft" : 'intent "draft"'}. Show a pending draft in the window with Viewport.showDraft using its proposalId or draftId, then capture the preview when you need to check it. The person accepts or discards drafts. To listen for steering and after reporting an outcome, pass the latest cursor to ${name(actions.sessionWait)} and keep the turn open in that tool.`,
+      text: `Read the live state with ${name(actions.sessionRead)}. When steering refers to the character on screen, read with ${cli ? "--capture" : "capture: true"} to see the person's view. While Export shows the file player, state.tab is "check-file". Read its visible player controls. Find part IDs in state.parts and controls with ${name(actions.sessionQuery)}. Use ${name(actions.sessionAct)} with the latest state.stamp for viewport and live form actions. For a live form edit that needs review, use ${cli ? "--intent draft" : 'intent "draft"'}. Show a pending draft in the window with Viewport.showDraft using its proposalId or draftId, then capture the preview when you need to check it. You can accept, discard or undo like the person, in the window or with ${cli ? "irudd accept, irudd reject and irudd undo" : `${actions.accept.name}, ${actions.withdraw.name} and ${actions.undo.name}`}. Leave those decisions to the person unless they ask you. To listen for steering and after reporting an outcome, pass the latest cursor to ${name(actions.sessionWait)} and keep the turn open in that tool.`,
     },
     {
       requires: [actions.status, actions.documents, actions.starters, actions.create],
@@ -172,7 +172,7 @@ export function steeringPrompt(
       (doc
         ? [
             liveEditInstructions(transport.kind),
-            `Then link the resulting request ID: ${command(actions.applied, `${messageId} --doc ${doc} --request-id <request ID>`, { messageId, documentId: doc, requestId: "<request ID>" })}. It counts as applied when the person accepts that version.`,
+            `Then link the resulting request ID: ${command(actions.applied, `${messageId} --doc ${doc} --request-id <request ID>`, { messageId, documentId: doc, requestId: "<request ID>" })}. It counts as applied when that version is accepted.`,
           ]
         : [])),
     `Your inbox: ${command(actions.inbox, "")}`,

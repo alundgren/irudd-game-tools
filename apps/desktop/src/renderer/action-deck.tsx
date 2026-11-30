@@ -71,7 +71,6 @@ export function ActionDeck({
               <ActionButton
                 id="check-file"
                 size="hud"
-                yoursOnly={checkFile.exposure === "person"}
                 {...disabledWith(checkFileReason)}
                 onClick={(event) =>
                   runCommand(checkFile, runtime, session, { event: event.nativeEvent })
@@ -195,10 +194,7 @@ function DeckMove({
         id={exporting ? "export" : undefined}
         tier={1}
         {...tone}
-        yoursOnly={command.exposure === "person" && !exporting}
-        {...(exporting
-          ? { "data-agent-hidden": "", "aria-description": "Saves a GLB to a local folder" }
-          : {})}
+        {...(exporting ? { "aria-description": "Saves a GLB to a local folder" } : {})}
         {...disabledWith(reason)}
         aria-describedby={shuffleDescription ? `${reasonId}-options` : undefined}
         title={command.shortcut}

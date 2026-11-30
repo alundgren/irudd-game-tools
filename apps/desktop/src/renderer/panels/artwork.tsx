@@ -399,7 +399,6 @@ function ArtComposer({
       <ChoiceField
         compact
         label="Paired agent"
-        yoursOnly
         value={recipient?.agent ?? null}
         items={snapshot.paired.map((item) => ({
           value: item.agent,
@@ -520,11 +519,10 @@ function ArtComposer({
       )}
       {fit && (
         <ActionButton
-          yoursOnly
           disabled={!sheet}
           reason="Attach a sheet first."
           onClick={(event) => {
-            if (!sheet || !session.isTrusted(event.nativeEvent)) return;
+            if (!sheet || !session.allows(event.nativeEvent)) return;
             const ticket = epoch.current.value;
             return perform(async () => {
               const { front, side } = await sheetViews(
@@ -563,9 +561,8 @@ function ArtComposer({
       )}
       {kind === "turnaround" && (
         <ActionButton
-          yoursOnly
           onClick={(event) => {
-            if (!session.isTrusted(event.nativeEvent)) return;
+            if (!session.allows(event.nativeEvent)) return;
             const ticket = epoch.current.value;
             const targetId = target?.id ?? null;
             return perform(async () => {
@@ -603,9 +600,8 @@ function ArtComposer({
       />
       <div className="row-actions">
         <ActionButton
-          yoursOnly
           onClick={(event) => {
-            if (!session.isTrusted(event.nativeEvent)) return;
+            if (!session.allows(event.nativeEvent)) return;
             const ticket = epoch.current.value;
             return perform(async () => {
               const view = captureViews[role] ?? "current";
@@ -620,9 +616,8 @@ function ArtComposer({
           Add editor view
         </ActionButton>
         <ActionButton
-          yoursOnly
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) fileInput.current?.click();
+            if (session.allows(event.nativeEvent)) fileInput.current?.click();
           }}
         >
           Add picture…
@@ -633,11 +628,10 @@ function ArtComposer({
         type="file"
         accept="image/png,image/jpeg,image/webp"
         hidden
-        data-agent-hidden
         onChange={(event) => {
           const picked = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
-          if (!picked || !session.isTrusted(event.nativeEvent)) return;
+          if (!picked || !session.allows(event.nativeEvent)) return;
           const ticket = epoch.current.value;
           void perform(async () =>
             attach(
@@ -681,7 +675,6 @@ function ArtComposer({
       </p>
       <div className="row-actions">
         <ActionButton
-          yoursOnly
           busyLabel={"Sending brief\u2026"}
           disabled={!connected || !direction.trim() || !!needs.length}
           reason={
@@ -692,7 +685,7 @@ function ArtComposer({
                 : "Fill in the remaining brief details."
           }
           onClick={(event) => {
-            return session.isTrusted(event.nativeEvent)
+            return session.allows(event.nativeEvent)
               ? perform(() => send(false), "Sending brief\u2026", "sending")
               : undefined;
           }}
@@ -700,7 +693,6 @@ function ArtComposer({
           Send brief
         </ActionButton>
         <ActionButton
-          yoursOnly
           busyLabel={"Preparing brief\u2026"}
           disabled={!direction.trim() || !!needs.length}
           reason={
@@ -709,7 +701,7 @@ function ArtComposer({
               : "Fill in the remaining brief details."
           }
           onClick={(event) => {
-            return session.isTrusted(event.nativeEvent)
+            return session.allows(event.nativeEvent)
               ? perform(() => send(true), "Preparing brief\u2026", "sending")
               : undefined;
           }}

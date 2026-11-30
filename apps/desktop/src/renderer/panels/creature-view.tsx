@@ -707,9 +707,8 @@ export function EditablePlanCopy() {
   if (!doc || !plan || generatedCreature(doc)) return null;
   return (
     <ActionButton
-      yoursOnly
       onClick={(event) => {
-        if (session.isTrusted(event.nativeEvent))
+        if (session.allows(event.nativeEvent))
           void editor?.start.fromPlan(plan, doc.label + " variation");
       }}
     >

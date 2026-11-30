@@ -493,23 +493,17 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
         "Adjust draft",
         "Compose artwork brief",
         "Prepare updated brief",
+        "Accept draft",
+        "Discard draft",
+        "Other agents (advanced)",
       ]),
     );
-    expect(first).not.toContain("Accept draft");
-    expect(
-      screen.getByRole("button", { name: "Accept draft" }).hasAttribute("data-agent-hidden"),
-    ).toBe(true);
-    expect(first).not.toContain("Other agents (advanced)");
-    await f.press("Other agents (advanced)", "press", undefined, 0);
-    expect(first).not.toContain("Save brief");
+    await f.press("Other agents (advanced)");
+    expect(first).toContain("Save brief");
     await f.press("Show edit 2 for Shape crest");
     expect(f.store.read().historyFocus).toEqual({ revision: 2 });
     await f.press("Revision 2 · Shape crest");
-    expect(
-      screen.getByRole("button", { name: "Restore revision 2" }).hasAttribute("data-agent-hidden"),
-    ).toBe(true);
-    expect(await f.labels()).not.toContain("Restore revision 2");
-    expect(await f.labels()).not.toContain("Undo revision 2");
+    expect(await f.labels()).toContain("Restore revision 2");
     await f.press("Show revisions by", "setValue", ["agent"]);
     expect(screen.queryByRole("button", { name: "Revision 2 · Shape crest" })).toBeNull();
     await f.press("Show revisions by", "setValue", ["all"]);
@@ -522,17 +516,13 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
         "Keep as alternate",
         "Compare side by side",
         "Show previous proposal",
+        "Preview draft",
+        "Export refinement",
+        "Import refinement",
       ]),
     );
-    for (const label of [
-      "Preview draft",
-      "Export refinement",
-      "Import refinement",
-      "Discard draft",
-    ])
-      expect(menu).not.toContain(label);
     await f.press("Keep as alternate");
-    expect(f.store.read().status).toMatch(/save this draft/);
+    expect(f.store.read().status).not.toMatch(/save this draft/);
     await f.press("Draft options", "setOpen", [true]);
     await f.press("Compare side by side");
     expect(f.compareDraft).toHaveBeenCalledWith(
@@ -554,18 +544,17 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
     expect(f.store.read().draftGhost?.version).toBe(2);
     await f.press("Adjust draft");
     expect(f.store.read().refinement).toMatchObject({ id: proposal.id, version: proposal.version });
-    expect(await f.labels()).not.toContain("Request refinement");
-    await f.press("Agent to steer", "setValue", ["ember"], 0);
-    expect(await f.labels()).not.toContain("Steering message");
+    expect(await f.labels()).toContain("Request refinement");
+    await f.press("Agent to steer", "setValue", ["ember"]);
     await f.press("Compose artwork brief");
     await f.press("Prepare updated brief");
     expect(screen.getByLabelText<HTMLTextAreaElement>("Direction").value).toBe(
       "Paint the crest teal",
     );
-    expect(await f.labels()).not.toContain("Add editor view");
+    expect(await f.labels()).toContain("Add editor view");
     await f.press("Kind of artwork", "setValue", ["turnaround"]);
-    await f.press("Paired agent", "setValue", ["ember"], 0);
-    expect(f.artwork.selectedAgent()).toBe("atlas");
+    await f.press("Paired agent", "setValue", ["ember"]);
+    expect(f.artwork.selectedAgent()).toBe("ember");
     await f.press("Attachment role", "setValue", ["back"]);
     await f.press("Export preset", "setValue", ["game"]);
     expect(f.store.read().exportOptions.preset).toBe("game");
@@ -653,6 +642,7 @@ test("the person can save a whole-character brief and import an illustrated repl
     filename = this.download;
   });
   vi.spyOn(f.session, "isTrusted").mockReturnValue(true);
+  vi.spyOn(f.session, "allows").mockReturnValue(true);
   let finishSend: (() => void) | undefined;
   const sendReady = new Promise<void>((resolve) => {
     finishSend = resolve;
@@ -749,6 +739,7 @@ test("refine builds an ArtBrief with typed guide and marks and keeps the person'
 test("a refinement file picked by the person becomes a draft edit against its exported stamp", async () => {
   const f = await fixture();
   vi.spyOn(f.session, "isTrusted").mockReturnValue(true);
+  vi.spyOn(f.session, "allows").mockReturnValue(true);
   const read = f.proposals.importRefinement;
   vi.spyOn(f.proposals, "importRefinement").mockImplementation((id, version, file, event) =>
     read(
@@ -817,6 +808,7 @@ test("painted-edit briefs send the redesign target and both garment coverage opt
     },
   );
   vi.spyOn(f.session, "isTrusted").mockReturnValue(true);
+  vi.spyOn(f.session, "allows").mockReturnValue(true);
   try {
     f.store.set({ selection: "p-crest", artworkKind: "painted-part" });
     render(<Artwork />);

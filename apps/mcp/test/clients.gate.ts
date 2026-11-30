@@ -220,10 +220,15 @@ test(
         "session_query",
         "session_act",
         "session_wait",
+        "accept_proposal",
+        "undo_revision",
+        "set_policy",
+        "pair_agent",
+        "list_pairs",
+        "unpair_agent",
       ])
         assert.ok(tools.includes(name), `missing tool ${name}`);
-      for (const forbidden of ["accept_proposal", "set_policy", "pair_agent", "session_image"])
-        assert.ok(!tools.includes(forbidden));
+      assert.ok(!tools.includes("session_image"));
 
       t = Date.now();
       const status = await tool(client, "workshop_status");

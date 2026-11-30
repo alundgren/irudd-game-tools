@@ -96,13 +96,13 @@ test("agent reaches named workshop controls", { timeout: 10_000 }, async () => {
       "Show grid",
       "Wireframe",
       "Inspector views",
+      "Accept draft",
       "Adjust draft",
       "Discard draft",
       "More draft options",
       "Pin 1: Wing tip",
     ]),
   );
-  expect(labels).not.toContain("Accept draft");
 
   await act(async () => {
     const result = await agent.act({
@@ -119,10 +119,10 @@ test("agent reaches named workshop controls", { timeout: 10_000 }, async () => {
       ],
     });
     expect(result.ok, result.error?.message).toBe(true);
-    const denied = await agent.act({ steps: [{ ref: "Accept draft", action: "press" }] });
-    expect(denied.ok).toBe(false);
+    const accepted = await agent.act({ steps: [{ ref: "Accept draft", action: "press" }] });
+    expect(accepted.ok, accepted.error?.message).toBe(true);
   });
-  expect(accept).not.toHaveBeenCalled();
+  expect(accept).toHaveBeenCalledOnce();
   expect(move).toHaveBeenCalledWith(
     expect.anything(),
     expect.objectContaining({ source: "agent" }),
@@ -148,12 +148,8 @@ test("agent reaches named workshop controls", { timeout: 10_000 }, async () => {
   expect(draft.dataset["state"]).toBe("draft");
   expect(screen.getByText("waiting for you")).toBeTruthy();
 
-  const acceptButton = within(draft).getByRole("button", { name: "Accept draft" });
-  expect(acceptButton.hasAttribute("data-agent-hidden")).toBe(true);
-  expect(acceptButton.getAttribute("aria-description")).toBe("Only you");
-  expect(acceptButton.getAttribute("aria-description")).toContain("Only you");
-  fireEvent.click(acceptButton);
-  expect(accept).toHaveBeenCalledOnce();
+  fireEvent.click(within(draft).getByRole("button", { name: "Accept draft" }));
+  expect(accept).toHaveBeenCalledTimes(2);
 
   act(() => {
     toaster.success("Draft applied", { description: "Wider wings", duration: Infinity });

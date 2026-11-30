@@ -10,6 +10,8 @@ import {
 } from "./installation.js";
 import { activateBuild, prepareBuild, relaunch, remoteHead } from "./process.js";
 
+const updateProcesses = { activateBuild, prepareBuild, remoteHead };
+
 export interface UpdaterOptions {
   readonly appDirectory: string;
   readonly installation: Installation | undefined;
@@ -22,11 +24,15 @@ export class Updater {
   private value: UpdateStatus;
   private controller: AbortController | undefined;
   private pending: Promise<void> | undefined;
+  private activating: Promise<void> | undefined;
+  private reopening = false;
 
   private readonly options: UpdaterOptions;
+  private readonly processes: typeof updateProcesses;
 
-  constructor(options: UpdaterOptions) {
+  constructor(options: UpdaterOptions, processes = updateProcesses) {
     this.options = options;
+    this.processes = processes;
     const installation = options.installation;
     this.value = installation
       ? {
@@ -128,7 +134,7 @@ export class Updater {
   private async prepare(installation: Installation, signal: AbortSignal): Promise<void> {
     const { root } = installation;
     const source = path.join(root, "source");
-    const commit = await remoteHead(source, installation.branch, signal);
+    const commit = await this.processes.remoteHead(source, installation.branch, signal);
     if (commit === installation.commit) {
       this.change(
         {
@@ -145,10 +151,10 @@ export class Updater {
     if (readState(root).prepared !== commit) {
       this.change({
         phase: "building",
-        message: "Preparing the update. You can keep working until you choose to restart.",
+        message: "Preparing the update. You can keep working while it builds.",
         next: commit,
       });
-      await prepareBuild(
+      await this.processes.prepareBuild(
         path.join(this.options.appDirectory, "install.ps1"),
         commit,
         {
@@ -168,7 +174,7 @@ export class Updater {
     this.change(
       {
         phase: "ready",
-        message: "A new version of Irudd Workshop is ready. Restart to use it.",
+        message: "Restart or close Workshop to install the update.",
         current: installation.commit,
         next: commit,
         ...this.previousField(installation),
@@ -198,7 +204,40 @@ export class Updater {
     const installation = this.options.installation;
     if (!installation) return;
     relaunch(path.join(installation.root, "Irudd Workshop.exe"), this.options.relaunchArgs());
+    this.reopening = true;
     this.options.quit();
+  }
+
+  private activateReady(installation: Installation, next: string): Promise<void> {
+    if (this.activating) return this.activating;
+    this.activating = (async () => {
+      const { root, commit } = installation;
+      const build = buildDirectory(root, next);
+      const state = readState(root);
+      if (state.current === next) return;
+      if (state.current !== commit || state.prepared !== next)
+        throw new Error("The active or prepared build changed. Check for updates again.");
+      validateBuild(root, build);
+      try {
+        await this.processes.activateBuild(build, root, commit);
+      } catch (error) {
+        if (readState(root).current !== next) throw error;
+      }
+    })().finally(() => {
+      this.activating = undefined;
+    });
+    return this.activating;
+  }
+
+  async installOnQuit(): Promise<void> {
+    const { installation } = this.options;
+    const { phase, next } = this.value;
+    if (this.reopening || !installation || phase !== "ready" || !next) return;
+    try {
+      await this.activateReady(installation, next);
+    } catch (error) {
+      console.warn("Workshop closed without installing the update.", error);
+    }
   }
 
   async restart(): Promise<void> {
@@ -206,9 +245,7 @@ export class Updater {
     if (!installation || this.value.phase !== "ready" || !this.value.next)
       throw new Error("No update is ready.");
     try {
-      const build = buildDirectory(installation.root, this.value.next);
-      validateBuild(installation.root, build);
-      await activateBuild(build, installation.root);
+      await this.activateReady(installation, this.value.next);
     } catch (error) {
       this.change({
         phase: "error",

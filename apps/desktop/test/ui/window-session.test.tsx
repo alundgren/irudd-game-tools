@@ -888,3 +888,48 @@ test("registries preserve the first ID and reject a fourth deck move or a second
     warn.mockRestore();
   }
 });
+
+test("an agent's accept, undo and policy buttons become act requests like any edit", async () => {
+  const { session, start, responses, humanCommit } = await sessionFixture();
+  const decisions = [
+    { type: "proposal.accept", proposalId: "prop-1", version: 1 },
+    { type: "undo", target: 2 },
+    { type: "policy.set", agentDirectEdit: true },
+  ] as const;
+  try {
+    render(
+      <main>
+        {decisions.map((command) => (
+          <ActionButton
+            key={command.type}
+            onClick={(e) => {
+              void session.runEdit((commit) => commit({ ...command }, command.type), {
+                event: e.nativeEvent,
+              });
+            }}
+          >
+            {`Run ${command.type}`}
+          </ActionButton>
+        ))}
+      </main>,
+    );
+    const job = start(decisions.map(({ type }) => ({ ref: `Run ${type}`, action: "press" })));
+    await waitFor(() => {
+      const reply = responses.find(
+        (response) => "requestId" in response && response.requestId === job.requestId,
+      );
+      assert.ok(
+        reply && "outcome" in reply && reply.outcome.ok && reply.outcome.value.kind === "act",
+        JSON.stringify(reply),
+      );
+      expect(reply.outcome.value.status).toBe("completed");
+      expect(reply.outcome.value.requests.map(({ command }) => command)).toEqual(
+        decisions.map((command) => ({ ...command })),
+      );
+    });
+    expect(humanCommit).not.toHaveBeenCalled();
+  } finally {
+    cleanup();
+    session.dispose();
+  }
+});

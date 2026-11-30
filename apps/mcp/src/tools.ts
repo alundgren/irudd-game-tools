@@ -193,6 +193,54 @@ export function documentTools(host: HostConnection) {
       });
       return applied(result, args.requestId);
     }),
+    actionTool(actions.accept, async (args) => {
+      const result = await host.call("apply", {
+        request: envelope(
+          args.documentId,
+          args.baseRevision,
+          { type: "proposal.accept", proposal: args.proposalId, version: args.version },
+          args.requestId,
+        ),
+      });
+      return applied(result, args.requestId);
+    }),
+    actionTool(actions.undo, async (args) => {
+      const result = await host.call("apply", {
+        request: envelope(
+          args.documentId,
+          args.baseRevision,
+          { type: "undo", target: args.target },
+          args.requestId,
+        ),
+      });
+      return applied(result, args.requestId);
+    }),
+    actionTool(actions.policy, async (args) => {
+      const result = await host.call("apply", {
+        request: envelope(
+          args.documentId,
+          args.baseRevision,
+          { type: "policy.set", agentDirectEdit: args.agentDirectEdit },
+          args.requestId,
+        ),
+      });
+      return applied(result, args.requestId);
+    }),
+    actionTool(actions.pair, async (args) => {
+      const paired = await host.call("pair.agent", args);
+      return json(
+        `Paired ${paired.agent}. Configure its MCP server as: irudd mcp --credential "${paired.credentialFile}"`,
+        paired,
+      );
+    }),
+    actionTool(actions.pairs, async () => json("Paired agents:", await host.call("pair.list", {}))),
+    actionTool(actions.unpair, async (args) => {
+      const result = await host.call("pair.revoke", args);
+      return json(
+        result.revoked ? `Revoked ${result.agent}.` : `${result.agent} was not paired.`,
+        result,
+      );
+    }),
     actionTool(actions.edit, async (args) => {
       const result = await host.call("apply", {
         request: envelope(

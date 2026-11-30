@@ -94,7 +94,6 @@ export function ProjectConfirmation({
         className="shell-confirm"
         data-project-confirm
         data-workshop-modal
-        data-agent-hidden
         initialFocus={() => save.current}
       >
         <AlertDialogTitle>Save changes before leaving?</AlertDialogTitle>

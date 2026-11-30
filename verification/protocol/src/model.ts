@@ -131,7 +131,6 @@ export const mutations = [
   ["undo-of-undo-unchecked", "I10-single-undo-in-force"],
   ["refine-ignores-version", "I11-draft-versions-linear"],
   ["agent-bypass", "I12-agent-policy"],
-  ["agent-discards-any", "I12-agent-policy"],
   ["credit-acceptor", "I13-draft-editor-credited"],
 ] as const satisfies ReadonlyArray<readonly [string, InvariantId]>;
 export type Mutation = "none" | (typeof mutations)[number][0];
@@ -158,6 +157,7 @@ export function docAt(history: ReadonlyArray<ModelRevision>, n: number): Doc {
 }
 
 const documentWrites = new Set<ModelCommand["type"]>(["edit", "undo", "accept"]);
+const directEdits = new Set<ModelCommand["type"]>(["edit"]);
 
 export function step(
   world: WorldState,
@@ -177,8 +177,7 @@ export function step(
   }
   const c = e.command;
   const agent = e.actor === "agent";
-  if (c.type === "policy" && agent) return refuse("forbidden");
-  if (agent && documentWrites.has(c.type) && !p.direct && mutation !== "agent-bypass")
+  if (agent && directEdits.has(c.type) && !p.direct && mutation !== "agent-bypass")
     return refuse("proposal-required");
 
   const drafting = c.type === "propose" || c.type === "refine";
@@ -239,8 +238,6 @@ export function step(
     const existing = p.proposals.get(c.id);
     if (!existing) return refuse("unknown-proposal");
     if (existing.status !== "draft") return refuse("proposal-closed");
-    if (agent && !p.direct && existing.author !== e.actor && mutation !== "agent-discards-any")
-      return refuse("forbidden");
     return quiet({ proposals: withProposal(c.id, { ...existing, status: "discarded" }) });
   }
 
@@ -502,15 +499,11 @@ export function checkTransition(
     };
   if (c.type === "refine" && q.proposals.get(c.id)?.version !== c.version + 1)
     return { invariant: "I11-draft-versions-linear", message: `refine skipped a version` };
-  if (e.actor === "agent") {
-    if (c.type === "policy" || (documentWrites.has(c.type) && !p.direct))
-      return {
-        invariant: "I12-agent-policy",
-        message: `an agent's ${c.type} committed with direct editing off`,
-      };
-    if (c.type === "discard" && !p.direct && draft?.author !== "agent")
-      return { invariant: "I12-agent-policy", message: `an agent discarded a person's draft` };
-  }
+  if (e.actor === "agent" && directEdits.has(c.type) && !p.direct)
+    return {
+      invariant: "I12-agent-policy",
+      message: `an agent's ${c.type} committed with direct editing off`,
+    };
   const appends = documentWrites.has(c.type);
   if (appends && (q.history.length !== p.history.length + 1 || outcome.revision !== q.head))
     return { invariant: "I1-one-effect", message: "a commit did not append exactly one revision" };

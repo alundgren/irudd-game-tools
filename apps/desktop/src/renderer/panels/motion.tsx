@@ -118,7 +118,6 @@ export function MotionClips() {
         {player && (
           <ActionButton
             size="hud"
-            yoursOnly={player.exposure === "person"}
             {...disabledWith(playerReason)}
             onClick={(event) =>
               void runCommand(player, context, session, { event: event.nativeEvent })

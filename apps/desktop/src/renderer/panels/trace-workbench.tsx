@@ -365,8 +365,7 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
 
   function fit(event: Event) {
     const recipient = agent || agents[0]?.value;
-    if (!session.isTrusted(event) || !ctx || !sheet || !doc || !recipient || request.current)
-      return;
+    if (!session.allows(event) || !ctx || !sheet || !doc || !recipient || request.current) return;
     const controller = new AbortController();
     request.current = controller;
     setStatus("Waiting for the agent to trace the front and profile.");
@@ -414,7 +413,6 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
       />
       <FileInput
         accept="image/png,image/webp,image/jpeg"
-        data-agent-hidden
         onValueChange={(files, details) => {
           const file = files[0];
           if (!file || details.source === "agent") return;
@@ -522,7 +520,6 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
           {technique === "map" && (
             <FileInput
               accept=".json"
-              data-agent-hidden
               onValueChange={(files, details) => {
                 const file = files[0];
                 if (!file || details.source === "agent") return;
@@ -555,7 +552,6 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
                 onValueChange={setBrief}
               />
               <ActionButton
-                yoursOnly
                 disabled={!sheet || !doc}
                 reason="Choose a sheet and open a character first."
                 onClick={(event) => fit(event.nativeEvent)}
@@ -614,9 +610,8 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
       )}
       {partMap && (
         <ActionButton
-          yoursOnly
           onClick={(event) => {
-            if (!session.isTrusted(event.nativeEvent)) return;
+            if (!session.allows(event.nativeEvent)) return;
             const blob = new Blob(
               [JSON.stringify({ format: "irudd.trace-map.v1", ...partMap }, null, 2)],
               { type: "application/json" },

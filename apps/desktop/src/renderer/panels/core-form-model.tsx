@@ -252,16 +252,11 @@ export function makeFields(
     | { enabled?: undefined; reason?: never }
     | { enabled: boolean; reason: string };
 
-  function action(
-    name: string,
-    run: () => void,
-    { enabled, reason, person = false }: Availability & { person?: boolean } = {},
-  ) {
+  function action(name: string, run: () => void, { enabled, reason }: Availability = {}) {
     rows.push(
       <ActionButton
         key={name}
         {...disabledWith(enabled === false ? reason : undefined)}
-        yoursOnly={person}
         {...(/^(Remove|Clear)/.test(name) ? { tone: "danger" as const } : {})}
         onClick={(event) => invoke(event.nativeEvent, run)}
       >

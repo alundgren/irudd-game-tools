@@ -95,7 +95,7 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
 
   function run(event: Event, work: () => void | Promise<unknown>) {
     return session.runEdit(work, { event }, false).catch((error: unknown) => {
-      if (session.isTrusted(event)) actions?.showError(error);
+      if (session.allows(event)) actions?.showError(error);
     });
   }
 
@@ -174,7 +174,7 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
           }
           acceptError={acceptError?.message}
           onAccept={(event) => {
-            if (!session.isTrusted(event.nativeEvent) || !decisionAvailable(draft)) return;
+            if (!session.allows(event.nativeEvent) || !decisionAvailable(draft)) return;
             return actions?.accept(draft.id, draft.version, event.nativeEvent);
           }}
           onAcceptError={(message) => {
@@ -193,9 +193,8 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
           actionInsteadOfAdjust={
             waiting && (
               <ActionButton
-                yoursOnly
                 onClick={(event) => {
-                  if (!session.isTrusted(event.nativeEvent)) return;
+                  if (!session.allows(event.nativeEvent)) return;
                   if (state.comparingCurrent) {
                     editor?.peekDraft("keyboard", false);
                     store.set({ comparingCurrent: false });
@@ -211,13 +210,12 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
             void run(event.nativeEvent, () => adjust(draft, false));
           }}
           onDiscard={(event) => {
-            if (session.isTrusted(event.nativeEvent) && decisionAvailable(draft))
+            if (session.allows(event.nativeEvent) && decisionAvailable(draft))
               void actions?.discard(draft.id, draft.version, event.nativeEvent);
           }}
           discardReason={
             waitReason ?? (reviewingOlder ? "Show the latest draft to discard it." : undefined)
           }
-          discardYoursOnly
           compareHint={
             waiting ? (
               <span role="status" className="collab-draft-waiting">
@@ -240,9 +238,8 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
             <MenuButton label="Draft options" text="⋯">
               <ActionButton
                 tier={3}
-                yoursOnly
                 onClick={(event) => {
-                  if (!session.isTrusted(event.nativeEvent)) return;
+                  if (!session.allows(event.nativeEvent)) return;
                   if (state.draftPreviewOwner?.kind === "human") store.closePersonDraftPreview();
                   else void run(event.nativeEvent, () => editor?.showDraftGhost(draft.id, version));
                 }}
@@ -331,7 +328,7 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
               <ActionButton
                 tier={3}
                 onClick={(event) => {
-                  if (session.isTrusted(event.nativeEvent) && actions) {
+                  if (session.allows(event.nativeEvent) && actions) {
                     void actions
                       .keepDraft(draft.id, version, event.nativeEvent)
                       .catch(actions.showError);
@@ -344,18 +341,16 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
               </ActionButton>
               <ActionButton
                 tier={3}
-                yoursOnly
                 onClick={(event) => {
-                  if (session.isTrusted(event.nativeEvent)) adjust(draft, true);
+                  if (session.allows(event.nativeEvent)) adjust(draft, true);
                 }}
               >
                 Export refinement
               </ActionButton>
               <ActionButton
                 tier={3}
-                yoursOnly
                 onClick={(event) => {
-                  if (session.isTrusted(event.nativeEvent)) file.current?.click();
+                  if (session.allows(event.nativeEvent)) file.current?.click();
                 }}
               >
                 Import refinement
@@ -368,12 +363,11 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
           type="file"
           accept=".json"
           hidden
-          data-agent-hidden
           onChange={(event) => {
             const input = event.currentTarget;
             const picked = input.files?.[0];
             input.value = "";
-            if (picked && actions && session.isTrusted(event.nativeEvent))
+            if (picked && actions && session.allows(event.nativeEvent))
               void actions
                 .importRefinement(draft.id, draft.version, picked, event.nativeEvent)
                 .catch(actions.showError);
@@ -450,7 +444,7 @@ function RefinementForm() {
   const replaced = latest?.id !== refine.id || latest?.version !== refine.version;
   const placeholder = "What should change?";
   return (
-    <section data-agent-hidden aria-label="Refinement brief" className="collab-refinement">
+    <section aria-label="Refinement brief" className="collab-refinement">
       <h3>{draft && !replaced ? `Adjust ${draft.summary}` : "Adjust draft"}</h3>
       <Textarea
         aria-label="Refinement notes"
@@ -467,7 +461,6 @@ function RefinementForm() {
       />
       <div className="row-actions">
         <ActionButton
-          yoursOnly
           disabled={replaced || (!notes.trim() && !includeExport)}
           reason={
             replaced
@@ -476,7 +469,7 @@ function RefinementForm() {
           }
           busyLabel="Preparing refinement…"
           onClick={async (event) => {
-            if (!editor || !session.isTrusted(event.nativeEvent) || busy) return;
+            if (!editor || !session.allows(event.nativeEvent) || busy) return;
             const direction =
               notes.trim() ||
               "Inspect the game export and correct one visible defect while preserving unrelated work.";
