@@ -1,23 +1,34 @@
-import { useEffect, useState } from "react";
-import type { UpdateAction, UpdateStatus } from "../shared/api.js";
+import { useEffect, useRef, useState } from "react";
+import type { DesktopApi, UpdateAction, UpdateStatus } from "../shared/api.js";
 import { ActionButton } from "./ui/controls.js";
-import { useWorkshopWindow } from "./workshop-context.js";
+import { MessageBar } from "./ui/feedback.js";
+import type { WindowSession } from "./window-session.js";
 import { failure } from "./panels/context.js";
 
-export function useWorkshopUpdates(api: import("../shared/api.js").DesktopApi) {
+export type WorkshopUpdate = ReturnType<typeof useWorkshopUpdates>;
+
+export function useWorkshopUpdates(api: Pick<DesktopApi, "onUpdate" | "update">) {
   const [status, setStatus] = useState<UpdateStatus>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<{ action: UpdateAction; message: string }>();
+  const notifications = useRef(0);
+  const acting = useRef(false);
   useEffect(() => {
     let active = true;
-    const unsubscribe = api.onUpdate(setStatus);
+    let notified = false;
+    const unsubscribe = api.onUpdate((next) => {
+      notified = true;
+      notifications.current++;
+      setStatus(next);
+      setError(undefined);
+    });
     void api
       .update("status")
       .then((next) => {
-        if (active) setStatus(next);
+        if (active && !notified) setStatus(next);
       })
       .catch((error: unknown) => {
-        if (active) setError(failure(error));
+        if (active && !notified) setError({ action: "status", message: failure(error) });
       });
     return () => {
       active = false;
@@ -26,25 +37,39 @@ export function useWorkshopUpdates(api: import("../shared/api.js").DesktopApi) {
   }, [api]);
 
   function act(action: UpdateAction) {
-    if (busy) return;
+    if (acting.current) return;
     if (
       action === "rollback" &&
       !window.confirm("Reopen on the previous version? The project stays open.")
     )
       return;
+    const before = notifications.current;
+    acting.current = true;
     setBusy(true);
-    setError("");
+    setError(undefined);
     void api
       .update(action)
-      .then(setStatus)
-      .catch((error: unknown) => setError(failure(error)))
-      .finally(() => setBusy(false));
+      .then((next) => {
+        if (notifications.current === before) setStatus(next);
+      })
+      .catch((error: unknown) => setError({ action, message: failure(error) }))
+      .finally(() => {
+        acting.current = false;
+        setBusy(false);
+      });
   }
-  return { status, busy, error, act };
+  const attention =
+    error || status?.phase === "error" ? "error" : status?.phase === "ready" ? "ready" : undefined;
+  const failedRollback = error
+    ? error.action === "rollback"
+    : status?.phase === "error" && status.failedAction === "rollback";
+  return { status, busy, error: error?.message, attention, failedRollback, act };
 }
 
-export function WorkshopUpdates({ update }: { update: ReturnType<typeof useWorkshopUpdates> }) {
-  const { session } = useWorkshopWindow();
+type UpdateProps = { update: WorkshopUpdate; session: Pick<WindowSession, "isTrusted"> };
+const updateBusyReason = "An update action is running.";
+
+export function WorkshopUpdates({ update, session }: UpdateProps) {
   const { status, busy, error, act } = update;
 
   const building = status?.phase === "building" || status?.phase === "checking";
@@ -54,7 +79,10 @@ export function WorkshopUpdates({ update }: { update: ReturnType<typeof useWorks
       ? { action: "restart", label: "Restart to update" }
       : {
           action: "check",
-          label: status?.phase === "error" ? "Retry update" : "Check for updates",
+          label:
+            update.attention === "error" && !update.failedRollback
+              ? "Retry update"
+              : "Check for updates",
         };
   return (
     <section id="update" data-agent-hidden data-phase={status?.phase}>
@@ -66,6 +94,8 @@ export function WorkshopUpdates({ update }: { update: ReturnType<typeof useWorks
           tier={3}
           yoursOnly
           disabled={busy}
+          reason={updateBusyReason}
+          title={busy ? updateBusyReason : undefined}
           onClick={(event) => {
             if (session.isTrusted(event.nativeEvent)) act(primary.action);
           }}
@@ -73,11 +103,27 @@ export function WorkshopUpdates({ update }: { update: ReturnType<typeof useWorks
           {primary.label}
         </ActionButton>
       )}
+      {status?.phase === "ready" && (
+        <ActionButton
+          tier={3}
+          yoursOnly
+          disabled={busy}
+          reason={updateBusyReason}
+          title={busy ? updateBusyReason : undefined}
+          onClick={(event) => {
+            if (session.isTrusted(event.nativeEvent)) act("cancel");
+          }}
+        >
+          Cancel update
+        </ActionButton>
+      )}
       {status?.previous && !building && (
         <ActionButton
           tier={3}
           yoursOnly
           disabled={busy}
+          reason={updateBusyReason}
+          title={busy ? updateBusyReason : undefined}
           onClick={(event) => {
             if (session.isTrusted(event.nativeEvent)) act("rollback");
           }}
@@ -85,6 +131,40 @@ export function WorkshopUpdates({ update }: { update: ReturnType<typeof useWorks
           Previous version
         </ActionButton>
       )}
+    </section>
+  );
+}
+
+export function WorkshopUpdateMessage({ update, session }: UpdateProps) {
+  const { attention, status, error, busy, failedRollback, act } = update;
+  if (!attention) return null;
+  const ready = attention === "ready";
+  const title = ready
+    ? "Version ready"
+    : failedRollback
+      ? "Version switch failed"
+      : "Update failed";
+  const action = ready ? "restart" : failedRollback ? "rollback" : "check";
+  return (
+    <section className="shell-update-message" aria-label={title} data-agent-hidden>
+      <MessageBar
+        tone={ready ? "update" : "error"}
+        title={title}
+        message={error || status?.message}
+        action={
+          <ActionButton
+            yoursOnly
+            disabled={busy}
+            reason={updateBusyReason}
+            title={busy ? updateBusyReason : undefined}
+            onClick={(event) => {
+              if (session.isTrusted(event.nativeEvent)) act(action);
+            }}
+          >
+            {ready ? "Restart" : failedRollback ? "Retry previous version" : "Retry"}
+          </ActionButton>
+        }
+      />
     </section>
   );
 }

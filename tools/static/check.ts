@@ -9,6 +9,7 @@ import {
 } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 import { parseSync } from "@swc/core";
 import { cruise } from "dependency-cruiser";
 import {
@@ -367,9 +368,10 @@ async function format(root: string, write: boolean): Promise<StepResult> {
       findings.push({ step: "format", message: `vp fmt failed\n${written.output}` });
   }
   const checked = await run([vp, "fmt", "--check", "."], root);
-  const count = /on (\d+) files?/.exec(checked.output);
+  const output = stripVTControlCharacters(checked.output);
+  const count = /on (\d+) files?/.exec(output);
   if (checked.code !== 0) {
-    for (const line of lines(checked.output)) {
+    for (const line of lines(output)) {
       if (/^\S.*\(\d+ms\)$/.test(line)) {
         findings.push({
           step: "format",
@@ -377,9 +379,9 @@ async function format(root: string, write: boolean): Promise<StepResult> {
         });
       }
     }
-    if (findings.length === 0) findings.push({ step: "format", message: checked.output.trim() });
+    if (findings.length === 0) findings.push({ step: "format", message: output.trim() });
   } else if (count?.[1] === undefined || Number(count[1]) === 0) {
-    findings.push({ step: "format", message: `Oxfmt checked no files\n${checked.output}` });
+    findings.push({ step: "format", message: `Oxfmt checked no files\n${output}` });
   } else {
     notes.push(`${count[1]} files formatted`);
   }

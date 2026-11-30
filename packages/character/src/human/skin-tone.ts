@@ -41,15 +41,17 @@ function neighbours(indices: Uint32Array, corners: number, count: number): Near 
     }
   return { start, list };
 }
-function relax(
+function* relaxSteps(
   values: Float32Array,
   size: number,
   { start, list }: Near,
   passes: number,
-): Float32Array {
+  shouldPause: () => boolean,
+): Generator<void, Float32Array> {
   let from = values,
     to: Float32Array = new Float32Array(values.length);
   for (let pass = 0; pass < passes; pass++) {
+    if (shouldPause()) yield;
     for (let v = 0; v < start.length - 1; v++) {
       const n = at(start, v + 1) - at(start, v);
       for (let d = 0; d < size; d++) {
@@ -68,7 +70,11 @@ function relax(
   return from;
 }
 
-function skinRelief(surface: SmoothSurface, normals: ArrayLike<number>): Float32Array {
+function* skinReliefSteps(
+  surface: SmoothSurface,
+  normals: ArrayLike<number>,
+  shouldPause: () => boolean,
+): Generator<void, Float32Array> {
   const count = surface.positions.length / 3,
     corners = surface.bodyTriangles * 3;
   const near = neighbours(surface.indices, corners, count);
@@ -79,9 +85,10 @@ function skinRelief(surface: SmoothSurface, normals: ArrayLike<number>): Float32
     [3, 0.55],
     [12, 0.45],
   ] as const) {
-    from = relax(from, 3, near, until - passes);
+    from = yield* relaxSteps(from, 3, near, until - passes, shouldPause);
     passes = until;
     for (let v = 0; v < count; v++) {
+      if ((v & 2047) === 0 && shouldPause()) yield;
       if (at(near.start, v + 1) === at(near.start, v)) continue;
       let offset = 0,
         span = 0;
@@ -98,18 +105,19 @@ function skinRelief(surface: SmoothSurface, normals: ArrayLike<number>): Float32
       relief[v] = at(relief, v) + (weight * offset) / Math.max(span * Math.sqrt(until), 1e-6);
     }
   }
-  const local = relax(relief, 1, near, 2),
-    around = relax(local, 1, near, 14);
+  const local = yield* relaxSteps(relief, 1, near, 2, shouldPause);
+  const around = yield* relaxSteps(local, 1, near, 14, shouldPause);
   for (let v = 0; v < count; v++) local[v] = at(local, v) - at(around, v);
   return local;
 }
 
-export function skinShade(
+export function* skinShadeSteps(
   surface: SmoothSurface,
   normals: ArrayLike<number>,
   skin: T.Color,
   paint: HumanPaint,
-): Float32Array {
+  shouldPause: () => boolean,
+): Generator<void, Float32Array> {
   const count = surface.positions.length / 3,
     shade = new Float32Array(count * 3).fill(1);
   const tone = [skin.r, skin.g, skin.b].map((v) => Math.max(0.004, v));
@@ -117,10 +125,11 @@ export function skinShade(
     hue = tone.map((v) => Math.max(-1.1, Math.log(v / most)));
   const head = boneNames.indexOf("head"),
     flush = boneNames.map(flushOf);
-  const relief = skinRelief(surface, normals);
+  const relief = yield* skinReliefSteps(surface, normals, shouldPause);
   const packed = count * 2 === paint.tone.length ? paint.tone : null;
   const { toneRange, warmRange } = paint;
   for (let v = 0; v < count; v++) {
+    if ((v & 2047) === 0 && shouldPause()) yield;
     let face = 0,
       warm = 0;
     for (let j = v * 4; j < v * 4 + 4; j++) {

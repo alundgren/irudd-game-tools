@@ -14,31 +14,51 @@ import {
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { decodeWith } from "@irudd/document";
 import { HumanAdultParams, measurementGroups } from "@irudd/character/human";
 import type { WorkshopClient } from "@irudd/workshop/client";
-import { changedPixels, hardwareRenderer, viewportScreenshot } from "./display-check.js";
+import {
+  changedPixels,
+  hardwareRenderer,
+  viewportScreenshot,
+  workshopScreenshot,
+} from "./display-check.js";
+import type { Running } from "./editor-session.js";
 
-export async function verifyHumanEditing(page: Page, agent: WorkshopClient, directory: string) {
+export async function verifyHumanEditing(
+  page: Page,
+  agent: WorkshopClient,
+  directory: string,
+  capture?: Running["capture"],
+) {
   mkdirSync(directory, { recursive: true });
   console.log("Human editing GPU", await hardwareRenderer(page));
   await tab(page, "Start");
   await press(page, "Choose Human");
   await choose(page, "Adult archetype", "Androgynous");
   await choose(page, "Adult colour range", "Natural");
-  await page.getByLabel("Starting seed", { exact: true }).fill("491");
+  const seed = page.getByLabel("Starting seed", { exact: true });
+  await page.getByRole("option", { name: "Natural", exact: true }).waitFor({ state: "hidden" });
+  await seed.focus();
+  await seed.press("Control+a");
+  await seed.pressSequentially("491");
+  await seed.press("Tab");
+  await expect(seed).toHaveValue("491");
   const previous = await currentCharacter(page);
   await press(page, "Create human");
-  await page.waitForFunction(
-    (old) =>
-      document.querySelector("[data-current-character]")?.getAttribute("data-current-character") !==
-        old &&
+  await page.waitForFunction((old) => {
+    const current = document
+      .querySelector("[data-current-character]")
+      ?.getAttribute("data-current-character");
+    return (
+      !!current &&
+      current !== old &&
       /revision 1\b/.test(
         document.querySelector('[aria-label="Character revision"]')?.textContent ?? "",
-      ),
-    previous,
-  );
+      )
+    );
+  }, previous);
   const id = await currentCharacter(page);
   await page.evaluate(() => {
     const original = crypto.getRandomValues.bind(crypto);
@@ -63,7 +83,7 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
     return read.value;
   };
   const shot = async (name: string) => {
-    const png = await viewportScreenshot(page);
+    const png = await viewportScreenshot(page, capture);
     writeFileSync(join(directory, name + ".png"), png);
     return png;
   };
@@ -118,11 +138,11 @@ export async function verifyHumanEditing(page: Page, agent: WorkshopClient, dire
   assert.equal((await current()).complexion, "Portrait Sunworn");
   await change(click("Restore source skin tone"), "07-source-skin");
   assert.equal((await current()).skin, start.skin);
-  await page.screenshot({ path: join(directory, "adult-appearance.png") });
+  writeFileSync(join(directory, "adult-appearance.png"), await workshopScreenshot(page, capture));
   await tab(page, "Wear");
   const newLook = page
     .locator('[data-slot="popover-content"]')
-    .getByRole("button", { name: "Try new look", exact: true });
+    .getByRole("button", { name: "Generate look", exact: true });
   await click("Try new look");
   await choose(page, "New looks lean", "Workwear");
   await change(newLook.click(), "08-new-look");

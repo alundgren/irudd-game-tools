@@ -26,7 +26,7 @@ import { complexionLook, type HumanPaintSources } from "./complexion.js";
 import { browParting } from "./scars.js";
 import { fittedBrow } from "./strands.js";
 import { surfaceRegions } from "./draw.js";
-import { humanRegions, humanWeightsOf } from "./mesh.js";
+import { humanRegionSteps, humanWeightsOf, type HumanRegionOptions } from "./mesh.js";
 import { pullSurface } from "../surfaces/pull.js";
 import { familyHolds } from "./wardrobe.js";
 import { readTailor } from "./dress/tailor-data.js";
@@ -76,12 +76,13 @@ const roles: Readonly<Record<string, BuildPart["motion"]>> = {
 export const humanRole = (bone: BoneName): NonNullable<BuildPart["motion"]> =>
   roles[bone.replace(/_[lr]$/, "")] ?? "rigid";
 
-export function buildHuman(
+export function* buildHumanSteps(
   doc: CharacterDocument,
   body: HumanBody,
   options: HumanBuildOptions,
   donor?: AdultRegionSource,
-): BuiltHuman {
+  shouldPause: () => boolean = () => false,
+): Generator<void, BuiltHuman> {
   const generation = doc.generation;
   if (!donor && generation?.generator !== humanAdultId)
     throw new Error("This document was not generated as an adult human.");
@@ -186,7 +187,7 @@ export function buildHuman(
         style: params.style,
       }
     : undefined;
-  const regions = humanRegions(body, measurements, (bone) => colors.get(bone) ?? params.skin, {
+  const regionOptions: HumanRegionOptions = {
     material: (color) => options.materials(color, "plain"),
     dressMaterial,
     planes: params.style.facePlanes,
@@ -263,16 +264,24 @@ export function buildHuman(
       secondDesign: params.style.secondDesign,
       metalColor: params.style.metalColor,
     },
-  });
+  };
+  const regions = yield* humanRegionSteps(
+    body,
+    measurements,
+    (bone) => colors.get(bone) ?? params.skin,
+    regionOptions,
+    shouldPause,
+  );
   const group = new T.Group();
   const built = new Map<
     string,
     { readonly part: BuildPart; readonly object: T.Object3D; readonly mount: T.Object3D }
   >();
   for (const part of regionParts) {
+    if (shouldPause()) yield;
     const bone = bones.get(part.id);
     if (!bone) continue;
-    const object = regions.region(bone);
+    const object = yield* regions.region(bone);
     if (part.nativePortrait && paint && !member && params.style.faceFamily !== "Studio Rain") {
       const layer = options.finish?.plates?.image(part.nativePortrait);
       if (!layer) throw new Error(`The native portrait layer ${part.nativePortrait} did not load.`);
@@ -295,6 +304,7 @@ export function buildHuman(
     if (isMesh(node)) node.receiveShadow = true;
   });
   const byId = new Map(regionParts.map((p) => [p.id, p]));
+  if (shouldPause()) yield;
   return {
     view: { ...view, parts: regionParts, byId },
     group,

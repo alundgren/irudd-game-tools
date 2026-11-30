@@ -2,10 +2,9 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { Textarea } from "@ui-sdk/react/textarea";
 import type { SteeringMessage } from "@irudd/workshop/wire";
 import { registerComposer, statusText, time } from "../steering.js";
-import { ActionButton, SwitchField } from "../ui/controls.js";
+import { ActionButton, SwitchField, ChoiceField } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import type { ArtworkController } from "../art.js";
-import { Choice } from "./choice.js";
 import { failure } from "./context.js";
 
 export function SteeringChat() {
@@ -164,7 +163,8 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
       {paired.length || state.variationChat ? (
         <>
           {paired.length > 1 && (
-            <Choice
+            <ChoiceField
+              compact
               label="Agent to steer"
               yoursOnly
               value={recipient?.agent ?? null}
@@ -199,12 +199,19 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
                   label="About this character"
                   checked={!!state.documentId && about}
                   disabled={!state.documentId}
+                  reason="Open or create a character first."
                   onCheckedChange={setAbout}
                 />
                 <ActionButton
                   yoursOnly
-                  disabled={!canSend || !draft.trim() || sending}
-                  onClick={(event) => void send(draft, event.nativeEvent)}
+                  disabled={!canSend || (!draft.trim() && !sending)}
+                  reason={
+                    !canSend
+                      ? "Connect a paired agent and open a character first."
+                      : "Write a message first."
+                  }
+                  busyLabel="Sending…"
+                  onClick={(event) => send(draft, event.nativeEvent)}
                 >
                   {recipient
                     ? `Send to ${recipient.name ?? recipient.agent}`

@@ -41,6 +41,7 @@ import {
 import { agentRegistration } from "./agent-registration.js";
 import { humanHosting, humanPackPaths, type HumanHosting } from "./human.js";
 import { bitmapSize, captureRect, fitLongEdge } from "./capture-geometry.js";
+import { characterOpenTickets } from "./character-open-ticket.js";
 import { isGlb, Library, maxGlbBytes, safeName } from "./library.js";
 import {
   isWindowMethod,
@@ -223,6 +224,37 @@ function canLeaveProject(closing = false): Promise<boolean> {
   return leaving;
 }
 
+let storybookWindow: BrowserWindow | undefined;
+
+function openStorybook(page: URL) {
+  if (storybookWindow) {
+    storybookWindow.show();
+    storybookWindow.focus();
+    return;
+  }
+  const url = new URL("storybook/index.html", page);
+  const win = new BrowserWindow({
+    width: 1120,
+    height: 760,
+    title: "Component storybook",
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false,
+      webSecurity: true,
+    },
+  });
+  storybookWindow = win;
+  win.on("closed", () => {
+    storybookWindow = undefined;
+  });
+  win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+  win.webContents.on("will-navigate", (event) => {
+    if (event.url.split("#")[0] !== url.href) event.preventDefault();
+  });
+  void win.loadURL(url.href);
+}
+
 function installMenu() {
   const file = (
     label: string,
@@ -274,6 +306,15 @@ function installMenu() {
           { type: "separator" },
           { role: "togglefullscreen" },
           ...(!app.isPackaged ? [{ role: "toggleDevTools" as const }] : []),
+          ...(devPage
+            ? [
+                {
+                  label: "Component storybook",
+                  id: "component-storybook",
+                  click: () => openStorybook(devPage),
+                },
+              ]
+            : []),
         ],
       },
       { role: "windowMenu" },
@@ -701,9 +742,7 @@ async function saveCharacter(documentId: string): Promise<CharacterFileOutcome> 
   }
 }
 
-async function openCharacter(donor = false): Promise<CharacterFileOutcome> {
-  const current = link;
-  if (!current) throw new Error("Open a project first.");
+async function pickCharacterPath(): Promise<string | undefined> {
   const options = {
     title: "Open character",
     properties: ["openFile" as const],
@@ -715,8 +754,29 @@ async function openCharacter(donor = false): Promise<CharacterFileOutcome> {
   const picked = window
     ? await dialog.showOpenDialog(window, options)
     : await dialog.showOpenDialog(options);
-  const file = picked.canceled ? undefined : picked.filePaths[0];
-  if (!file) return { ok: false, canceled: true };
+  return picked.canceled ? undefined : picked.filePaths[0];
+}
+
+const characterTickets = characterOpenTickets(() => link, pickCharacterPath);
+
+async function importCharacterFile(ticket: unknown): Promise<CharacterFileOutcome> {
+  const pick = characterTickets.take(ticket);
+  return readCharacterFile(pick.project, pick.file, false);
+}
+
+async function openCharacterDonor(): Promise<CharacterFileOutcome> {
+  const current = link;
+  if (!current) throw new Error("Open a project first.");
+  const file = await pickCharacterPath();
+  if (!file || current !== link) return { ok: false, canceled: true };
+  return readCharacterFile(current, file, true);
+}
+
+async function readCharacterFile(
+  current: NonNullable<typeof link>,
+  file: string,
+  donor: boolean,
+): Promise<CharacterFileOutcome> {
   try {
     if (donor) {
       const { document, revision } = await current.characterFile("document.donor", {
@@ -921,7 +981,9 @@ function registerBridge(build: string): void {
       throw new Error("Invalid document.");
     return saveCharacter(documentId);
   });
-  handle(channels.openCharacter, (donor) => openCharacter(donor === true));
+  handle(channels.openCharacterDonor, openCharacterDonor);
+  handle(channels.pickCharacterFile, () => characterTickets.pick());
+  handle(channels.importCharacterFile, importCharacterFile);
   handle(channels.update, (action) => {
     if (!updater || !isUpdateAction(action)) throw new Error("Invalid update action.");
     return updater.act(action);
@@ -951,7 +1013,7 @@ function createWindow(): BrowserWindow {
     minHeight: 600,
     show: false,
     paintWhenInitiallyHidden: true,
-    backgroundColor: "#080c0b",
+    backgroundColor: "#0b0b0b",
     title: "Irudd Workshop",
     webPreferences: {
       preload,

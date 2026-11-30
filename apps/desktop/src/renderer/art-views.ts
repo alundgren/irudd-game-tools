@@ -1,3 +1,4 @@
+import { themeColor } from "./ui/theme.js";
 import { domRaster, type RasterImage } from "@irudd/character";
 
 function guide(image: RasterImage, quadrant: 0 | 1, size: number): HTMLCanvasElement {
@@ -25,7 +26,7 @@ function grid(canvas: HTMLCanvasElement): void {
   ctx.textBaseline = "top";
   for (let j = 1; j < 10; j++) {
     const v = j * 76.8;
-    ctx.strokeStyle = "#ffffff7a";
+    ctx.strokeStyle = themeColor("--text-secondary");
     ctx.lineWidth = 1;
     ctx.setLineDash([2, 7]);
     ctx.beginPath();
@@ -34,10 +35,10 @@ function grid(canvas: HTMLCanvasElement): void {
     ctx.moveTo(0, v);
     ctx.lineTo(768, v);
     ctx.stroke();
-    ctx.fillStyle = "#1f302cdf";
+    ctx.fillStyle = themeColor("--surface-panel");
     ctx.fillRect(v - 13, 0, 31, 18);
     ctx.fillRect(0, v - 8, 31, 18);
-    ctx.fillStyle = "white";
+    ctx.fillStyle = themeColor("--text");
     ctx.fillText((j / 10).toFixed(1), v - 10, 1);
     ctx.fillText((j / 10).toFixed(1), 3, v - 7);
   }

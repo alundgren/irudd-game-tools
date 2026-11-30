@@ -139,6 +139,7 @@ export interface UpdateStatus {
   readonly next?: string;
   readonly previous?: string;
   readonly output?: string;
+  readonly failedAction?: "rollback";
 }
 
 export const updateActions = ["status", "check", "cancel", "restart", "rollback"] as const;
@@ -262,7 +263,9 @@ export interface DesktopApi extends SessionApi {
   revealExport(id: string): Promise<void>;
   saveInspection(request: InspectionSave): Promise<string>;
   saveCharacter(documentId: string): Promise<CharacterFileOutcome>;
-  openCharacter(donor?: boolean): Promise<CharacterFileOutcome>;
+  pickCharacterFile(): Promise<{ ticket: string; name: string } | null>;
+  importCharacterFile(ticket: string): Promise<CharacterFileOutcome>;
+  openCharacterDonor(): Promise<CharacterFileOutcome>;
   update(action: UpdateAction): Promise<UpdateStatus>;
   onUpdate(listener: (status: UpdateStatus) => void): () => void;
 }
@@ -335,7 +338,9 @@ export const channels = {
   revealExport: "workshop:reveal-export",
   saveInspection: "workshop:save-inspection",
   saveCharacter: "workshop:save-character",
-  openCharacter: "workshop:open-character",
+  openCharacterDonor: "workshop:open-character-donor",
+  pickCharacterFile: "workshop:pick-character-file",
+  importCharacterFile: "workshop:import-character-file",
   update: "workshop:update",
   updateStatus: "workshop:update-status",
 } as const;

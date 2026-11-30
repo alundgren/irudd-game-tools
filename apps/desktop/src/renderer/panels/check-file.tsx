@@ -15,8 +15,7 @@ import {
 } from "@irudd/player";
 import type { LibraryEntry, LibraryFile } from "../../shared/api.js";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton, ValueSlider } from "../ui/controls.js";
-import { Choice } from "./choice.js";
+import { ActionButton, ValueSlider, ChoiceField } from "../ui/controls.js";
 import { toBase64 } from "../art-files.js";
 import { GameExportInspection } from "./export-settings.js";
 import { failure } from "./context.js";
@@ -75,7 +74,7 @@ export function CheckFile() {
   const [note, setNote] = useState("");
   const [report, setReport] = useState("");
   const [sheet, setSheet] = useState<InspectionSheet>();
-  const [working, setWorking] = useState(false);
+  const [working, setWorking] = useState<"motion" | "sheet" | "save">();
   const [entries, setEntries] = useState<readonly LibraryEntry[]>([]);
   const [allFiles, setAllFiles] = useState(false);
   const [listError, setListError] = useState("");
@@ -176,7 +175,7 @@ export function CheckFile() {
 
   async function examine(kind: "motion" | "sheet" | "save") {
     if (!file || !model || !info || info.name !== file.entry.name || working) return;
-    setWorking(true);
+    setWorking(kind);
     const workersize = kind === "motion" ? 64 : 512;
     const inspector = new Inspector(workersize, workersize);
     try {
@@ -227,7 +226,7 @@ export function CheckFile() {
       setReport(failure(error));
     } finally {
       inspector.dispose();
-      setWorking(false);
+      setWorking(undefined);
     }
   }
 
@@ -329,7 +328,8 @@ export function CheckFile() {
                   : `No workshop recipe in this file${info.summary.generator ? ` (made by ${info.summary.generator})` : ""}.`}
               </p>
               {info.summary.scenes.length > 1 && (
-                <Choice
+                <ChoiceField
+                  compact
                   label="Scene"
                   value={String(info.scene)}
                   onChange={(value) => player.showScene(Number(value))}
@@ -339,7 +339,8 @@ export function CheckFile() {
                   }))}
                 />
               )}
-              <Choice
+              <ChoiceField
+                compact
                 label="Camera"
                 value={model.view ?? "free"}
                 onChange={(value) => {
@@ -350,8 +351,14 @@ export function CheckFile() {
                     value,
                     label: viewLabels[value],
                     disabled: !info.face && isPortrait(value),
+                    reason: "Open an export with a portrait camera.",
                   })),
-                  { value: "free", label: "Free orbit", disabled: true },
+                  {
+                    value: "free",
+                    label: "Free orbit",
+                    disabled: true,
+                    reason: "Drag the preview to orbit freely.",
+                  },
                 ]}
               />
               {model.view === "portrait-angle" && (
@@ -378,7 +385,8 @@ export function CheckFile() {
                   />
                 </div>
               )}
-              <Choice
+              <ChoiceField
+                compact
                 label="Surface"
                 value={surface}
                 items={surfaces}
@@ -405,7 +413,8 @@ export function CheckFile() {
                 </div>
               )}
               {info.expressions.length > 0 && (
-                <Choice
+                <ChoiceField
+                  compact
                   label="Facial expression"
                   value={model.morph ?? "rest"}
                   onChange={(value) => player.setMorph(value === "rest" ? null : value)}
@@ -420,7 +429,8 @@ export function CheckFile() {
               )}
               {info.clips.length > 0 && (
                 <>
-                  <Choice
+                  <ChoiceField
+                    compact
                     label="Clip"
                     value={model.clip ?? "rest"}
                     onChange={(value) => player.setClip(value === "rest" ? null : value)}
@@ -447,25 +457,25 @@ export function CheckFile() {
               )}
               <div className="row-actions">
                 <ActionButton
-                  disabled={working || !info.clips.length}
+                  disabled={(working !== undefined && working !== "motion") || !info.clips.length}
+                  reason={
+                    working
+                      ? "Wait for the file operation to finish."
+                      : "Open an export that contains a motion clip."
+                  }
+                  busyLabel="Checking motion…"
                   onClick={(event) =>
-                    void session.runEdit(
-                      () => examine("motion"),
-                      { event: event.nativeEvent },
-                      false,
-                    )
+                    session.runEdit(() => examine("motion"), { event: event.nativeEvent }, false)
                   }
                 >
                   Check motion
                 </ActionButton>
                 <ActionButton
-                  disabled={working}
+                  disabled={working !== undefined && working !== "sheet"}
+                  reason="Wait for the file operation to finish."
+                  busyLabel="Rendering sheet…"
                   onClick={(event) =>
-                    void session.runEdit(
-                      () => examine("sheet"),
-                      { event: event.nativeEvent },
-                      false,
-                    )
+                    session.runEdit(() => examine("sheet"), { event: event.nativeEvent }, false)
                   }
                 >
                   Inspection sheet
@@ -473,10 +483,14 @@ export function CheckFile() {
                 <ActionButton
                   id="save-sheet"
                   yoursOnly
-                  disabled={working || !state.project}
-                  onClick={(event) => {
-                    if (session.isTrusted(event.nativeEvent)) void examine("save");
-                  }}
+                  disabled={(working !== undefined && working !== "save") || !state.project}
+                  reason={
+                    working ? "Wait for the file operation to finish." : "Open a project first."
+                  }
+                  busyLabel="Saving sheet…"
+                  onClick={(event) =>
+                    session.isTrusted(event.nativeEvent) ? examine("save") : undefined
+                  }
                 >
                   Save inspection sheet
                 </ActionButton>

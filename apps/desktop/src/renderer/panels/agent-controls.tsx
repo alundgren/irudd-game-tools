@@ -2,10 +2,9 @@ import { useState, useSyncExternalStore } from "react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import type { RecipientRoute, RecipientView } from "@irudd/workshop/wire";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton, TextField } from "../ui/controls.js";
+import { ActionButton, TextField, ChoiceField } from "../ui/controls.js";
 import { describeRoute, hostNames, time } from "../steering.js";
 import { failure } from "./context.js";
-import { Choice } from "./choice.js";
 import type { ArtworkController } from "../art.js";
 
 export function Agents() {
@@ -78,6 +77,7 @@ function Pairing({ controller }: { controller: ArtworkController }) {
           <ActionButton
             yoursOnly
             disabled={!id.trim() || busy}
+            reason={busy ? "Wait for the pairing request to finish." : "Enter an agent ID first."}
             onClick={(event) => {
               void act(event.nativeEvent, async () => {
                 const pair = await host.call("pair.agent", { agent: id.trim() });
@@ -143,11 +143,18 @@ function Connection({
           tier={3}
           yoursOnly
           disabled={busy}
+          reason="Wait for the connection change to finish."
           onClick={(event) => check(event.nativeEvent)}
         >
           Check route
         </ActionButton>
-        <ActionButton tier={3} yoursOnly disabled={busy} onClick={() => setEditing(!editing)}>
+        <ActionButton
+          tier={3}
+          yoursOnly
+          disabled={busy}
+          reason="Wait for the connection change to finish."
+          onClick={() => setEditing(!editing)}
+        >
           {route ? "Change conversation" : "Bind conversation"}
         </ActionButton>
         {route && (
@@ -155,6 +162,7 @@ function Connection({
             tier={3}
             yoursOnly
             disabled={busy}
+            reason="Wait for the connection change to finish."
             onClick={(event) => unbind(event.nativeEvent)}
           >
             Unbind
@@ -164,6 +172,7 @@ function Connection({
           tier={3}
           yoursOnly
           disabled={busy}
+          reason="Wait for the connection change to finish."
           onClick={(event) => revoke(event.nativeEvent)}
         >
           Revoke pairing
@@ -228,7 +237,8 @@ function RouteForm({
 
   return (
     <div className="steer-bind collab-fields">
-      <Choice
+      <ChoiceField
+        compact
         label="How to reach the conversation"
         value={transport}
         onChange={setTransport}
@@ -238,7 +248,8 @@ function RouteForm({
         ]}
       />
       {transport === "inbox" ? (
-        <Choice
+        <ChoiceField
+          compact
           label="Host"
           value={host}
           onChange={setHost}
@@ -249,7 +260,8 @@ function RouteForm({
           ]}
         />
       ) : agent.channels.length ? (
-        <Choice
+        <ChoiceField
+          compact
           label="Connected Claude Code session"
           value={instance}
           items={agent.channels.map(({ instance: value, server, client, since }) => ({
@@ -270,6 +282,7 @@ function RouteForm({
       <ActionButton
         yoursOnly
         disabled={busy || (transport === "claude-channel" && !channel)}
+        reason={busy ? "Wait for the connection change to finish." : "Enter the channel first."}
         onClick={(event) => bind(event.nativeEvent)}
       >
         Bind

@@ -13,7 +13,7 @@ import {
 } from "@irudd/document";
 import { wornOutfit } from "@irudd/character";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import { ActionButton, TextField } from "./ui/controls.js";
+import { disabledWith, ActionButton, TextField } from "./ui/controls.js";
 import type { DocumentCommit, WindowSession } from "./window-session.js";
 import { activeDraft, type WindowStore } from "./window-state.js";
 import { useWorkshopWindow } from "./workshop-context.js";
@@ -293,6 +293,17 @@ export function NameEdit({
   store: WindowStore;
 }) {
   const [value, setValue] = useState(label);
+  const name = value.trim();
+  const accessReason = disabled ? "Open a writable character to rename it." : undefined;
+  const reason =
+    accessReason ??
+    (pending
+      ? "Resolve the pending draft first."
+      : !name
+        ? "Enter a name."
+        : name === label
+          ? "Enter a different name."
+          : undefined);
   const field = useActField(session, value);
   const rename = (
     next: string,
@@ -325,6 +336,7 @@ export function NameEdit({
         value={field.value}
         maxLength={120}
         disabled={disabled}
+        reason={accessReason ?? "Finish the edit in progress."}
         onValueChange={(next, details) => {
           if (details.source === "agent") {
             if (field.preview(next, details))
@@ -338,8 +350,7 @@ export function NameEdit({
       />
       <ActionButton
         tier={3}
-        disabled={disabled || pending || !value.trim() || value.trim() === label}
-        title={value.trim() === label ? "No changes to apply" : undefined}
+        {...disabledWith(reason)}
         onClick={(event) => {
           if (!pending && session.isTrusted(event.nativeEvent))
             void rename(value, (change) => session.runEdit(change, { event: event.nativeEvent }));

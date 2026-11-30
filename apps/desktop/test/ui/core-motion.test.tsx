@@ -141,6 +141,7 @@ test("segmented arms commit carry and sleeve changes through named controls", as
 }, 8_000);
 
 test("Display HUD changes shading, camera presets and focus through the session", async () => {
+  const { StageContext } = await import("../../src/renderer/shell-header.js");
   const viewport = viewportFixture();
   let shading: DisplayMode = "studio";
   let angle: CameraAngle | null = null;
@@ -175,33 +176,36 @@ test("Display HUD changes shading, camera presets and focus through the session"
   const mounted = vi.spyOn(desktopEditor, "mountEditor").mockReturnValue(core.editor);
   vi.spyOn(core.editor, "refreshDraftGhost").mockResolvedValue(undefined);
   try {
+    const runtime = {
+      editor: core.editor,
+      registry: core.registry,
+      session: core.session,
+      state: core.store.read(),
+      store: core.store,
+    };
     core.render(
-      <WorkshopViewport
-        api={core.api}
-        onEditor={() => {}}
-        stageName="Refine"
-        runtime={{
-          editor: core.editor,
-          registry: core.registry,
-          session: core.session,
-          state: core.store.read(),
-          store: core.store,
-        }}
-        toolbar={null}
-        overlay={null}
-        commandButton={(id) => {
-          const command = core.registry.read().find((entry) => entry.id === id);
-          return command && <PartCommandButton command={command} key={id} />;
-        }}
-      />,
+      <>
+        <WorkshopViewport
+          api={core.api}
+          onEditor={() => {}}
+          stageName="Refine"
+          runtime={runtime}
+          toolbar={null}
+          overlay={null}
+          commandButton={(id) => {
+            const command = core.registry.read().find((entry) => entry.id === id);
+            return command && <PartCommandButton command={command} key={id} />;
+          }}
+        />
+        <StageContext
+          runtime={runtime}
+          commands={core.registry.read()}
+          commandButton={() => null}
+        />
+      </>,
     );
-    for (const [label, mode] of [
-      ["Clay", "clay"],
-      ["Silhouette", "silhouette"],
-      ["Colour", "studio"],
-    ] as const) {
-      await core.drive("Shading", "press");
-      await core.drive(label, "press");
+    for (const mode of ["clay", "silhouette", "studio"] as const) {
+      await core.drive("Shading", "setValue", [mode]);
       expect(setDisplay).toHaveBeenLastCalledWith(mode);
     }
     for (const preset of cameraPresets) {
@@ -337,7 +341,11 @@ test("Test transport operates through the session without committing a person ed
     await core.drive("Pose or clip", "setValue", ["Walk"]);
     expect(core.editor.motion.get().joint).toBe("");
     expect(core.editor.motion.get().bones).toBe(false);
-    await core.drive("Show joints", "setChecked", [true]);
+    expect(
+      screen
+        .getByRole("button", { name: "Playback settings" })
+        .querySelector("[data-workshop-chevron]"),
+    ).toBeTruthy();
     await core.drive("Play motion", "press");
     expect(preview.playing).toBe(true);
     expect(frameMotion).toHaveBeenCalledOnce();

@@ -1,14 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useSyncExternalStore, type RefObject } from "react";
-import {
-  Menu,
-  MenuContent,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  MenuTrigger,
-} from "@ui-sdk/react/menu";
+import { MenuGroup, MenuGroupLabel, MenuItem } from "@ui-sdk/react/menu";
 import type { Editor } from "./editor.js";
-import { ActionButton } from "./ui/controls.js";
+import { ActionButton, MenuButton } from "./ui/controls.js";
 import type { ViewportArea } from "./viewport.js";
 import { jointNames } from "./joint-names.js";
 
@@ -97,40 +90,35 @@ export function JointHud({
   return (
     <>
       <div className="viewport-joint-chip">
-        <Menu
-          onAction={(value) => motion.selectJoint(value)}
+        <MenuButton
+          label="Choose viewport joint"
+          text={name ? `Joint · ${name}` : "Pick a joint"}
+          trigger={{ "aria-description": name }}
+          contentClassName="shell-menu viewport-joint-menu"
+          menu={{
+            onAction: (value) => motion.selectJoint(value),
+            onPointerLeave: () => motion.previewJoint(),
+          }}
           onOpenChange={(open) => {
             if (!open) motion.previewJoint();
           }}
         >
-          <MenuTrigger
-            className="shell-menu-trigger"
-            aria-label="Choose viewport joint"
-            aria-description={name}
-          >
-            {name ? `Joint · ${name}` : "Pick a joint"} <span aria-hidden="true">▾</span>
-          </MenuTrigger>
-          <MenuContent
-            className="viewport-joint-menu shell-menu"
-            onPointerLeave={() => motion.previewJoint()}
-          >
-            {[...groups].map(([group, entries]) => (
-              <MenuGroup key={group}>
-                <MenuGroupLabel>{group}</MenuGroupLabel>
-                {entries.map(([key, label]) => (
-                  <MenuItem
-                    key={key}
-                    value={key}
-                    onPointerEnter={() => motion.previewJoint(key)}
-                    onFocus={() => motion.previewJoint(key)}
-                  >
-                    {label}
-                  </MenuItem>
-                ))}
-              </MenuGroup>
-            ))}
-          </MenuContent>
-        </Menu>
+          {[...groups].map(([group, entries]) => (
+            <MenuGroup key={group}>
+              <MenuGroupLabel>{group}</MenuGroupLabel>
+              {entries.map(([key, label]) => (
+                <MenuItem
+                  key={key}
+                  value={key}
+                  onPointerEnter={() => motion.previewJoint(key)}
+                  onFocus={() => motion.previewJoint(key)}
+                >
+                  {label}
+                </MenuItem>
+              ))}
+            </MenuGroup>
+          ))}
+        </MenuButton>
         {name &&
           (["parent", "child"] as const).map((direction) => (
             <ActionButton
@@ -144,6 +132,7 @@ export function JointHud({
               aria-label={direction === "parent" ? "Parent joint" : "Child joint"}
               aria-keyshortcuts={direction === "parent" ? "[" : "]"}
               disabled={!motion.adjacentJoint(direction)}
+              reason={`Choose a joint that has a ${direction}.`}
               onClick={() => motion.stepJoint(direction)}
             >
               {direction === "parent" ? "▲" : "▼"}

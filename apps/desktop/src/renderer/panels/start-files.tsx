@@ -1,9 +1,12 @@
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
+import { Button } from "@ui-sdk/react/button";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton } from "../ui/controls.js";
+import { ActionButton, ReasonSlot } from "../ui/controls.js";
+import { StartExamples } from "./core-start.js";
 
 export function StartFiles({ children }: { children: ReactNode }) {
   const { editor, state, session } = useWorkshopWindow();
+  const openReason = useId();
   const recentProjects = state.recentProjects.filter(
     (directory) => directory !== state.project?.directory,
   );
@@ -13,24 +16,49 @@ export function StartFiles({ children }: { children: ReactNode }) {
       id="start-files"
       className="shell-start-files"
       tabIndex={-1}
-      aria-label="Character and project files"
+      aria-labelledby="start-files-title"
     >
-      <div className="row-actions" data-agent-hidden>
-        <ActionButton
-          disabled={!state.project}
-          onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) void editor?.openCharacter();
-          }}
-        >
-          Open character…
-        </ActionButton>
-        <ActionButton
+      <h2 id="start-files-title">Open existing work</h2>
+      <div className="core-launch-files" data-agent-hidden>
+        <div>
+          <Button
+            className="core-launch-card"
+            aria-label="Open character…"
+            disabled={!state.project}
+            data-unavailable={!state.project || undefined}
+            title={!state.project ? "Open or create a project first." : undefined}
+            aria-describedby={!state.project ? openReason : undefined}
+            onClick={(event) => {
+              if (session.isTrusted(event.nativeEvent)) void editor?.openCharacter();
+            }}
+          >
+            <span aria-hidden="true" className="core-launch-art">
+              ↗
+            </span>
+            <span className="core-launch-card-copy">
+              <strong>Open character…</strong>
+              <small>Open a character file.</small>
+            </span>
+          </Button>
+          <ReasonSlot id={openReason}>
+            {!state.project && "Open or create a project first."}
+          </ReasonSlot>
+        </div>
+        <Button
+          className="core-launch-card"
+          aria-label="Open project…"
           onClick={(event) => {
             if (session.isTrusted(event.nativeEvent)) void editor?.changeProject("open");
           }}
         >
-          Open project…
-        </ActionButton>
+          <span aria-hidden="true" className="core-launch-art">
+            ↗
+          </span>
+          <span className="core-launch-card-copy">
+            <strong>Open project…</strong>
+            <small>Open a project folder that holds characters.</small>
+          </span>
+        </Button>
       </div>
       {state.characters.length > 0 && (
         <>
@@ -76,6 +104,7 @@ export function StartFiles({ children }: { children: ReactNode }) {
           </ul>
         </>
       )}
+      <StartExamples />
       {children}
     </section>
   );

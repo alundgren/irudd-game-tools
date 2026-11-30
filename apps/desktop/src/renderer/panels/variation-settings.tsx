@@ -1,10 +1,9 @@
 import { useState, useSyncExternalStore } from "react";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton, SwitchField, TextField } from "../ui/controls.js";
+import { ActionButton, SwitchField, TextField, ChoiceField } from "../ui/controls.js";
 import { fillVariationBrief } from "./variation-brief.js";
 import { strengths } from "../direction.js";
-import { ChoiceField } from "./core-fields.js";
 import { CoreSection } from "./core-form-model.js";
 import { useCoreEdit } from "./core-edit.js";
 import type { createVariation } from "./variation.js";
@@ -94,16 +93,25 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
           <ActionButton
             yoursOnly
             disabled={!direction}
+            reason="Set a variation direction first."
             onClick={(event) => {
               if (session.isTrusted(event.nativeEvent)) void variation.copy();
             }}
           >
             Copy code
           </ActionButton>
-          <ActionButton disabled={!code} onClick={() => variation.replay(code)}>
+          <ActionButton
+            disabled={!code}
+            reason="Paste a direction code first."
+            onClick={() => variation.replay(code)}
+          >
             Replay direction
           </ActionButton>
-          <ActionButton disabled={!direction} onClick={() => variation.clear()}>
+          <ActionButton
+            disabled={!direction}
+            reason="Set a variation direction first."
+            onClick={() => variation.clear()}
+          >
             Clear direction
           </ActionButton>
         </div>
@@ -118,11 +126,17 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
         />
         <ActionButton
           yoursOnly
-          disabled={!state.document || !!state.draftGhost || saving}
-          onClick={(event) => {
-            if (!editor || !session.isTrusted(event.nativeEvent)) return;
+          disabled={!state.document || !!state.draftGhost}
+          reason={
+            state.draftGhost
+              ? "Close the draft preview first."
+              : "Open or create a character first."
+          }
+          busyLabel="Saving variation…"
+          onClick={async (event) => {
+            if (!editor || !session.isTrusted(event.nativeEvent) || saving) return;
             setSaving(true);
-            void Promise.resolve(editor.proposals.saveCurrent(name))
+            await Promise.resolve(editor.proposals.saveCurrent(name))
               .then(() => setName(""))
               .catch(report)
               .finally(() => setSaving(false));

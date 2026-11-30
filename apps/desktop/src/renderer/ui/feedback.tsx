@@ -10,8 +10,51 @@ import {
   type ToastData,
   type ToastRegionProps,
 } from "@ui-sdk/react/toast";
-import { ActionButton, type ActionButtonProps } from "./controls.js";
+import {
+  ActionButton,
+  disabledWith,
+  useDisabledReason,
+  type ActionButtonProps,
+  type DisabledProps,
+} from "./controls.js";
 import type { WindowState } from "../window-state.js";
+
+type MessageTone = "update" | "info" | "warning" | "error";
+
+const messageIcons: Record<MessageTone, string> = {
+  update: "↓",
+  info: "i",
+  warning: "!",
+  error: "\u00d7",
+};
+
+export function MessageBar({
+  tone = "info",
+  title,
+  message,
+  action,
+  children,
+}: {
+  tone?: MessageTone;
+  title: string;
+  message: ReactNode;
+  action?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <div data-workshop-message-bar data-tone={tone}>
+      <span data-workshop-message-icon aria-hidden="true">
+        {messageIcons[tone]}
+      </span>
+      <div data-workshop-message-copy role={tone === "error" ? "alert" : "status"}>
+        <strong>{title}</strong>
+        <div>{message}</div>
+        {children}
+      </div>
+      {action && <div data-workshop-message-action>{action}</div>}
+    </div>
+  );
+}
 
 export function WorkshopBanner({
   banner,
@@ -21,29 +64,54 @@ export function WorkshopBanner({
   dismiss: () => void;
 }) {
   return (
-    <div
-      className={`banner${banner?.kind === "error" ? " error" : ""}`}
-      data-workshop-banner={banner?.kind ?? ""}
-      hidden={!banner}
-    >
+    <div className="banner" data-workshop-banner={banner?.kind ?? ""} hidden={!banner}>
       {banner && (
-        <>
-          <div role={banner.kind === "error" ? "alert" : "status"}>
-            {banner.message}
-            {banner.details.length > 0 && (
-              <ul className="problems">
-                {banner.details.map((detail, index) => (
-                  <li key={index}>{detail}</li>
-                ))}
-              </ul>
-            )}
-          </div>
-          <ActionButton data-agent-hidden onClick={dismiss}>
-            Dismiss
-          </ActionButton>
-        </>
+        <MessageBar
+          tone={banner.kind}
+          title={banner.kind === "error" ? "Workshop error" : "Workshop notice"}
+          message={banner.message}
+          action={
+            <ActionButton data-agent-hidden onClick={dismiss}>
+              Dismiss
+            </ActionButton>
+          }
+        >
+          {banner.details.length > 0 && (
+            <ul className="problems">
+              {banner.details.map((detail, index) => (
+                <li key={index}>{detail}</li>
+              ))}
+            </ul>
+          )}
+        </MessageBar>
       )}
     </div>
+  );
+}
+
+export function SelectionMark() {
+  return (
+    <svg data-workshop-selection-mark viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M6 2H2v4m8-4h4v4m0 4v4h-4m-4 0H2v-4" />
+    </svg>
+  );
+}
+
+export function SelectionIdentity({
+  name,
+  kind,
+  count,
+}: {
+  name: string;
+  kind: string;
+  count: number;
+}) {
+  return (
+    <span data-workshop-selection-identity>
+      <SelectionMark />
+      <strong>{name}</strong> <span aria-hidden="true">·</span> <span>{kind}</span>{" "}
+      <span data-workshop-selection-count>{count} selected</span>
+    </span>
   );
 }
 
@@ -69,17 +137,18 @@ export type DraftBarProps = {
   actionInsteadOfAdjust?: ReactNode;
   author: string;
   summary: ReactNode;
-  acceptDisabled?: boolean;
+  acceptReason?: string | undefined;
+  acceptError?: string | undefined;
   onAccept: NonNullable<ActionButtonProps["onClick"]>;
+  onAcceptError?: (message: string) => void;
   onAdjust: NonNullable<ActionButtonProps["onClick"]>;
   onDiscard?: NonNullable<ActionButtonProps["onClick"]>;
   discardYoursOnly?: boolean;
   discardAgentHidden?: boolean;
-  discardDisabled?: boolean;
+  discardReason?: string | undefined;
   compareHint?: ReactNode;
   menu?: ReactNode;
   conflict?: ReactNode;
-  reveal?: boolean;
 };
 
 export function DraftBar({
@@ -88,26 +157,23 @@ export function DraftBar({
   personPreview,
   actionInsteadOfAdjust,
   summary,
-  acceptDisabled,
+  acceptReason,
+  acceptError,
   onAccept,
+  onAcceptError,
   onAdjust,
   onDiscard,
   discardYoursOnly,
   discardAgentHidden,
-  discardDisabled,
+  discardReason,
   compareHint,
   menu,
   conflict,
-  reveal,
 }: DraftBarProps) {
   const titleId = useId();
+  const acceptErrorId = useId();
   return (
-    <section
-      aria-labelledby={titleId}
-      data-workshop-draft-bar
-      data-state="draft"
-      data-workshop-motion={reveal ? "ink" : undefined}
-    >
+    <section aria-labelledby={titleId} data-workshop-draft-bar data-state="draft">
       <div data-workshop-draft-copy>
         <h2 id={titleId}>
           {title}{" "}
@@ -123,6 +189,11 @@ export function DraftBar({
         </h2>
         <div>{summary}</div>
         {conflict && <div data-workshop-conflict>{conflict}</div>}
+        {acceptError && (
+          <div id={acceptErrorId} data-workshop-draft-accept-error>
+            <MessageBar tone="error" title="Draft acceptance" message={acceptError} />
+          </div>
+        )}
         {compareHint && <small className="collab-compare-hint">{compareHint}</small>}
       </div>
       <div data-workshop-draft-actions>
@@ -132,8 +203,10 @@ export function DraftBar({
           busyLabel={"Applying draft\u2026"}
           size="compact"
           yoursOnly
-          disabled={acceptDisabled ?? false}
+          {...disabledWith(acceptReason)}
+          aria-describedby={acceptError ? acceptErrorId : undefined}
           onClick={onAccept}
+          onActionError={onAcceptError}
         >
           Accept draft
         </ActionButton>
@@ -142,7 +215,7 @@ export function DraftBar({
           <ActionButton
             tier={3}
             tone="danger"
-            disabled={discardDisabled ?? false}
+            {...disabledWith(discardReason)}
             yoursOnly={discardYoursOnly ?? false}
             {...(discardAgentHidden ? { "data-agent-hidden": "" } : {})}
             onClick={onDiscard}
@@ -179,23 +252,34 @@ export function PresenceChip({ name, author, state }: PresenceChipProps) {
   );
 }
 
-type PinProps = Omit<ComponentProps<typeof Button>, "children" | "aria-label"> & {
-  number: number;
-  label: string;
-  reveal?: boolean;
-};
+type PinProps = Omit<ComponentProps<typeof Button>, "children" | "aria-label" | "disabled"> &
+  DisabledProps & {
+    number: number;
+    label: string;
+  };
 
-export function Pin({ number, label, reveal, ...props }: PinProps) {
-  return (
+export function Pin({ number, label, reason, reasonTarget, ...props }: PinProps) {
+  const unavailable = useDisabledReason(props.disabled, { reason, reasonTarget });
+  const pin = (
     <Button
       {...props}
+      disabled={props.disabled ?? false}
+      title={props.title ?? `Pin ${number}: ${label}`}
+      {...unavailable.props}
       aria-label={`Pin ${number}: ${label}`}
+      aria-describedby={unavailable.describe(props["aria-describedby"])}
       data-workshop-pin
       data-author="agent"
-      data-workshop-motion={reveal ? "ink" : undefined}
     >
       <span aria-hidden="true">{number}</span>
     </Button>
+  );
+  if (!unavailable.slot) return pin;
+  return (
+    <span data-workshop-pin-with-reason>
+      {pin}
+      {unavailable.slot}
+    </span>
   );
 }
 
@@ -243,6 +327,7 @@ function WorkshopToast({ toast }: { toast: ToastData<ReactNode> }) {
       </div>
       <ToastAction />
       <ToastClose
+        title={`Dismiss ${named ? label : "notification"}`}
         aria-label={rich ? undefined : `Dismiss ${named ? label : "notification"}`}
         aria-labelledby={rich ? `${dismissId} ${titleId}` : undefined}
         {...(toast.cancel?.onCancel ? { action: toast.cancel.onCancel } : {})}

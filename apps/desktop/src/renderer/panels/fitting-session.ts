@@ -1,3 +1,4 @@
+import { themeColor } from "../ui/theme.js";
 import { required } from "../dom.js";
 import type { DocumentCommit } from "../window-session.js";
 import type { DesktopApi } from "../../shared/api.js";
@@ -137,6 +138,20 @@ export function createFittingRoom(
     if (enabled) disabled.delete(key);
     else disabled.add(key);
   };
+  function unavailable(key: string) {
+    if (busy) return "Wait for the fitting operation to finish.";
+    if (!disabled.has(key)) return undefined;
+    if (["reset", "undo", "apply"].includes(key)) return "Make a fitting change first.";
+    if (["region", "match-stature", "match-arms"].includes(key))
+      return "Open a whole-body fitting to change this setting.";
+    if (["mask-undo", "mask-clear"].includes(key)) return "Mark an area to exclude first.";
+    if (key === "family-run") return "Load a matching neutral mesh and choose what to fit.";
+    if (key === "family-clear") return "Build a family detail layer first.";
+    if (key === "prop-fit") return "Choose an unlocked measurement to fit.";
+    if (tool === "landmarks") return "Finish placing the landmarks first.";
+    if (!source) return "Load a reference mesh first.";
+    return "Complete the alignment or close the active fitting tool first.";
+  }
   let viewport: ReturnType<typeof referenceViewport> | undefined;
   const view = () =>
     (viewport ??= referenceViewport(stage, canvas, () => {
@@ -455,9 +470,10 @@ export function createFittingRoom(
   }
   function drawMarkers() {
     const dots: ReferenceMarker[] = [];
-    if (feature && tool === "feature") dots.push({ point: feature, side: "both", color: 0xe44230 });
+    if (feature && tool === "feature")
+      dots.push({ point: feature, side: "both", color: themeColor("--accent") });
     pairs.forEach((point, i) =>
-      dots.push({ point, side: i % 2 ? "human" : "reference", color: 0xfeba30 }),
+      dots.push({ point, side: i % 2 ? "human" : "reference", color: themeColor("--draft") }),
     );
     if (tool === "prop") {
       const spec = proportions.find((p) => p.id === values["prop-pick"]);
@@ -466,20 +482,20 @@ export function createFittingRoom(
         const a = required(pts.get(spec.from)),
           b = required(pts.get(spec.to));
         dots.push(
-          { point: a, to: b, side: "human", color: 0x338552, radius: 0.0012 },
-          { point: b, side: "human", color: 0x338552, radius: 0.0012 },
+          { point: a, to: b, side: "human", color: themeColor("--person"), radius: 0.0012 },
+          { point: b, side: "human", color: themeColor("--person"), radius: 0.0012 },
         );
       }
       for (const [key, [a, b]] of marked) {
         const selected = key === spec?.id;
         const style = {
           side: "reference",
-          color: selected ? 0xd45d23 : 0xab8255,
+          color: themeColor(selected ? "--accent" : "--text-hint"),
           radius: selected ? 0.0012 : 0.0009,
         } as const;
         dots.push({ point: a, ...(selected ? { to: b } : {}), ...style }, { point: b, ...style });
       }
-      if (pending) dots.push({ point: pending, side: "reference", color: 0xe44230 });
+      if (pending) dots.push({ point: pending, side: "reference", color: themeColor("--accent") });
     }
     view().markers(dots);
   }
@@ -1366,6 +1382,7 @@ export function createFittingRoom(
       warnings: warningText,
       shown: (key: string) => !hidden.has(key),
       disabled: (key: string) => busy || disabled.has(key),
+      unavailable,
       modelItems: [
         { value: "", label: installed.length ? "Choose a reference…" : "No file chosen" },
         ...referenceModels

@@ -592,6 +592,17 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
     expect(screen.getByRole<HTMLButtonElement>("button", { name: "Discard draft" }).disabled).toBe(
       true,
     );
+    expect(screen.getByRole("button", { name: "Accept draft" }).title).toBe(
+      "Show the latest draft to accept it.",
+    );
+    expect(screen.getByRole("button", { name: "Discard draft" }).title).toBe(
+      "Show the latest draft to discard it.",
+    );
+    act(() => f.store.set({ waitingDraft: { proposalId: proposal.id, version: 4 } }));
+    expect(screen.getByRole("button", { name: "Accept draft" }).title).toBe(
+      "Wait for the agent's latest draft.",
+    );
+    act(() => f.store.set({ waitingDraft: { proposalId: proposal.id, version: 3 } }));
     act(() => f.store.set({ comparingCurrent: true }));
     expect(screen.getByText(/Release B to see .* new version/)).toBeTruthy();
     act(() => f.store.set({ comparingCurrent: false }));
@@ -642,6 +653,15 @@ test("the person can save a whole-character brief and import an illustrated repl
     filename = this.download;
   });
   vi.spyOn(f.session, "isTrusted").mockReturnValue(true);
+  let finishSend: (() => void) | undefined;
+  const sendReady = new Promise<void>((resolve) => {
+    finishSend = resolve;
+  });
+  const send = f.artwork.send;
+  vi.spyOn(f.artwork, "send").mockImplementation(async (...args) => {
+    await sendReady;
+    return send(...args);
+  });
   try {
     render(<Artwork />);
     await f.press("Compose artwork brief");
@@ -653,6 +673,9 @@ test("the person can save a whole-character brief and import an illustrated repl
     fireEvent.click(screen.getByRole("button", { name: "Capture measured views" }));
     await screen.findByRole("img", { name: "back" });
     fireEvent.click(screen.getByRole("button", { name: "Prepare offline brief" }));
+    expect(screen.getByLabelText("Direction").matches(":disabled")).toBe(true);
+    expect(screen.getByText("Wait for the brief to finish.")).toBeTruthy();
+    finishSend?.();
     const marker = await screen.findByText("A salt-marsh worker", { selector: "article p" });
     const card = marker.closest("article");
     if (!card) throw new Error("Missing saved brief card.");
@@ -694,6 +717,7 @@ test("the person can save a whole-character brief and import an illustrated repl
       });
     });
   } finally {
+    finishSend?.();
     cleanup();
     f.session.dispose();
     download.mockRestore();

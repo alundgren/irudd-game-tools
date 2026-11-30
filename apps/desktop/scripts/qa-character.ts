@@ -484,7 +484,7 @@ try {
     await step("Open character… opens the saved file with its history and pictures", async () => {
       await app?.answerDialogs({ open: saved });
       await openCharacter(page);
-      const text = await waitStatus(page, /^Opened /);
+      const text = await waitStatus(page, /^Opened .* from .* with \d+ history entries/);
       assert.equal(await currentCharacter(page), documentId);
       await waitRevision(page, 9);
       await page

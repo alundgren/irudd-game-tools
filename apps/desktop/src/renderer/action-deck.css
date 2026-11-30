@@ -1,0 +1,67 @@
+.shell-deck {
+  position: absolute;
+  inset: auto 12px 14px;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.shell-deck > * {
+  pointer-events: auto;
+}
+
+.shell-deck:has(> .shell-moves[aria-label="Action deck"]) {
+  left: calc(var(--viewport-safe-left, 0px) + 12px);
+  right: auto;
+  width: calc(var(--viewport-safe-width, 100%) - 24px);
+  grid-template-columns: minmax(0, 1fr);
+
+  > .shell-moves {
+    max-width: 100%;
+  }
+}
+
+@media (width < 1280px) {
+  .shell-viewport:has(.shell-handle-help)
+    .shell-deck:has(> .shell-moves[aria-label="Action deck"]) {
+    bottom: 40px;
+  }
+}
+
+.shell-moves {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+
+.shell-deck-move {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.25rem;
+}
+
+.shell-deck-move > [data-workshop-reason] {
+  max-width: 28ch;
+}
+
+.shell-shuffle-options {
+  color: var(--text-secondary);
+  font: 600 11px/1.3 var(--font-ui);
+}
+
+.shell-shuffle-options[data-state="draft"] {
+  color: var(--draft);
+}
+
+.shell-deck-move [data-workshop-action-idle]:has(> [data-workshop-chevron]) {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.shell-deck-move [data-tone="primary"] [data-workshop-chevron] {
+  border-color: currentColor;
+}

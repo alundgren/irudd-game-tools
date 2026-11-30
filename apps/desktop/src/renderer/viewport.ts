@@ -1,3 +1,4 @@
+import { themeColor } from "./ui/theme.js";
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import {
@@ -9,7 +10,7 @@ import type { DesktopApi } from "../shared/api.js";
 import { captureViewportFrame, watchViewportObstructions } from "./viewport-capture.js";
 import {
   buildCharacter,
-  buildCreatureInSlices,
+  buildCharacterInSlices,
   addDetail,
   type DetailShape,
   type DetailAttachment,
@@ -190,8 +191,8 @@ export class EditorViewport {
     this.request();
   };
   private readonly gizmo: TransformControls;
-  private readonly outline = new ViewportOutline();
-  private agentSelected = false;
+  private readonly outline: ViewportOutline;
+  private readonly studioBackground: T.CanvasTexture | T.Color;
   private outlinedParts = new Set<string>();
   private agentPart: string | null = null;
   private actionPreviews = new Map<symbol, ReadonlySet<string>>();
@@ -271,7 +272,15 @@ export class EditorViewport {
     canvas.style.height = "100%";
     host.append(canvas);
 
-    this.scene.background = new T.Color(0x151d1a);
+    this.outline = new ViewportOutline({
+      person: new T.Color(this.workshopColor("--person")),
+      agent: new T.Color(this.workshopColor("--agent")),
+      draft: new T.Color(this.workshopColor("--draft")),
+      accent: new T.Color(this.workshopColor("--accent")),
+      ink: new T.Color(this.workshopColor("--ink")),
+    });
+    this.studioBackground = this.workshopBackdrop();
+    this.scene.background = this.studioBackground;
     const room = new RoomEnvironment();
     const pmrem = new T.PMREMGenerator(this.renderer);
     this.environment = pmrem.fromScene(room, 0.04);
@@ -305,7 +314,15 @@ export class EditorViewport {
     );
     floor.rotation.x = -Math.PI / 2;
     floor.receiveShadow = true;
-    this.scene.add(floor, new T.GridHelper(20, 40, 0x657a71, 0x26332e));
+    this.scene.add(
+      floor,
+      new T.GridHelper(
+        20,
+        40,
+        this.workshopColor("--control-edge"),
+        this.workshopColor("--divider"),
+      ),
+    );
     for (const object of this.scene.children)
       if (object instanceof T.Light) object.layers.enable(draftLayer);
 
@@ -650,7 +667,7 @@ export class EditorViewport {
       this.joints.renderOrder = 1;
       this.jointHighlight = new JointHighlight(
         this.motion.rig,
-        this.workshopColor("--accent-fill", "#35b56f"),
+        this.workshopColor("--accent-fill"),
       );
       this.scene.add(this.joints);
     }
@@ -807,13 +824,33 @@ export class EditorViewport {
 
   human: HumanBody | undefined;
 
-  prepareCreature(
+  async prepareCharacter(
     doc: CharacterDocument,
     studio: Parameters<EditorViewport["characterOptions"]>[0],
     humanPaint: BuildOptions["humanPaint"],
     yieldFrame: () => Promise<void>,
+    checkCurrent: () => void,
   ) {
-    return buildCreatureInSlices(doc, this.characterOptions(studio, humanPaint), yieldFrame);
+    const built = await buildCharacterInSlices(
+      doc,
+      this.characterOptions(studio, humanPaint),
+      yieldFrame,
+    );
+    try {
+      checkCurrent();
+      if (
+        !this.doc &&
+        !this.disposed &&
+        this.mode === "studio" &&
+        this.renderer.extensions.has("KHR_parallel_shader_compile")
+      )
+        await this.renderer.compileAsync(built.group, this.camera, this.scene);
+      checkCurrent();
+      return built;
+    } catch (error) {
+      built.dispose();
+      throw error;
+    }
   }
 
   show(
@@ -869,6 +906,12 @@ export class EditorViewport {
     return this.doc === doc && this.built !== undefined;
   }
 
+  clearCharacter(registry: Registry): void {
+    this.rememberComparison();
+    this.setDraftGhost();
+    this.show(undefined, registry);
+  }
+
   get selection(): string | null {
     return this.selected;
   }
@@ -878,12 +921,6 @@ export class EditorViewport {
     this.selected = partId;
     this.outlinedParts = new Set(selectionOutline(this.doc, partId));
     this.attachGizmo();
-    this.request();
-  }
-
-  setSelectionAuthor(agent: boolean) {
-    if (this.agentSelected === agent) return;
-    this.agentSelected = agent;
     this.request();
   }
 
@@ -958,6 +995,7 @@ export class EditorViewport {
         next.original,
         next.document,
         this.characterOptions(next.studio, next.humanPaint),
+        new T.Color(this.workshopColor("--draft")),
       );
     this.draftGhost?.dispose();
     this.draftGhost = replacement;
@@ -1028,7 +1066,12 @@ export class EditorViewport {
           : Array.isArray(original)
             ? original.map(() => material)
             : material;
-    this.scene.background = new T.Color(mode === "silhouette" ? 0xd9e4df : 0x30383a);
+    this.scene.background =
+      mode === "studio"
+        ? this.studioBackground
+        : new T.Color(
+            this.workshopColor(mode === "silhouette" ? "--text-secondary" : "--surface-control"),
+          );
     if (changed) this.hudListeners.forEach((listener) => listener());
     this.request();
   }
@@ -1094,7 +1137,7 @@ export class EditorViewport {
     }
     const reduced = this.reducedMotion.matches;
     const start = performance.now();
-    const token = getComputedStyle(this.host).getPropertyValue("--t-camera").trim();
+    const token = getComputedStyle(this.host).getPropertyValue("--motion-camera").trim();
     const value = Number.parseFloat(token);
     const duration = value > 0 ? value * (token.endsWith("ms") ? 1 : 1_000) : reduced ? 120 : 450;
     const from = this.orbit.target.clone();
@@ -1230,10 +1273,14 @@ export class EditorViewport {
   setVisibleArea(area: ViewportArea) {
     const prior = this.visibleArea;
     this.visibleArea = area;
-    const widthChanged = prior?.right !== area.right || prior.left !== area.left;
-    if (widthChanged || prior?.bottom !== area.bottom || prior.top !== area.top) {
+    if (
+      prior?.right !== area.right ||
+      prior.left !== area.left ||
+      prior.bottom !== area.bottom ||
+      prior.top !== area.top
+    ) {
       this.frameDraftInVisibleArea();
-      const framed = widthChanged && !this.draftGhost && !this.motion && this.reframeUnmoved();
+      const framed = !this.draftGhost && !this.motion && this.reframeUnmoved();
       if (this.motion) this.keepJointInView();
       else if (!framed && !this.draftGhost && this.selection) {
         const part = this.built?.parts.get(this.selection);
@@ -1448,8 +1495,8 @@ export class EditorViewport {
     const doc = this.doc;
     if (!doc) throw new Error("Wait for the character to load.");
     const span = this.detailSpan(parent);
-    const ghostColor = this.workshopColor("--you", "#38e2ff");
-    const contactColor = this.workshopColor("--text", "#ecf4f0");
+    const ghostColor = this.workshopColor("--person");
+    const contactColor = this.workshopColor("--text");
     const part = addDetail(parent, shape, { point: [0, 0, 0], normal: [0, 1, 0], span });
     const ghost = buildCharacter(
       {
@@ -1553,8 +1600,26 @@ export class EditorViewport {
     return { ...part, position: point, rotation };
   }
 
-  private workshopColor(token: "--accent-fill" | "--you" | "--text", fallback: string) {
-    return getComputedStyle(this.host).getPropertyValue(token).trim() || fallback;
+  private workshopBackdrop() {
+    const deep = this.workshopColor("--surface-deep");
+    const hover = this.workshopColor("--surface-hover");
+    const light = this.workshopColor("--paint-light");
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const context = canvas.getContext("2d");
+    if (!context) return new T.Color(deep);
+    const gradient = context.createRadialGradient(128, 108, 0, 128, 108, 160);
+    gradient.addColorStop(0, `color-mix(in srgb, ${hover} 80%, ${light})`);
+    gradient.addColorStop(0.76, deep);
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    const texture = new T.CanvasTexture(canvas);
+    texture.colorSpace = T.SRGBColorSpace;
+    return texture;
+  }
+
+  private workshopColor(token: `--${string}`) {
+    return themeColor(token, this.host);
   }
 
   private drawDetailPlacement() {
@@ -1852,7 +1917,7 @@ export class EditorViewport {
     mesh.scale.copy(factor);
     mesh.position.copy(center).multiply(factor).negate();
     const scene = new T.Scene();
-    scene.background = new T.Color(0x353b40);
+    scene.background = new T.Color(this.workshopColor("--surface-hover"));
     const light = new T.DirectionalLight(0xffffff, 2);
     light.position.set(2, 3, 4);
     scene.add(mesh, new T.AmbientLight(0xffffff, 1.8), light);
@@ -2307,6 +2372,7 @@ export class EditorViewport {
     this.frameListeners.clear();
     this.hudListeners.clear();
     this.outline.dispose();
+    if (this.studioBackground instanceof T.Texture) this.studioBackground.dispose();
     this.orbit.dispose();
     this.gizmo.getHelper().removeFromParent();
     this.gizmo.dispose();
@@ -2367,7 +2433,6 @@ export class EditorViewport {
         camera,
         this.placement.ghost.group,
         this.placement.outlineParts,
-        false,
         null,
         { solidColor: this.placement.outlineColor },
       );
@@ -2377,7 +2442,6 @@ export class EditorViewport {
         camera,
         this.built.group,
         this.outlinedParts,
-        this.agentSelected,
         this.agentPart,
         {
           affected: this.flashedParts.size ? this.flashedParts : this.actionParts,

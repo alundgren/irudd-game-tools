@@ -26,7 +26,7 @@ import {
 import { useActField, useActInput } from "../act-field.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { activeDraft } from "../window-state.js";
-import { ChoiceField } from "./core-fields.js";
+import { ChoiceField } from "../ui/controls.js";
 import { useCoreEdit } from "./core-edit.js";
 import { useCoreForm } from "./core-form.js";
 import { CoreSection } from "./core-form-model.js";
@@ -140,7 +140,7 @@ export function Garments() {
         () => part?.id ?? null,
       );
     },
-    !!host,
+    { enabled: !!host, reason: `Select a body part that can wear a ${kind().toLowerCase()}.` },
   );
   return (
     <div className="core-fields">
@@ -229,7 +229,7 @@ export function SavedOutfits() {
   f.action(
     "Save outfit",
     () => edit("Save outfit", () => [feature(outfitLooks.id, saveLook(doc, name()))]),
-    !!name().trim(),
+    { enabled: !!name().trim(), reason: "Enter an outfit name first." },
   );
   const looks = savedLooks(doc);
   const active = looks.find((look) => look.name === lookName) ?? looks[0];

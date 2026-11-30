@@ -108,9 +108,9 @@ const cleanFiles: Files = {
   "apps/desktop/test/ui/controls.test.tsx": "export {};\n",
   "apps/desktop/src/preload/preload.ts": "export {};\n",
   "apps/desktop/src/renderer/main.tsx": "export {};\n",
+  "apps/desktop/src/renderer/storybook/main.tsx": "export {};\n",
   "apps/desktop/src/main/headless.ts": "export {};\n",
-  "apps/desktop/src/main/main.ts":
-    'import { platform } from "node:os";\n\nexport const describe = (): string => platform();\n',
+  "apps/desktop/src/main/main.ts": 'export const describe = (): string => "desktop";\n',
 
   "apps/player/package.json": json({
     name: "@irudd/web-player",
@@ -235,7 +235,7 @@ const scenarios: readonly Scenario[] = [
     name: "non-literal dynamic import",
     files: {
       "apps/desktop/src/main/main.ts":
-        'import { platform } from "node:os";\n\nconst name = platform() === "win32" ? "node:fs" : "node:path";\n\nexport const describe = async (): Promise<unknown> => import(name);\n',
+        "export const describe = async (name: string): Promise<unknown> => import(name);\n",
     },
     expect: { step: "lint", pattern: /no-dynamic-require/ },
   },

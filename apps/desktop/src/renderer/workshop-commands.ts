@@ -2,6 +2,7 @@ import {
   creatureEdits,
   creatureGenerator,
   currentCreature,
+  generatedCreature,
   shuffleCreature,
 } from "@irudd/character/creature";
 import { humanAdultId, lookDirections, newHumanLook, tintSkin } from "@irudd/character/human";
@@ -186,7 +187,7 @@ const builtIn: WindowCommand[] = [
     label: "Cycle shading",
     shortcut: "V",
     viewportShortcut: true,
-    home: "Viewport › Shading",
+    home: "Context bar › Display › Shading",
     tier: 2,
     exposure: "look",
     unavailable: noCharacter,
@@ -202,17 +203,22 @@ const builtIn: WindowCommand[] = [
     label: "Toggle body plan handles",
     shortcut: "H",
     viewportShortcut: true,
-    home: "Viewport › Body plan",
+    home: "Context bar › Display › Handles",
     tier: 2,
     exposure: "look",
-    unavailable: noCharacter,
+    unavailable: ({ state }) => {
+      if (!state.document) return "Open a character first.";
+      if (!generatedCreature(state.document)) return "Open a generated creature to show handles.";
+      if (state.tool !== "select" || state.shapeMode !== "Select")
+        return "Choose Select to show handles.";
+      return undefined;
+    },
     run: ({ editor }) => editor?.toggleHandles(),
   },
   {
     id: "outliner-toggle",
     category: "Shape",
     description: "Show or hide the list of character parts.",
-    navigation: "Outliner",
     drawerLabel: "Toggle outliner",
     label: "Outliner",
     shortcut: "O",
@@ -226,7 +232,6 @@ const builtIn: WindowCommand[] = [
     id: "inspector-toggle",
     category: "Shape",
     description: "Show or hide the editing panels.",
-    navigation: "Inspector",
     drawerLabel: "Toggle inspector",
     label: "Inspector",
     shortcut: "I",
@@ -331,7 +336,9 @@ const builtIn: WindowCommand[] = [
       state.document &&
       (state.document.generation?.generator === humanAdultId || currentCreature(state.document))
         ? undefined
-        : "Open a creature or adult human first.",
+        : state.document
+          ? "Open an adult human or a creature with a generated body plan to generate a coat."
+          : "Open or create a character first.",
     prepare: ({ state, editor }) => {
       const document = state.document;
       if (!document) return;
@@ -443,6 +450,9 @@ const catalog = featureHomes.map(
   ([number, label, home, stage, tier, category, description]): WindowCommand => {
     const key = number.replace(/[a-z]$/, "");
     const [tab, target, item] = inspectorHomes[key] ?? ["part", "part-shape"];
+    const navigation = stage
+      ? stage.charAt(0).toUpperCase() + stage.slice(1)
+      : home.split(/ › | ⋯|;| \(/)[0];
     return {
       id: `feature-${number}`,
       label,
@@ -454,7 +464,8 @@ const catalog = featureHomes.map(
       category,
       description,
       drawerLabel: label.split(/[;(]/)[0]?.trim() ?? label,
-      navigation: stage ? stage.charAt(0).toUpperCase() + stage.slice(1) : "Controls",
+      ...(navigation && number !== "10" && number !== "49" ? { navigation } : {}),
+      ...(number === "49" ? { closeDrawerBeforeRun: true } : {}),
       featureHome: true,
       ...(home.startsWith("Selection chip") ? { group: "selection" as const } : {}),
       ...(!["60", "61", "66"].includes(key) && !["10", "49", "51", "57"].includes(key)

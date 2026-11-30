@@ -1,0 +1,310 @@
+.shell-launchpad {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: safe center;
+  justify-items: center;
+  overflow: auto;
+  padding: var(--space-6);
+  background: var(--surface-canvas);
+}
+
+.shell-launchpad[hidden] {
+  display: none;
+}
+
+.core-launch-layout,
+.shell-start-files {
+  width: min(960px, 100%);
+  padding-inline: var(--space-6);
+  background: var(--surface-panel);
+  border: 1px solid var(--divider);
+  box-shadow: 4px 0 var(--ink);
+}
+
+.core-launch-layout {
+  padding-block: var(--space-6);
+  border-bottom: 0;
+  border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+}
+
+.core-launch-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-bottom: var(--space-4);
+}
+
+.core-launch-title h1 {
+  margin: 0;
+  color: var(--text);
+  font: 400 clamp(20px, 3vw, 32px)/1.15 var(--font-display);
+}
+
+.core-launch-title img {
+  flex: none;
+}
+
+.core-launch-create {
+  display: grid;
+  align-items: start;
+  gap: var(--space-6);
+}
+
+.core-launch-create[data-chosen] {
+  grid-template-columns: minmax(0, 1fr) minmax(235px, 0.86fr);
+}
+
+.core-launch-cards,
+.core-launch-files {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.core-launch-cards {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.core-launch-create[data-chosen] .core-launch-cards {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.core-launch-card {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  width: 100%;
+  block-size: auto;
+  min-block-size: 76px;
+  text-align: start;
+  border-width: 1px;
+  border-radius: var(--radius-panel);
+}
+
+.core-launch-card:not([data-disabled]) {
+  border-color: var(--control-edge);
+  background: var(--surface-control);
+  color: var(--text);
+  box-shadow:
+    inset 0 1px var(--divider),
+    4px 5px var(--ink);
+  cursor: pointer;
+  transition: translate var(--motion-fast) ease-out;
+}
+
+.core-launch-card:hover:not([data-disabled]) {
+  background: var(--surface-hover);
+  border-color: color-mix(in srgb, var(--control-edge) 62%, var(--paint-light));
+  box-shadow:
+    inset 0 1px var(--divider),
+    5px 6px var(--ink);
+}
+
+.core-launch-card:active:not([data-disabled]) {
+  translate: 0 1px;
+  box-shadow: 1px 2px var(--ink);
+}
+
+.core-launch-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.core-launch-card-copy {
+  display: grid;
+  gap: var(--space-1);
+  white-space: normal;
+}
+
+.core-launch-card-copy strong {
+  font: 700 16px/1.15 var(--font-ui);
+}
+
+.core-launch-card-copy small,
+.core-launch-options small {
+  color: var(--text-secondary);
+  font: 400 13px/1.3 var(--font-ui);
+}
+
+.core-launch-art {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--divider);
+  border-radius: var(--radius-control);
+  background: var(--surface-canvas);
+  color: var(--text-secondary);
+  font: 400 24px/1 var(--font-ui);
+}
+
+.core-launch-settings {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: start;
+}
+
+.core-launch-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-2) var(--space-3);
+  width: 100%;
+}
+
+.core-launch-options > small {
+  align-self: end;
+}
+
+.core-launch-layout [data-slot="select-trigger"],
+.core-launch-layout [data-slot="number-input-control"] {
+  width: 100%;
+}
+
+.core-launch-layout [data-slot="number-input-control"] {
+  min-height: 29px;
+  border: 1px solid var(--control-edge);
+  background: var(--surface-control);
+  color: var(--text);
+  border-radius: var(--radius-control);
+  padding: var(--space-1) var(--space-2);
+}
+
+:is(.core-fields, .core-launch-layout) [data-slot="select-label"] {
+  display: block;
+  margin-bottom: 3px;
+}
+
+.shell-start-files {
+  display: grid;
+  gap: var(--space-3);
+  padding-block: 0 var(--space-6);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+  box-shadow: 4px 5px var(--ink);
+}
+
+.shell-start-files h2 {
+  margin: 0;
+  font: 700 15px/1.15 var(--font-label);
+}
+
+#start-files-title {
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--divider);
+}
+
+.core-launch-files {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.core-launch-files .core-launch-card {
+  min-block-size: 60px;
+}
+
+.core-launch-files .core-launch-card:not([data-disabled]) {
+  background: var(--surface-panel);
+  box-shadow: 1px 2px var(--ink);
+}
+
+.core-launch-files .core-launch-card:hover:not([data-disabled]) {
+  background: var(--surface-control);
+  box-shadow: 2px 3px var(--ink);
+}
+
+.core-launch-files .core-launch-card:active:not([data-disabled]) {
+  box-shadow: 0 1px var(--ink);
+}
+
+.shell-recent-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.core-launch-shelf {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: start;
+  border-top: 1px solid var(--divider);
+  padding-top: var(--space-3);
+}
+
+.core-starter-options {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.character-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  background: var(--surface-deep);
+  pointer-events: none;
+}
+
+.character-loading-content {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+.character-loading-shape {
+  width: clamp(80px, 20vmin, 160px);
+  fill: var(--surface-hover);
+}
+
+.character-loading-status {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--text);
+  font: 600 16px/1.3 var(--font-ui);
+}
+
+.character-loading-status small {
+  grid-column: 1 / -1;
+  min-height: 1.3em;
+  text-align: center;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+@media (max-width: 700px) {
+  .shell-launchpad {
+    padding: var(--space-3);
+  }
+
+  .core-launch-layout,
+  .shell-start-files {
+    padding-inline: var(--space-4);
+  }
+
+  .core-launch-create[data-chosen] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .core-launch-card {
+    min-block-size: 64px;
+  }
+}
+
+@media (max-width: 520px) {
+  .core-launch-cards,
+  .core-launch-files,
+  .core-launch-shelf {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

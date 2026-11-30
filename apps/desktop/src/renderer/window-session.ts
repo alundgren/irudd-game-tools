@@ -1,5 +1,10 @@
 import { isJson, isJsonObject, type Json } from "@irudd/document";
-import { actionObserver, runOperation, type Operation } from "./action-feedback.js";
+import {
+  actionObserver,
+  runOperation,
+  type Operation,
+  type OperationProgress,
+} from "./action-feedback.js";
 import { elementOf } from "@ui-sdk/core/observe";
 import { createAgent } from "@ui-sdk/react/agent";
 import { viewportSignatures } from "@irudd/workshop/viewport";
@@ -33,6 +38,7 @@ export type ActionSource = {
   source?: string;
   event?: Event | null | undefined;
   busyLabel?: string;
+  onProgress?: (progress: OperationProgress) => void;
 };
 type EditAction = (
   commit: DocumentCommit,
@@ -452,6 +458,7 @@ export function createWindowSession(
           );
           return result ?? value ?? (editsDocument ? false : undefined);
         },
+        source?.onProgress,
       );
       actionObserver(source?.event)?.(work);
       return work;
@@ -500,17 +507,23 @@ export function createWindowSession(
     const work = perform(
       source?.busyLabel ?? (editsDocument ? "Applying\u2026" : "Working\u2026"),
       (operation) => action(commit, true, operation),
+      source?.onProgress,
     );
     actionObserver(source?.event)?.(work);
     return track(act, work);
   }
 
-  function perform<T>(label: string, work: (operation: Operation) => T | PromiseLike<T>) {
+  function perform<T>(
+    label: string,
+    work: (operation: Operation) => T | PromiseLike<T>,
+    onProgress?: ActionSource["onProgress"],
+  ) {
     return runOperation(
       label,
       (progress, visible) => {
         const operations = store.read().operations.filter(({ id }) => id !== progress.id);
         store.set({ operations: visible ? [...operations, progress] : operations });
+        if (visible) onProgress?.(progress);
       },
       work,
     );

@@ -9,75 +9,34 @@ import {
   ColorPickerSliderThumb,
   ColorPickerSwatch,
 } from "@ui-sdk/react/color-picker";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import { MenuButton, useDisabledReason, type DisabledProps } from "../ui/controls.js";
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
-import {
-  Select,
-  SelectContent,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@ui-sdk/react/select";
-
-export type Choice<T extends string = string> = T | { value: T; label: string; disabled?: boolean };
-
-export function ChoiceField<T extends string>({
-  label,
-  items,
-  value,
-  onChange,
-  disabled,
-  draft,
-  placeholder,
-}: {
-  label: string;
-  items: readonly Choice<T>[];
-  value: T;
-  onChange: (
-    value: T,
-    details: Parameters<NonNullable<ComponentProps<typeof Select<T>>["onValueChange"]>>[1],
-  ) => void;
-  disabled?: boolean | undefined;
-  draft?: "draft" | undefined;
-  placeholder?: string;
-}) {
-  return (
-    <div className="core-choice">
-      <Select<T>
-        value={value}
-        disabled={disabled ?? false}
-        items={[...items]}
-        onValueChange={(next, details) => {
-          if (next !== null) onChange(next, details);
-          else details.cancel();
-        }}
-      >
-        <SelectLabel>{label}</SelectLabel>
-        <SelectTrigger data-state={draft}>
-          <SelectValue {...(placeholder ? { placeholder } : {})} />
-        </SelectTrigger>
-        <SelectContent />
-      </Select>
-    </div>
-  );
-}
-
 export function NumberField({
   label,
   draft,
+  disabled,
+  reason,
+  reasonTarget,
   ...props
-}: Omit<ComponentProps<typeof NumberInput>, "children"> & {
-  label: string;
-  draft?: "draft" | undefined;
-}) {
+}: Omit<ComponentProps<typeof NumberInput>, "children" | "disabled"> &
+  DisabledProps & {
+    label: string;
+    draft?: "draft" | undefined;
+  }) {
+  const unavailable = useDisabledReason(disabled, { reason, reasonTarget });
   return (
     <Field data-state={draft}>
       <FieldLabel>{label}</FieldLabel>
-      <NumberInput {...props}>
+      <NumberInput {...props} disabled={disabled ?? false}>
         <NumberInputGroup>
-          <NumberInputControl aria-label={label} />
+          <NumberInputControl
+            {...unavailable.props}
+            aria-label={label}
+            aria-describedby={unavailable.describe(props["aria-describedby"])}
+          />
         </NumberInputGroup>
       </NumberInput>
+      {unavailable.slot}
     </Field>
   );
 }
@@ -102,25 +61,26 @@ export function ColorField({
       data-state={draft}
     >
       <span>{label}</span>
-      <Popover>
-        <PopoverTrigger
-          aria-label={`Choose ${label.toLowerCase()}`}
-          className="core-colour-trigger"
-        >
-          <ColorPickerSwatch />
-          <span>{value}</span>
-        </PopoverTrigger>
-        <PopoverContent className="shell-menu core-colour-popover">
-          <PopoverTitle>{label}</PopoverTitle>
-          <ColorPickerArea aria-label="Saturation and brightness">
-            <ColorPickerAreaThumb />
-          </ColorPickerArea>
-          <ColorPickerSlider channel="hue" aria-label="Hue">
-            <ColorPickerSliderThumb />
-          </ColorPickerSlider>
-          <ColorPickerInput aria-label={`${label} hex`} />
-        </PopoverContent>
-      </Popover>
+      <MenuButton
+        label={`Choose ${label.toLowerCase()}`}
+        className="core-colour-trigger"
+        contentClassName="shell-menu core-colour-popover"
+        popupTitle={label}
+        text={
+          <>
+            <ColorPickerSwatch />
+            <span>{value}</span>
+          </>
+        }
+      >
+        <ColorPickerArea aria-label="Saturation and brightness">
+          <ColorPickerAreaThumb />
+        </ColorPickerArea>
+        <ColorPickerSlider channel="hue" aria-label="Hue">
+          <ColorPickerSliderThumb />
+        </ColorPickerSlider>
+        <ColorPickerInput aria-label={`${label} hex`} />
+      </MenuButton>
     </ColorPicker>
   );
 }

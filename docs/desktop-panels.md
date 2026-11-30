@@ -1,4 +1,8 @@
-# Workshop window panel integration
+# Desktop panel integration
+
+This guide explains how renderer code adds content to the desktop window. The [area documents](design/areas/index.md) describe what each area shows and how it behaves, and the [design system](design/design-system.md) describes the look.
+
+## Panels and sections
 
 Register panel content with `workshopPanels.register(entries)` from the module that owns it. Use `useWorkshopPanels(registry, entries)` for content whose lifetime follows a mounted component. Pass a stable array. The registration returns cleanup for the entries it accepted.
 
@@ -12,9 +16,28 @@ Use `useWorkshopCommands(registry, entries)` with a stable array. Give each comm
 
 A deck command requires `tier: 1`, a stage and `deck: { order, primary }`. The registry rejects a fourth move or a second primary for the same stage. The palette ranks real commands ahead of temporary feature-home entries. Invoke a command through `runCommand` with its triggering event.
 
+## Creating and opening characters
+
+Person-initiated Create, the starter shelf and character opens use the editor's character replacement flow. A canceled file picker leaves the current character and selection in place. The flow clears the viewport, selection and published document before host creation, import or reading begins. Create and starters enter Draft. Recent characters enter their saved stage, and a file import restores its saved stage when it returns its document ID. The editor publishes the character and its title after `viewport.afterFrame`. Failed changes return to Start, restore the previous character's selection and draft preview, and show an error message bar. If the project had no character and an agent created one during the failed load, the editor opens the new character. Agent notices for the displayed character resume when the load finishes. The character file picker issues a single-use ticket for the current project.
+
+The `viewportOverlay` slot shows the character placeholder after 1 s of work and retains a painted indicator for at least 400 ms. A fast finish can retire a pending indicator before its first paint. After 3 s the slot shows the current renderer phase, from creation or import through document reading, paint preparation, mesh building and the first frame.
+
+Run `vp run @irudd/desktop#qa --executable $exe --start-only` in a visible window after changes to creation, character imports, first-frame rendering or the loading indicator. It opens the marsh-draw-3 example and then creates each form with seed 4242. Each measurement starts when the old title clears and ends when the new title appears after a rendered frame. First use follows app launch and the initial example. Repeat use runs in the same window with warm caches. The first-frame check also runs in the full gate. It uses the stage and Figure shortcuts and verifies that the first Draft frame draws only the floor and backdrop.
+
+| Action | First use total | First spinner paint | First longest task | Repeat total | Repeat spinner paint | Repeat longest task |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Create Creature | 1.43–1.45 s | 1.002–1.006 s | 60–91 ms | 0.98–1.44 s | 1.005 s (one run) | 58–60 ms |
+| Create Human | 2.69–3.16 s | 0.997–1.007 s | 197–291 ms | 1.44–1.72 s | 0.991–1.003 s | 121–141 ms |
+| Create Figure | 0.19–0.21 s | — | 99–112 ms | 0.10–0.15 s | — | <50 to 56 ms |
+| Open a recent character | 0.19–0.24 s | — | 141–190 ms | 0.17–0.19 s | — | 125–138 ms |
+
+Three visible packaged runs used an RTX 5070 Ti with ANGLE and Direct3D 11 at 125% display scaling on a shared Windows workstation. Chromium reports main-thread tasks of at least 50 ms. Figure and Recent finished within 1 s. The Creature repeat finished before the spinner painted in two runs. One first-use Human run crossed the 3 s threshold for the phase label.
+
+Packaging took 12.1 s. The visible gate took 17.0–17.5 s per run with a fresh profile and project. The first-frame check measured 262 ms from title clear to publish in the full gate and 96–109 ms in the Start-only runs. The full check took 359 ms including the shortcuts.
+
 ## Edits and permissions
 
-Use `look` for UI changes, `draft` for character edits and `person` for reserved actions such as files, pairing or accepting a draft. Use `yoursOnly` for the reserved controls. A compatibility command whose edits still use a legacy handler uses `legacy: true` and stays out of the agent's view until ported.
+Use `look` for UI changes, `draft` for character edits and `person` for reserved actions such as files, pairing or accepting a draft. Use `yoursOnly` for the reserved controls. A command whose edits use a legacy handler sets `legacy: true` and stays out of the agent's view.
 
 Use the `commit` supplied to a registered command. A standalone click handler uses `session.runEdit((commit) => …, { event: event.nativeEvent })`. A field uses `session.runDraftValue((commit) => …, details)` for an agent-sourced change. The latter keeps the field's local value and returns the edit as a document request. Keep asynchronous preparation and the commit inside the callback and return its promise.
 
@@ -68,9 +91,15 @@ vp run @irudd/desktop#qa:window-shell -- $packagedExecutable $screenshotDirector
 vp run @irudd/desktop#qa:viewport -- $packagedExecutable $screenshotDirectory
 ```
 
-The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, counts hit-tested controls in every stage, and samples the same viewport canvas at Start → Draft and draft arrival. Counts distinguish the fixed shell from the inspector and launchpad interiors. It also verifies CSP, bundled fonts, guarded stages and the draft path. A separate window launched at device scale 2 checks that the composed viewport PNG preserves its aspect ratio and caps the long edge at 1568 pixels.
+The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, compares fixed header slots during loading and in every stage, and counts hit-tested controls. It verifies that stage switches keep the header, tool rail and canvas mounted, and samples three viewport frames after each switch into a character stage. The visible gate checks that the default camera refits as the inspector changes width, including a viewport where width constrains the framing. The ready update bar must persist for 30 seconds and across stage changes. The gate also verifies CSP, bundled fonts and the draft path. A separate window at device scale 2 checks that the composed viewport PNG preserves its aspect ratio and caps the long edge at 1568 pixels.
 
-On Windows with an RTX 5070 Ti, the cold shell run took 98.5 seconds including build and packaging. The gate command took 65.4 seconds. A warm run reused the package with a fresh profile and project and took 58.2 seconds.
+The header, context bar and tool rail have the same visible control counts at both widths. These counts are for an example form without a generated body plan, include disabled buttons and count each shading option once. A generated creature adds Handles in Draft and Refine.
+
+| Stage | Start | Draft | Refine | Test | Export |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Controls | 7 | 14 | 15 | 15 | 14 |
+
+On Windows with an RTX 5070 Ti, building and packaging took 11.9 seconds. Measured in sequence against the package with fresh profiles and projects, the hidden shell gate took 210.7 seconds and the visible shell gate took 185.5 seconds. The cold hidden run including packaging took 222.6 seconds.
 
 Run `qa:viewport` after viewport, session-action or capture changes. The visible packaged gate compares real MCP acts with mouse input to catch handler drift. It also interrupts an in-flight camera move with trusted input to catch takeover regressions and checks selection and capture while minimized.
 
@@ -110,7 +139,7 @@ The pointer transform callback keeps the trusted pointer-up event until Three.js
 
 The UI coverage runs the Start, Parts and Surface, Shape and Trace, and Display and Test fixtures in separate workers. It checks visible names, captured edit requests and the absence of person commits for agent steps. The Start fixture loads the real adult pack. Run the focused UI file during edits to its controls and the full suite after changing session attribution or command registration.
 
-Use `qa:window-shell` after changes to keyboard routing, panel layout or the docked frame. It counts hit-tested controls at 1440×900 and 1024×700 and checks the 100-entry snapshot limit. The 52-part human produced 27 snapshot entries with branches collapsed and 28 with branches expanded. The Parts Tree entry described all 52 rows. In stage order from Start through Export, the fixed frame has 11, 19, 19, 18 and 18 controls at both sizes. The total counts at 1440×900 are 26, 25, 47, 27 and 27. At 1024×700 they are 26, 25, 43, 27 and 27. Totals include the visible part chip, body handles and toasts when present.
+Use `qa:window-shell` after changes to keyboard routing, panel layout or the docked frame. The gate reports hit-tested totals at 1440×900 and 1024×700, including the visible part chip, body handles and messages. See [Local verification](#local-verification) for the fixed frame counts. The gate checks the 100-entry snapshot limit. The 52-part human produced 20 snapshot entries with branches collapsed and 20 with branches expanded. The Parts Tree entry described all 52 rows.
 
 ## Artwork requests and refinements
 
@@ -122,7 +151,7 @@ The renderer sends a refinement with `art.request` and an `ArtBrief` whose `kind
 
 Keep the shared provider in `workshop-context.ts`, including its `api` field. Start owns recent characters and projects. The `startFiles` slot holds saved variations and alternates. Electron’s native File menu invokes the renderer’s project and character actions through the preload API. The `exportResult` and `checkFile` slots sit inside Export. Leaving Export closes the file check.
 
-Register `collaborationCommands` and `collaborationPanels` once in the renderer entry. `SteeringChat`, `WorkshopUpdates`, `DraftControls`, `Timeline` and `RevisionHistory`, `Agents`, and `VariationSettings` replace the legacy mounts `mountSteering`, `mountUpdates`, `mountProposals`, `mountHistory`, `mountAgents`, and `mountVariation`. The editor owns `createArtwork`, `createProposalReview`, `createVariation`, and `personHistory` for its lifetime. Keep those controllers when removing legacy mounts. The Library player is scoped to the workshop window and pauses while its panel is hidden.
+Register `collaborationCommands` and `collaborationPanels` once in the renderer entry. They mount `SteeringChat`, `WorkshopUpdates`, `DraftControls`, `Timeline` and `RevisionHistory`, `Agents` and `VariationSettings`. The editor owns `createArtwork`, `createProposalReview`, `createVariation` and `personHistory` for its lifetime. The Library player is scoped to the workshop window and pauses while its panel is hidden.
 
 ## Draft review
 
@@ -164,7 +193,7 @@ vp run @irudd/desktop#qa:player --packaged $packagedExecutable --screenshots $sc
 
 Here `$packageDirectory` is the directory containing the Windows executable. Run the art gate for changes to artwork requests, previews, acceptance, refinement, files or undo. Run the review gate for exporter changes. It checks revision pinning, image repeatability, the isolated review worker, wardrobe scenes and recovery after a worker exits. Run the player gate for Library changes. It checks camera, surface, sheet rendering and twenty visits after loading a GLB produced by the real host. Both the editor and player canvases and their GPU contexts must survive. The standalone portion also tests portrait views, gaze and motion.
 
-The review reruns used Windows x64 with an RTX 5070 Ti and hardware rendering. Packaging took 15.31 seconds. All packaged gates launched fresh profiles. The Artwork gate compares scene-only samples through the live host so chat and inspector placement cannot change the pixel comparison.
+The timings used Windows x64 with an RTX 5070 Ti and hardware rendering. Packaging took 15.31 seconds. All packaged gates launched fresh profiles. The Artwork gate compares scene-only samples through the live host so chat and inspector placement cannot change the pixel comparison.
 
 | Gate | Prepared package | Including packaging |
 | --- | ---: | ---: |
@@ -174,7 +203,7 @@ The review reruns used Windows x64 with an RTX 5070 Ti and hardware rendering. P
 
 ## Family panel verification
 
-Run the desktop UI suite after changing a family form, its Inspector registration, or its session binding. It uses generated creature and adult documents, an imported hybrid, a fitted garment, and portraits with front, profile and depth pictures. Group staged field changes and Apply in one agent act to check the captured document request, transient amber values and field reset. The fixture requires zero person commits. Portrait pictures and local reference files use the person-only file picker.
+Run the desktop UI suite after changing a family form, its Inspector registration, or its session binding. It uses generated creature and adult documents, an imported hybrid, a fitted garment, and portraits with front, profile and depth pictures. Group staged field changes and Apply in one agent act to check the captured document request, transient draft values and field reset. The fixture requires zero person commits. Portrait pictures and local reference files use the person-only file picker.
 
 Use a fresh project and visible packaged window for geometry, reference and export checks.
 
@@ -195,13 +224,12 @@ Run Character QA after changing character geometry, controls, rendering or expor
 
 Run the UI suite separately from the GPU gates to keep action deadlines steady. A fitting step uses the same hardware renderer as the live viewport and draws the original and fitted shapes side by side.
 
-The desktop UI suite passed 55 tests with two workers in 72.72 seconds on the first merged run and 71.64 seconds on the repeat. The family fixture opens all 27 registered sections and drives six chip commands through the Inspector or chat.
+The desktop UI suite runs 55 tests with two workers in 72.72 seconds cold and 71.64 seconds warm. The family fixture opens all 27 registered sections and drives six chip commands through the Inspector or chat.
 
-The review gates ran on Windows x64 with an RTX 5070 Ti, ANGLE and fresh projects and profiles. The cold budget includes the measured desktop build of 7.03 seconds and package of 10.02 seconds. Reference Parity also includes 1.23 seconds to build the browser workshop. Several visible GPU gates overlapped during measurement.
+The gates ran on Windows x64 with an RTX 5070 Ti, ANGLE and fresh projects and profiles. The cold budget includes the measured desktop build of 7.03 seconds and package of 10.02 seconds. Reference Parity also includes 1.23 seconds to build the browser workshop. Several visible GPU gates overlapped during measurement.
 
 | Packaged gate | Warm package | Cold budget |
 | --- | ---: | ---: |
-| Design system | 5.47 s | 22.53 s |
 | Window shell | 99.52 s | 116.57 s |
 | Viewport | 46.43 s | 63.48 s |
 | Base, including Variation | 32.90 s | 49.95 s |
@@ -210,3 +238,76 @@ The review gates ran on Windows x64 with an RTX 5070 Ti, ANGLE and fresh project
 | Adult, including wardrobe and human editing | 212.89 s | 229.94 s |
 | Portraits | 114.75 s | 131.80 s |
 | Reference Parity, 67 cases | 588.71 s | 606.99 s |
+
+## Styling within the CSP
+
+Keep `<meta property="csp-nonce" />` in the renderer head. The empty marker tells ui-sdk to use constructed stylesheets for its behaviour rules under `style-src 'self'`.
+
+Put control styles in `ui/workshop.css` and keep the values defined in the [design system foundations](design/design-system.md#foundations). Use tokens for colors and hard shadows. Style ui-sdk parts by `data-slot` and state attributes such as `data-pressed`, `data-selected` and `data-highlighted`. App hooks include `data-stage`, `data-author="person|agent"` and `data-state="draft"`.
+
+The packaged build checks that markup carries no inline `style` attributes and that CSSOM custom properties are allowed for runtime coordinates. Set coordinates for pins, the agent pointer and the selection chip with `element.style.setProperty("--x", value)`. Use `data-workshop-motion="camera-crossfade"` on the camera overlay for the reduced-motion crossfade.
+
+## Component storybook
+
+In a desktop development session, choose **View → Component storybook** to open the gallery in a separate window. For a browser-only session, run `vp run @irudd/desktop#storybook` and open the local URL it prints. Use the Component picker or link to an entry with a hash such as `#entry=button`. Add `&capture` to hide the picker and pause animation. The storybook renders the workshop's shared components and theme. Use the app's screen gates for layouts.
+
+Run `vp run @irudd/desktop#storybook:shots` to capture one PNG per entry in `apps/desktop/dist/storybook/shots/`. Use `--scale 2` for 2240 × 1440 PNGs from the same 1120 × 720 layout. Use `--record` to write baselines to `apps/desktop/dist/storybook/baseline/`. Both directories stay local. Record before changing a shared control, then run with `--compare` at the same scale on the same GPU. The capture waits for fonts, image decoding and compositor frames, then uses the browser's own hover, press and focus states with animation paused. A pixel differs when a channel changes by more than 8. The command reports entries above 0.5 percent overall or 1.5 percent in any 32 × 32 tile.
+
+Style the shared components with their slots and workshop hooks. Each story sample has a `data-story-state` marker.
+
+| Component | Slots | Workshop hooks |
+| --- | --- | --- |
+| Button | `button` | `data-workshop-label`, `data-workshop-action-icon`, `data-workshop-action-copy`, `data-workshop-spinner`, `data-workshop-done`, `data-workshop-action-error` |
+| Split button | `button`, `menu-trigger`, `menu-content`, `menu-item` | `data-workshop-split-button`, `data-workshop-menu-trigger`, `data-workshop-chevron` |
+| Dropdown | `select-label`, `select-trigger`, `select-value`, `select-content`, `select-item`, `select-item-indicator` | `data-workshop-choice-trigger`, `data-workshop-chevron` |
+| Menu button | `popover-trigger` or `toolbar-button`, `popover-content` | `data-workshop-menu-trigger`, `data-workshop-chevron`, optional `data-workshop-menu-item` |
+| Choice card group | `toggle-group`, `toggle` | `data-workshop-choice-card`, `data-workshop-choice-card-copy`, `aria-pressed` |
+| Toggle | `toggle` | `data-workshop-toggle`, `data-workshop-toggle-glyph` |
+| Switch | `switch`, `switch-thumb` | `data-workshop-switch-label` |
+| Checkbox | `checkbox`, `checkbox-indicator` | `data-workshop-checkbox-label` |
+| Segmented control | `segmented-control`, `segmented-control-indicator`, `segmented-control-item` | `data-workshop-reason` when unavailable |
+| Panel tabs | `tabs`, `tabs-list`, `tabs-tab`, `tabs-panel` | `data-workshop-panel-tabs` |
+| Slider | `slider`, `slider-control`, `slider-track`, `slider-indicator`, `slider-thumb`, `slider-value` | `data-workshop-slider-label` |
+| Text field | `field`, `field-label`, `input`, `field-description`, `field-error` | `data-workshop-reason` when unavailable |
+| Chip | `toggle` | `data-workshop-chip` |
+| Static tag | | `data-workshop-static-tag` |
+| Disclosure | `collapsible`, `collapsible-trigger`, `collapsible-panel` | `data-workshop-disclosure`, `data-workshop-chevron` |
+| Chevron | | `data-workshop-chevron` |
+| Message bar | | `data-workshop-message-bar`, `data-workshop-message-icon`, `data-workshop-message-copy`, `data-workshop-message-action` |
+| Toast | `toast-region`, `toast`, `toast-title`, `toast-description`, `toast-action`, `toast-close` | `data-workshop-toasts`, `data-workshop-toast-stamp`, `data-workshop-toast-copy` |
+| Reason slot | | `data-workshop-reason`, referenced by `aria-describedby` |
+| Presence chip | | `data-workshop-presence`, `data-workshop-avatar`, `data-workshop-presence-state`, `data-workshop-pulse` |
+| Draft bar | | `data-workshop-draft-bar`, `data-workshop-draft-copy`, `data-workshop-draft-actions`, `data-workshop-draft-accept-error`, `data-workshop-diamond`, `data-workshop-conflict` |
+| Pin | `button` | `data-workshop-pin`, `data-workshop-pin-with-reason` |
+| Selection identity | | `data-workshop-selection-identity`, `data-workshop-selection-count` |
+| Selection mark | | `data-workshop-selection-mark` |
+| Operation strip | `progress`, `progress-label`, `progress-track`, `progress-indicator` | |
+| Workshop banner | | `data-workshop-banner` and the message bar hooks |
+| Workshop status | | `data-workshop-revision` on the hidden revision label |
+
+Pass `open` and `onOpenChange` to `MenuButton` when a shortcut or parent control also opens it. Use `ActionButton` or mark a command trigger with `data-workshop-menu-item` to close the menu when that command runs. Embedded settings such as `ChoiceField` keep the menu open while the person edits them. The menu closes when focus leaves it.
+
+## Design-system checks
+
+Run `vp test run --project desktop-ui` during control edits. The storybook test renders each entry in jsdom and checks the required state markers and accessible names, including labels in agent snapshots. The design conformance test checks contrast and the documented theme tokens, scans stylesheets for literal colours and blurred shadows, and uses the TypeScript syntax tree to check for shared controls, menu triggers and interactive pointer targets. Run `vp run @irudd/desktop#typecheck` for the disabled-reason prop contract. Use `disabledWith(reason)` when a missing reason means the control is available.
+
+Run `vp run @irudd/desktop#qa:design-system` before merging changes to shared controls, theme styles, fonts or the renderer CSP. It builds the storybook under the production CSP and checks minimum text and target sizes, icon-only control names and tooltips, neutral surfaces, eight local fonts, keyboard paths and reduced motion. It checks computed hover, pressed and focus-visible states, disabled reasons, paired colour signals and the 400 ms minimum for an indicator that appears. The packaged `qa:window-shell` checks names and tooltips on hit-tested buttons, disabled reasons and neutral surfaces in each stage at both window sizes. It prints a stage warning when more than one primary action is visible.
+
+Run `vp run @irudd/desktop#storybook:shots` before reviewing a shared component appearance change. It catches missing or clipped samples, incorrect capture bounds and failed frame captures. Run `vp run check:bundles` after building for the renderer CSP and `vp run check:bundles --packaged $packageDirectory` after packaging to inspect the packaged renderer HTML and check that the package excludes Storybook files. Pass the Windows application directory or the `.app` directory on macOS.
+
+Run `vp run @irudd/desktop#qa:action-feedback -- $packagedExecutable $screenshotDirectory` in a visible window after changing edit or export progress. When work reaches one second, a frame callback commits the progress state before the next paint. A timer checks the deadline when frames pause. The gate measures click-to-progress against the first eligible frame and checks the completion mark, stable button width, frame gaps and export cancellation.
+
+The storybook commands build the gallery and start Electron with a fresh profile on every run. These are wall times from sequential runs on Windows with hardware compositing and rasterization on an RTX 5070 Ti.
+
+| Command | Cold | Warm |
+| --- | ---: | ---: |
+| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE=1` | 5.77 s | 4.94 s |
+| `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE` unset | 13.40 s | 13.45 s |
+| `vp run @irudd/desktop#storybook:shots --record` at scale 1 | 6.10 s | 5.97 s |
+| `vp run @irudd/desktop#storybook:shots --compare` at scale 1 | 6.76 s | 6.79 s |
+| `vp test run --project desktop-ui` for contrast, tokens, shared controls and states | 50.11 s | 47.24 s |
+| `vp run @irudd/desktop#typecheck` for disabled reasons and the desktop type contracts | 9.92 s | 11.24 s |
+| `vp run @irudd/desktop#qa:window-shell -- $packagedExecutable $screenshotDirectory --hidden` | 202.14 s | 194.72 s |
+| `vp run check:bundles --packaged $packageDirectory` | 0.26 s | 0.30 s |
+
+The focused shared-controls check completes in under two seconds. The packaged shell gate also checks the control names, target sizes and surfaces that the stage view exposes.

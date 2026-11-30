@@ -13,6 +13,7 @@ import {
   tab,
 } from "./core-controls.js";
 import assert from "node:assert/strict";
+import { hardwareRenderer } from "./display-check.js";
 import {
   copyFileSync,
   cpSync,
@@ -33,7 +34,13 @@ import { verifyVariation } from "./variation-check.js";
 import { appDir, appEnvironment, electronExecutable } from "./electron.js";
 
 const { values } = parseArgs({
-  options: { keep: { type: "boolean" }, executable: { type: "string" }, scale: { type: "string" } },
+  options: {
+    keep: { type: "boolean" },
+    executable: { type: "string" },
+    scale: { type: "string" },
+    hidden: { type: "boolean" },
+    "start-only": { type: "boolean" },
+  },
   args: process.argv.slice(2).filter((arg) => arg !== "--"),
 });
 const keep = values.keep === true;
@@ -115,6 +122,7 @@ async function launch(extra: string[]): Promise<Running> {
     installed ?? electronExecutable(),
     [
       ...(installed ? [] : [distribution]),
+      ...(values.hidden ? ["--hidden"] : []),
       "--remote-debugging-port=0",
       ...(scale !== undefined ? [`--force-device-scale-factor=${scale}`] : []),
       "--user-data",
@@ -236,12 +244,214 @@ async function decodeInPage(
   }, base64);
 }
 
+interface CharacterChangeSample {
+  elapsed: number;
+  spinner: number | null;
+  spinnerFirstShown: number | null;
+  spinnerFirstPaint: number | null;
+  longestTaskMs?: number;
+  triangles: number | null;
+  title: string;
+  documentId: string;
+}
+
+declare global {
+  interface Window {
+    qaCharacterChange?: Promise<CharacterChangeSample>;
+  }
+}
+
+async function observeCharacterChange(
+  page: Page,
+  action: () => Promise<void>,
+  sampleDraft = false,
+): Promise<CharacterChangeSample> {
+  const measurement = { sample: sampleDraft, measureTasks: values["start-only"] === true };
+  const previous = await page.evaluate(({ sample, measureTasks }) => {
+    const viewport = document.querySelector<HTMLCanvasElement>("#viewport canvas");
+    const title = document.querySelector<HTMLElement>("[data-current-character]");
+    const shell = document.querySelector<HTMLElement>(".workshop-shell");
+    const gl = viewport?.getContext("webgl2");
+    if (!title || !shell || !gl) throw new Error("Start QA needs the editor and its WebGL canvas.");
+    const before = title.dataset["currentCharacter"];
+    const result = Promise.withResolvers<CharacterChangeSample>();
+    let begun: number | undefined;
+    let spinner: number | undefined;
+    let shown: number | undefined;
+    let triangles: number | null = null;
+    const tasks: PerformanceEntry[] = [];
+    const taskObserver = measureTasks
+      ? new PerformanceObserver((list) => tasks.push(...list.getEntries()))
+      : undefined;
+    taskObserver?.observe({ type: "longtask" });
+    const drawElements = gl.drawElements.bind(gl);
+    const drawArrays = gl.drawArrays.bind(gl);
+    function sampleDraw(mode: GLenum, count: number) {
+      if (
+        shell?.dataset["stage"] !== "draft" ||
+        gl?.getParameter(gl.DRAW_FRAMEBUFFER_BINDING) !== null
+      )
+        return;
+      if (triangles === null) {
+        triangles = 0;
+        queueMicrotask(restore);
+      }
+      if (mode === gl?.TRIANGLES) triangles += count / 3;
+    }
+    function restore() {
+      if (!sample || !gl) return;
+      gl.drawElements = drawElements;
+      gl.drawArrays = drawArrays;
+    }
+    if (sample) {
+      gl.drawElements = (mode, count, type, offset) => {
+        sampleDraw(mode, count);
+        drawElements(mode, count, type, offset);
+      };
+      gl.drawArrays = (mode, first, count) => {
+        sampleDraw(mode, count);
+        drawArrays(mode, first, count);
+      };
+    }
+    const observer = new MutationObserver(() => {
+      const id = title.dataset["currentCharacter"];
+      const now = performance.now();
+      if (!id) begun ??= now;
+      const indicator = document.querySelector("[data-character-loading]");
+      if (indicator) shown ??= now;
+      const painted = indicator?.getAttribute("data-character-loading-painted");
+      if (painted) spinner ??= Number(painted);
+      if (begun === undefined || !id || id === before) return;
+      observer.disconnect();
+      restore();
+      const start = begun;
+      const observation = {
+        elapsed: Math.round(now - begun),
+        spinner: spinner === undefined ? null : Math.round(now - spinner),
+        spinnerFirstShown: shown === undefined ? null : Math.round(shown - begun),
+        spinnerFirstPaint: spinner === undefined ? null : Math.round(spinner - begun),
+        triangles,
+        title: title.textContent ?? "",
+        documentId: id,
+      };
+      if (!taskObserver) result.resolve(observation);
+      else {
+        const collectTasks = () =>
+          setTimeout(() => {
+            tasks.push(...taskObserver.takeRecords());
+            taskObserver.disconnect();
+            const longestTaskMs = Math.max(
+              0,
+              ...tasks
+                .filter((task) => task.startTime <= now && task.startTime + task.duration >= start)
+                .map((task) => task.duration),
+            );
+            result.resolve({ ...observation, longestTaskMs: Math.round(longestTaskMs) });
+          }, 50);
+        if (document.hidden) collectTasks();
+        else requestAnimationFrame(collectTasks);
+      }
+    });
+    observer.observe(shell, { attributes: true, childList: true, subtree: true });
+    window.qaCharacterChange = result.promise;
+    return before;
+  }, measurement);
+  await action();
+  await page.waitForFunction(
+    (before) => {
+      const id = document
+        .querySelector("[data-current-character]")
+        ?.getAttribute("data-current-character");
+      return !!id && id !== before;
+    },
+    previous,
+    { timeout: 15_000, polling: 50 },
+  );
+  const result = await page.evaluate(() => window.qaCharacterChange);
+  assert.ok(result?.title);
+  if (values.hidden) {
+    result.spinner =
+      result.spinnerFirstShown === null ? null : result.elapsed - result.spinnerFirstShown;
+    result.spinnerFirstPaint = null;
+  } else if (typeof result.spinner === "number")
+    assert.ok(result.spinner >= 399, JSON.stringify(result));
+  if (result.elapsed < 1000) assert.equal(result.spinner, null);
+  return result;
+}
+
+async function createFromStart(page: Page, form: "Creature" | "Human" | "Figure") {
+  await tab(page, "Start");
+  await press(page, `Choose ${form}`);
+  const seed = page.getByLabel("Starting seed", { exact: true });
+  await seed.fill("4242");
+  await seed.blur();
+  return observeCharacterChange(page, () => page.keyboard.press("Enter"));
+}
+
+async function verifyFirstDraftFrame(page: Page) {
+  return step("draw an empty first Draft frame when replacing a character", async () => {
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
+    await page.keyboard.press("Alt+1");
+    await page.keyboard.press("f");
+    const created = await observeCharacterChange(page, () => page.keyboard.press("Enter"), true);
+    assert.equal(created.triangles, 4, "the first frame draws only the backdrop and floor");
+    assert.match(created.documentId, /^doc-workshop-form-/);
+    assert.match(created.title, /^[A-Z][a-z]+ [A-Z][a-z]+/);
+    results.push({
+      step: "first Draft frame",
+      ms: created.elapsed,
+      detail: JSON.stringify(created),
+    });
+  });
+}
+
+async function measureStart(page: Page) {
+  const original = await currentCharacter(page);
+  await tab(page, "Refine");
+  const gpu = await page.locator("#viewport canvas").evaluate((canvas: HTMLCanvasElement) => {
+    const gl = canvas.getContext("webgl2");
+    const ext = gl?.getExtension("WEBGL_debug_renderer_info");
+    return gl && ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : "unavailable";
+  });
+  results.push({ step: "Start renderer", ms: 0, detail: gpu });
+  for (const phase of ["first use", "repeat"]) {
+    const forms = ["Human", "Figure", "Creature"] as const;
+    for (const form of forms) {
+      await step(`${form} Create, ${phase}`, async () => {
+        const created = await createFromStart(page, form);
+        results.push({
+          step: `${form} rendered, ${phase}`,
+          ms: created.elapsed,
+          detail: JSON.stringify(created),
+        });
+      });
+    }
+    await step(`open a recent character, ${phase}`, async () => {
+      await tab(page, "Start");
+      const opened = await observeCharacterChange(page, () =>
+        page
+          .locator(`[data-recent-character=${JSON.stringify(original)}]`)
+          .getByRole("button")
+          .click(),
+      );
+      assert.equal(opened.documentId, original);
+      assert.equal(await page.locator(".workshop-shell").getAttribute("data-stage"), "refine");
+      results.push({
+        step: `recent character rendered, ${phase}`,
+        ms: opened.elapsed,
+        detail: JSON.stringify(opened),
+      });
+    });
+  }
+  await verifyFirstDraftFrame(page);
+}
+
 let agent: WorkshopClient | undefined;
 let app: Running | undefined;
-try {
-  app = await step("launch visibly on a new project", () =>
-    launch(["--project", projectDir, "--create"]),
-  );
+async function run() {
+  app = await step("launch on a new project", () => launch(["--project", projectDir, "--create"]));
   let page = app.page;
   const info = await page.evaluate(() => {
     const canvas = document.querySelector("#viewport canvas");
@@ -266,6 +476,10 @@ try {
   await step("start the marsh-draw-3 form", async () => {
     await openExample(page, "marsh-draw-3");
     await waitRevision(page, 1);
+  });
+  if (values["start-only"]) return measureStart(page);
+  console.log("Workshop GPU", await hardwareRenderer(page));
+  await step("open the marsh-draw-3 form in Refine", async () => {
     await page.getByRole("tab", { name: "Refine", exact: true }).click();
     await partItems(page).first().waitFor({ state: "attached" });
   });
@@ -402,10 +616,31 @@ try {
     });
     const before = await revision(page);
     await press(page, "Accept draft");
-    await page.locator("[data-workshop-banner=error]").waitFor();
+    await page.mouse.move(0, 0);
+    const failure = page.locator("[data-workshop-draft-bar] [data-workshop-draft-accept-error]");
+    const message = failure
+      .getByRole("alert")
+      .getByText(
+        "This draft no longer matches the current character. Adjust or discard the draft.",
+        { exact: true },
+      );
+    await message.waitFor();
+    const stage = await page.locator(".workshop-shell").getAttribute("data-stage");
+    assert.ok(stage && stage !== "start");
+    await tab(page, "Start");
+    await failure.waitFor({ state: "hidden" });
+    await tab(page, stage.charAt(0).toUpperCase() + stage.slice(1));
+    await message.waitFor();
+    await failure.getByText("×", { exact: true }).waitFor();
+    const errorId = await failure.getAttribute("id");
+    const accept = page.getByRole("button", { name: "Accept draft" });
+    assert.ok(
+      errorId && (await accept.getAttribute("aria-describedby"))?.split(/\s+/).includes(errorId),
+    );
     assert.equal(await revision(page), before, "a conflicting accept commits nothing");
     await press(page, "Discard draft");
-    await page.getByRole("button", { name: "Accept draft" }).waitFor({ state: "hidden" });
+    await accept.waitFor({ state: "hidden" });
+    await failure.waitFor({ state: "hidden" });
     assert.equal(await revision(page), before, "a discard appends no revision");
     await partItem(page, "p-head")
       .and(page.getByRole("treeitem", { name: "snout", includeHidden: true }))
@@ -849,8 +1084,13 @@ try {
     await page.waitForSelector(".pl-status:has-text('fen-crown.glb')");
     await page.waitForSelector(".pl-origin:has-text('No workshop recipe')");
   });
+  await verifyFirstDraftFrame(page);
   await step("quit again", () => (app ? app.close() : Promise.resolve()));
   app = undefined;
+}
+
+try {
+  await run();
 } finally {
   agent?.close();
   await app?.close().catch(() => undefined);

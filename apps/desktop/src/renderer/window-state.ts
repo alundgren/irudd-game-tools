@@ -35,11 +35,22 @@ export function inspectorScope(tab: InspectorTab | undefined): "character" | "pa
 
 export type DraftChoice = { proposalId: string; version: number };
 
+export interface CharacterLoadingState {
+  label: string;
+  verb: "Creating" | "Opening";
+  step?: string;
+  startedAt: number;
+  shownAt?: number | null;
+}
+
 export interface WindowState {
   stage: Stage;
   tab: InspectorTab;
   documentId: string | undefined;
   document: CharacterDocument | undefined;
+  characterLoading: CharacterLoadingState | null;
+  characterEditPending: boolean;
+  characterFilePending: boolean;
   inspect: InspectView | undefined;
   project: ProjectState["project"];
   recentProjects: ProjectState["recent"];
@@ -84,6 +95,7 @@ export interface WindowState {
   viewportPins: SessionView["pins"];
   viewportHighlight: SessionView["highlight"];
   draftGhost: DraftChoice | null;
+  draftAcceptErrors: readonly (DraftChoice & { message: string })[];
   draftPreviewOwner: Actor | null;
   draftBuildOwner: Actor | null;
   draftComparisonOwner: Actor | null;
@@ -107,6 +119,9 @@ export function createWindowStore() {
     tab: "all",
     documentId: undefined,
     document: undefined,
+    characterLoading: null,
+    characterEditPending: false,
+    characterFilePending: false,
     inspect: undefined,
     project: null,
     recentProjects: [],
@@ -141,6 +156,7 @@ export function createWindowStore() {
     viewportPins: [],
     viewportHighlight: null,
     draftGhost: null,
+    draftAcceptErrors: [],
     draftPreviewOwner: null,
     draftBuildOwner: null,
     draftComparisonOwner: null,
@@ -166,6 +182,7 @@ export function createWindowStore() {
     if (next.documentId !== state.documentId || next.project !== state.project) {
       next.lastEdit = null;
       next.editComparison = false;
+      next.draftAcceptErrors = [];
     }
     if (next.project !== state.project) {
       next.checkedFile = null;
@@ -226,6 +243,19 @@ export function createWindowStore() {
         next.draftGhost = draft ? { proposalId: draft.id, version: draft.version } : null;
       }
     }
+    if (
+      next.draftAcceptErrors.length &&
+      (next.inspect !== state.inspect || next.draftAcceptErrors !== state.draftAcceptErrors)
+    ) {
+      next.draftAcceptErrors = next.draftAcceptErrors.filter(({ proposalId, version }) =>
+        next.inspect?.proposals.some(
+          (proposal) =>
+            proposal.id === proposalId &&
+            proposal.version === version &&
+            proposal.status === "draft",
+        ),
+      );
+    }
     if (next.inspect !== state.inspect || next.documentId !== state.documentId) {
       const previous = latestDraft(state);
       const pending = latestDraft(next);
@@ -267,7 +297,7 @@ export function createWindowStore() {
   }
 
   function switchStage(stage: Stage, remember = true) {
-    if (stage === state.stage) return;
+    if (stage === state.stage || (remember && state.characterLoading)) return;
     set({
       stage,
       tab: stageTabs[stage][0] ?? "all",
@@ -317,16 +347,14 @@ export function createWindowStore() {
       });
     },
     switchStage,
-    restoreStage(documentId: string | undefined) {
+    restoreStage(documentId: string | undefined, fallback?: Stage) {
       const saved = documentId && localStorage.getItem(preference(documentId));
       const exported = documentId && localStorage.getItem(`${preference(documentId)}.exported`);
       const next = !documentId
         ? "start"
         : exported
           ? "refine"
-          : state.stage === "start"
-            ? "draft"
-            : state.stage;
+          : (fallback ?? (state.stage === "start" ? "draft" : state.stage));
       switchStage(isStage(saved) && saved !== "start" ? saved : next, false);
     },
     markExported(documentId: string) {

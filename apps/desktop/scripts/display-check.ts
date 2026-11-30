@@ -45,7 +45,20 @@ export async function hardwareRenderer(page: Page) {
   return gpu;
 }
 
-export async function viewportScreenshot(page: Page) {
+type CapturePage = (rect: {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}) => Promise<Buffer>;
+
+export async function workshopScreenshot(page: Page, capture?: CapturePage) {
+  if (!capture) return page.screenshot();
+  const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
+  return capture({ x: 0, y: 0, ...size });
+}
+
+export async function viewportScreenshot(page: Page, capture?: CapturePage) {
   const regions = page.locator(".shell-hud, .shell-outliner, .shell-deck, .viewport-anchors");
   const states = await regions.evaluateAll((nodes) =>
     nodes.map((node) => {
@@ -56,7 +69,16 @@ export async function viewportScreenshot(page: Page) {
     }),
   );
   try {
-    return await page.locator("#viewport canvas").screenshot({ scale: "device" });
+    const canvas = page.locator("#viewport canvas");
+    if (!capture) return await canvas.screenshot({ scale: "device" });
+    const bounds = await canvas.boundingBox();
+    assert.ok(bounds, "The viewport canvas needs to be visible in the window.");
+    return await capture({
+      x: Math.round(bounds.x),
+      y: Math.round(bounds.y),
+      width: Math.round(bounds.width),
+      height: Math.round(bounds.height),
+    });
   } finally {
     await regions.evaluateAll(
       (nodes, visibility) =>

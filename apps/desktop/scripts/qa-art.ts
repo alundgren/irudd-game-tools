@@ -17,7 +17,7 @@ import {
 } from "./editor-session.js";
 import assert from "node:assert/strict";
 import { portraitContactSheet } from "./contact-sheet.js";
-import { viewportScreenshot } from "./display-check.js";
+import { hardwareRenderer, viewportScreenshot } from "./display-check.js";
 import { envelope } from "@irudd/workshop/client";
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -35,7 +35,7 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { chromium, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import { chromium, expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { Schema } from "effect";
 import {
   AssetEntry,
@@ -503,6 +503,7 @@ try {
 
   await step("start feline-worker", async () => {
     await openExample(page, "feline-worker");
+    console.log("Artwork GPU", await hardwareRenderer(page));
     await tab(page, "Refine");
     await page.getByRole("tree", { name: "Parts", exact: true }).waitFor();
     await waitRevision(page, 1);
@@ -1043,13 +1044,18 @@ try {
       assert.equal(await revision(page), baseRevision + 1, "a duplicate commits nothing");
       await page.locator("#viewport").focus();
       await page.keyboard.press("Control+z");
-      await page.locator("#status").getByText("Nothing of yours to undo.").waitFor();
+      await page.locator("#status").getByText("No edits to undo.", { exact: true }).waitFor();
       assert.equal(await revision(page), baseRevision + 1);
       await undoRevision(page, baseRevision + 1);
       await waitRevision(page, baseRevision + 2);
       const undone = (await paired.call("current", { documentId: portraitId })).document;
       assert.deepEqual(headOf(undone), baseHead, "undo restores the head");
-      assert.equal(changedPixels(before, await editorPixels(page)), 0, "undo redraws the old face");
+      await expect
+        .poll(async () => changedPixels(before, await editorPixels(page)), {
+          message: "Undo redraws the restored face",
+          timeout: 10_000,
+        })
+        .toBe(0);
       results.push({
         step: "depth fit",
         ms: 0,

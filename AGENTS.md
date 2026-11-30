@@ -15,6 +15,8 @@ Keep character recipes, generated assets and export formats distinct. Keep chara
 Keep explanations in documentation. Code must pass the repository-wide no-comments rule (`vp run check:comments`). Preserve interpreter directives and required legal notices.
 See [Check a change](docs/desktop-install.md#check-a-change) for the local checks.
 
+Read the [design system](docs/design/design-system.md) before any UI work. The [area documents](docs/design/areas/index.md) describe each part of the window, and the [journeys](docs/design/journeys.md) follow people through them.
+
 ## Tests, documentation and distribution
 
 - Budget a test against the regression it catches and the wall time it adds to developers' usual edit loop. Reuse existing coverage. For a costly check, record its cold and warm times, the failure it detects and when to run it. Keep focused checks fast. Run GPU comparisons, full-corpus checks, real-host exercises and installer rehearsals locally at their relevant gates.

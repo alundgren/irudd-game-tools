@@ -1,6 +1,7 @@
 import { EditButton } from "../edit-button.js";
 import { useCoreEdit } from "./core-edit.js";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { Button } from "@ui-sdk/react/button";
 import {
   addDetail,
   adultWardrobeParams,
@@ -23,8 +24,7 @@ import {
   type Part,
   type Vec3,
 } from "@irudd/document";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@ui-sdk/react/menu";
-import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@ui-sdk/react/popover";
+import { MenuItem } from "@ui-sdk/react/menu";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { Tree, TreeGroup, TreeItem, TreeItemIndicator, TreeItemLabel } from "@ui-sdk/react/tree";
 import { useWorkshopWindow } from "../workshop-context.js";
@@ -35,8 +35,10 @@ import {
   type WindowCommand,
   useWorkshopCommands,
 } from "../commands.js";
-import { ActionButton } from "../ui/controls.js";
-import { ChoiceField, NumberField, randomSeed } from "./core-fields.js";
+import { disabledWith, ActionButton, MenuButton, ChoiceField, ReasonSlot } from "../ui/controls.js";
+import { SelectionIdentity, SelectionMark } from "../ui/feedback.js";
+import { shortcutText } from "../command-palette.js";
+import { NumberField, randomSeed } from "./core-fields.js";
 
 const axes = ["X", "Y", "Z"] as const;
 const units: Record<(typeof axes)[number], Vec3> = { X: [1, 0, 0], Y: [0, 1, 0], Z: [0, 0, 1] };
@@ -48,6 +50,10 @@ const canCopy = (
   document: NonNullable<ReturnType<typeof useWorkshopWindow>["state"]["document"]>,
   part: Part,
 ) => !(part.slot && adultWardrobeParams(document));
+const editableBranch = (state: ReturnType<typeof useWorkshopWindow>["state"]) => {
+  const part = selection(state);
+  return !!state.document && !!part && canCopy(state.document, part);
+};
 
 function openPart(context: Pick<ReturnType<typeof useWorkshopWindow>, "store">, id: string) {
   context.store.switchStage("refine");
@@ -59,7 +65,10 @@ function openPart(context: Pick<ReturnType<typeof useWorkshopWindow>, "store">, 
   });
 }
 
-type SelectionCommand = WindowCommand & { chip?: "quick" | "menu" };
+type SelectionCommand = WindowCommand & {
+  chip?: "quick" | "menu";
+  applies?: (state: ReturnType<typeof useWorkshopWindow>["state"]) => boolean;
+};
 const chip = (
   command: Omit<SelectionCommand, "home" | "tier" | "group" | "deck" | "category">,
 ): SelectionCommand => ({
@@ -115,6 +124,7 @@ export const partCommands: readonly SelectionCommand[] = [
         : "Copy the selected branch.",
       exposure: "draft",
       chip: "menu",
+      applies: editableBranch,
       shortcut: mirror ? "Mod+M" : "Shift+D",
       unavailable: ({ state }) => {
         const part = selection(state);
@@ -147,6 +157,7 @@ export const partCommands: readonly SelectionCommand[] = [
     exposure: "draft",
     chip: "menu",
     shortcut: "Delete",
+    applies: editableBranch,
     unavailable: ({ state }) => {
       const part = selection(state);
       return state.document &&
@@ -155,7 +166,7 @@ export const partCommands: readonly SelectionCommand[] = [
         (part.parent !== null ||
           state.document.parts.some(({ id, parent }) => id !== part.id && parent === null))
         ? undefined
-        : "Select a removable branch.";
+        : "Select a child or another removable branch.";
     },
     async run({ state, commit, editor }) {
       const part = selection(state);
@@ -178,6 +189,7 @@ export const partCommands: readonly SelectionCommand[] = [
     label: "Seat or release",
     exposure: "look",
     chip: "menu",
+    applies: (state) => !!selection(state)?.parent,
     unavailable: ({ state }) => (selection(state)?.parent ? undefined : "Select a child part."),
     run: (context) => openPart(context, "part-fit"),
   }),
@@ -187,8 +199,12 @@ export const partCommands: readonly SelectionCommand[] = [
     label: "Release seated surface",
     exposure: "draft",
     chip: "menu",
-    unavailable: ({ state }) =>
-      figureJoin.read(selection(state)?.features ?? {}) ? undefined : "Select a seated surface.",
+    applies: (state) => !!selection(state)?.parent,
+    unavailable: ({ state }) => {
+      const part = selection(state);
+      if (!part?.parent) return "Select a child part.";
+      return figureJoin.read(part.features) ? undefined : "Seat this surface first.";
+    },
     run: ({ state, commit }) =>
       commit(
         {
@@ -204,6 +220,7 @@ export const partCommands: readonly SelectionCommand[] = [
     label: "Shuffle selected region",
     exposure: "draft",
     chip: "menu",
+    applies: (state) => !!state.document && generatedCreature(state.document),
     unavailable: ({ state }) =>
       state.document && generatedCreature(state.document) && selection(state)
         ? undefined
@@ -254,7 +271,9 @@ export const partCommands: readonly SelectionCommand[] = [
     label: "Pin selection",
     exposure: "look",
     chip: "menu",
-    unavailable: noSelection,
+    unavailable: ({ state }) =>
+      noSelection({ state }) ??
+      (state.viewportPins.length >= 16 ? "Dismiss a pin before adding another." : undefined),
     async run({ state, store, editor }) {
       const part = selection(state);
       if (!part || state.viewportPins.length >= 16) return;
@@ -288,6 +307,19 @@ export const partCommands: readonly SelectionCommand[] = [
 
 export type { SelectionCommand };
 
+export function PartSelectionIdentity({ part }: { part: Part }) {
+  return <SelectionIdentity name={part.label} kind="Part" count={1} />;
+}
+
+export function AgentSelectionLabel({ author }: { author: Actor }) {
+  return (
+    <span className="part-selection-author">
+      <span data-workshop-diamond aria-hidden="true" />
+      {author.name ?? author.id} selected
+    </span>
+  );
+}
+
 export function useCorePartCommands() {
   const { registry } = useWorkshopWindow();
   useWorkshopCommands(registry, partCommands);
@@ -310,6 +342,7 @@ export function PartCommandButton({
 }) {
   const context = useWorkshopWindow();
   const reason = command.unavailable?.(context);
+  const shortcut = command.shortcut && shortcutText(command.shortcut);
   return (
     <ActionButton
       {...(small ? { size: "hud" as const, render: <ToolbarButton /> } : {})}
@@ -318,14 +351,16 @@ export function PartCommandButton({
       data-protection-active={protectedPart || undefined}
       aria-pressed={pressed}
       aria-label={accessibleLabel}
-      disabled={!!reason}
-      title={reason}
+      aria-keyshortcuts={small ? command.shortcut : undefined}
+      {...disabledWith(reason)}
+      title={shortcut}
       onClick={(event) =>
         void runCommand(command, context, context.session, { event: event.nativeEvent })
       }
     >
       {protectedPart && <span className="core-lock-icon" aria-hidden="true" />}
       {label ?? command.label}
+      {small && shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
     </ActionButton>
   );
 }
@@ -347,7 +382,9 @@ export function SelectionActions({
   );
   const [localOpen, setOpen] = useState(false);
   const open = menuOpen ?? localOpen;
-  const available = entries.filter((entry) => entry.chip && !entry.unavailable?.(context));
+  const available = entries.filter(
+    (entry) => entry.chip && (entry.applies ? entry.applies(state) : !entry.unavailable?.(context)),
+  );
   const quick = available.filter(({ chip: placement }) => placement === "quick");
   const part = selection(state);
   const locked = !!part && !!editor?.isProtected(part.id);
@@ -389,45 +426,82 @@ export function SelectionActions({
             protectedPart={entry.id === "part-protect" && locked}
           />
         ))}
-      <Menu modal={false} open={open} onOpenChange={onMenuOpenChange ?? setOpen}>
-        <MenuTrigger
-          render={<ToolbarButton />}
-          aria-label={outliner ? "Outliner branch actions" : "Selected part actions"}
-          aria-keyshortcuts={outliner ? undefined : "Shift+F10"}
-          className="core-part-menu-trigger"
-        >
-          ⋯
-        </MenuTrigger>
-        <MenuContent className="shell-menu core-part-menu" aria-label="Part actions">
-          {available
-            .filter(
-              (entry) =>
-                (outliner || state.stage !== "refine" || entry.chip === "menu" || entry.shortcut) &&
-                !(entry.id === "part-protect" && locked),
-            )
-            .map((entry) => (
-              <MenuItem
-                key={entry.id}
-                value={entry.id}
-                aria-label={entry.label}
-                aria-keyshortcuts={entry.shortcut?.replace("Mod+", "Control+")}
-                data-shortcut={entry.shortcut?.replace("Mod+", "Ctrl+")}
-                data-danger={entry.id === "part-remove" || undefined}
-                data-agent-hidden={entry.exposure === "person" || undefined}
-                onSelect={(event) => void runCommand(entry, context, session, { event })}
-              >
-                {entry.label}
-              </MenuItem>
-            ))}
-        </MenuContent>
-      </Menu>
+      <MenuButton
+        menu={{}}
+        inToolbar
+        open={open}
+        onOpenChange={onMenuOpenChange ?? setOpen}
+        label={outliner ? "Outliner branch actions" : "Selected part actions"}
+        trigger={{ "aria-keyshortcuts": outliner ? undefined : "Shift+F10" }}
+        hint={outliner ? "Outliner branch actions" : "Selected part actions (Shift+F10)"}
+        className="core-part-menu-trigger"
+        contentClassName="shell-menu core-part-menu"
+        popupTitle="Part actions"
+        text={<span aria-hidden="true">⋯</span>}
+      >
+        {available
+          .filter(
+            (entry) =>
+              (outliner || state.stage !== "refine" || entry.chip === "menu" || entry.shortcut) &&
+              !(entry.id === "part-protect" && locked),
+          )
+          .map((entry) => (
+            <PartMenuItem
+              key={entry.id}
+              command={entry}
+              reason={entry.unavailable?.(context)}
+              onSelect={(event) => void runCommand(entry, context, session, { event })}
+            />
+          ))}
+      </MenuButton>
     </Toolbar>
+  );
+}
+
+function PartMenuItem({
+  command,
+  reason,
+  onSelect,
+}: {
+  command: SelectionCommand;
+  reason: string | undefined;
+  onSelect: (event: Event) => void;
+}) {
+  const reasonId = useId();
+  const shortcut = command.shortcut;
+  return (
+    <MenuItem
+      value={command.id}
+      aria-label={command.label}
+      aria-keyshortcuts={shortcut?.replace("Mod+", "Control+")}
+      aria-describedby={reason ? reasonId : undefined}
+      title={reason}
+      data-shortcut={shortcut && shortcutText(shortcut)}
+      data-danger={command.id === "part-remove" || undefined}
+      data-agent-hidden={command.exposure === "person" || undefined}
+      disabled={!!reason}
+      onSelect={onSelect}
+    >
+      <span>
+        {command.label}
+        {reason && <ReasonSlot id={reasonId}>{reason}</ReasonSlot>}
+      </span>
+    </MenuItem>
   );
 }
 
 export function Outliner() {
   const { editor, session, state } = useWorkshopWindow();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [hoverPreview] = useState(() => Symbol("Outliner hover"));
+  const [focusPreview] = useState(() => Symbol("Outliner focus"));
+  useEffect(
+    () => () => {
+      editor?.viewport.previewAffectedParts([], hoverPreview);
+      editor?.viewport.previewAffectedParts([], focusPreview);
+    },
+    [editor, state.documentId, hoverPreview, focusPreview],
+  );
   const [tree, setTree] = useState<{
     documentId: string | undefined;
     selection: string | null;
@@ -482,12 +556,27 @@ export function Outliner() {
     branches.get(parent)?.map((part) => {
       const locked = editor?.isProtected(part.id) ?? false;
       const children = branches.has(part.id);
+      const selected = state.selection === part.id;
+      const looking =
+        state.viewportHighlight?.partId === part.id || state.agentCue?.partId === part.id;
       return (
         <TreeItem
           key={part.id}
           value={part.id}
           data-part-id={part.id}
           aria-label={part.label}
+          aria-description={looking ? "Agent is looking at this part." : undefined}
+          onFocus={(event) => {
+            if (
+              event.currentTarget === event.target &&
+              event.currentTarget.matches(":focus-visible")
+            )
+              editor?.viewport.previewAffectedParts([part.id], focusPreview);
+          }}
+          onBlur={(event) => {
+            if (event.currentTarget === event.target)
+              editor?.viewport.previewAffectedParts([], focusPreview);
+          }}
           onContextMenu={(event) => openMenu(part, event.nativeEvent)}
           onKeyDown={(event) => {
             if (event.key === "F10" && event.shiftKey) openMenu(part, event.nativeEvent);
@@ -498,14 +587,22 @@ export function Outliner() {
             data-part={part.id}
             data-indent={Math.min(depth, 3)}
             title={part.label}
+            onPointerEnter={() => {
+              if (!selected) editor?.viewport.previewAffectedParts([part.id], hoverPreview);
+            }}
+            onPointerLeave={() => editor?.viewport.previewAffectedParts([], hoverPreview)}
           >
             {children ? (
               <TreeItemIndicator aria-label={`Expand ${part.label}`}>›</TreeItemIndicator>
             ) : (
               <span className="core-tree-leaf" />
             )}
+            {selected && <SelectionMark />}
             <span className="core-tree-name">{part.label}</span>
-            <button
+            {looking && (
+              <span className="core-tree-agent" data-workshop-diamond aria-hidden="true" />
+            )}
+            <Button
               className="core-tree-lock"
               type="button"
               tabIndex={-1}
@@ -519,7 +616,7 @@ export function Outliner() {
               }}
             >
               <span className="core-lock-icon" aria-hidden="true" />
-            </button>
+            </Button>
           </TreeItemLabel>
           {children && <TreeGroup>{render(part.id, depth + 1)}</TreeGroup>}
         </TreeItem>
@@ -627,7 +724,7 @@ function TransformFields({ part }: { part: Part }) {
         editor={editor}
         character={state.document}
         disabled={!dirty}
-        title={!dirty ? "No changes to apply" : undefined}
+        reason="Change a transform value first."
       >
         Apply transform
       </EditButton>
@@ -707,7 +804,7 @@ function NudgeFields({ part }: { part: Part }) {
         tone="primary"
         size="compact"
         disabled={amount === 0}
-        title={amount === 0 ? "No changes to apply" : undefined}
+        reason="Enter a nudge amount other than zero."
         onClick={(event) =>
           void ops(
             event.nativeEvent,
@@ -759,6 +856,7 @@ export function PartBuild({ empty = false }: { empty?: boolean } = {}) {
         tone="primary"
         size="compact"
         disabled={!state.document}
+        reason="Open or create a character first."
         aria-pressed={placing}
         aria-description="Place the shape on the selected part, or on the main part when no part is selected. Keyboard and agent activation attach it at the surface nearest the view centre."
         onClick={(event) => {
@@ -809,31 +907,34 @@ export function PartBuild({ empty = false }: { empty?: boolean } = {}) {
   );
   if (empty)
     return (
-      <Popover
+      <MenuButton
+        label={placing ? placementLabel : "Add part"}
+        contentClassName="shell-menu"
+        popupTitle="New part"
+        closeOnAction={false}
+        trigger={{
+          render: <ActionButton tier={2} />,
+          "aria-pressed": placing,
+        }}
         open={pickerOpen}
         onOpenChange={(open) => {
           if (open && placing && viewport?.cancelDetailPlacement()) return;
           setPickerOpen(open);
         }}
       >
-        <PopoverTrigger
-          render={<ActionButton tier={1} tone="primary" size="compact" />}
-          aria-pressed={placing}
-        >
-          {placing ? placementLabel : "Add part"}
-        </PopoverTrigger>
-        <PopoverContent className="shell-menu">
-          <PopoverTitle>New part</PopoverTitle>
-          <div className="core-fields">{fields}</div>
-        </PopoverContent>
-      </Popover>
+        <div className="core-fields">{fields}</div>
+      </MenuButton>
     );
   return (
     <div className="core-fields">
       {fields}
       {state.selection &&
         partCommands
-          .filter(({ id }) => ["part-duplicate", "part-mirror", "part-remove"].includes(id))
+          .filter(
+            ({ id, applies }) =>
+              ["part-duplicate", "part-mirror", "part-remove"].includes(id) &&
+              (applies?.(state) ?? true),
+          )
           .map((command) => <PartCommandButton key={command.id} command={command} />)}
     </div>
   );

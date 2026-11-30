@@ -18,8 +18,6 @@ export interface UpdaterOptions {
   readonly quit: () => void;
 }
 
-const short = (commit: string | undefined): string => (commit ? commit.slice(0, 12) : "");
-
 export class Updater {
   private value: UpdateStatus;
   private controller: AbortController | undefined;
@@ -93,7 +91,15 @@ export class Updater {
     if (this.pending) return this.pending;
     const controller = new AbortController();
     this.controller = controller;
-    this.change({ phase: "checking", message: `Checking ${installation.branch} for updates…` });
+    this.change(
+      {
+        phase: "checking",
+        message: "Checking for updates…",
+        current: installation.commit,
+        ...this.previousField(installation),
+      },
+      true,
+    );
     this.pending = this.prepare(installation, controller.signal)
       .catch((error: unknown) => {
         const canceled = controller.signal.aborted;
@@ -139,7 +145,7 @@ export class Updater {
     if (readState(root).prepared !== commit) {
       this.change({
         phase: "building",
-        message: `Building ${short(commit)} on this computer. Keep working; the app restarts only when you choose.`,
+        message: "Preparing the update. You can keep working until you choose to restart.",
         next: commit,
       });
       await prepareBuild(
@@ -162,7 +168,7 @@ export class Updater {
     this.change(
       {
         phase: "ready",
-        message: `Version ${short(commit)} is ready. Restart when you are ready.`,
+        message: "A new version of Irudd Workshop is ready. Restart to use it.",
         current: installation.commit,
         next: commit,
         ...this.previousField(installation),
@@ -174,6 +180,18 @@ export class Updater {
   async cancel(): Promise<void> {
     this.controller?.abort();
     await this.pending;
+    const installation = this.options.installation;
+    if (installation && this.value.phase === "ready") {
+      this.change(
+        {
+          phase: "idle",
+          message: "Update canceled. This version is still in use.",
+          current: installation.commit,
+          ...this.previousField(installation),
+        },
+        true,
+      );
+    }
   }
 
   private reopen(): void {
@@ -212,7 +230,8 @@ export class Updater {
     } catch (error) {
       this.change({
         phase: "error",
-        message: "Could not return to the earlier version.",
+        message: "Workshop could not switch to the previous version.",
+        failedAction: "rollback",
         output: error instanceof Error ? error.message : String(error),
       });
       return;

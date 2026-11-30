@@ -1,3 +1,4 @@
+import { themeColor } from "../ui/theme.js";
 import {
   Combobox,
   ComboboxContent,
@@ -8,7 +9,9 @@ import {
 } from "@ui-sdk/react/combobox";
 import type { ShapeMode } from "../shape-mode.js";
 import { SegmentedControl, SegmentedControlItem } from "@ui-sdk/react/segmented-control";
-import { createElement, type ReactNode } from "react";
+import { createElement, useId, type ReactNode } from "react";
+import { humanAdultId } from "@irudd/character/human";
+import { ActionButton, Chevron, ReasonSlot } from "../ui/controls.js";
 import type { WindowSession } from "../window-session.js";
 import { makeFields, type FormValues } from "./core-form-model.js";
 import {
@@ -48,6 +51,7 @@ import {
   figureSculpt,
   figureSweep,
   type CharacterDocument,
+  type Part,
   type Vec3,
 } from "@irudd/document";
 import { el } from "../dom.js";
@@ -56,12 +60,104 @@ import { stagePicture } from "../art-files.js";
 import { failure, type PanelContext } from "./context.js";
 import { spinePlates } from "./spine-plates.js";
 
+export const sculptModes = ["Face", "Build", "Cloth", "Spine"] as const;
+type SculptMode = (typeof sculptModes)[number];
+
+const facePart = (part: Part) =>
+  figurePiece.read(part.features)?.piece === "head" ||
+  !!figureSculpt.read(part.features) ||
+  figureAnatomy.read(part.features)?.region === "face";
+const clothPart = (part: Part) =>
+  !!(figureMantle.read(part.features) || figureSweep.read(part.features));
+const spinePart = (part: Part) => !!figureSweep.read(part.features)?.knots.length;
+
+export function sculptAvailability(
+  mode: SculptMode,
+  document: CharacterDocument | undefined,
+  part: Part | undefined,
+): { applies: boolean; reason?: string } {
+  if (!document) return { applies: false, reason: "Open or create a character first." };
+  if (mode === "Build") {
+    if (document.generation?.generator === humanAdultId)
+      return { applies: false, reason: "Use the adult measurements in Appearance." };
+    return document.parts.some((entry) => !figureMantle.read(entry.features))
+      ? { applies: true }
+      : { applies: false, reason: "Open a character with a body to shape." };
+  }
+  const matches = { Face: facePart, Cloth: clothPart, Spine: spinePart }[mode];
+  if (!document.parts.some(matches))
+    return {
+      applies: false,
+      reason: {
+        Face: "This character has no figure head or traced face.",
+        Cloth: "This character has no swept part or cut garment.",
+        Spine: "This character has no swept part.",
+      }[mode],
+    };
+  if (part && matches(part)) return { applies: true };
+  const reason = {
+    Face: "Select a figure head or traced face.",
+    Cloth: "Select a swept part or cut garment.",
+    Spine: "Select a swept part.",
+  }[mode];
+  return { applies: true, reason };
+}
+
+export function SculptModeChoices({
+  mode,
+  document,
+  part,
+  setMode,
+}: {
+  mode: ShapeMode;
+  document: CharacterDocument;
+  part: Part | undefined;
+  setMode: (mode: ShapeMode) => void;
+}) {
+  const reasonId = useId();
+  const choices = sculptModes
+    .map((value) => ({ value, ...sculptAvailability(value, document, part) }))
+    .filter(({ applies }) => applies);
+  return (
+    <>
+      <SegmentedControl
+        aria-label="Shape mode"
+        className="core-shape-modes"
+        value={choices.find(({ value, reason }) => value === mode && !reason)?.value ?? null}
+        onValueChange={(value) => {
+          if (value) setMode(value);
+        }}
+      >
+        {choices.map(({ value, reason }) => (
+          <SegmentedControlItem
+            key={value}
+            value={value}
+            disabled={!!reason}
+            title={reason}
+            aria-describedby={reason ? `${reasonId}-${value}` : undefined}
+          >
+            {value}
+          </SegmentedControlItem>
+        ))}
+      </SegmentedControl>
+      {choices.map(({ value, reason }) =>
+        reason ? (
+          <div key={value} className="sculpt-mode-reason">
+            <strong>{value}</strong>
+            <ReasonSlot id={`${reasonId}-${value}`}>{reason}</ReasonSlot>
+          </div>
+        ) : null,
+      )}
+    </>
+  );
+}
+
 export function mountShape(
   ctx: Pick<
     PanelContext,
     "doc" | "view" | "selection" | "part" | "host" | "showBanner" | "say" | "selectPart"
   > & {
-    api: Pick<PanelContext["api"], "bundledImage" | "openCharacter">;
+    api: Pick<PanelContext["api"], "bundledImage" | "openCharacterDonor">;
   },
   host: HTMLDivElement,
   viewport: EditorViewport,
@@ -382,49 +478,24 @@ export function mountShape(
     };
     const sculpt = ["Cage", "Pull", "Sculpt skin", "Place branch", "Draw", "Mark"].includes(mode);
     const shape = section("Shape");
-    const editModes = ["Face", "Build", "Cloth", "Spine"] as const;
     shape.rows.push(
-      <SegmentedControl
-        key="shape-mode"
-        aria-label="Shape mode"
-        className="core-shape-modes"
-        value={editModes.find((name) => name === mode) ?? null}
-        onValueChange={(value) => {
-          if (value) setMode(value);
-        }}
-      >
-        {editModes.map((value) => (
-          <SegmentedControlItem key={value} value={value}>
-            {value}
-          </SegmentedControlItem>
-        ))}
-      </SegmentedControl>,
+      <SculptModeChoices key="shape-mode" mode={mode} document={doc} part={p} setMode={setMode} />,
     );
     const f = sculpt ? section("Tool") : shape;
     function hint(text: string) {
       f.rows.push(createElement("p", { key: "hint", className: "muted" }, text));
     }
     if (mode === "Face") {
-      if (
-        p &&
-        (figurePiece.read(p.features)?.piece === "head" ||
-          figureSculpt.read(p.features) ||
-          figureAnatomy.read(p.features)?.region === "face")
-      ) {
+      if (p && facePart(p)) {
         const axis = f.choose("Face feature", faceAxes, "jaw"),
           v = f.numeric("Face multiplier", 1, 0.35, 2);
         f.action("Shape face", () => edit("Shape " + axis(), () => [shapeFace(p, axis(), v())]));
-      } else hint("Select a figure head or traced face.");
+      }
     }
-    if (mode === "Build") {
+    if (mode === "Build" && sculptAvailability("Build", doc, p).applies) {
       const axis = f.choose("Build feature", buildAxes, "mass"),
         v = f.numeric("Build multiplier", figureBuild.read(doc.features)?.mass ?? 1, 0.4, 2.4);
-      if (doc.generation?.generator === "irudd.human-adult")
-        hint("Use the adult measurements in Appearance.");
-      else
-        f.action("Shape build", () =>
-          edit("Adjust " + axis(), () => [shapeBuild(doc, axis(), v())]),
-        );
+      f.action("Shape build", () => edit("Adjust " + axis(), () => [shapeBuild(doc, axis(), v())]));
     }
     if (mode === "Cloth") {
       const mantle = p && figureMantle.read(p.features);
@@ -451,7 +522,7 @@ export function mountShape(
             }),
           ]),
         );
-      } else hint("Select a swept part or cut garment to adjust its folds and hem.");
+      }
     }
     if (mode === "Spine" || mode === "Cage") {
       const cage = p && figureCage.read(p.features),
@@ -485,7 +556,7 @@ export function mountShape(
             ]),
           );
         }
-      } else hint(mode === "Cage" ? "Select a cage part." : "Select a swept part.");
+      } else if (mode === "Cage") hint("Select a cage part.");
     }
     const shifted = (v: Vec3, n: Vec3, amount: number): Vec3 => [
       v[0] + n[0] * amount,
@@ -667,7 +738,7 @@ export function mountShape(
         }
         const line = trace?.getContext("2d");
         if (line) {
-          line.strokeStyle = "#ffd596";
+          line.strokeStyle = themeColor("--draft");
           line.lineWidth = 2;
           line.beginPath();
           line.moveTo(e.clientX - rect.left, e.clientY - rect.top);
@@ -885,7 +956,9 @@ export function mountShape(
         <ComboboxLabel>Source character</ComboboxLabel>
         <div className="core-graft-source" data-state={draftGraft ? "draft" : undefined}>
           <ComboboxInput placeholder="Search graft sources" />
-          <ComboboxTrigger aria-label="Show graft sources">▾</ComboboxTrigger>
+          <ComboboxTrigger aria-label="Show graft sources" title="Show graft sources">
+            <Chevron />
+          </ComboboxTrigger>
         </div>
         <ComboboxContent>
           <ComboboxList />
@@ -897,7 +970,7 @@ export function mountShape(
       () => {
         const seq = ++request;
         void ctx.api
-          .openCharacter(true)
+          .openCharacterDonor()
           .then((opened) => {
             if (!opened.ok) {
               if (!opened.canceled) throw new Error(opened.error.message);
@@ -918,8 +991,7 @@ export function mountShape(
           })
           .catch((e) => ctx.showBanner("error", failure(e)));
       },
-      true,
-      true,
+      { person: true },
     );
     if (donor && p) {
       const selected = donor;
@@ -969,11 +1041,13 @@ export function mountShape(
       });
     } else
       graft.rows.push(
-        createElement(
-          "p",
-          { key: "graft-hint", className: "muted" },
-          "Choose a donor and select a destination part.",
-        ),
+        <ActionButton
+          key="graft-branch"
+          disabled
+          reason={p ? "Choose a donor first." : "Select a destination part first."}
+        >
+          Graft branch
+        </ActionButton>,
       );
     publish();
   }

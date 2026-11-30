@@ -66,7 +66,7 @@ export function spinePlates(
       f.action(
         "Unpin this tip",
         () => edit("Unpin individual tip", () => changePlateTip(doc, selected, null)),
-        site.tipSeed !== undefined,
+        { enabled: site.tipSeed !== undefined, reason: "Reroll this tip and pin it first." },
       );
     }
   }

@@ -34,7 +34,7 @@ import {
   type HumanPaintSources,
 } from "@irudd/character/human/paint";
 import type { ApplyResult, InspectView } from "@irudd/workshop/contract";
-import type { AppInfo, DesktopApi, ProjectState } from "../shared/api.js";
+import type { AppInfo, CommitNotice, DesktopApi, ProjectState } from "../shared/api.js";
 import { workshop } from "./bridge.js";
 import { createArtwork } from "./art.js";
 import { readImageChunks, type BriefDraft } from "./art-files.js";
@@ -50,11 +50,25 @@ import { createVariation } from "./panels/variation.js";
 import { mountShape } from "./panels/shape.js";
 import { planHandles } from "./panels/creature-handles.js";
 import { createStarterShelf } from "./panels/starters.js";
-import { actionObserver, yieldTask, type Operation } from "./action-feedback.js";
+import {
+  actionObserver,
+  paintFrame,
+  revealProgressAfter,
+  type Operation,
+} from "./action-feedback.js";
 import { exportGlb } from "./panels/export-files.js";
 import { describe, failure, type PanelContext } from "./panels/context.js";
 import type { WindowSession } from "./window-session.js";
-import { draftPreviewVersion, latestDraft, personActor, type WindowStore } from "./window-state.js";
+import {
+  draftPreviewVersion,
+  latestDraft,
+  personActor,
+  personPreviewOpen,
+  type CharacterLoadingState,
+  type DraftChoice,
+  type WindowStore,
+} from "./window-state.js";
+import { minimumBusyTime } from "./ui/controls.js";
 
 export function mountEditor(
   sourceApi: DesktopApi,
@@ -93,6 +107,7 @@ export function mountEditor(
   let renderedGhost: { key: string; promise: Promise<void> } | undefined;
   let headRequest = 0;
   let listRequest = 0;
+  let pendingSelection: string | null | undefined;
   let registry = createRegistry({ features: familyFeatures, generators: [frameCreature] });
 
   let app: AppInfo | undefined;
@@ -284,6 +299,7 @@ export function mountEditor(
     const previous = doc;
     const id = requestId();
     busy = true;
+    store.set({ characterEditPending: true });
     try {
       const request = {
         format: commandFormat,
@@ -316,6 +332,13 @@ export function mountEditor(
         }
         const stale = result.diagnostics.some((d) => d.code === "stale-revision");
         if (stale) await loadDocument();
+        if (
+          command["type"] === "proposal.accept" &&
+          (stale || result.diagnostics.some((d) => d.code === "conflict"))
+        )
+          throw new Error(
+            "This draft no longer matches the current character. Adjust or discard the draft.",
+          );
         throw new Error(
           stale
             ? `${what} was not applied: the document changed while you worked. It now shows the latest revision.`
@@ -351,6 +374,7 @@ export function mountEditor(
       return true;
     } finally {
       busy = false;
+      store.set({ characterEditPending: false });
     }
   }
 
@@ -585,6 +609,7 @@ export function mountEditor(
   function toggleHandles() {
     showHandles = !showHandles;
     refreshHandles();
+    viewport.request();
   }
   viewport.onFrame = () => {
     handles.place();
@@ -600,12 +625,23 @@ export function mountEditor(
   });
   const start = createStarterShelf(
     panels,
-    async (id) => {
-      viewport.select(null);
-      await loadDocuments(id);
-      if (store.read().stage === "start") store.switchStage("draft");
-      viewport.frame();
-    },
+    (id, label, create, setView) =>
+      replaceCharacter("Creating", label, async () => {
+        loadingStep("Creating character");
+        await create();
+        refreshAfterLoad = true;
+        try {
+          await loadDocuments(id, true);
+          viewport.frame();
+          setView();
+          return true;
+        } catch (error) {
+          return {
+            message: `${label} was created and is in Recent characters. The viewport could not show it.`,
+            details: [failure(error)],
+          };
+        }
+      }),
     (mode, angle) => {
       viewport.setDisplay(mode);
       viewport.setAngle(angle);
@@ -716,8 +752,15 @@ export function mountEditor(
     if (notice.documentId === documentId) void art.refresh();
   });
 
-  function renderAll(): void {
-    store.set({ documentId, document: doc, inspect: view, selection: viewport.selection });
+  function renderAll(replacement = false): void {
+    if (!replacement && store.read().characterLoading) return;
+    store.set({
+      documentId,
+      document: doc,
+      inspect: view,
+      selection: viewport.selection,
+      ...(replacement ? { characterLoading: null } : {}),
+    });
     shape.render();
     const res = viewport.resolution;
     const revisionStatus = [
@@ -738,15 +781,24 @@ export function mountEditor(
 
   let adultPaint: Promise<HumanPaintSources> | undefined;
 
+  function needsHumanPaint(character: CharacterDocument) {
+    return (
+      character.generation?.generator === humanAdultId ||
+      character.parts.some((part) => part.features["human.region-copy"])
+    );
+  }
+
   async function prepareView(character: CharacterDocument) {
+    loadingStep("Preparing paint");
     const finish = viewportPaint.prepare(host, character);
     const body = viewport.human;
     const paint =
-      body &&
-      (character.generation?.generator === humanAdultId ||
-        character.parts.some((p) => p.features["human.region-copy"]))
+      body && needsHumanPaint(character)
         ? (adultPaint ??= loadHumanPaint((file) => api.humanPack(file))
-            .then((pack) => prepareHumanPaint(domRaster(), pack, body))
+            .then(async (pack) => {
+              await letLoadingPaint();
+              return prepareHumanPaint(domRaster(), pack, body);
+            })
             .catch((error: unknown) => {
               adultPaint = undefined;
               throw error;
@@ -842,17 +894,33 @@ export function mountEditor(
     seq: number,
   ): Promise<boolean> {
     const element = viewportElement;
+    const checkCurrent = () => {
+      if (seq !== displaySequence || disposed)
+        throw new DOMException("Character build superseded.", "AbortError");
+    };
     element.inert = true;
     try {
       const prepared = character && (await prepareView(character));
-      if (seq !== displaySequence) return false;
+      checkCurrent();
+      loadingStep("Building the character");
+      await letLoadingPaint();
+      checkCurrent();
       const built =
-        character && prepared && currentCreature(character)
-          ? await viewport.prepareCreature(
+        character &&
+        prepared &&
+        (currentCreature(character) ||
+          (store.read().characterLoading && needsHumanPaint(character)))
+          ? await viewport.prepareCharacter(
               character,
               prepared.studio,
               prepared.humanPaint,
-              yieldTask,
+              async () => {
+                await scheduler.yield();
+                checkCurrent();
+                await letLoadingPaint();
+                checkCurrent();
+              },
+              checkCurrent,
             )
           : undefined;
       if (seq !== displaySequence || disposed) {
@@ -865,7 +933,7 @@ export function mountEditor(
       syncMotion(character);
       return true;
     } catch (error) {
-      if (seq !== displaySequence) return false;
+      if (seq !== displaySequence || disposed) return false;
       throw error;
     } finally {
       if (seq === displaySequence) element.inert = false;
@@ -912,9 +980,10 @@ export function mountEditor(
     return host.call("inspect", { documentId: id });
   }
 
-  async function loadDocument(incremental = false): Promise<void> {
+  async function loadDocument(incremental = false, replacement = false): Promise<void> {
+    if (store.read().characterLoading && !replacement) return;
     const seq = ++headRequest;
-    if (store.read().documentId !== documentId || restoreStageOnLoad) {
+    if (!replacement && (store.read().documentId !== documentId || restoreStageOnLoad)) {
       ghostSequence++;
       renderedGhost = undefined;
       viewport.setDraftGhost();
@@ -933,10 +1002,12 @@ export function mountEditor(
     const previous = view;
     const previousDoc = doc;
     try {
+      loadingStep("Reading the character");
       const inspected = await readHead(documentId, previous, incremental);
       if (seq !== headRequest || inspected.documentId !== documentId) return;
       view = inspected;
     } catch (error) {
+      if (replacement) throw error;
       showBanner("error", `Cannot read the document: ${failure(error)}`);
       return;
     }
@@ -949,38 +1020,237 @@ export function mountEditor(
     if (view.document && !doc) {
       const read = readDocument(view.document, { registry });
       if (read.ok) doc = read.value;
+      else if (replacement) throw new Error(describe(read.diagnostics));
       else
         showBanner("error", `This build cannot show the document: ${describe(read.diagnostics)}`);
+    }
+    if (replacement) {
+      if (!doc || !(await displayDocument(doc)))
+        throw new Error("The character could not be rendered.");
+      return;
     }
     if (!proposals.active && (!doc || !viewport.shows(doc))) await showHead();
     renderAll();
   }
 
-  async function loadDocuments(select?: string): Promise<void> {
+  async function loadDocuments(select?: string | null, replacement = false): Promise<void> {
+    if (store.read().characterLoading && !replacement) return;
+    if (select !== undefined) pendingSelection = select;
     const seq = ++listRequest;
-    if (!project) {
-      store.set({ characters: [] });
-      documentId = undefined;
-      await loadDocument();
-      return;
+    try {
+      if (!project) {
+        store.set({ characters: [] });
+        documentId = undefined;
+        await loadDocument();
+        return;
+      }
+      const list = await host.call("documents", {});
+      if (seq !== listRequest) return;
+      store.set({ characters: list });
+      if (pendingSelection === null) return;
+      const keep = pendingSelection ?? documentId;
+      const found = list.some((entry) => entry.documentId === keep);
+      if (replacement && !found)
+        throw new Error("The character could not be found in the project.");
+      documentId = found ? keep : list[0]?.documentId;
+      await loadDocument(false, replacement);
+    } finally {
+      if (seq === listRequest) pendingSelection = undefined;
     }
-    const list = await host.call("documents", {});
-    if (seq !== listRequest) return;
-    store.set({ characters: list });
-    const keep = select ?? documentId;
-    documentId = list.some((d) => d.documentId === keep) ? keep : list[0]?.documentId;
-    await loadDocument();
+  }
+
+  let refreshAfterLoad = false;
+  const commitsDuringLoad: CommitNotice[] = [];
+  let loadingTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function loadingStep(step: string) {
+    const current = store.read().characterLoading;
+    if (current && current.step !== step) store.set({ characterLoading: { ...current, step } });
+  }
+
+  function revealLoading() {
+    const current = store.read().characterLoading;
+    if (!disposed && current && current.shownAt === undefined)
+      store.set({ characterLoading: { ...current, shownAt: null } });
+  }
+
+  async function letLoadingPaint() {
+    const current = store.read().characterLoading;
+    if (
+      loadingTimer === undefined ||
+      !current ||
+      current.shownAt != null ||
+      performance.now() - current.startedAt < revealProgressAfter
+    )
+      return;
+    revealLoading();
+    await paintFrame();
+    await paintFrame();
+  }
+
+  async function replaceCharacter(
+    verb: CharacterLoadingState["verb"],
+    label: string,
+    load: () => Promise<boolean | { message: string; details: string[] }>,
+    options: { savedId?: string; importing?: boolean } = {},
+  ): Promise<boolean> {
+    if (
+      disposed ||
+      !project ||
+      changingProject ||
+      busy ||
+      (characterFileBusy && !options.importing) ||
+      store.read().characterLoading
+    )
+      return false;
+    const previous = { documentId, doc, view, state: store.read() };
+    const loading: CharacterLoadingState = { verb, label, startedAt: performance.now() };
+    const signal = new AbortController().signal;
+    headRequest++;
+    listRequest++;
+    pendingSelection = undefined;
+    displaySequence++;
+    ghostSequence++;
+    renderedGhost = undefined;
+    restoreStageOnLoad = false;
+    proposals.reset();
+    documentId = undefined;
+    doc = undefined;
+    view = undefined;
+    dragBase = undefined;
+    viewport.clearCharacter(registry);
+    store.set({
+      documentId: undefined,
+      document: undefined,
+      inspect: undefined,
+      selection: null,
+      revisionStatus: "",
+      characterLoading: loading,
+      banner: null,
+    });
+    if (options.savedId) store.restoreStage(options.savedId, "draft");
+    else store.switchStage("draft", false);
+    loadingTimer = setTimeout(
+      revealLoading,
+      Math.max(0, revealProgressAfter - (performance.now() - loading.startedAt)),
+    );
+
+    let outcome: Awaited<ReturnType<typeof load>>;
+    try {
+      await viewport.afterFrame(signal);
+      outcome = await load();
+      if (outcome === true) {
+        loadingStep("Drawing the first frame");
+        await viewport.afterFrame(signal);
+      }
+    } catch (error) {
+      outcome = {
+        message: `${verb === "Creating" ? "Create" : "Open"} failed: ${failure(error)}`,
+        details: [],
+      };
+    } finally {
+      clearTimeout(loadingTimer);
+      loadingTimer = undefined;
+    }
+    const shownAt = store.read().characterLoading?.shownAt;
+    if (shownAt === null) store.set({ characterLoading: loading });
+    if (typeof shownAt === "number") {
+      const remaining = minimumBusyTime - (performance.now() - shownAt);
+      if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, Math.ceil(remaining)));
+    }
+    if (disposed) return false;
+
+    if (outcome !== true) {
+      viewport.clearCharacter(registry);
+      store.switchStage(outcome ? "start" : previous.state.stage, false);
+      documentId = previous.documentId;
+      doc = previous.doc;
+      view = previous.view;
+      try {
+        if (documentId) await loadDocument(false, true);
+      } catch {
+        doc = previous.doc;
+        view = previous.view;
+        await showHead();
+      }
+      const part = previous.state.selection;
+      viewport.select(doc?.parts.some(({ id }) => id === part) ? part : null);
+    }
+    renderAll(true);
+    if (outcome !== true) {
+      const state = previous.state;
+      const draft = state.draftGhost;
+      const restoredDraft =
+        draft &&
+        personPreviewOpen(state) &&
+        view?.proposals.find(
+          (item) =>
+            item.id === draft.proposalId &&
+            item.status === "draft" &&
+            item.version >= draft.version,
+        );
+      store.set({
+        tab: state.tab,
+        inspectorSection: state.inspectorSection,
+        inspectorOpen: state.inspectorOpen,
+        outlinerOpen: state.outlinerOpen,
+        selectionAuthor: viewport.selection ? state.selectionAuthor : null,
+        draftAcceptErrors: state.draftAcceptErrors,
+        ...(restoredDraft
+          ? {
+              draftGhost: draft,
+              draftPreviewOwner: state.draftPreviewOwner,
+              proposalReviewOwner: state.proposalReviewOwner,
+              draftComparison:
+                restoredDraft.version === draft.version ? state.draftComparison : null,
+              draftComparisonOwner:
+                restoredDraft.version === draft.version ? state.draftComparisonOwner : null,
+              comparingCurrent: state.comparingCurrent,
+              waitingDraft: waitingDraftFor(draft),
+            }
+          : {}),
+      });
+      if (restoredDraft && state.comparingCurrent) viewport.peekBeforeDraft(true);
+      if (outcome) showBanner("error", outcome.message, ...outcome.details);
+    }
+    if (refreshAfterLoad) {
+      refreshAfterLoad = false;
+      const notices = commitsDuringLoad.splice(0);
+      await loadDocuments().catch((error: unknown) => say(failure(error)));
+      for (const notice of notices.filter((entry) => entry.documentId === documentId)) {
+        announceAgentCommit(notice);
+        showAgentEditFeedback(notice);
+      }
+    }
+    return outcome === true;
+  }
+
+  function waitingDraftFor(shown: DraftChoice) {
+    const latest = latestDraft(store.read());
+    return latest?.author.kind === "agent" &&
+      (latest.id !== shown.proposalId || latest.version !== shown.version)
+      ? { proposalId: latest.id, version: latest.version }
+      : null;
   }
 
   async function chooseCharacter(id: string) {
-    if (!store.read().characters.some(({ documentId }) => documentId === id)) return;
-    if (store.read().stage === "start") restoreStageOnLoad = true;
-    documentId = id;
-    proposals.reset();
-    hideBanner();
-    viewport.select(null);
-    await loadDocument();
-    if (project) await art.refresh();
+    const character = store.read().characters.find(({ documentId }) => documentId === id);
+    if (!character || characterFileBusy || store.read().characterLoading) return;
+    if (id === documentId) {
+      store.restoreStage(id);
+      return;
+    }
+    const opened = await replaceCharacter(
+      "Opening",
+      character.label ?? "character",
+      async () => {
+        documentId = id;
+        await loadDocument(false, true);
+        return true;
+      },
+      { savedId: id },
+    );
+    if (opened && project) await art.refresh();
   }
 
   async function adopt(state: ProjectState): Promise<void> {
@@ -988,6 +1258,7 @@ export function mountEditor(
     store.set({ recentProjects: state.recent });
     headRequest++;
     listRequest++;
+    pendingSelection = undefined;
     displaySequence++;
     proposals.reset();
     viewportPaint.reset();
@@ -1023,9 +1294,14 @@ export function mountEditor(
   }
 
   let characterFileBusy = false;
+  function setCharacterFileBusy(pending: boolean) {
+    characterFileBusy = pending;
+    store.set({ characterFilePending: pending || changingProject });
+  }
+
   async function saveCharacter() {
-    if (!documentId || !project || characterFileBusy) return;
-    characterFileBusy = true;
+    if (!documentId || !project || characterFileBusy || store.read().characterLoading) return;
+    setCharacterFileBusy(true);
     try {
       const saved = await api.saveCharacter(documentId);
       if (saved.ok)
@@ -1036,48 +1312,66 @@ export function mountEditor(
     } catch (error) {
       showBanner("error", `Save failed: ${failure(error)}`);
     } finally {
-      characterFileBusy = false;
+      setCharacterFileBusy(false);
     }
   }
 
   async function openCharacter() {
-    if (!project || characterFileBusy) return;
-    characterFileBusy = true;
+    if (!project || characterFileBusy || changingProject || busy || store.read().characterLoading)
+      return;
+    setCharacterFileBusy(true);
     try {
-      const opened = await api.openCharacter();
-      if (opened.ok) {
-        hideBanner();
-        await loadDocuments(opened.documentId);
-        say(
-          `Opened ${opened.label} from ${opened.name} with ${opened.entries} history entries and ${opened.assets} picture(s).`,
-        );
-      } else if (!opened.canceled) {
-        const details = opened.problems
-          .slice(0, 8)
-          .map(
-            (problem) =>
-              `${problem.path.length ? `${where(problem.path)}: ` : ""}${problem.message} (${problem.code})`,
-          );
-        if (opened.problems.length > 8) details.push(`${opened.problems.length - 8} more.`);
-        showBanner(
-          "error",
-          opened.error._tag === "ArchiveRejected"
-            ? "The character was not opened and nothing was written:"
-            : `The character was not opened: ${opened.error.message}`,
-          ...details,
-        );
+      const picked = await api.pickCharacterFile();
+      if (!picked || disposed) return;
+      let report: string | undefined;
+      const loaded = await replaceCharacter(
+        "Opening",
+        picked.name,
+        async () => {
+          loadingStep("Importing the file");
+          const opened = await api.importCharacterFile(picked.ticket);
+          if (!opened.ok) {
+            if (opened.canceled) return false;
+            const details = opened.problems
+              .slice(0, 8)
+              .map(
+                (problem) =>
+                  `${problem.path.length ? `${where(problem.path)}: ` : ""}${problem.message} (${problem.code})`,
+              );
+            if (opened.problems.length > 8) details.push(`${opened.problems.length - 8} more.`);
+            return {
+              message:
+                opened.error._tag === "ArchiveRejected"
+                  ? "The character was not opened and nothing was written:"
+                  : `The character was not opened: ${opened.error.message}`,
+              details,
+            };
+          }
+          store.restoreStage(opened.documentId, "draft");
+          const loading = store.read().characterLoading;
+          if (loading) store.set({ characterLoading: { ...loading, label: opened.label } });
+          await loadDocuments(opened.documentId, true);
+          report = `Opened ${opened.label} from ${opened.name} with ${opened.entries} history entries and ${opened.assets} picture(s).`;
+          return true;
+        },
+        { importing: true },
+      );
+      if (loaded && report) {
+        say(report);
+        await art.refresh();
       }
     } catch (error) {
       showBanner("error", `Open failed: ${failure(error)}`);
     } finally {
-      characterFileBusy = false;
+      setCharacterFileBusy(false);
     }
   }
 
   let changingProject = false;
   async function changeProject(kind: "untitled" | "folder" | "open", directory?: string) {
-    if (changingProject) return;
+    if (changingProject || characterFileBusy || store.read().characterLoading) return;
     changingProject = true;
+    store.set({ characterFilePending: true });
     try {
       const next = await (kind === "open"
         ? api.openProject(directory)
@@ -1087,10 +1381,44 @@ export function mountEditor(
       showBanner("error", failure(error));
     } finally {
       changingProject = false;
+      store.set({ characterFilePending: characterFileBusy });
     }
   }
 
+  function announceAgentCommit(notice: CommitNotice) {
+    if (notice.actor.kind !== "agent") return;
+    const action =
+      notice.command === "proposal.create"
+        ? "drafted a change"
+        : notice.command === "proposal.refine"
+          ? "revised its draft"
+          : notice.command === "proposal.discard"
+            ? "withdrew its draft"
+            : notice.command === "document.create"
+              ? "created the character"
+              : "edited the character";
+    say(`${notice.actor.name ?? notice.actor.id} ${action}`);
+  }
+
+  function showAgentEditFeedback(notice: CommitNotice) {
+    if (
+      notice.actor.kind !== "agent" ||
+      !notice.affectedParts ||
+      documentId !== notice.documentId ||
+      view?.revision !== notice.revision
+    )
+      return;
+    viewport.rememberComparison();
+    store.set({ editComparison: false });
+    editFeedback(notice.revision, notice.affectedParts);
+  }
+
   api.onCommit((notice) => {
+    if (store.read().characterLoading) {
+      refreshAfterLoad = true;
+      if (notice.actor.kind === "agent") commitsDuringLoad.push(notice);
+      return;
+    }
     if (dragBase && notice.documentId === dragBase.documentId && viewport.cancelDrag()) {
       dragBase = undefined;
       const who =
@@ -1101,32 +1429,9 @@ export function mountEditor(
       );
     }
     if (notice.documentId === documentId) {
-      if (notice.actor.kind === "agent") {
-        const action =
-          notice.command === "proposal.create"
-            ? "drafted a change"
-            : notice.command === "proposal.refine"
-              ? "revised its draft"
-              : notice.command === "proposal.discard"
-                ? "withdrew its draft"
-                : "edited the character";
-        say(`${notice.actor.name ?? notice.actor.id} ${action}`);
-      }
-      if (!busy) {
-        const parts = notice.affectedParts;
-        void loadDocument(notice.command === "edit").then(() => {
-          if (
-            notice.actor.kind === "agent" &&
-            parts &&
-            documentId === notice.documentId &&
-            view?.revision === notice.revision
-          ) {
-            viewport.rememberComparison();
-            store.set({ editComparison: false });
-            editFeedback(notice.revision, parts);
-          }
-        });
-      }
+      announceAgentCommit(notice);
+      if (!busy)
+        void loadDocument(notice.command === "edit").then(() => showAgentEditFeedback(notice));
     }
     if (notice.command === "document.create" || notice.command === "document.open")
       void loadDocuments();
@@ -1194,6 +1499,7 @@ export function mountEditor(
       disposed = true;
       headRequest++;
       listRequest++;
+      pendingSelection = undefined;
       displaySequence++;
       window.removeEventListener("focus", onFocus);
       listeners.forEach((stop) => stop());

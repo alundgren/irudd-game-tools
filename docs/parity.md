@@ -2,8 +2,8 @@
 
 This is the coverage map for the React workshop. The stages and breadcrumbs in
 the table start from the loaded character unless the home is on the Start
-launchpad. Fixtures are public examples. The [design specification](design/workshop-ui.md#6-where-everything-went)
-also maps the desktop's common surfaces, including history, pairing, policy and
+launchpad. Fixtures are public examples. The [area documents](design/areas/index.md)
+describe the desktop's common surfaces, including history, pairing, policy and
 the player in Export.
 
 Every capability is reachable from its tab or the palette.
@@ -151,7 +151,7 @@ of the coat-bearing parts. **Shuffle body** shows **Whole body** when the
 shuffle scope covers the character.
 Activate it to see the button work, then show a check mark, flash those parts
 and pulse the new edit in History. Hold **B** to see the previous coat.
-On an untouched form, hovering **Apply** says **No changes to apply**.
+On an untouched form, **Apply** gives the reason **Change an edit value first**.
 A longer export shows **Building GLB**, **Packing GLB** and **Saving GLB** as the
 work reaches those steps. **Building GLB** shows elapsed seconds. **Cancel**
 waits for the current build or read to finish and stops before saving. Untitled
@@ -173,12 +173,14 @@ measurements. Each QA runner launches its own project and state.
 | `qa:reference-parity` | `--executable <exe>` | Browser and desktop fitting geometry, measurements, reuse and attribution |
 | `qa:parity-details` | `--executable <exe>` | Full parity gate for contextual drags, studies, portrait briefs, traces and refinement exports |
 | `qa:clutter` | `<main-exe> <branch-exe>` | Changes to the controls visible by default |
-| `qa:art` | `--packaged <bundle-directory>` | Brief transport, image import and the proposal lifecycle |
-| `qa:review` | `--packaged <bundle-directory>` | Offscreen render comparisons, export formats and wardrobe scenes |
+| `qa:art` | `--packaged <directory-containing-exe>` | Brief transport, image import and the proposal lifecycle |
+| `qa:review` | `--packaged <directory-containing-exe>` | Offscreen render comparisons, export formats and wardrobe scenes |
 | `qa:player` | `--packaged <exe>` | GLB player, project export or Check file changes |
-| `qa:window-shell`, `qa:viewport`, `qa:agent-drafts` | `<exe> <temporary-output>` | Shell, capture, live session or draft review changes |
+| `qa:window-shell` | `<exe> <temporary-output> [--hidden]` | Shell layout, visual conformance, focus and live session at both sizes |
+| `qa:viewport`, `qa:agent-drafts` | `<exe> <temporary-output>` | Capture, viewport editing, live session or draft review changes |
 | `qa:action-feedback` | `<exe> <directory>` | Busy and done states, renderer frame gaps, affected parts and export cancellation at 1024 by 700 |
-| `qa:design-system` | Build desktop first. Set `IRUDD_QA_VISIBLE=1`. | Tokens, keyboard behavior, fonts, reduced motion or CSP changes |
+| `qa:design-system` | Builds the component storybook. Set `IRUDD_QA_VISIBLE=1` for a visible Electron window. | Shared controls, required states, sizing, neutral surfaces, keyboard behavior, fonts, reduced motion or CSP changes |
+| `storybook:shots` | `--record` or `--compare`, with the same `--scale` for both | Appearance changes to a shared component |
 | `vp test run --project desktop-ui` | Repository root | Named controls, agent requests, keyboard interaction and renderer state |
 | `vp test run --project desktop-fitting-ui` | Repository root | Staged fitting and transfer across reference meshes, run when changing either workflow |
 
@@ -213,12 +215,9 @@ run in which both builds had the reference part selected.
 | Test | 40 → 18 | 38 → 18 | 40 → 18 |
 | Export | 40 → 18 | 38 → 18 | 40 → 18 |
 
-The caps are 20, 19 and 20. Five fixture and stage combinations exceed their
-cap after the inspector changes. Feline Worker and the creature exceed their
-caps in Draft and Refine, and the adult exceeds its cap in Refine. The separate
-header change removes two controls in each stage. With that change, Creature
-Draft is projected at 21, one above its cap.
-Draft shows body-plan handles on hover, while Body plan is open, or with **H**.
+The caps are 20, 19 and 20. Feline Worker and the creature exceed their caps in
+Draft and Refine, and the adult exceeds its cap in Refine. Draft shows body-plan
+handles on hover, while Body plan is open, or with **H**.
 Clip selection sits in the transport. Export keeps its preset beside Export
 GLB and puts advanced settings in Game export.
 
@@ -232,7 +231,8 @@ zero external renderer requests and zero CSP violations in the audit.
 To reproduce the README frame, run `qa:agent-drafts <exe> <temporary-output> wing-highlight`.
 It captures the Glider body plan at seed 4242, revision 1, in Colour at
 Three-quarter and 1440 × 900. Quill’s amber wings show the pending length edit
-beside the person’s request in chat. The capture took 50.44 seconds and exited 0.
+beside the person’s request in chat. On the RTX 5070 Ti with ANGLE and Direct3D 11,
+the capture took 16.61 seconds.
 
 Before integration, run `vp check`, `vp run check`, `vp run check:comments`,
 `vp run test` and `vp run -r test` at the root. Also run
@@ -286,7 +286,6 @@ changing fitting, reference inputs or studio-head export.
 | `qa:art` | 229.39 (0) | 228.01 (0) | 223.64 (0) |
 | `qa:review` | 253.37 (0) | 222.48 (0) | 224.52 (0) |
 | `qa:player` | 19.62 (0) | 36.44 (0) | 53.25 (0) |
-| `qa:design-system` | 1.86 (0) | 2.83 (0) | 2.32 (0) |
 | `qa:window-shell` | 135.90 (0) | 100.16 (0) | 159.78 (0) |
 | `qa:viewport` | 71.16 (0) | 74.11 (0) | 62.58 (0) |
 | `qa:agent-drafts` | 121.59 (0) | 105.34 (0) | 112.39 (0) |
@@ -337,7 +336,6 @@ command was measured once in this review.
 | `qa:art` | 256.10 (0) | 414.79 (0) |
 | `qa:review` | 494.16 (0) | 362.46 (0) |
 | `qa:player` | 25.97 (0) | 41.35 (0) |
-| `qa:design-system` | 5.59 (0) | 26.91 (0) |
 | `qa:window-shell` | 43.93 (1) | 109.80 (0) |
 | `qa:viewport` | 54.99 (1) | 42.85 (0) |
 | `qa:agent-drafts` | 110.71 (1) | 140.52 (0) |

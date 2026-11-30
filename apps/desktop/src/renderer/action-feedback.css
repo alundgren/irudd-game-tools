@@ -1,8 +1,3 @@
-[data-workshop-theme] [data-slot="button"][data-tier="1"]:active:not([data-disabled], [disabled]) {
-  translate: 0 1px;
-  box-shadow: 3px 3px 0 var(--ink);
-}
-
 [data-workshop-action-icon] {
   display: inline-grid;
   place-items: center;
@@ -52,10 +47,15 @@
   flex: none;
   inline-size: 0.85em;
   block-size: 0.85em;
-  border: 2px solid currentColor;
+  border: 2px solid var(--text);
   border-inline-end-color: transparent;
   border-radius: 50%;
   animation: workshop-spin 700ms linear infinite;
+}
+
+[data-tone="primary"] [data-workshop-spinner] {
+  border-color: var(--on-accent);
+  border-inline-end-color: transparent;
 }
 
 @keyframes workshop-spin {
@@ -77,11 +77,11 @@
   max-inline-size: min(18rem, 70vw);
   padding: 0.375rem 0.5rem;
   border: 1px solid var(--danger);
-  border-radius: var(--r-hud);
-  background: var(--s1);
+  border-radius: var(--radius-control);
+  background: var(--surface-panel);
   color: var(--danger);
   text-transform: none;
-  font: 500 0.875rem/1.4 var(--f-ui);
+  font: 500 0.875rem/1.4 var(--font-ui);
   overflow-wrap: anywhere;
 }
 
@@ -107,11 +107,11 @@
   inline-size: max-content;
   max-inline-size: calc(100% - 2rem);
   padding: 0.625rem 0.875rem;
-  border: 1px solid var(--edge);
-  border-radius: var(--r-hud);
+  border: 1px solid var(--control-edge);
+  border-radius: var(--radius-control);
   color: var(--text);
-  background: var(--s1);
-  font: 500 0.875rem/1.35 var(--f-ui);
+  background: var(--surface-panel);
+  font: 500 0.875rem/1.35 var(--font-ui);
 }
 
 .shell-operation-progress {
@@ -150,7 +150,7 @@
 
 @keyframes workshop-edit-pulse {
   from {
-    box-shadow: 0 0 0 2px var(--you);
+    box-shadow: 0 0 0 2px var(--accent);
   }
   to {
     box-shadow: 0 0 0 2px transparent;

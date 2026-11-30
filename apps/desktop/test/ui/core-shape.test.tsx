@@ -1,5 +1,6 @@
-import { mountShape } from "../../src/renderer/panels/shape.js";
+import { mountShape, SculptModeChoices } from "../../src/renderer/panels/shape.js";
 import { ShapeSection } from "../../src/renderer/panels/core-registration.js";
+import { CommandPalette } from "../../src/renderer/command-palette.js";
 import {
   createRegistry,
   familyFeatures,
@@ -223,6 +224,50 @@ test("Trace builds a silhouette, fits a biped, and reads and writes local part m
   }
 }, 9_000);
 
+test("Face explains a blocked figure selection and stays findable for a creature", async () => {
+  const figure = character("figure-42");
+  const creature = character("marsh-draw-3");
+  const figureBody = figure.parts[0];
+  const creatureBody = creature.parts.find(({ label }) => label === "body");
+  assert.ok(figureBody && creatureBody);
+  const core = await coreFixture(creature);
+  const setMode = vi.fn();
+  const faceReason = "Select a figure head or traced face.";
+  try {
+    const figureControls = core.render(
+      <SculptModeChoices mode="Select" document={figure} part={figureBody} setMode={setMode} />,
+    );
+    const face = screen.getByRole("radio", { name: "Face", description: faceReason });
+    expect(face.hasAttribute("data-disabled")).toBe(true);
+    expect(screen.getByText(faceReason).hidden).toBe(false);
+    figureControls.unmount();
+
+    core.store.set({ selection: creatureBody.id, stage: "refine" });
+    core.render(
+      <SculptModeChoices mode="Select" document={creature} part={creatureBody} setMode={setMode} />,
+    );
+    expect(screen.queryByRole("radio", { name: "Face" })).toBeNull();
+    core.render(
+      <CommandPalette
+        open
+        onClose={() => {}}
+        context={{ state: core.store.read(), editor: core.editor, store: core.store }}
+        commands={core.registry.read()}
+        session={core.session}
+      />,
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Search workshop commands" }), {
+      target: { value: "Sculpt face" },
+    });
+    const card = await screen.findByRole("option", { name: /Sculpt face/ });
+    expect(card.hasAttribute("data-unavailable")).toBe(true);
+    expect(card.textContent).toContain("This character has no figure head or traced face.");
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+});
+
 test("Shape and Scale drive the same edit operations as the workshop panels", async () => {
   const values = (entries: readonly (readonly [string, string | number])[]) =>
     entries.map(([ref, value]) => ({ ref, action: "setValue", args: [value] }));
@@ -287,7 +332,7 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
           return core.store.read().selection;
         },
         part: (id) => core.store.read().document?.parts.find((part) => part.id === id),
-        api: { bundledImage: unused, openCharacter: openDonor },
+        api: { bundledImage: unused, openCharacterDonor: openDonor },
         host: { call: unused },
         showBanner: (_kind, status) =>
           core.store.set({
@@ -461,7 +506,7 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
         .getByRole("button", { name: "Use a saved form" })
         .dispatchEvent(core.personEvent("click"));
     });
-    expect(openDonor).toHaveBeenCalledWith(true);
+    expect(openDonor.mock.calls).toEqual([[]]);
     for (const attachment of [
       "Attach above selection",
       "Replace whole branch",

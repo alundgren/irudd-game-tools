@@ -13,7 +13,8 @@ import {
 import { useActField, useActInput } from "../act-field.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import type { ActionSource } from "../window-session.js";
-import { ChoiceField, ColorField, NumberField, randomSeed } from "./core-fields.js";
+import { ColorField, NumberField, randomSeed } from "./core-fields.js";
+import { ChoiceField } from "../ui/controls.js";
 import { useCoreEdit } from "./core-edit.js";
 import { useCoreForm } from "./core-form.js";
 import { CoreSection } from "./core-form-model.js";
@@ -119,8 +120,14 @@ export function TailoredPieces({ params }: { params: HumanAdultParams }) {
     select(String(to));
     set(next, "Reorder tailored layers");
   }
-  changes.action("Wear earlier", () => move(-1), selected > 0);
-  changes.action("Wear later", () => move(1), selected < layers.length - 1);
+  changes.action("Wear earlier", () => move(-1), {
+    enabled: selected > 0,
+    reason: "Select a later piece to wear it earlier.",
+  });
+  changes.action("Wear later", () => move(1), {
+    enabled: selected < layers.length - 1,
+    reason: "Select an earlier piece to wear it later.",
+  });
   changes.action("Remove piece", () =>
     set(
       layers.filter((_, i) => i !== selected),
@@ -138,7 +145,7 @@ export function TailoredPieces({ params }: { params: HumanAdultParams }) {
       select(String(layers.length));
       set([...layers, tailorLayer(kind())], "Add " + kind());
     },
-    layers.length < tailorLimit,
+    { enabled: layers.length < tailorLimit, reason: "Remove a piece to add another." },
   );
   changes.action("Remove tailored pieces", () => set([], "Remove tailored pieces"));
   return (

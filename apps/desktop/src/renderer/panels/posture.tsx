@@ -12,8 +12,8 @@ import {
   type Posture,
 } from "@irudd/character/human";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton, ValueSlider } from "../ui/controls.js";
-import { ChoiceField, randomSeed } from "./core-fields.js";
+import { ActionButton, ValueSlider, ChoiceField } from "../ui/controls.js";
+import { randomSeed } from "./core-fields.js";
 import type { ActionSource, DocumentCommit } from "../window-session.js";
 
 const labels = {
@@ -116,12 +116,14 @@ export function PostureFields() {
       </ActionButton>
       <ActionButton
         disabled={!current}
+        reason="Change the posture first."
         onClick={(event) => current && apply(mirrorPosture(current), { event: event.nativeEvent })}
       >
         Mirror posture
       </ActionButton>
       <ActionButton
         disabled={current?.[axis] === undefined}
+        reason="Change this posture value first."
         onClick={(event) => {
           const next = { ...current };
           delete next[axis];

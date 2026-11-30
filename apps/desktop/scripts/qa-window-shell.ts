@@ -24,6 +24,8 @@ import { callEditor, launchEditor, type Running } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
 import { expect, type Page } from "@playwright/test";
 import { countControls } from "./window-controls.js";
+import { auditDesign } from "./design-audit.js";
+import { generatedCreature } from "@irudd/character/creature";
 
 const args = process.argv.slice(2);
 const visible = !args.includes("--hidden");
@@ -38,14 +40,49 @@ const env = appEnvironment();
 const shots = captureDirectory ? resolve(captureDirectory) : join(root, "screenshots");
 mkdirSync(shots, { recursive: true });
 const stages = ["Start", "Draft", "Refine", "Test", "Export"];
+const fixedControlCounts = [7, 14, 15, 15, 14];
+const fixedSlots = [
+  ".shell-header",
+  ".shell-stage-context",
+  ".shell-brand",
+  ".shell-character-title",
+  ".shell-stage-rail",
+  ".shell-history-actions > button:first-child",
+] as const;
+
+function headerBoxes(page: Page) {
+  return page.evaluate(
+    (selectors) =>
+      selectors.map((selector) => {
+        const box = document.querySelector(selector)?.getBoundingClientRect();
+        if (!box) throw new Error(`Missing ${selector}`);
+        return [box.x, box.y, box.width, box.height];
+      }),
+    fixedSlots,
+  );
+}
+
+function nextPaint(page: Page) {
+  return page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      }),
+  );
+}
 
 async function picture(running: Running, name: string, width: number, height: number) {
-  const bytes = await running.capture({ x: 0, y: 0, width, height });
+  const clip = { x: 0, y: 0, width, height };
+  if (!visible) {
+    await running.capture({ x: 0, y: 0, width: 1, height: 1 });
+    await nextPaint(running.page);
+  }
+  const bytes = await running.capture(clip);
   assert.equal(bytes.subarray(1, 4).toString(), "PNG");
   writeFileSync(join(shots, `${name}.png`), bytes);
 }
 
-function litPixels(page: Page, bytes: Buffer) {
+function viewportPixels(page: Page, bytes: Buffer) {
   return page.evaluate(async (png) => {
     const img = new Image();
     img.src = "data:image/png;base64," + png;
@@ -55,33 +92,55 @@ function litPixels(page: Page, bytes: Buffer) {
     context.drawImage(img, 0, 0);
     const { data } = context.getImageData(0, 0, img.width, img.height);
     let nonBlack = 0;
+    let darkest = 255;
+    let brightest = 0;
     for (let at = 0; at < data.length; at += 4) {
-      if ((data[at] ?? 0) + (data[at + 1] ?? 0) + (data[at + 2] ?? 0) > 53) nonBlack++;
+      const lightness = ((data[at] ?? 0) + (data[at + 1] ?? 0) + (data[at + 2] ?? 0)) / 3;
+      if (lightness > 18) nonBlack++;
+      darkest = Math.min(darkest, lightness);
+      brightest = Math.max(brightest, lightness);
     }
-    return nonBlack / (data.length / 4);
+    return { lit: nonBlack / (data.length / 4), contrast: brightest - darkest };
   }, bytes.toString("base64"));
 }
 
-async function sampleViewport(running: Running, label: string) {
+async function sampleViewport(running: Running, label: string, frames = 1) {
   const canvas = running.page.locator("#viewport canvas");
   const result = await canvas.evaluate((node) => {
     const first: unknown = Reflect.get(window, "qaWorkshopCanvas");
     const bounds = node.getBoundingClientRect();
-    return { same: node === first, width: bounds.width, height: bounds.height };
+    return {
+      same: node === first,
+      x: bounds.x,
+      y: bounds.y,
+      width: bounds.width,
+      height: bounds.height,
+    };
   });
   assert.ok(result.same && result.width > 0 && result.height > 0, JSON.stringify(result));
-  const bounds = await canvas.boundingBox();
-  assert.ok(bounds);
-  const bytes = await running.capture({
+  const bounds = result;
+  const clip = {
     x: Math.floor(bounds.x + bounds.width * 0.4),
     y: Math.floor(bounds.y + bounds.height * 0.35),
     width: Math.floor(bounds.width * 0.2),
     height: Math.floor(bounds.height * 0.3),
-  });
-  const lit = await litPixels(running.page, bytes);
-  assert.ok(lit > 0.1, `${label} had a blank viewport (${lit.toFixed(3)} lit pixels)`);
+  };
+  const samples: Buffer[] = [];
+  for (let index = 0; index < frames; index++) {
+    if (index || !visible) await nextPaint(running.page);
+    samples.push(await running.capture(clip));
+  }
+  const lit = [];
+  for (const [index, bytes] of samples.entries()) {
+    const pixels = await viewportPixels(running.page, bytes);
+    assert.ok(
+      pixels.lit > 0.1 && pixels.contrast >= 12,
+      `${label} frame ${index + 1} was blank (${pixels.lit.toFixed(3)} lit pixels, ${pixels.contrast.toFixed(1)} range)`,
+    );
+    lit.push(`${Math.round(pixels.lit * 100)}%`);
+  }
   console.log(
-    `${label}: same canvas, ${Math.round(result.width)}×${Math.round(result.height)}, ${Math.round(lit * 100)}% lit pixels`,
+    `${label}: same canvas, ${Math.round(result.width)}×${Math.round(result.height)}, ${lit.join(", ")} lit pixels`,
   );
 }
 
@@ -111,7 +170,9 @@ async function captureAtTwoX(page: Page, agent: WorkshopClient) {
   const scale = sessionCaptureLongEdge / Math.max(width, height);
   assert.ok(Math.abs(image.width - Math.round(width * scale)) <= 1);
   assert.ok(Math.abs(image.height - Math.round(height * scale)) <= 1);
-  assert.ok((await litPixels(page, (await readSessionImage(agent, image.id)).bytes)) > 0.1);
+  assert.ok(
+    (await viewportPixels(page, (await readSessionImage(agent, image.id)).bytes)).lit > 0.1,
+  );
   console.log(
     `2× viewport capture: ${width}×${height} to ${image.width}×${image.height}, ${image.byteLength} bytes`,
   );
@@ -137,9 +198,34 @@ async function pairAgent(page: Page, mode: "host" | "attached" | "capture") {
 
 async function verify(running: Running, mode: "host" | "attached", problems: string[]) {
   const { page } = running;
-  await running.sizeWindow(1440, 900);
+  const [initialWidth, initialHeight] =
+    mode === "host" ? ([1440, 900] as const) : ([1024, 700] as const);
+  await running.sizeWindow(initialWidth, initialHeight);
   page.setDefaultTimeout(20_000);
+  await page.addInitScript((selectors) => {
+    const observer = new MutationObserver(() => {
+      const boxes = selectors.map((selector) =>
+        document.querySelector(selector)?.getBoundingClientRect(),
+      );
+      if (boxes.some((box) => !box)) return;
+      if (!document.body.matches("[data-ready=true]")) {
+        Reflect.set(
+          window,
+          "qaLoadingHeader",
+          boxes.map((box) => box && [box.x, box.y, box.width, box.height]),
+        );
+      }
+      observer.disconnect();
+    });
+    observer.observe(document, { subtree: true, childList: true });
+  }, fixedSlots);
   const observed = await running.observeReload();
+  const loadedHeader = await headerBoxes(page);
+  assert.deepEqual(
+    await page.evaluate((): unknown => Reflect.get(window, "qaLoadingHeader")),
+    loadedHeader,
+    "Fixed header slots during editor startup",
+  );
   assert.match(
     (await page.locator("[data-workshop-revision]").textContent()) ?? "",
     mode === "host" ? /this window hosts/ : /attached to/,
@@ -153,10 +239,39 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       const missing = await agent.call("session.read", { capture: true });
       assert.equal(missing.imageError, "No viewport: Start stage");
     }
-    await page
-      .locator("#viewport canvas")
-      .evaluate((canvas) => Reflect.set(window, "qaWorkshopCanvas", canvas));
+    await page.evaluate(() => {
+      for (const [key, selector] of [
+        ["qaWorkshopCanvas", "#viewport canvas"],
+        ["qaWorkshopHeader", ".shell-header"],
+        ["qaWorkshopTools", ".shell-tool-rail"],
+      ] as const) {
+        const element = document.querySelector(selector);
+        if (!element) throw new Error(`Missing ${selector}`);
+        Reflect.set(window, key, element);
+      }
+    });
+    const versionReady = page.getByRole("region", { name: "Version ready" });
+    const readyMessage = "A new version of Irudd Workshop is ready. Restart to use it.";
+    let readyAt = 0;
     if (mode === "host") {
+      const cardLayout = await page
+        .getByRole("group", { name: "New character" })
+        .getByRole("button")
+        .evaluateAll((cards) =>
+          cards.map((card) => {
+            const box = card.getBoundingClientRect();
+            const title = card.querySelector("strong")?.getBoundingClientRect();
+            const description = card.querySelector("small")?.getBoundingClientRect();
+            return (
+              !!title &&
+              !!description &&
+              title.top >= box.top &&
+              title.bottom <= description.top &&
+              description.bottom <= box.bottom
+            );
+          }),
+        );
+      assert.deepEqual(cardLayout, [true, true, true], "Start cards contain both lines of copy");
       await picture(running, "start-empty-1440", 1440, 900);
       if (visible) {
         await page.keyboard.press("H");
@@ -180,23 +295,98 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       console.log(`Start empty 1440×900 ${JSON.stringify(await countControls(page))}`);
       await openExample(page, "marsh-draw-3");
       await page.locator('[data-stage="draft"]').waitFor();
+      await expect(page.locator("[data-current-character]")).toContainText("marsh-draw-3");
       await sampleViewport(running, "Start to Draft");
+      assert.deepEqual(await headerBoxes(page), loadedHeader);
+      const undo = page.getByRole("button", { name: "Undo", exact: true });
+      await expect(undo).toBeDisabled();
+      await expect(undo).toHaveAccessibleDescription("No edits to undo.");
+      await expect(undo).toHaveAttribute("title", "No edits to undo.");
+      await expect(page.locator(".shell-stage-subject")).toHaveText("SubjectWhole character");
+      await expect(page.getByRole("button", { name: "Handles", exact: true })).toHaveCount(0);
+      await running.notifyUpdate({
+        phase: "ready",
+        message: readyMessage,
+        next: "8123ac4de3b1",
+      });
+      await expect(versionReady.getByText(readyMessage, { exact: true })).toBeVisible();
+      const restart = versionReady.getByRole("button", { name: "Restart", exact: true });
+      await expect(restart).toBeEnabled();
+      await expect(restart).toHaveAttribute("data-tier", "2");
+      await expect(
+        page
+          .getByRole("region", { name: "Notifications" })
+          .getByText(readyMessage, { exact: true }),
+      ).toHaveCount(0);
+      readyAt = performance.now();
+      await picture(running, "update-ready-1440", 1440, 900);
     }
+    const active = (await agent.call("session.read", {})).state.stamp;
+    assert.ok(active);
+    const { document: character } = await agent.call("current", { documentId: active.documentId });
+    assert.ok(character);
+    const hasHandles = generatedCreature(character);
     for (const [width, height] of [
       [1440, 900],
       [1024, 700],
     ] as const) {
       await running.sizeWindow(width, height);
+      const boxes = await headerBoxes(page);
+      assert.equal(boxes[0]?.[3], 56);
+      assert.equal(boxes[1]?.[3], 30);
       const counts: Record<string, number> = {};
-      for (const stage of stages) {
+      for (const [index, stage] of stages.entries()) {
         const tab = page.getByRole("tab", { name: stage, exact: true }).first();
         await tab.click();
+        if (stage !== "Start")
+          await sampleViewport(running, `${mode} to ${stage} at ${width}×${height}`, 3);
+        assert.deepEqual(await headerBoxes(page), boxes, `${stage} at ${width}×${height}`);
+        assert.ok(
+          await page.evaluate(
+            () =>
+              Reflect.get(window, "qaWorkshopHeader") === document.querySelector(".shell-header") &&
+              Reflect.get(window, "qaWorkshopTools") ===
+                document.querySelector(".shell-tool-rail") &&
+              Reflect.get(window, "qaWorkshopCanvas") ===
+                document.querySelector("#viewport canvas"),
+          ),
+          `${stage} must keep the same header, tool rail and canvas`,
+        );
+        const chrome = page.locator(".shell-header, .shell-stage-context, .shell-tool-rail");
+        const fixedControls = chrome
+          .getByRole("button")
+          .or(chrome.getByRole("tab"))
+          .or(chrome.getByRole("radio"));
+        const handles = hasHandles && (stage === "Draft" || stage === "Refine");
+        await expect(fixedControls).toHaveCount((fixedControlCounts[index] ?? 0) + Number(handles));
+        const joints = page
+          .getByRole("group", { name: "Stage context" })
+          .getByRole("button", { name: "Joints", exact: true });
+        if (stage === "Test") {
+          const pressed = await joints.getAttribute("aria-pressed");
+          await joints.click();
+          await expect(joints).toHaveAttribute(
+            "aria-pressed",
+            pressed === "true" ? "false" : "true",
+          );
+          await joints.click();
+          if (pressed) await expect(joints).toHaveAttribute("aria-pressed", pressed);
+        } else {
+          await expect(joints).toBeHidden();
+        }
         assert.equal(await tab.getAttribute("aria-selected"), "true");
         assert.equal(
           await page.locator(".workshop-shell").getAttribute("data-stage"),
           stage.toLowerCase(),
         );
         assert.equal((await agent.call("session.read", {})).state.stage, stage.toLowerCase());
+        const stageLabel = page
+          .getByRole("tab", { name: stage, exact: true, selected: true })
+          .locator(":scope > span");
+        assert.ok(
+          await stageLabel.evaluate((label) => label.scrollWidth <= label.clientWidth + 1),
+          `${stage} label at ${width} px should fit`,
+        );
         if (stage === "Draft" || stage === "Export") {
           const overlapping = await page
             .getByRole("toolbar", { name: "Action deck" })
@@ -217,7 +407,15 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
             });
           assert.deepEqual(overlapping, [], `${stage} action deck at ${width}×${height}`);
         }
-        counts[stage] = (await countControls(page)).total;
+        const controls = await countControls(page, true);
+        counts[stage] = controls.total;
+        conformance.push(
+          ...(await auditDesign(
+            page,
+            `${mode} ${width}×${height} ${stage}`,
+            controls.targets ?? [],
+          )),
+        );
         if (mode === "host")
           await picture(running, `${stage.toLowerCase()}-${width}`, width, height);
         if (mode === "host" && stage === "Export") {
@@ -246,6 +444,13 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           const partId = await partItems(page).first().getAttribute("data-part-id");
           assert.ok(partId);
           await selectPart(page, partId);
+          const name = await selectedPartItem(page).locator("[data-slot=tree-label]").innerText();
+          await expect(
+            page.locator(".shell-stage-subject [data-workshop-static-tag]"),
+          ).toContainText("· Part");
+          await expect(
+            page.locator(".shell-stage-subject [data-workshop-static-tag]"),
+          ).toContainText(name.trim());
           assert.equal(await page.locator("#outliner").isVisible(), false);
           await picture(running, `refine-selected-${width}`, width, height);
           if (visible) {
@@ -267,10 +472,17 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
             .locator(":scope > [data-slot=tree-label]")
             .evaluate((row) => {
               const { outlineColor, backgroundColor } = getComputedStyle(row);
-              return { outlineColor, backgroundColor };
+              const probe = document.createElement("span");
+              row.append(probe);
+              probe.style.color = "var(--person)";
+              const person = getComputedStyle(probe).color;
+              probe.style.color = "var(--surface-hover)";
+              const hover = getComputedStyle(probe).color;
+              probe.remove();
+              return { outlineColor, backgroundColor, person, hover };
             });
-          assert.equal(highlight.outlineColor, "rgb(56, 226, 255)");
-          assert.notEqual(highlight.backgroundColor, "rgb(75, 58, 29)");
+          assert.equal(highlight.outlineColor, highlight.person);
+          assert.equal(highlight.backgroundColor, highlight.hover);
           await page.getByRole("button", { name: "Sculpt tools" }).click();
           await page.getByRole("button", { name: "Pull", exact: true }).click();
           await page
@@ -348,17 +560,42 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     }
     const workshopMenu = page.getByRole("button", { name: "Workshop menu", exact: true });
     if (mode === "host") {
-      for (const status of [
-        { phase: "ready", message: "Restart to apply the update." },
-        { phase: "error", message: "The update could not be installed." },
-      ] as const) {
-        await running.notifyUpdate(status);
-        await page.locator(`.shell-brand[data-update="${status.phase}"]`).waitFor();
-        await page
+      await new Promise((done) =>
+        setTimeout(done, Math.max(0, 30_000 - (performance.now() - readyAt))),
+      );
+      await expect(versionReady).toBeVisible();
+      await expect(page.locator(".shell-brand")).toHaveAttribute("data-update", "ready");
+      await expect(
+        page
           .getByRole("region", { name: "Notifications" })
-          .getByText(status.message, { exact: true })
-          .waitFor();
-      }
+          .getByText(readyMessage, { exact: true }),
+      ).toHaveCount(0);
+      await versionReady.getByRole("button", { name: "Restart", exact: true }).click();
+      const failed = page.getByRole("region", { name: "Update failed" });
+      await expect(failed.getByRole("alert")).toContainText("No update is ready.");
+      const failure = "The update could not be installed.";
+      await running.notifyUpdate({ phase: "error", message: failure });
+      await expect(failed.getByRole("alert")).toContainText(failure);
+      await expect(failed.locator("[data-tone=error] [data-workshop-message-icon]")).toHaveText(
+        "×",
+      );
+      await expect(failed.getByRole("button", { name: "Retry", exact: true })).toBeEnabled();
+      await expect(workshopMenu.locator(".shell-brand-update")).toHaveText("×");
+      await picture(running, "update-failed-1024", 1024, 700);
+      await workshopMenu.click();
+      const brandMenu = page.getByRole("dialog", { name: "Irudd Workshop" });
+      await expect(workshopMenu).toHaveAttribute("aria-haspopup", "dialog");
+      await expect(workshopMenu.locator("[data-workshop-chevron]")).toBeVisible();
+      await expect(workshopMenu).toHaveCSS("border-top-width", "1px");
+      await expect(workshopMenu).toHaveCSS("box-shadow", /3px 4px 0px/);
+      await expect(brandMenu.getByRole("button", { name: "Retry update" })).toBeVisible();
+      await expect(brandMenu.getByText(/^Graphics device/)).toBeVisible();
+      await expect(brandMenu.getByRole("button", { name: "Everything drawer" })).toBeVisible();
+      await expect(brandMenu.getByRole("button", { name: "Revision history" })).toBeVisible();
+      await expect(brandMenu).toHaveCSS("flex-direction", "column");
+      await expect(brandMenu).toHaveCSS("flex-wrap", "nowrap");
+      await picture(running, "brand-menu-1024", 1024, 700);
+      await page.keyboard.press("Escape");
       await running.notifyUpdate({ phase: "unmanaged", message: "Local build" });
     }
     const redo = page.getByRole("button", { name: "Redo", exact: true });
@@ -424,7 +661,14 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await new Promise((resolveDelay) => setTimeout(resolveDelay, 50));
     }
     assert.ok(isJsonObject(beforeShading) && isJsonObject(afterShading));
-    assert.notEqual(afterShading["shading"], beforeShading["shading"]);
+    const nextShading = { studio: "clay", clay: "silhouette", silhouette: "studio" };
+    const originalShading = beforeShading["shading"];
+    assert.ok(
+      originalShading === "studio" ||
+        originalShading === "clay" ||
+        originalShading === "silhouette",
+    );
+    assert.equal(afterShading["shading"], nextShading[originalShading]);
     await quiet(agent);
 
     const snapshotPart = await partItems(page).first().getAttribute("data-part-id");
@@ -510,7 +754,11 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       assert.notEqual(current.document?.label, title, "the name is only in the draft");
       await page.locator("[data-workshop-draft-bar]").waitFor();
       assert.equal(
-        await page.getByRole("button", { name: "Rename selected part", exact: true }).innerText(),
+        await page
+          .locator(
+            ".shell-viewport :is([data-workshop-selection-identity] strong, [data-part-name])",
+          )
+          .innerText(),
         current.document?.parts.find(({ id }) => id === "p-body")?.label,
       );
       await page
@@ -606,7 +854,13 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       const canvas = document.querySelector<HTMLCanvasElement>("#viewport canvas");
       const context = canvas?.getContext("webgl2");
       const debug = context?.getExtension("WEBGL_debug_renderer_info");
+      const probe = document.createElement("span");
+      probe.style.color = "var(--accent)";
+      document.body.append(probe);
+      const accent = getComputedStyle(probe).color;
+      probe.remove();
       return {
+        accent,
         body: pick("body").fontFamily,
         rail: pick(".shell-stage-rail [aria-selected=true]").fontFamily,
         inspector: pick(".shell-inspector [aria-selected=true]").fontFamily,
@@ -626,7 +880,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     assert.match(fonts.rail, /^Bungee\b/);
     assert.match(fonts.inspector, /Barlow Condensed/);
     assert.match(fonts.console, /JetBrains Mono/);
-    assert.equal(fonts.selected, "rgb(53, 181, 111)");
+    assert.equal(fonts.selected, fonts.accent);
     for (const family of ["Barlow", "Bungee", "Barlow Condensed", "JetBrains Mono"])
       assert.ok(fonts.loaded.includes(family), JSON.stringify(fonts));
     assert.equal(fonts.canvasCount, 1);
@@ -643,30 +897,73 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await running.sizeWindow(1024, 700);
       await createCreature(page, 4242, "glider");
       await tab(page, "Body plan");
+      const handles = page.getByRole("button", { name: "Handles", exact: true });
+      const handleView = page.locator("#viewport");
+      await expect(handles).toHaveAttribute("aria-pressed", "false");
+      await handleView.press("g");
+      await expect(handles).toBeDisabled();
+      await expect(handles).toHaveAccessibleDescription("Choose Select to show handles.");
+      await expect(handles).toHaveAttribute("title", "Choose Select to show handles.");
+      await handleView.press("q");
+      await handles.click();
+      await expect(handles).toHaveAttribute("aria-pressed", "true");
+      await handleView.press("h");
+      await expect(handles).toHaveAttribute("aria-pressed", "false");
+      await quiet(agent);
+      const { state: handleState } = await agent.call("session.read", {});
+      assert.ok(handleState.stamp);
+      const toggled = await agent.call("session.act", {
+        stamp: handleState.stamp,
+        steps: [{ ref: "Handles", action: "press" }],
+      });
+      assert.equal(toggled.completedSteps, 1, JSON.stringify(toggled));
+      await expect(handles).toHaveAttribute("aria-pressed", "true");
+      await handles.click();
+      await expect(handles).toHaveAttribute("aria-pressed", "false");
+
       const grip = page.getByRole("separator", { name: "Inspector width" });
       await expect(grip).toHaveAttribute("aria-valuenow", "448");
-      const bounds = await grip.boundingBox();
       const workspace = await page.locator(".shell-workspace").boundingBox();
-      assert.ok(bounds && workspace);
-      const y = bounds.y + bounds.height / 2;
-      await page.mouse.move(bounds.x + bounds.width / 2, y);
-      await page.mouse.down();
-      await page.mouse.move(workspace.x + workspace.width - 320, y);
-      await page.mouse.up();
-      await expect(grip).toHaveAttribute("aria-valuenow", "320");
+      assert.ok(workspace);
+      const inspectorLeft = workspace.x + workspace.width - 320;
+      async function narrowInspector() {
+        const bounds = await grip.boundingBox();
+        assert.ok(bounds);
+        const y = bounds.y + bounds.height / 2;
+        await page.mouse.move(bounds.x + bounds.width / 2, y);
+        await page.mouse.down();
+        await page.mouse.move(inspectorLeft, y);
+        await page.mouse.up();
+        await expect(grip).toHaveAttribute("aria-valuenow", "320");
+      }
       const camera = async () => {
         await quiet(agent);
         return (await agent.call("session.read", {})).state.camera;
       };
+      const heightLimited = await camera();
+      assert.ok(heightLimited);
+      await narrowInspector();
+      await expect.poll(camera).toEqual(heightLimited);
+      await grip.dblclick();
+      await expect(grip).toHaveAttribute("aria-valuenow", "448");
+      await expect.poll(camera).toEqual(heightLimited);
+
+      await running.sizeWindow(1024, 900);
+      await expect.poll(camera).not.toEqual(heightLimited);
+      const widthLimited = await camera();
+      await narrowInspector();
+      await expect.poll(camera).not.toEqual(widthLimited);
       const narrow = await camera();
       await grip.dblclick();
       await expect(grip).toHaveAttribute("aria-valuenow", "448");
       await expect.poll(camera).not.toEqual(narrow);
-      const wide = await camera();
+      await expect.poll(camera).toEqual(widthLimited);
+      await running.sizeWindow(1024, 700);
+      await expect.poll(camera).toEqual(heightLimited);
       await section(page, "Wings");
       await tab(page, "Scale");
       await expect(grip).toHaveAttribute("aria-valuenow", "448");
-      assert.deepEqual(await camera(), wide);
+      assert.deepEqual(await camera(), heightLimited);
       const canvas = await page.locator("#viewport").boundingBox();
       const inspector = await page.locator(".shell-inspector").boundingBox();
       assert.ok(canvas && inspector && canvas.x + canvas.width <= inspector.x + 1);
@@ -700,6 +997,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await page.getByLabel("Starting seed", { exact: true }).fill("42");
       await press(page, "Create creature");
       await page.locator('[data-stage="draft"]').waitFor();
+      await expect(page.locator('[data-current-character^="doc-creature-plan-"]')).not.toBeEmpty();
       await tab(page, "Body plan");
       await section(page, "Limb groups");
       await press(page, "Add limb group");
@@ -739,6 +1037,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await page.getByLabel("Starting seed").blur();
       await page.keyboard.press("Enter");
       await page.locator('[data-stage="draft"]').waitFor();
+      await expect(page.locator('[data-current-character^="doc-human-adult-"]')).not.toBeEmpty();
       await page.getByRole("tab", { name: "Refine", exact: true }).first().click();
       await partItems(page).first().waitFor({ state: "attached" });
       assert.equal(await partItems(page).count(), 52);
@@ -820,6 +1119,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
   }
 }
 
+const conformance: string[] = [];
 try {
   let running: Running | undefined;
   const problems: string[] = [];
@@ -872,6 +1172,7 @@ try {
     try {
       await captureAtTwoX(running.page, agent);
       assert.deepEqual(problems, []);
+      assert.deepEqual(conformance, []);
     } finally {
       agent.close();
       await agent.closed;

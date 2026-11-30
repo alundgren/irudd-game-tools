@@ -10,10 +10,15 @@ import type { ArtKind, ArtRequestView, AttachmentRole, TraceIntent } from "@irud
 import { artKindsShown, briefNeeds, rolesShown, type BriefDraft } from "../art-files.js";
 import type { ArtworkController, CaptureView } from "../art.js";
 import { sheetViews } from "../art-views.js";
-import { ActionButton, SwitchField, ValueSlider } from "../ui/controls.js";
+import {
+  ActionButton,
+  SwitchField,
+  ValueSlider,
+  ChoiceField,
+  useDisabledReason,
+} from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import type { WindowState } from "../window-state.js";
-import { Choice } from "./choice.js";
 import { failure } from "./context.js";
 import { ArtCard } from "./artwork-card.js";
 
@@ -170,7 +175,10 @@ function ArtComposer({
   const [nudge, setNudge] = useState<Record<string, number>>({ ...source?.nudge?.amounts });
   const [measurement, setMeasurement] = useState(() => ({ revision, height: source?.height }));
   const [agent, setAgent] = useState(seed.request?.agent ?? controller.selectedAgent());
-  const [working, setWorking] = useState(false);
+  const [working, setWorking] = useState<"preparing" | "sending">();
+  const sending = working === "sending";
+  const sendReason = "Wait for the brief to finish.";
+  const sendAvailability = useDisabledReason(sending, { reason: sendReason });
   const [note, setNote] = useState(
     source ? `Preparing a brief for revision ${revision}. Add fresh pictures before sending.` : "",
   );
@@ -246,7 +254,7 @@ function ArtComposer({
     return {
       ...item,
       disabled: !available,
-      label: available ? item.label : "Repaint existing geometry (requires a painted part)",
+      reason: "Select a painted part first.",
     };
   });
   const paint =
@@ -314,9 +322,13 @@ function ArtComposer({
     ]);
   }
 
-  async function perform(action: () => Promise<void | boolean>, label = "Preparing artwork\u2026") {
+  async function perform(
+    action: () => Promise<void | boolean>,
+    label = "Preparing artwork\u2026",
+    phase: "preparing" | "sending" = "preparing",
+  ) {
     if (working) return;
-    setWorking(true);
+    setWorking(phase);
     setNote("");
     try {
       return await session.perform(label, action);
@@ -324,7 +336,7 @@ function ArtComposer({
       setNote(failure(error));
       return false;
     } finally {
-      setWorking(false);
+      setWorking(undefined);
     }
   }
 
@@ -375,9 +387,17 @@ function ArtComposer({
     return true;
   }
   return (
-    <fieldset className="art-compose collab-fields" disabled={working}>
+    <fieldset
+      className="art-compose collab-fields"
+      aria-busy={!!working || undefined}
+      disabled={sending}
+      {...sendAvailability.props}
+      aria-describedby={sendAvailability.describe()}
+    >
       <legend>{seed.paint ? "Painted edit brief" : "Artwork brief"}</legend>
-      <Choice
+      {sendAvailability.slot}
+      <ChoiceField
+        compact
         label="Paired agent"
         yoursOnly
         value={recipient?.agent ?? null}
@@ -391,7 +411,8 @@ function ArtComposer({
         }}
       />
       {!seed.paint && (
-        <Choice
+        <ChoiceField
+          compact
           label="Kind of artwork"
           value={kind}
           items={artKindsShown.map(({ kind: value, label }) => ({ value, label }))}
@@ -415,7 +436,8 @@ function ArtComposer({
         onValueChange={setDirection}
       />
       {kind === "turnaround" && (
-        <Choice
+        <ChoiceField
+          compact
           label="Painted edit"
           value={paint ?? "repaint"}
           items={paintChoices}
@@ -428,7 +450,8 @@ function ArtComposer({
       )}
       {paint && <p>{paint === "whole" ? "Whole character" : selected?.label}</p>}
       {kind === "trace" && (
-        <Choice
+        <ChoiceField
+          compact
           label="Trace intent"
           value={intent}
           items={fitIntents}
@@ -441,7 +464,8 @@ function ArtComposer({
       {!paint && (
         <section className="art-parts" aria-label="Target parts">
           {fit ? (
-            <Choice
+            <ChoiceField
+              compact
               label="Part to fit"
               value={chosen[0] ?? null}
               items={choices.map(({ id, label }) => ({ value: id, label }))}
@@ -462,6 +486,11 @@ function ArtComposer({
                     disabled={
                       kind === "turnaround" &&
                       (lockset.has(id) || (sheet !== undefined && sheet !== texture?.atlas))
+                    }
+                    reason={
+                      lockset.has(id)
+                        ? "Unlock that part first."
+                        : "Choose a part on the attached sheet."
                     }
                     onCheckedChange={(on) =>
                       setParts(on ? [...chosen, id] : chosen.filter((part) => part !== id))
@@ -493,6 +522,7 @@ function ArtComposer({
         <ActionButton
           yoursOnly
           disabled={!sheet}
+          reason="Attach a sheet first."
           onClick={(event) => {
             if (!sheet || !session.isTrusted(event.nativeEvent)) return;
             const ticket = epoch.current.value;
@@ -518,6 +548,9 @@ function ArtComposer({
               <ValueSlider
                 key={axis}
                 label={axis}
+                disabled={sending}
+                reason={sendReason}
+                reasonTarget={sendAvailability.describe()}
                 min={-40}
                 max={40}
                 step={1}
@@ -561,7 +594,8 @@ function ArtComposer({
           Capture measured views
         </ActionButton>
       )}
-      <Choice
+      <ChoiceField
+        compact
         label="Attachment role"
         value={role}
         items={rolesShown.map((value) => ({ value, label: value }))}
@@ -650,9 +684,16 @@ function ArtComposer({
           yoursOnly
           busyLabel={"Sending brief\u2026"}
           disabled={!connected || !direction.trim() || !!needs.length}
+          reason={
+            !connected
+              ? "Connect a paired agent first."
+              : !direction.trim()
+                ? "Describe the direction first."
+                : "Fill in the remaining brief details."
+          }
           onClick={(event) => {
             return session.isTrusted(event.nativeEvent)
-              ? perform(() => send(false), "Sending brief\u2026")
+              ? perform(() => send(false), "Sending brief\u2026", "sending")
               : undefined;
           }}
         >
@@ -662,9 +703,14 @@ function ArtComposer({
           yoursOnly
           busyLabel={"Preparing brief\u2026"}
           disabled={!direction.trim() || !!needs.length}
+          reason={
+            !direction.trim()
+              ? "Describe the direction first."
+              : "Fill in the remaining brief details."
+          }
           onClick={(event) => {
             return session.isTrusted(event.nativeEvent)
-              ? perform(() => send(true), "Preparing brief\u2026")
+              ? perform(() => send(true), "Preparing brief\u2026", "sending")
               : undefined;
           }}
         >

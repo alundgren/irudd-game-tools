@@ -1,3 +1,4 @@
+import { themeColor } from "../ui/theme.js";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Mark } from "@irudd/character";
 import type { quadrants } from "./sheet-tools.js";
@@ -29,10 +30,10 @@ export function TraceGuides({
       const marks = outlines[view];
       ctx.clearRect(0, 0, size, size);
       ctx.drawImage(canvas, 0, 0, size, size);
-      ctx.strokeStyle = "#fffbd8";
+      ctx.strokeStyle = themeColor("--text");
       ctx.lineWidth = size / 200;
       if (technique === "face") {
-        ctx.fillStyle = "#fffbd8";
+        ctx.fillStyle = themeColor("--text");
         ctx.font = "bold 18px system-ui";
         marks.forEach(([u, v], i) => ctx.fillText(String(i + 1), u * size + 9, v * size - 4));
       } else if (technique !== "depth") {
@@ -40,7 +41,7 @@ export function TraceGuides({
         for (const [u, v] of marks) ctx.lineTo(u * size, v * size);
         if (marks.length > 2 && technique !== "path") {
           ctx.closePath();
-          ctx.fillStyle = "#153b4780";
+          ctx.fillStyle = themeColor("--surface-panel");
           ctx.fill();
         }
         ctx.stroke();
@@ -52,8 +53,8 @@ export function TraceGuides({
       ctx.lineTo(size, y);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "#ffdc44";
-      ctx.strokeStyle = "#171410";
+      ctx.fillStyle = themeColor("--draft");
+      ctx.strokeStyle = themeColor("--ink");
       ctx.lineWidth = Math.max(1, size / 320);
       for (const [u, v] of marks) {
         ctx.beginPath();
@@ -79,6 +80,7 @@ export function TraceGuides({
               hidden={!source}
               width={size}
               height={size}
+              role="application"
               aria-label={label + " marks"}
               onClick={(event) => {
                 if (!event.nativeEvent.isTrusted || !source) return;

@@ -63,6 +63,7 @@ export function ExportSettings() {
         label="All saved outfits as scenes"
         checked={outfitCount(state) > 0 && exportOptions.allOutfits}
         disabled={outfitCount(state) === 0}
+        reason="Add an outfit to include it in the export."
         onCheckedChange={(allOutfits) => update({ allOutfits })}
       />
     </div>
@@ -126,7 +127,8 @@ export function GameExportInspection() {
       <p>Preview the Game preset before writing a file.</p>
       <ActionButton
         id="inspect-game"
-        disabled={working || !documentId || !inspect}
+        disabled={!documentId || !inspect}
+        reason="Open or create a character first."
         busyLabel={"Inspecting\u2026"}
         onClick={(event) =>
           session.runEdit(

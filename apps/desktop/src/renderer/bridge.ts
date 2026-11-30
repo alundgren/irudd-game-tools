@@ -227,8 +227,20 @@ export function bridge(): DesktopApi {
       check(await api.saveInspection(request), (v): v is string => typeof v === "string", "path"),
     saveCharacter: async (documentId) =>
       check(await api.saveCharacter(documentId), isCharacterOutcome, "character save"),
-    openCharacter: async (donor) =>
-      check(await api.openCharacter(donor), isCharacterOutcome, "character open"),
+    openCharacterDonor: async () =>
+      check(await api.openCharacterDonor(), isCharacterOutcome, "character donor"),
+    pickCharacterFile: async () =>
+      check(
+        await api.pickCharacterFile(),
+        (value): value is Awaited<ReturnType<DesktopApi["pickCharacterFile"]>> =>
+          value === null ||
+          (isRecord(value) &&
+            typeof value["ticket"] === "string" &&
+            typeof value["name"] === "string"),
+        "character picker",
+      ),
+    importCharacterFile: async (ticket) =>
+      check(await api.importCharacterFile(ticket), isCharacterOutcome, "character import"),
     update: async (action) => check(await api.update(action), isUpdate, "update status"),
     onUpdate: (listener) =>
       api.onUpdate((status) => {
