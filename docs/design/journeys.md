@@ -1,7 +1,5 @@
 # Journeys
 
-*Draft: these personas and journeys are a first pass for review.*
-
 These journeys follow three kinds of people through the workshop, from opening the app to a finished result. Each step names what the person does, what they know at that point, where they might get stuck and which [area document](areas/index.md) covers it. Use them to check that a change still serves the whole path, not just one screen.
 
 ## Personas
@@ -22,7 +20,7 @@ These journeys follow three kinds of people through the workshop, from opening t
 | 2 | Choose **Creature**, pick a family and biome, and press **Create** | That a creature is the right card for an enemy | Family and biome are unfamiliar words. The descriptions and the seed explain that a seed always gives the same creature | [Start](areas/start.md#create) |
 | 3 | See the new creature in Draft and press **Shuffle body** until the shape looks menacing | That Draft is for the big shape, from the context bar | A longer build shows **Creating** where the creature will appear. The scope menu beside Shuffle body can keep the head and shuffle only the limbs | [Start](areas/start.md#create), [Viewport](areas/viewport.md#bottom-of-the-viewport) |
 | 4 | Drag the body-plan handles to make it hunched and long-limbed | That handles appear when hovering the body | Handles hidden after pressing H by accident. The "H · handles" hint names the key | [Viewport](areas/viewport.md#handles) |
-| 5 | Add a second pair of arms with **Limbs** | That limbs come in kinds | None expected | [Viewport](areas/viewport.md#bottom-of-the-viewport) |
+| 5 | Add a second pair of arms with **Add limbs** | That limbs come in kinds | None expected | [Viewport](areas/viewport.md#bottom-of-the-viewport) |
 | 6 | Switch to Refine and press **Generate coat** | That Refine is for surface and parts | Looking for horns in the Part tab. Horns are drawn with the Draw tool in the tool rail, which Everything finds by name | [Tool rail](areas/tool-rail.md), [Everything](areas/everything.md) |
 | 7 | Switch to Test and press Play | That Test is for motion | That clips are listed in the Motion tab | [Inspector](areas/inspector.md#tabs-by-stage) |
 | 8 | Switch to Export and press **Export GLB** with the Game preset | That their game wants "a 3D file" | What the presets mean. The preset names and descriptions need to say which suits a game | [Export](areas/export.md#export-settings) |
@@ -74,7 +72,7 @@ These journeys follow three kinds of people through the workshop, from opening t
 
 | Step | What they do | What they know | Where they might get stuck | Area |
 | --- | --- | --- | --- | --- |
-| 1 | Open the presence chip in the console and choose **Connect Claude Code** | Which agent they use | They must start a fresh agent session afterwards and ask it to use Irudd Workshop | [Agent](areas/agent.md#presence) |
+| 1 | Open the presence chip in the console and choose **Set up Claude Code** | Which agent they use | They must start a fresh agent session afterwards and ask it to use Irudd Workshop | [Agent](areas/agent.md#presence) |
 | 2 | Create a creature on Start, or ask the agent to | A rough idea of the character | None expected | [Start](areas/start.md#create) |
 | 3 | Press `/` and ask for "a lean desert scavenger, three variants" | How to describe what they want | Only one draft is pending at a time, so variants arrive one after another, each replacing the last | [Agent](areas/agent.md#drafts) |
 | 4 | Look at the first draft and hold B to compare it with the current shape | That the hatched ghost is the draft | That Accept is theirs alone, and the agent can't accept for them | [Agent](areas/agent.md#draft-bar) |
@@ -96,6 +94,6 @@ These journeys follow three kinds of people through the workshop, from opening t
 
 | Step | What they do | What they know | Where they might get stuck | Area |
 | --- | --- | --- | --- | --- |
-| 1 | In Refine, choose **Request artwork** › Redesign the part with a part selected | Which part they want redrawn | The kind menu sits behind the split button's chevron | [Agent](areas/agent.md#artwork-requests) |
+| 1 | In Refine, select a part, choose **Request artwork…** and pick Redesign the part | Which part they want redrawn | The kind is the brief's Artwork field | [Agent](areas/agent.md#artwork-requests) |
 | 2 | Fill the brief in the chat drawer and save it to a file from its ⋯ menu | That an outside tool will make the art | That the brief file carries the measured views | [Agent](areas/agent.md#artwork-requests) |
 | 3 | Import the finished artwork later from the same menu | Where the artwork file is | It arrives as a draft to accept, not as a direct edit | [Agent](areas/agent.md#drafts) |

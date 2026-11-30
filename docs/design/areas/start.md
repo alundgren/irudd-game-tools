@@ -14,7 +14,7 @@ Start opens with all three cards unpressed. Choose a card to reveal its options 
 | Human | Adult archetype, adult colour range and starting seed |
 | Figure | Figure form, figure archetype, colour range and starting seed. Choose Hybrid to also pick a creature family |
 
-Creating clears the previous character and selection, then moves to Draft. On longer waits, a character-shaped placeholder and **Creating** appear in the viewport. The title appears when the new character has rendered. If creation fails, the workshop shows an error and restores the previous character. If the project was empty and an agent created a character while Create was running, the workshop opens that character. See [loading feedback](../design-system.md#loading-feedback) for the timing.
+Creating clears the previous character and selection, then moves to Draft. On longer waits, a character-shaped placeholder and **Creating** appear in the viewport. The title appears when the new character has rendered. If creation fails, the workshop shows an error and restores the previous character. If the project was empty and an agent created a character while Create was running, the workshop opens that character. See [loading feedback](../patterns.md#loading-feedback) for the timing.
 
 ## Open existing work
 
@@ -38,4 +38,4 @@ A collapsible **Variations and alternates** section follows the shelf. **Keep cu
 
 The native **File** menu holds New character (Ctrl+N), New untitled project, New folder project…, Open project…, Open character… (Ctrl+O) and Save character… (Ctrl+S). Files are the person's only, so the agent can't use these commands.
 
-When the person leaves an untitled project with unsaved changes, a dialog asks whether to save, discard or keep editing. Save has focus when it opens.
+When the person leaves an untitled project with unsaved changes, a dialog asks whether to save, discard or keep editing. Discard sits at the leading end, and Keep editing comes before Save at the trailing end. Save has focus when it opens.

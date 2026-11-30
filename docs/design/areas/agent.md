@@ -16,16 +16,14 @@ In chat, the person's messages align to the end with an end edge in the person c
 
 The presence chip sits in the [console](console.md). It shows **No agent connected**, or the agent's diamond, name and state: ready, looking, pointing, drafting, waiting for you or offline. The pulse shows only while the agent is working, and it becomes a static ring under reduced motion.
 
-The chip opens the **Workshop access** menu, which is the person's only:
+The chip opens the **Workshop access** popover, which is the person's only. It uses the [agent connection terms](../writing.md#agent-connection) and reads its states from the same source as the chip, so the two always agree. Its groups are:
 
-- Which clients are set up, with **Connect Claude Code**, **Connect Codex** and **Remove** for each, and **Restore installed launcher** when the workshop runs from a source checkout.
+- **Clients.** Each client's setup state, with **Set up ‹client›** or **Remove setup**, and **Restore installed launcher** when the workshop runs from a source checkout.
 - **Agent edits need your approval**, a switch.
-- **Disconnect ‹agent›**, and for each paired agent, check route, bind or unbind and revoke.
-- **Other agents (advanced)** for pairing another client.
+- **Paired agents.** For each agent: its state, its conversation, **Choose conversation…** and **Test delivery**, and **Disconnect ‹agent›** while it is connected. **Unpair** sits last, in the danger tone, and asks first because the agent must pair again.
+- **Other agents**, a disclosure with **Pair an agent…** for another client.
 
-After connecting, the person starts a fresh agent session and asks it to use Irudd Workshop. [Connect agents to the workshop](../../workshop-clients.md) has the details.
-
-Workshop access uses the same panel inset for registration status, client actions and advanced pairing. The title stays visible while registration and pairing controls scroll. Each paired agent gets a full-height rule in the agent colour and a start-aligned stack of connection actions.
+After setting up a client, the person starts a fresh agent session and asks it to use Irudd Workshop. [Connect agents to the workshop](../../workshop-clients.md) has the details.
 
 ## What the agent can do
 
@@ -45,7 +43,7 @@ While connected, the agent always sees the live window. There is no sharing swit
 
 ## Chat
 
-The chat drawer opens from the console prompt over the end of the viewport and closes with Escape. It fits beside the inspector, clear of the floating viewport controls, and above the action deck or draft bar. Its heading, fields and actions share the panel inset. Send aligns with the field’s end edge. It holds the conversation, a steering field with an **About this character** switch, **Send to ‹agent›** and, without an agent, **Pair an agent**. Agent actions appear inline as mono log lines, such as "turned camera → Side". References to pins, drafts, locked parts and revisions are chips that highlight their target on hover.
+The chat drawer opens from the console prompt over the end of the viewport and closes with Escape. It fits beside the inspector, clear of the floating viewport controls, and above the action deck or draft bar. It holds the conversation, a steering field with an **About this character** checkbox that applies when the message is sent, **Send to ‹agent›** and, without an agent, **Pair an agent…**. Agent actions appear inline as mono log lines, such as "turned camera → Side". References to pins, drafts, locked parts and revisions are chips that highlight their target on hover.
 
 ## Drafts
 
@@ -53,7 +51,7 @@ A draft arrives as a hatched ghost over the current shape. The draft bar replace
 
 ### Draft bar
 
-The draft bar names the author and version, such as **Draft · version 2 from ‹agent›**, with a one-line summary.
+The draft bar names the author and version, such as **Draft · version 2 from ‹agent›**, with a one-line summary. Its action group reads, from the start: Draft options, Discard draft, Adjust draft and Accept draft at the trailing end.
 
 | Action | Rung | Does |
 | --- | --- | --- |
@@ -75,6 +73,6 @@ The bar can't be collapsed by accident. Hold B anywhere outside a text field to 
 
 ## Artwork requests
 
-**Request artwork** opens the brief composer from the Refine deck. Its Artwork field picks the kind: repaint the region, redesign the part, fit an open or closed garment over it, revise the portrait or fit a clean scalp on a calibrated head, or design a whole character. The selection chip also offers a painted edit for the selected part.
+**Request artwork…** opens the brief composer from the Refine deck. Its Artwork field picks the kind: repaint the region, redesign the part, fit an open or closed garment over it, revise the portrait or fit a clean scalp on a calibrated head, or design a whole character. The selection chip also offers a painted edit for the selected part.
 
 It opens a brief composer in the chat drawer with the selected regions, pictures, measured views and draw. The reply arrives as a draft with its credit and licence fields. Without a paired agent, the composer's ⋯ menu saves the brief to a file and later imports the finished artwork as a draft. [Artwork](../../artwork.md) describes the brief and reply.

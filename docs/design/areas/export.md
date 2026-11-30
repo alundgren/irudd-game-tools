@@ -4,9 +4,9 @@ Export answers "Is it ready to ship?" The live character stays in view, and the 
 
 ## Export settings
 
-The Export GLB face runs the export. A separate menu beneath it shows the current preset.
+The action deck holds **Export GLB** as the primary action and **Check file** beside it. An options control beneath Export GLB names the current preset: Clay, Full, Game or Portrait. Ctrl+E exports from any stage.
 
-The Export tab has a **Game export** section with two switches: include the skeleton and motion, and include all saved outfits. The action deck holds **Export GLB** as the primary action, with an **Export preset** dropdown beside it (Clay, Full, Game or Portrait), and **Check file**. Ctrl+E exports from any stage.
+Export has one inspector tab, so its sections show without a tab strip. The **Game export** section is always open and has two switches: include the skeleton and motion, and include all saved outfits.
 
 Writing a file is the person's only. The agent may run a game inspection and read its review.
 
@@ -16,13 +16,13 @@ Export shows its current step above the viewport and the elapsed seconds while i
 
 ## Check file
 
-**Check file** (Ctrl+L, or from Test) opens a player panel over the viewport area and loads the saved file. The stage rail, action deck and inspector stay available. The player's title names the loaded file.
+**Check file** (Ctrl+L, or from Test) opens a player panel over the viewport area and loads the saved file. The stage rail, action deck and inspector stay available. The player's title names the loaded file, beside its close button. With no file loaded, its empty state offers **Check the current character** as a button, with **Open GLB…** beside it.
 
 - **Exported files** lists the five most recent, with **All exported files…** for the rest. **Open GLB…** loads a file from elsewhere, and **Recently opened** lists files opened before.
 - **Check the current character** previews the Game preset before a file is written.
 - The player has scene, camera, surface, look, expression and clip controls, and can save an inspection sheet.
 
-**Close Check file** or Escape returns focus to the export deck. Leaving Export closes Check file.
+The close button or Escape returns focus to the export deck. Leaving Export closes Check file.
 
 ## Proposal export review
 

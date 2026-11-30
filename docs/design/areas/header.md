@@ -18,8 +18,7 @@ The header actions sit visibly apart from the native window controls.
 The brand menu holds things about the app rather than the character:
 
 - **Updates.** The current update state and the available actions, including Check for updates, Cancel update, Retry update, Restart to update and Previous version.
-- **The graphics device** the renderer is using, so people can tell hardware from software rendering.
-- **Everything drawer**, the same drawer as Ctrl+K.
+- **The graphics device** the renderer is using, in plain words: the device's name and whether rendering uses the hardware or the software fallback.
 - **Revision history**, which opens the [history drawer](console.md#revision-history).
 
 When an update needs attention, a small dot on the trigger points to it: accent when ready, danger with a "×" when it failed. The dot only points. The message bar below carries the action.
@@ -29,12 +28,13 @@ When an update needs attention, a small dot on the trigger points to it: accent 
 The context bar is 30 px tall and sits under the header row on the canvas surface. All of its controls are toolbar controls on rung 4, so they stay quieter than the stage rail.
 
 - At the start, **Subject** shows what edits apply to as a static tag, such as **body · Part** or **Whole character**. With nothing to edit, it shows the stage's purpose.
-- At the end, **Display** holds Shading (Colour, Clay and Silhouette) and Joints in Test (J). In Draft and Refine, a generated creature also has a Handles button (H) that reads Handles on or Handles off, with an inset pressed face when handles are on. Choose Select to use it. V cycles shading and holding Shift+V shows the silhouette.
+- Toward the end, **Display** holds Shading as a segmented control (Colour, Clay and Silhouette) and, in Test, the Joints toggle button (J). In Draft and Refine, a generated creature also has the Handles toggle button (H), which works with the Select tool. Each toggle keeps its label, and its pressed face shows that it is on. V cycles shading and holding Shift+V shows the silhouette.
+- At the end, **Panels** holds the Outliner (O) and Inspector (I) toggle buttons, outside Start.
 
-The [tool rail](tool-rail.md) holds the active tool.
+The [tool rail](tool-rail.md) holds the tools.
 
 ## Update message
 
 When an update is ready, a neutral message bar appears under the context bar. It has the update icon, the title **Version ready**, a short description and a secondary **Restart** button. It stays through stage changes until the person restarts or cancels the update from the brand menu. An update that fails shows the same bar in the error tone with a "×" icon, the reason and **Retry**. A failed switch to the previous version offers **Retry previous version**.
 
-Update and info bars share the neutral tone and differ by icon and action. A toast never carries the update, because people miss messages that disappear on their own.
+The update is never reported only in a toast.

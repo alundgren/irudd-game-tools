@@ -1,6 +1,6 @@
 # Console
 
-The console is a 60 px row at the bottom of the window. It holds the timeline, the [presence chip](agent.md#presence), the agent prompt and the status line.
+The console is a 60 px row at the bottom of the window. Its zones stay fixed: the timeline at the start, the [presence chip](agent.md#presence) and the agent prompt in the middle, and the status line at the end.
 
 ## Timeline
 
@@ -19,8 +19,8 @@ Revision history is a drawer opened from the brand menu or a timeline mark. It l
 
 ## Agent prompt
 
-The prompt reads **› Ask ‹agent›…** with a paired agent, or **Open agent chat** without one. Clicking it or pressing `/` opens the [chat drawer](agent.md#chat), and Escape returns focus to where it was.
+The prompt is a button that reads **Ask ‹agent›…** with a paired agent, or **Open agent chat** without one. Clicking it or pressing `/` opens the [chat drawer](agent.md#chat), and Escape returns focus to where it was.
 
 ## Status line
 
-The status line reports what just happened, why a command can't run and the revision state, in one sentence each. A character saved in an older file format opens read-only, and the console offers **Upgrade to edit**, which is the person's only.
+The status line reports what just happened, why a command can't run and the revision state, in one sentence each. Selecting a report opens its entry in revision history. A character saved in an older file format opens read-only, and the console offers **Upgrade to edit**, which is the person's only.
