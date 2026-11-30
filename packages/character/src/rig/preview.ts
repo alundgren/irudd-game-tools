@@ -159,9 +159,20 @@ export class MotionPreview {
     return { name, joints };
   }
 
-  dispose() {
+  release(): Rig {
+    this.session = undefined;
+    this.playing = false;
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.rig.actor);
-    this.rig.dispose();
+    for (const { bone, at, turn } of this.standing) {
+      bone.position.copy(at);
+      bone.quaternion.copy(turn);
+    }
+    for (const mesh of this.faces) mesh.morphTargetInfluences?.fill(0);
+    return this.rig;
+  }
+
+  dispose() {
+    this.release().dispose();
   }
 }
