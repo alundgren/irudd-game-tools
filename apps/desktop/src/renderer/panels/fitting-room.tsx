@@ -227,7 +227,7 @@ export function FittingRoom({
                 event.preventDefault();
                 setDrop(false);
                 const file = event.dataTransfer.files[0];
-                if (file && session.isTrusted(event.nativeEvent) && !current?.busy)
+                if (file && session.allows(event.nativeEvent) && !current?.busy)
                   void room?.load(file);
               }}
             >
@@ -276,9 +276,8 @@ export function FittingRoom({
               disabled={current.busy}
               reason="Wait for the fitting operation to finish."
               onClick={(event) => {
-                if (session.isTrusted(event.nativeEvent)) room?.rebase(currentOpening);
+                if (session.allows(event.nativeEvent)) room?.rebase(currentOpening);
               }}
-              yoursOnly
             >
               Rebase staged fitting
             </ActionButton>
@@ -661,11 +660,10 @@ function ReferenceFile({
   return (
     <>
       <ActionButton
-        yoursOnly
         disabled={Boolean(disabled)}
         reason="Wait for the fitting operation to finish before choosing a file."
         onClick={(event) => {
-          if (session.isTrusted(event.nativeEvent)) file.current?.click();
+          if (session.allows(event.nativeEvent)) file.current?.click();
         }}
       >
         {label}
@@ -675,13 +673,12 @@ function ReferenceFile({
         id={"hfit-" + id}
         type="file"
         hidden
-        data-agent-hidden
         aria-label={label}
         accept=".glb,.gltf,.obj"
         onChange={(event) => {
           const selected = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
-          if (selected && session.isTrusted(event.nativeEvent) && !disabled) void receive(selected);
+          if (selected && session.allows(event.nativeEvent) && !disabled) void receive(selected);
         }}
       />
     </>

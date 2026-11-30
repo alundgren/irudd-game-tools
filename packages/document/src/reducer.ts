@@ -104,14 +104,11 @@ function rejectOne(state: DocumentState, ...args: Parameters<typeof diagnostic>)
   return reject(state, [diagnostic(...args)]);
 }
 
-const documentWrites = new Set<ReceiptKind>([
+const directEdits = new Set<ReceiptKind>([
   "document.create",
   "document.generate",
   "document.upgrade",
   "edit",
-  "undo",
-  "restore",
-  "proposal.accept",
 ]);
 
 export function lastTouch(
@@ -349,10 +346,6 @@ function finish(
   return { ok: true, document: next };
 }
 
-function sameActor(a: Actor, b: Actor): boolean {
-  return a.kind === b.kind && a.id === b.id;
-}
-
 function generatorIdentity(base: CharacterDocument, next: CharacterDocument): Diagnostic[] {
   const out: Diagnostic[] = [];
   if (canonicalJson(base.generation ?? null) !== canonicalJson(next.generation ?? null))
@@ -464,14 +457,7 @@ export function reduce(state: DocumentState, input: unknown, env: Environment): 
 
   const c = envelope.command;
   const agent = envelope.actor.kind === "agent";
-  if (c.type === "policy.set" && agent)
-    return rejectOne(
-      state,
-      "forbidden",
-      ["actor"],
-      "Only a person can change whether agents edit directly.",
-    );
-  if (agent && state.head > 0 && documentWrites.has(c.type) && !state.policy.agentDirectEdit)
+  if (agent && state.head > 0 && directEdits.has(c.type) && !state.policy.agentDirectEdit)
     return rejectOne(
       state,
       "proposal-required",
@@ -759,13 +745,6 @@ export function reduce(state: DocumentState, input: unknown, env: Environment): 
           "proposal-version",
           ["command", "version"],
           "The draft changed. Review the latest version before discarding it.",
-        );
-      if (agent && !state.policy.agentDirectEdit && !sameActor(existing.author, envelope.actor))
-        return rejectOne(
-          state,
-          "forbidden",
-          ["actor"],
-          `Proposal ${c.proposal} belongs to ${existing.author.id}. An agent discards only its own drafts while direct editing is off.`,
         );
       return commit(state, envelope, payload, raw, env, {
         proposal: { ...existing, status: "discarded" },

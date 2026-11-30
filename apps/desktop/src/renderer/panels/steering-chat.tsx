@@ -111,7 +111,7 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
       !message ||
       !recipient?.recipient ||
       recipient.availability.state === "offline" ||
-      !session.isTrusted(event) ||
+      !session.allows(event) ||
       sending
     )
       return;
@@ -166,7 +166,6 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
             <ChoiceField
               compact
               label="Agent to steer"
-              yoursOnly
               value={recipient?.agent ?? null}
               onChange={setActive}
               items={paired.map(({ agent, name }) => ({ value: agent, label: name ?? agent }))}
@@ -180,7 +179,7 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
             </p>
           )}
           {!state.refinement && (
-            <div className="steer-compose collab-fields" data-agent-hidden>
+            <div className="steer-compose collab-fields">
               <Textarea
                 ref={prompt}
                 rows={3}
@@ -203,7 +202,6 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
                   onCheckedChange={setAbout}
                 />
                 <ActionButton
-                  yoursOnly
                   disabled={!canSend || (!draft.trim() && !sending)}
                   reason={
                     !canSend
@@ -222,9 +220,8 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
           )}
           {!recipient && (
             <ActionButton
-              yoursOnly
               onClick={(event) => {
-                if (session.isTrusted(event.nativeEvent)) store.set({ accessRequested: true });
+                if (session.allows(event.nativeEvent)) store.set({ accessRequested: true });
               }}
             >
               Pair an agent
@@ -254,7 +251,7 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
                   proposal.author.id === message.agent,
               )}
               action={(kind, event) => {
-                if (!session.isTrusted(event)) return;
+                if (!session.allows(event)) return;
                 void host
                   .call(kind === "cancel" ? "steer.cancel" : "steer.retry", {
                     messageId: message.messageId,
@@ -400,15 +397,11 @@ function Message({
       {m.closed && <p className="muted">{m.closed.detail}</p>}
       {open && (
         <div className="row-actions">
-          <ActionButton tier={3} yoursOnly onClick={(event) => action("cancel", event.nativeEvent)}>
+          <ActionButton tier={3} onClick={(event) => action("cancel", event.nativeEvent)}>
             Cancel message
           </ActionButton>
           {retry && (
-            <ActionButton
-              tier={3}
-              yoursOnly
-              onClick={(event) => action("retry", event.nativeEvent)}
-            >
+            <ActionButton tier={3} onClick={(event) => action("retry", event.nativeEvent)}>
               Retry delivery
             </ActionButton>
           )}

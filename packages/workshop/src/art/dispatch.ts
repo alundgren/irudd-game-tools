@@ -19,14 +19,6 @@ function typed<M extends keyof ArtParams>(method: M, value: unknown): ArtParams[
   return decoded.value;
 }
 
-const person = (caller: ArtCaller, method: string) => {
-  if (caller.role !== "human")
-    throw new ArtError(
-      "Forbidden",
-      `${method} needs a person. The paired agent answers with art.submit.`,
-    );
-};
-
 export class ArtRoutes {
   private readonly art: Art;
   private readonly emit: (event: ArtEvent) => void;
@@ -71,7 +63,6 @@ export class ArtRoutes {
       case "art.put":
         return this.art.put(caller, typed("art.put", decoded));
       case "art.request": {
-        person(caller, method);
         const request = await this.art.request(caller.actor, typed("art.request", decoded));
         this.changed(request);
         return request;
@@ -88,7 +79,6 @@ export class ArtRoutes {
         return result;
       }
       case "art.cancel": {
-        person(caller, method);
         const request = await this.art.cancel(typed("art.cancel", decoded).artId);
         this.changed(request);
         return request;

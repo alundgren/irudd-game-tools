@@ -38,6 +38,8 @@ export interface ActionDefinition<S extends Schema.Decoder<unknown> = Schema.Dec
     | "refine"
     | "withdraw"
     | "direct-edit"
+    | "decide"
+    | "pairing"
     | "write"
     | "session-act";
   readonly pending?: true;
@@ -60,6 +62,9 @@ const artId = methodParams["art.get"].fields.artId.annotate({
   description: "The art request ID from the inbox or art brief list, beginning with art-.",
 });
 const revision = methodParams.changes.fields.since;
+const pairedAgent = methodParams["pair.revoke"].fields.agent.annotate({
+  description: "A short lowercase agent ID, such as codex.",
+});
 const baseRevision = revision.annotate({
   description: "The document revision you read and prepared this change against.",
 });
@@ -359,12 +364,94 @@ export const actions = {
   },
   withdraw: {
     name: "withdraw_proposal",
-    summary: "Withdraw your draft proposal.",
+    summary: "Discard a draft proposal.",
     mcp: true,
-    title: "Withdraw a proposal",
-    description: "Withdraw your draft proposal. The character stays at its current revision.",
+    title: "Discard a proposal",
+    description:
+      "Discard a draft proposal, yours or another author's. The character stays at its current revision.",
     input: Schema.Struct({ documentId, proposalId, requestId }),
     permission: "withdraw",
+  },
+  accept: {
+    name: "accept_proposal",
+    summary: "Accept a draft proposal as a new revision.",
+    mcp: true,
+    title: "Accept a proposal",
+    description:
+      "Accept the draft version you reviewed as one new revision. Read its current version with preview_proposal first.",
+    input: Schema.Struct({
+      documentId,
+      baseRevision,
+      proposalId,
+      version: draftVersion.annotate({ description: "The proposal version you reviewed." }),
+      requestId,
+    }),
+    permission: "decide",
+  },
+  undo: {
+    name: "undo_revision",
+    summary: "Reverse an earlier revision.",
+    mcp: true,
+    title: "Undo a revision",
+    description:
+      "Append a revision that reverses an earlier one and keeps later edits. Find revisions with document_history.",
+    input: Schema.Struct({
+      documentId,
+      baseRevision,
+      target: revision.annotate({ description: "The revision to reverse." }),
+      requestId,
+    }),
+    permission: "decide",
+  },
+  policy: {
+    name: "set_policy",
+    summary: "Choose whether agent edits commit directly or arrive as drafts.",
+    mcp: true,
+    title: "Set the agent edit policy",
+    description:
+      "Set agentDirectEdit to true to let agents edit this character directly, or false so their edits arrive as drafts.",
+    input: Schema.Struct({
+      documentId,
+      baseRevision,
+      agentDirectEdit: Schema.Boolean.annotate({
+        description: "true commits agent edits directly; false turns them into drafts.",
+      }),
+      requestId,
+    }),
+    permission: "decide",
+  },
+  pair: {
+    name: "pair_agent",
+    summary: "Pair another agent with this project.",
+    mcp: true,
+    title: "Pair an agent",
+    description:
+      "Pair an agent with this project and return its credential file for an MCP server command. Pairing again rotates the credential.",
+    input: Schema.Struct({
+      agent: pairedAgent,
+      name: Schema.optionalKey(Schema.String).annotate({
+        description: "Display name, such as Claude.",
+      }),
+    }),
+    permission: "pairing",
+  },
+  pairs: {
+    name: "list_pairs",
+    summary: "List paired agents.",
+    mcp: true,
+    title: "List paired agents",
+    description: "List the agents paired with this project.",
+    input: methodParams["pair.list"],
+    permission: "read",
+  },
+  unpair: {
+    name: "unpair_agent",
+    summary: "Revoke an agent's credential.",
+    mcp: true,
+    title: "Unpair an agent",
+    description: "Revoke an agent's credential. Its next connection is refused.",
+    input: Schema.Struct({ agent: pairedAgent }),
+    permission: "pairing",
   },
   reject: {
     name: "reject",
@@ -496,7 +583,7 @@ export const actions = {
     cliAudience: "agent",
     title: "Report what you applied",
     description:
-      "Link a steering message to the request that you committed for it. A proposal leaves the message awaiting review until the person accepts that version.",
+      "Link a steering message to the request that you committed for it. A proposal leaves the message awaiting review until that version is accepted.",
     input: Schema.Struct({ messageId, documentId, requestId }),
     permission: "write",
   },
@@ -757,8 +844,10 @@ export function mcpDescription(action: ActionDefinition): string {
     create: "Creates a document.",
     proposal: "Creates a proposal the person reviews.",
     refine: "Updates a proposal for the person to review.",
-    withdraw: "Agents can withdraw their own drafts under the default policy.",
+    withdraw: "Commits a revision that records the discard.",
     "direct-edit": `Needs direct-edit permission. Otherwise use ${actions.propose.name}.`,
+    decide: "Commits a revision as you, the same as the person's own decision.",
+    pairing: "Changes which agents can connect to this project.",
     write: "Updates this pairing's steering state.",
     "session-act": "The person can take control at any time.",
   };

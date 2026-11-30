@@ -253,8 +253,8 @@ if (opened.mode === "host") {
   both nonces, and so does the host. A secret never crosses the wire, and a
   process squatting on the pipe is detected (`HostImpostor`).
   - The person's key (`human.key`) is regenerated each time the host starts.
-  - An agent's key comes from pairing. `irudd pair <id>` (person only) writes
-    `agents/<id>.json` and records the derived key in `pairings.json`.
+  - An agent's key comes from pairing. `irudd pair <id>` or `pair.agent`
+    writes `agents/<id>.json` and records the derived key in `pairings.json`.
   - `pair.agent` with `auto: true` reuses a pairing whose credential file
     still matches, so concurrent sessions of one agent share it. It is
     refused with `Forbidden` for an agent a person revoked, until a person
@@ -268,18 +268,24 @@ if (opened.mode === "host") {
   `{kind: "agent", id: <paired id>}`.
   - A request that names any actor is rejected with `forbidden` at
     `["actor"]`.
-  - Agents may call only `agentMethods`. `pair.*` and `verify` answer
-    `Forbidden`, and `policy.set` is refused at the host before the reducer
-    sees it.
-  - The reducer still requires proposals from agents unless a person enabled
-    `agentDirectEdit`, and proposal acceptance follows the same rule.
+  - A person and an agent may call the same methods and send the same
+    commands. Only the workshop window's renderer methods (`rendererMethods`:
+    `session.serve`, `session.unserve`, `session.publish`, `session.respond`,
+    `review.serve`, `review.put`, `review.complete`) answer `Forbidden` to an
+    agent, because they register a window or renderer rather than act on the
+    project.
+  - `agentDirectEdit` sets how an agent's content edits arrive. While it is
+    off, the reducer answers an agent's `edit`, `document.generate`,
+    `document.upgrade` or replacing `document.create` with
+    `proposal-required`. Any actor may change the policy, and accept, discard,
+    undo and restore whatever it is set to.
 - **Methods.** `wire/protocol.ts` lists them, with params schemas and
   `MethodResults`:
   - reads: `project.info`, `whoami`, `starters`, `documents`, `current`,
     `inspect`, `changes`, `diff`, `draft`, `receipt`
   - writes: `apply`, plus `start`, which creates a document from a starter
   - `subscribe`, which sends `commit` events on this connection
-  - person only: `pair.agent`, `pair.list`, `pair.revoke`, `verify`
+  - pairing and checks: `pair.agent`, `pair.list`, `pair.revoke`, `verify`
 
   Desktop calls the same table in-process with `host.call`.
 
@@ -315,8 +321,8 @@ States are kept apart: host-accepted (the conversation's host took it),
 acknowledged (`inbox.ack` on a connection authenticated with that pairing),
 reported (`inbox.applied` links a request the agent committed after the
 message) and applied (a revision changed the character: the agent's direct
-revision, or the person's acceptance of exactly the linked proposal version).
-A linked proposal stays `proposed` until the person decides. Every change
+revision, or the acceptance of exactly the linked proposal version).
+A linked proposal stays `proposed` until someone accepts or discards it. Every change
 emits a `steer` event to human subscribers and `onSteer` listeners, and a
 session event to the addressed agent. Routes, evidence and gaps are in
 [docs/workshop-steering.md](../../docs/workshop-steering.md).
@@ -341,9 +347,10 @@ work. A host restart invalidates all session cursors.
   and view, `point` for pins and pointing, or `draft` to submit character edits.
   The host checks the revision only when it applies returned document
   requests as the original agent. Edit requests accumulate in that agent's pending draft for the
-  character unless direct editing is enabled. `newDraft: true` explicitly
+  character unless direct editing is enabled. Accepting or discarding a draft, undo, restore and
+  `policy.set` apply as they are. `newDraft: true` explicitly
   drafts the edits and replaces any pending content in the same proposal.
-  Replacement is atomic and the person must review the new version. Results
+  Replacement is atomic and produces a new draft version. Results
   include the act ID, cursor, current stamp, apply receipts, draft ID and
   replacement flag.
 - **Control and confirmation.** The person has priority during input and for

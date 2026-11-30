@@ -856,15 +856,14 @@ export class Art {
       if (!request)
         throw new ArtError("ArtMissing", `There is no art request ${artId}.`, { artId });
       if (request.closed) return this.view(request);
-      let detail = "Cancelled by the person before delivery.";
+      let detail = "Cancelled before delivery.";
       try {
         const message = this.options.steering.cancel(request.messageId);
         if (message.delivery.state === "accepted")
-          detail = "Cancelled by the person; the conversation already holds the brief.";
+          detail = "Cancelled; the conversation already holds the brief.";
       } catch (error) {
         if (!(error instanceof SteeringError)) throw error;
-        detail =
-          "Cancelled by the person after the agent read the brief; later replies are refused.";
+        detail = "Cancelled after the agent read the brief; later replies are refused.";
       }
       this.options.store.closeRequest(artId, { at: this.now(), detail });
       return this.view(this.options.store.request(artId) ?? request);

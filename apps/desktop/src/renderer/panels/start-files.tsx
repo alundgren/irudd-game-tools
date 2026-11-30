@@ -19,7 +19,7 @@ export function StartFiles({ children }: { children: ReactNode }) {
       aria-labelledby="start-files-title"
     >
       <h2 id="start-files-title">Open existing work</h2>
-      <div className="core-launch-files" data-agent-hidden>
+      <div className="core-launch-files">
         <div>
           <Button
             className="core-launch-card"
@@ -29,7 +29,7 @@ export function StartFiles({ children }: { children: ReactNode }) {
             title={!state.project ? "Open or create a project first." : undefined}
             aria-describedby={!state.project ? openReason : undefined}
             onClick={(event) => {
-              if (session.isTrusted(event.nativeEvent)) void editor?.openCharacter();
+              if (session.allows(event.nativeEvent)) void editor?.openCharacter();
             }}
           >
             <span aria-hidden="true" className="core-launch-art">
@@ -48,7 +48,7 @@ export function StartFiles({ children }: { children: ReactNode }) {
           className="core-launch-card"
           aria-label="Open project…"
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) void editor?.changeProject("open");
+            if (session.allows(event.nativeEvent)) void editor?.changeProject("open");
           }}
         >
           <span aria-hidden="true" className="core-launch-art">
@@ -63,7 +63,7 @@ export function StartFiles({ children }: { children: ReactNode }) {
       {state.characters.length > 0 && (
         <>
           <h2>Recent characters</h2>
-          <ul className="shell-recent-files" data-agent-hidden>
+          <ul className="shell-recent-files">
             {[...state.characters].reverse().map(({ documentId, label, revision }) => (
               <li key={documentId} data-recent-character={documentId}>
                 <ActionButton
@@ -73,8 +73,7 @@ export function StartFiles({ children }: { children: ReactNode }) {
                       : String(revision) + " edits saved"
                   }
                   onClick={(event) => {
-                    if (session.isTrusted(event.nativeEvent))
-                      void editor?.chooseCharacter(documentId);
+                    if (session.allows(event.nativeEvent)) void editor?.chooseCharacter(documentId);
                   }}
                 >
                   {label ?? documentId}
@@ -87,13 +86,13 @@ export function StartFiles({ children }: { children: ReactNode }) {
       {recentProjects.length > 0 && (
         <>
           <h2>Recent projects</h2>
-          <ul className="shell-recent-files" data-agent-hidden>
+          <ul className="shell-recent-files">
             {recentProjects.map((directory) => (
               <li key={directory}>
                 <ActionButton
                   title={directory}
                   onClick={(event) => {
-                    if (session.isTrusted(event.nativeEvent))
+                    if (session.allows(event.nativeEvent))
                       void editor?.changeProject("open", directory);
                   }}
                 >

@@ -159,7 +159,7 @@ test("drawer orders and filters cards, distinguishes their verbs and explains un
   const reason = "Open a project first.";
   const unavailable = screen.getByRole("option", {
     name: "Open character",
-    description: `${reason} Only you`,
+    description: reason,
   });
   expect(unavailable.hasAttribute("data-unavailable")).toBe(true);
   expect(

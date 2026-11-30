@@ -1,6 +1,6 @@
 # Agent
 
-The agent works in the same window as the person. Its colour and mark show what it is doing, and its edits arrive as drafts the person accepts or discards. Anything reserved for the person is invisible to it.
+The agent works in the same window as the person. Its colour and mark show what it is doing, and its edits arrive as drafts. It can use every control the person can, so nothing in the window is hidden from it.
 
 ## Identity
 
@@ -16,7 +16,7 @@ In chat, the person's messages align to the end with an end edge in the person c
 
 The presence chip sits in the [console](console.md). It shows **No agent connected**, or the agent's diamond, name and state: ready, looking, pointing, drafting, waiting for you or offline. The pulse shows only while the agent is working, and it becomes a static ring under reduced motion.
 
-The chip opens the **Workshop access** menu, which is the person's only:
+The chip opens the **Workshop access** menu:
 
 - Which clients are set up, with **Connect Claude Code**, **Connect Codex** and **Remove** for each, and **Restore installed launcher** when the workshop runs from a source checkout.
 - **Agent edits need your approval**, a switch.
@@ -31,9 +31,9 @@ After connecting, the person starts a fresh agent session and asks it to use Iru
 | --- | --- | --- | --- |
 | Look and point | Turn the camera, select, highlight, pin notes, read the selection, tool, camera and preview, and capture the viewport | The agent colour: pointer, highlight, pins, Agent lane marks and the camera notice | Takes over with any input |
 | Draft | Propose geometry, surface, garment, pose or artwork changes | The draft colour with hatching: ghost, draft bar, changed values in the inspector and a timeline block | Accepts, adjusts or discards |
-| Person only | Nothing. Accept, agent policy, pairing, files, file pickers, refinement files, offline briefs, removing a saved alternate, and Undo and Redo aren't in the agent's view | Tooltips say "Only you" | Uses them as if no agent were paired |
+| Decide | Accept or discard a draft, undo, restore, change the agent policy, pair agents, change stage, open characters and start file commands, when the person asks | The agent colour in History and the console | Answers native file choosers, and can undo any decision |
 
-While connected, the agent always sees the live window. There is no sharing switch. A character edit the agent makes through a control becomes its draft, never the person's edit. When an agent action needs consent, a dialog asks the person to Decline or Confirm.
+While connected, the agent always sees the live window. There is no sharing switch. A character edit the agent makes through a control is recorded as the agent's, never the person's. **Agent edits need your approval** decides whether it arrives as a draft or commits directly. When an agent action needs consent, a dialog asks the person to Decline or Confirm.
 
 ## Pointer and pins
 
@@ -55,7 +55,7 @@ The draft bar names the author and version, such as **Draft · version 2 from �
 
 | Action | Rung | Does |
 | --- | --- | --- |
-| **Accept draft** | Primary | Records one History revision, attributed to the agent and accepted by the person. Person only |
+| **Accept draft** | Primary | Records one History revision, attributed to the draft's author and to whoever accepted it |
 | **Adjust draft** | Secondary | Opens chat with the draft attached. A refined reply replaces the draft |
 | **Discard draft** | Tertiary, danger | Removes the draft, checking the displayed version |
 | **Draft options ⋯** | Menu | Preview, Compare side by side, Inspect game export, Show previous or latest proposal, Restore this proposal, Keep as alternate, Export refinement and Import refinement |

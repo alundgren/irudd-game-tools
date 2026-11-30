@@ -126,7 +126,6 @@ export function createProposalReview(
   }
 
   async function keepDraft(id: string, version: number, event: Event) {
-    if (!event.isTrusted) return;
     const draft = await read(id, version);
     const thumbnail = await withPreview(draft.preview, async () => actions.thumbnail());
     if (await save(draft.preview, draft.proposal.summary + " alternate", undefined, thumbnail))
@@ -139,9 +138,9 @@ export function createProposalReview(
   }
 
   async function accept(id: string, version: number, event: Event) {
-    if (!event.isTrusted) return;
     const pending = ctx.view?.proposals.find(({ id: proposalId }) => proposalId === id);
     if (
+      event.isTrusted &&
       pending &&
       protectedParts(pending).length &&
       !window.confirm("This draft changes protected parts. Accept it anyway?")
@@ -256,7 +255,7 @@ export function createProposalReview(
   }
 
   async function importRefinement(id: string, version: number, file: File, event: Event) {
-    if (!event.isTrusted || !ctx.documentId || !ctx.view) return;
+    if (!ctx.documentId || !ctx.view) return;
     const {
       documentId,
       view: { revision },

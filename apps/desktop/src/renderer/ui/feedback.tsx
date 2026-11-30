@@ -70,11 +70,7 @@ export function WorkshopBanner({
           tone={banner.kind}
           title={banner.kind === "error" ? "Workshop error" : "Workshop notice"}
           message={banner.message}
-          action={
-            <ActionButton data-agent-hidden onClick={dismiss}>
-              Dismiss
-            </ActionButton>
-          }
+          action={<ActionButton onClick={dismiss}>Dismiss</ActionButton>}
         >
           {banner.details.length > 0 && (
             <ul className="problems">
@@ -143,8 +139,6 @@ export type DraftBarProps = {
   onAcceptError?: (message: string) => void;
   onAdjust: NonNullable<ActionButtonProps["onClick"]>;
   onDiscard?: NonNullable<ActionButtonProps["onClick"]>;
-  discardYoursOnly?: boolean;
-  discardAgentHidden?: boolean;
   discardReason?: string | undefined;
   compareHint?: ReactNode;
   menu?: ReactNode;
@@ -163,8 +157,6 @@ export function DraftBar({
   onAcceptError,
   onAdjust,
   onDiscard,
-  discardYoursOnly,
-  discardAgentHidden,
   discardReason,
   compareHint,
   menu,
@@ -202,7 +194,6 @@ export function DraftBar({
           tone="primary"
           busyLabel={"Applying draft\u2026"}
           size="compact"
-          yoursOnly
           {...disabledWith(acceptReason)}
           aria-describedby={acceptError ? acceptErrorId : undefined}
           onClick={onAccept}
@@ -212,14 +203,7 @@ export function DraftBar({
         </ActionButton>
         {actionInsteadOfAdjust || <ActionButton onClick={onAdjust}>Adjust draft</ActionButton>}
         {onDiscard && (
-          <ActionButton
-            tier={3}
-            tone="danger"
-            {...disabledWith(discardReason)}
-            yoursOnly={discardYoursOnly ?? false}
-            {...(discardAgentHidden ? { "data-agent-hidden": "" } : {})}
-            onClick={onDiscard}
-          >
+          <ActionButton tier={3} tone="danger" {...disabledWith(discardReason)} onClick={onDiscard}>
             Discard draft
           </ActionButton>
         )}

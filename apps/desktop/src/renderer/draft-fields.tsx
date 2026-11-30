@@ -352,7 +352,7 @@ export function NameEdit({
         tier={3}
         {...disabledWith(reason)}
         onClick={(event) => {
-          if (!pending && session.isTrusted(event.nativeEvent))
+          if (!pending && session.allows(event.nativeEvent))
             void rename(value, (change) => session.runEdit(change, { event: event.nativeEvent }));
         }}
       >

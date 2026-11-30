@@ -65,14 +65,10 @@ export async function applySessionDocuments(
         "The session returned an invalid document command.",
       );
     const value = decoded.value;
-    if (
-      value.type !== "edit" &&
-      value.type !== "proposal.create" &&
-      value.type !== "proposal.refine"
-    )
+    if (value.type === "document.create" || value.type === "document.generate")
       throw new SessionError(
-        "Forbidden",
-        "The session may return edits or drafts. This command needs a person.",
+        "InvalidArgument",
+        "The session edits the open character. Create characters with start.",
       );
     return { requestId, command: value };
   });
@@ -88,7 +84,13 @@ export async function applySessionDocuments(
       proposal.author.id === actor.id,
   );
   const direct = current.policy.agentDirectEdit && !newDraft;
-  const needsDraft = commands.some(({ command }) => command.type !== "edit" || !direct);
+  const drafts = (
+    command: Command,
+  ): command is Extract<Command, { type: "edit" | "proposal.create" | "proposal.refine" }> =>
+    command.type === "proposal.create" ||
+    command.type === "proposal.refine" ||
+    (command.type === "edit" && !direct);
+  const needsDraft = commands.some(({ command }) => drafts(command));
   if (needsDraft && ownDrafts.length > 1)
     throw new SessionError(
       "SessionDraftConflict",
@@ -122,9 +124,9 @@ export async function applySessionDocuments(
   for (const { requestId, command } of commands) {
     if (!isActive()) break;
     let next: CommandEnvelopeInput["command"] = command;
-    const proposing = command.type !== "edit" || !direct;
+    const proposing = drafts(command);
     const replace = proposing && draft !== undefined && newDraft && draftId === null;
-    if (proposing) {
+    if (drafts(command)) {
       const content =
         command.type === "edit" ? ({ kind: "ops", ops: command.ops } as const) : command.content;
       const summary = command.summary ?? "Workshop edit";
@@ -179,7 +181,11 @@ export async function applySessionDocuments(
       draft = result.receipt.proposal;
       draftId = draft.id;
       replaced ||= replace;
-    }
+    } else if (
+      (next.type === "proposal.accept" || next.type === "proposal.discard") &&
+      next.proposal === draft?.id
+    )
+      draft = undefined;
   }
   return { applied, stamp: { documentId, revision: expectedRevision }, draftId, replaced };
 }

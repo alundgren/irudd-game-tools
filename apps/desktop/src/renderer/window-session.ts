@@ -160,7 +160,7 @@ export function createWindowSession(
   const agent = createAgent({
     allow(step) {
       const act = acting;
-      if (!act || act.signal.aborted || step.label === "Workshop stages") return false;
+      if (!act || act.signal.aborted) return false;
       if (step.label) act.activity = step.label.slice(0, 500);
       if (!step.confirm) return true;
       const key = JSON.stringify([step.ref, step.action, step.args, step.confirm]);
@@ -262,6 +262,10 @@ export function createWindowSession(
 
   function isTrusted(event: Event | null | undefined): boolean {
     return !!event && trusted(event);
+  }
+
+  function allows(event: Event | null | undefined): boolean {
+    return isTrusted(event) || (!!event && !!acting && !acting.signal.aborted);
   }
 
   function decide(approved: boolean, event: Event | null | undefined) {
@@ -488,8 +492,6 @@ export function createWindowSession(
         expected.revision !== current.revision
       )
         throw new Error("The character changed while the workshop action was running.");
-      if (!["edit", "proposal.create", "proposal.refine"].includes(String(command["type"])))
-        throw new Error(`Only you can run ${label}.`);
       if (isUnchanged?.(command)) {
         act.unchangedSteps.add(act.completedSteps);
         return false;
@@ -619,10 +621,6 @@ export function createWindowSession(
     try {
       for (const step of steps) {
         signal.throwIfAborted();
-        if (elementOf(step.ref)?.closest("[data-agent-hidden], [aria-description='Only you']")) {
-          act.errors.push("That control is reserved for the person.");
-          break;
-        }
         if (agent.snapshot().some((entry) => entry.offPage && entry.ref === step.ref))
           throw new Error("That control is outside the visible workshop view.");
         acting = act;
@@ -841,6 +839,7 @@ export function createWindowSession(
       else acting.fieldResets.add(reset);
     },
     isTrusted,
+    allows,
     isAgentExecuting: () => !!acting && !acting.signal.aborted,
     actionActor: (event: Event) =>
       isTrusted(event) ? personActor(store.read()) : acting?.job.actor,

@@ -240,7 +240,7 @@ test("restore appends a revision equal to an earlier document", () => {
   );
 });
 
-test("agents propose by default; a person accepts in one step", () => {
+test("agents propose by default and decide drafts as a person does", () => {
   let s = generatedCreature(env);
   const tail = partBySlot(s, "tail");
   const direct = reduce(
@@ -252,12 +252,9 @@ test("agents propose by default; a person accepts in one step", () => {
     env,
   );
   assert.equal(rejected(direct.outcome).diagnostics[0]?.code, "proposal-required");
-  assert.equal(
-    rejected(
-      reduce(s, envelope(agent, 1, { type: "policy.set", agentDirectEdit: true }), env).outcome,
-    ).diagnostics[0]?.code,
-    "forbidden",
-  );
+  const policy = reduce(s, envelope(agent, 1, { type: "policy.set", agentDirectEdit: true }), env);
+  committed(policy.outcome);
+  assert.equal(policy.state.policy.agentDirectEdit, true);
 
   s = run(
     s,
@@ -300,6 +297,18 @@ test("agents propose by default; a person accepts in one step", () => {
   assert.equal(record?.author.id, "assistant");
   assert.equal(accepted.state.proposals.get("prop-tail")?.status, "accepted");
   assert.equal(partBySlot(accepted.state, "tail").color, "#8aa07f");
+
+  const own = reduce(
+    s,
+    envelope(agent, 1, { type: "proposal.accept", proposal: "prop-tail", version: 2 }),
+    env,
+  );
+  committed(own.outcome);
+  assert.equal(own.state.policy.agentDirectEdit, false);
+  assert.equal(own.state.history[1]?.actor.id, "assistant");
+  assert.equal(partBySlot(own.state, "tail").color, "#8aa07f");
+  const undone = reduce(own.state, envelope(agent, 2, { type: "undo", target: 2 }), env);
+  committed(undone.outcome);
 });
 
 test("acceptance credits the editor of the accepted version and retains the draft creator", () => {

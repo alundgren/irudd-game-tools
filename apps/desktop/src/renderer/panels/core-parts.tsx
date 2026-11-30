@@ -100,10 +100,7 @@ export const partCommands: readonly SelectionCommand[] = [
     unavailable: noSelection,
     run: ({ state, editor }) => {
       if (!state.selection || !editor) return;
-      const locked = editor.isProtected(state.selection);
-      if (locked && editor.session.isAgentExecuting())
-        throw new Error("Only you can release shape protection.");
-      editor.protectPart(state.selection, !locked);
+      editor.protectPart(state.selection, !editor.isProtected(state.selection));
     },
   }),
   chip({
@@ -347,7 +344,6 @@ export function PartCommandButton({
     <ActionButton
       {...(small ? { size: "hud" as const, render: <ToolbarButton /> } : {})}
       {...(command.id === "part-remove" ? { tone: "danger" as const } : {})}
-      yoursOnly={command.exposure === "person" || !!protectedPart}
       data-protection-active={protectedPart || undefined}
       aria-pressed={pressed}
       aria-label={accessibleLabel}
@@ -478,7 +474,6 @@ function PartMenuItem({
       title={reason}
       data-shortcut={shortcut && shortcutText(shortcut)}
       data-danger={command.id === "part-remove" || undefined}
-      data-agent-hidden={command.exposure === "person" || undefined}
       disabled={!!reason}
       onSelect={onSelect}
     >
@@ -546,7 +541,7 @@ export function Outliner() {
     });
   }
   function openMenu(part: Part, event: Event) {
-    if (!session.isTrusted(event)) return;
+    if (!session.allows(event)) return;
     event.preventDefault();
     event.stopPropagation();
     editor?.selectPart(part.id);
@@ -606,13 +601,12 @@ export function Outliner() {
               className="core-tree-lock"
               type="button"
               tabIndex={-1}
-              data-agent-hidden
               data-locked={locked}
               aria-label={locked ? `Release protection for ${part.label}` : `Protect ${part.label}`}
               title={locked ? "Release protection (L)" : "Keep shape in AI edits (L)"}
               onClick={(event) => {
                 event.stopPropagation();
-                if (session.isTrusted(event.nativeEvent)) editor?.protectPart(part.id, !locked);
+                if (session.allows(event.nativeEvent)) editor?.protectPart(part.id, !locked);
               }}
             >
               <span className="core-lock-icon" aria-hidden="true" />

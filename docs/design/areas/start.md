@@ -36,6 +36,6 @@ A collapsible **Variations and alternates** section follows the shelf. **Keep cu
 
 ## File menu
 
-The native **File** menu holds New character (Ctrl+N), New untitled project, New folder project…, Open project…, Open character… (Ctrl+O) and Save character… (Ctrl+S). Files are the person's only, so the agent can't use these commands.
+The native **File** menu holds New character (Ctrl+N), New untitled project, New folder project…, Open project…, Open character… (Ctrl+O) and Save character… (Ctrl+S). The agent runs the same commands from Everything. The person answers the file chooser that opens.
 
 When the person leaves an untitled project with unsaved changes, a dialog asks whether to save, discard or keep editing. Save has focus when it opens.

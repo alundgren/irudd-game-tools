@@ -116,12 +116,7 @@ export const reviewParams = {
   }),
 } as const;
 
-export const reviewAgentMethods = [
-  "review.capabilities",
-  "review.export",
-  "review.inspect",
-  "review.read",
-] as const;
+export const reviewRendererMethods = ["review.serve", "review.put", "review.complete"] as const;
 
 export interface RenderJob {
   readonly jobId: string;

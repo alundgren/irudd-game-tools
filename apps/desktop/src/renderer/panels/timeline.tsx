@@ -191,9 +191,8 @@ export function RevisionHistory() {
                 <div className="row-actions">
                   {item.revision < (state.inspect?.revision ?? 0) && (
                     <ActionButton
-                      yoursOnly
                       onClick={(event) => {
-                        if (session.isTrusted(event.nativeEvent))
+                        if (session.allows(event.nativeEvent))
                           void editor?.restoreRevision(item.revision, event.nativeEvent);
                       }}
                     >
@@ -202,9 +201,8 @@ export function RevisionHistory() {
                   )}
                   {item.kind !== "create" && item.kind !== "upgrade" && !item.undone && (
                     <ActionButton
-                      yoursOnly
                       onClick={(event) => {
-                        if (session.isTrusted(event.nativeEvent))
+                        if (session.allows(event.nativeEvent))
                           void editor?.undoRevision(item.revision, event.nativeEvent);
                       }}
                     >

@@ -360,13 +360,11 @@ export const sessionParams = {
   "session.respond": SessionResponse,
 } as const;
 
-export const sessionAgentMethods = [
-  "session.read",
-  "session.query",
-  "session.act",
-  "session.wait",
-  "session.cancelWait",
-  "session.image",
+export const sessionRendererMethods = [
+  "session.serve",
+  "session.unserve",
+  "session.publish",
+  "session.respond",
 ] as const;
 
 export interface SessionMethodResults {

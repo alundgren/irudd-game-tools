@@ -420,18 +420,13 @@ export function WorkshopWindow({
         {...(inToolbar ? { render: <ToolbarButton /> } : {})}
         id={id}
         size="hud"
-        yoursOnly={command.exposure === "person"}
         aria-label={name}
         aria-keyshortcuts={command.viewportShortcut ? command.shortcut : undefined}
         aria-pressed={selected}
         {...disabledWith(reason)}
         title={
           reason ??
-          [
-            name,
-            command.shortcut ? shortcutText(command.shortcut) : undefined,
-            command.exposure === "person" ? "Only you" : undefined,
-          ]
+          [name, command.shortcut ? shortcutText(command.shortcut) : undefined]
             .filter(Boolean)
             .join(" · ")
         }
@@ -597,7 +592,6 @@ export function WorkshopWindow({
                   aria-valuemin={320}
                   aria-valuemax={480}
                   aria-valuenow={measuredInspectorWidth}
-                  data-agent-hidden
                   onDoubleClick={() => setInspectorWidth(undefined)}
                   onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
                   onPointerMove={(event) => {
@@ -657,7 +651,6 @@ export function WorkshopWindow({
             </div>
             {!name && (
               <ActionButton
-                yoursOnly
                 onClick={() => {
                   store.set({ chatOpen: false, accessRequested: true });
                 }}
@@ -692,11 +685,7 @@ export function WorkshopWindow({
           </div>
           <WorkshopStatus status={state.status} revisionStatus={state.revisionStatus} />
           {state.inspect?.access.mode === "upgrade-required" && (
-            <ActionButton
-              yoursOnly
-              size="hud"
-              onClick={(event) => void editor?.upgrade(event.nativeEvent)}
-            >
+            <ActionButton size="hud" onClick={(event) => void editor?.upgrade(event.nativeEvent)}>
               Upgrade to edit
             </ActionButton>
           )}
@@ -712,9 +701,7 @@ export function WorkshopWindow({
           {historyOpen && <RevisionHistory key={JSON.stringify(state.historyFocus)} />}
         </div>
       </div>
-      <div data-agent-hidden>
-        <WorkshopToasts toaster={toaster} />
-      </div>
+      <WorkshopToasts toaster={toaster} />
       <ProjectConfirmation api={api} editor={editor} store={store} />
       <CommandPalette
         open={paletteOpen}

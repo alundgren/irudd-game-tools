@@ -87,7 +87,7 @@ test("a person and a paired agent share one owner; the host stamps both identiti
       stateDir,
     });
     assert.deepEqual(agent.welcome.actor, { kind: "agent", id: "claude", name: "Claude" });
-    assert.ok(!agent.welcome.methods.includes("pair.agent"));
+    assert.ok(agent.welcome.methods.includes("pair.agent"));
     assert.ok(agent.welcome.methods.includes("session.act"));
     assert.ok(agent.welcome.methods.includes("session.wait"));
     assert.ok(!agent.welcome.methods.includes("session.serve"));
@@ -108,13 +108,12 @@ test("a person and a paired agent share one owner; the host stamps both identiti
       direct.kind === "rejected" ? direct.diagnostics[0]?.code : "",
       "proposal-required",
     );
-    const policy = await agent.call("apply", {
-      request: { ...request(2, { type: "policy.set", agentDirectEdit: true }) },
-    });
-    assert.equal(
-      policy.kind === "rejected" ? policy.diagnostics[0]?.path.join(".") : "",
-      "command.type",
-    );
+    for (const agentDirectEdit of [true, false]) {
+      const policy = await agent.call("apply", {
+        request: { ...request(2, { type: "policy.set", agentDirectEdit }) },
+      });
+      assert.equal(policy.kind, "committed");
+    }
     const spoofed = await agent.call("apply", {
       request: { ...rename(2, part, "Spoof"), actor: { kind: "human", id: "tester" } },
     });
@@ -122,7 +121,7 @@ test("a person and a paired agent share one owner; the host stamps both identiti
       spoofed.kind === "rejected" ? spoofed.diagnostics[0]?.path.join(".") : "",
       "actor",
     );
-    await failsWith(agent.call("pair.agent", { agent: "other" }), "Forbidden");
+    assert.ok((await agent.call("pair.list", {})).some((p) => p.agent === "claude"));
 
     const proposal = request(2, {
       type: "proposal.create",
@@ -142,13 +141,6 @@ test("a person and a paired agent share one owner; the host stamps both identiti
     assert.equal(created.kind, "committed", JSON.stringify(created));
     const duplicate = await agent.call("apply", { request: { ...proposal } });
     assert.equal(duplicate.kind, "replayed");
-    const accept = await agent.call("apply", {
-      request: { ...request(2, { type: "proposal.accept", proposal: "prop-tail", version: 1 }) },
-    });
-    assert.equal(
-      accept.kind === "rejected" ? accept.diagnostics[0]?.code : "",
-      "proposal-required",
-    );
     const preview = await human.call("draft", { documentId: docId, proposalId: "prop-tail" });
     assert.ok(preview.ok);
 
@@ -157,7 +149,7 @@ test("a person and a paired agent share one owner; the host stamps both identiti
     agent.onEvent((event) => {
       if (event.event === "commit") events.push(event.revision);
     });
-    const accepted = await human.call("apply", {
+    const accepted = await agent.call("apply", {
       request: { ...request(2, { type: "proposal.accept", proposal: "prop-tail", version: 1 }) },
     });
     assert.equal(committed(accepted), 3);

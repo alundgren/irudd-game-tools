@@ -518,7 +518,7 @@ test("undo of an undo cannot re-instate a second undo of the same revision", () 
   assert.deepEqual([...r.state.undone], [...s.undone]);
 });
 
-test("an agent discards only its own drafts while direct editing is off", () => {
+test("an agent discards any draft, as a person does", () => {
   let s = generatedCreature(env);
   s = run(
     s,
@@ -530,17 +530,9 @@ test("an agent discards only its own drafts while direct editing is off", () => 
       content: { kind: "ops", ops: [{ op: "document.label", label: "Mine" }] },
     }),
   );
-  const step = reduce(
-    s,
-    envelope(agent, 1, { type: "proposal.discard", proposal: "prop-person" }),
-    env,
-  );
-  assert.equal(step.state, s);
-  assert.equal(rejected(step.outcome).diagnostics[0]?.code, "forbidden");
   const allowed = run(
     s,
     env,
-    envelope(human, 1, { type: "policy.set", agentDirectEdit: true }),
     envelope(agent, 1, { type: "proposal.discard", proposal: "prop-person" }),
   );
   assert.equal(allowed.proposals.get("prop-person")?.status, "discarded");

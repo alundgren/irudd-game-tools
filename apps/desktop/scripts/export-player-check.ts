@@ -100,7 +100,6 @@ export async function checkExportPlayer(executable: string, output?: string): Pr
     assert.ok((await shots.locator("img").count()) > 1);
     const renderer = await shots.locator("p").innerText();
     assert.doesNotMatch(renderer, /software fallback|swiftshader|llvmpipe/i);
-    assert.equal(await page.locator("#save-sheet").getAttribute("data-agent-hidden"), "");
     if (output) {
       const directory = resolve(output);
       mkdirSync(directory, { recursive: true });

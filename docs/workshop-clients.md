@@ -120,8 +120,8 @@ What an agent can do:
 
 - **Identity.** The host stamps the paired identity on everything the agent does.
 - **Tools.** The agent reads documents and their changes, including a person's manual edits (`read_changes` with `by: "human"`), creates documents and drafts proposals.
-- **Editing.** It edits directly only on documents where a person ran `irudd policy <doc> --agent-direct-edit on`.
-- **Person-only actions.** No tool accepts proposals, changes policy or pairs agents. An unconfigured `irudd mcp` pairs its own agent with the person's local key, which any program running as you can read (see [Limits](#limits)).
+- **Editing.** Its edits commit directly on documents where `irudd policy <doc> --agent-direct-edit on` was set, and arrive as drafts otherwise.
+- **Decisions.** It has the person's rights: `accept_proposal`, `withdraw_proposal`, `undo_revision`, `set_policy`, `pair_agent`, `list_pairs` and `unpair_agent`, and the same controls in the live window. Agents leave these decisions to the person unless asked. An unconfigured `irudd mcp` pairs its own agent with the person's local key, which any program running as you can read (see [Limits](#limits)).
 
 `irudd pairs` lists paired agents.
 
@@ -164,7 +164,7 @@ review. The edit tools advertise operation names and keys. Use
 or `{"schema":"document"}` for the replacement document schema. Show a proposal with
 `Viewport.showDraft` using its proposal ID or the `draftId` returned by a live
 form edit. Capture the viewport to show that draft. `inspect_character` renders
-committed revisions. The person accepts, adjusts or discards drafts. Hold
+committed revisions. The person usually accepts, adjusts or discards drafts. Hold
 **B** in the workshop to compare with the current character.
 
 Each MCP wait lasts up to 50 seconds. Codex wakes only while waiting inside a
