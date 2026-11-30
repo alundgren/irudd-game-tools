@@ -22,6 +22,7 @@ import {
   skinMeshData,
   MotionPreview,
   type PoseSession,
+  type Rig,
   skinCharacter,
   fanDisplay,
   armChains,
@@ -533,6 +534,7 @@ export class EditorViewport {
   }
 
   motion: MotionPreview | undefined;
+  private parkedRig: { built: BuiltCharacter; rig: Rig } | undefined;
   private joints: T.SkeletonHelper | undefined;
   private jointsEnabled = false;
   private jointHighlight: JointHighlight | undefined;
@@ -553,10 +555,13 @@ export class EditorViewport {
   preview() {
     if (!this.built || this.motion) return this.motion;
     const display = this.mode;
+    const parked = this.parkedRig?.built === this.built ? this.parkedRig.rig : undefined;
     this.setDisplay("studio");
     try {
       this.fan?.show(false);
-      const rig = skinCharacter(this.built);
+      if (!parked) this.disposeParkedRig();
+      this.parkedRig = undefined;
+      const rig = parked ?? skinCharacter(this.built);
       this.motion = new MotionPreview(rig);
       this.scene.add(rig.actor);
       rig.actor.traverse((node) => {
@@ -564,11 +569,11 @@ export class EditorViewport {
       });
       this.built.group.visible = false;
       this.gizmo.detach();
-      return this.motion;
     } finally {
       if (!this.motion) this.fan?.show(true);
       this.setDisplay(display);
     }
+    return this.motion;
   }
 
   onJointPick: ((key: string) => void) | undefined;
@@ -760,7 +765,10 @@ export class EditorViewport {
     const actor = this.motion.rig.actor;
     actor.removeFromParent();
     actor.traverse((node) => {
-      if (isMesh(node)) this.studio.delete(node);
+      if (!isMesh(node)) return;
+      const original = this.studio.get(node);
+      if (original) node.material = original;
+      this.studio.delete(node);
     });
     this.gizmo.detach();
     this.pickedBone = undefined;
@@ -770,11 +778,19 @@ export class EditorViewport {
     this.onPoseChange = undefined;
     this.onJointPick = undefined;
     this.onMotionFrame = undefined;
-    this.motion.dispose();
+    const rig = this.motion.release();
     this.motion = undefined;
+    this.disposeParkedRig();
+    if (this.built) this.parkedRig = { built: this.built, rig };
+    else rig.dispose();
     this.fan?.show(true);
     if (this.built) this.built.group.visible = true;
     this.select(this.selected);
+  }
+
+  private disposeParkedRig() {
+    this.parkedRig?.rig.dispose();
+    this.parkedRig = undefined;
   }
 
   private planPreview: BuiltCharacter | undefined;
@@ -863,6 +879,7 @@ export class EditorViewport {
     this.cancelDetailPlacement();
     this.previewPlan();
     this.closeMotion();
+    this.disposeParkedRig();
     this.dragStart = undefined;
     this.gizmo.detach();
     if (this.built) {
