@@ -17,9 +17,9 @@ install_workshop() (
   if [[ -e "$link" || -L "$link" ]]; then
     [[ -L "$link" && "$(readlink "$link")" == "$root/builds/"*"/Irudd Workshop.app" ]] || { echo "Another application owns $link." >&2; return 1; }
   fi
-  local command="$bin/irudd" target="$link/Contents/MacOS/irudd"
+  local command="$bin/irudd" target="$link/Contents/Resources/irudd"
   if [[ -e "$command" || -L "$command" ]]; then
-    [[ -L "$command" && "$(readlink "$command")" == "$target" ]] || { echo "Another command owns $command." >&2; return 1; }
+    [[ -L "$command" && ( "$(readlink "$command")" == "$target" || "$(readlink "$command")" == "$link/Contents/MacOS/irudd" ) ]] || { echo "Another command owns $command." >&2; return 1; }
   fi
   export GIT_TERMINAL_PROMPT=0 CI=true
   if [[ ! -d "$source/.git" ]]; then git clone --depth 1 --branch "$branch" -- "$origin" "$source"; fi
@@ -48,7 +48,9 @@ install_workshop() (
   local temp_link="$applications/.irudd-workshop-$$"
   ln -s "$build/Irudd Workshop.app" "$temp_link"
   mv -fh "$temp_link" "$link"
-  if [[ ! -L "$command" ]]; then ln -s "$target" "$command"; fi
+  local temp_command="$bin/.irudd-$$"
+  ln -s "$target" "$temp_command"
+  mv -fh "$temp_command" "$command"
   if [[ "${IRUDD_NO_AGENTS:-0}" != 1 ]]; then
     "$command" agents connect || echo "Some agents could not be connected. Run irudd agents connect to retry." >&2
   fi

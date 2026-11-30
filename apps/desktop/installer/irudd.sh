@@ -13,4 +13,4 @@ case "${1:-}" in
   mcp) entry=irudd-mcp; shift ;;
 esac
 export ELECTRON_RUN_AS_NODE=1 IRUDD_AGENT_COMMAND="$0"
-exec "$runtime/Irudd Workshop" --no-warnings=ExperimentalWarning "$runtime/../Resources/app/dist/clients/$entry.mjs" "$@"
+exec "$runtime/../MacOS/Irudd Workshop" --no-warnings=ExperimentalWarning "$runtime/app/dist/clients/$entry.mjs" "$@"

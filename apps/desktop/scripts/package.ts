@@ -194,10 +194,23 @@ time("bundle check", () =>
 
 time("launchers", () => {
   if (mac) {
-    const launcher = join(bundle, "Contents", "MacOS", "irudd");
+    const launcher = join(resourcesDir, "irudd");
     copyFileSync(join(appDir, "installer", "irudd.sh"), launcher);
     chmodSync(launcher, 0o755);
-    execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", bundle]);
+    const sign = (file: string): void => {
+      execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", file], { stdio: "inherit" });
+    };
+    const signNested = (directory: string): void => {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const file = join(directory, entry.name);
+        if (entry.isDirectory()) {
+          signNested(file);
+          if (/\.(?:framework|app)$/.test(entry.name)) sign(file);
+        } else if (entry.isFile() && entry.name.endsWith(".dylib")) sign(file);
+      }
+    };
+    signNested(join(bundle, "Contents", "Frameworks"));
+    sign(bundle);
     execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle]);
     return;
   }
@@ -282,6 +295,21 @@ const smoke = time("smoke", () => {
     throw new Error(`The packaged CLI reports ${String(cliBuild)}, not ${buildId}.`);
   asNode([join(resources, "dist/clients/irudd-mcp.mjs"), "--help"]);
   asNode([join(resources, "dist/clients/irudd-host.mjs"), "--help"]);
+  if (mac) {
+    const launcher = join(resourcesDir, "irudd");
+    const cliVersion: unknown = JSON.parse(
+      execFileSync(launcher, ["version", "--json"], { encoding: "utf8", timeout: 60_000 }),
+    );
+    if (
+      typeof cliVersion !== "object" ||
+      cliVersion === null ||
+      !("build" in cliVersion) ||
+      cliVersion.build !== buildId
+    )
+      throw new Error("The macOS launcher reports a different build.");
+    for (const entry of ["host", "mcp"])
+      execFileSync(launcher, [entry, "--help"], { timeout: 60_000 });
+  }
   const runtime: unknown = JSON.parse(
     asNode([
       "-e",
