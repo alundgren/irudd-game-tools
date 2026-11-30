@@ -89,7 +89,7 @@ Reading the rules isn't enough to find what breaks them: a reviewer finds what t
 4. **Neighbours.** Read each title stack from top to bottom (the trigger that opened it, then the eyebrow, title, subtitle and first label), and flag any line that only restates the line before it. Then read each piece of text with the text around it: eyebrow, title, subtitle, the trigger that opened it, sibling headings and the tab name. Flag restatement (WR18) and names that read alike (WR24).
 5. **Truth.** Check every status, hint, disabled reason, count and navigation prompt against what the screenshot shows (WR21, WR25, WR26). Flag two surfaces that show the same state differently.
 6. **Across views.** Put the same region from each stage and tab side by side. Widths, the treatment of matching structures and the position of the same control agree (LY1, GR9, LY12).
-7. **Smallest size.** At the smallest size, measure each region's share of the window and what gave way. A docked panel that keeps its full width while the viewport shrinks breaks LY2 and the collapse order. Compare what gave way and compare it with the collapse order (RS2, RS4).
+7. **Smallest size.** At the smallest size, measure each region's share of the window and what gave way. A docked panel that keeps its full width while the viewport shrinks breaks LY2. Compare what gave way with the collapse order (RS2, RS4).
 8. **Platform leftovers.** Look for unstyled browser or system parts: native disclosure triangles, default underlined links, default scrollbars and focus rings (DS2, CO9).
 9. **Obstruction.** For each open overlay, name what it covers: other floating UI, its own trigger, the primary action, or the character or part being worked on (OV1 to OV5, OV8).
 
