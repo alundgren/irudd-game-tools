@@ -1,19 +1,6 @@
-[data-workshop-action-icon] {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  inline-size: 0.9em;
-  block-size: 1em;
-}
-
-.shell-moves [data-tier="1"] [data-workshop-action-icon] {
-  position: absolute;
-  inset-inline-start: calc(2px - var(--space-4));
-  inline-size: 0.75em;
-}
-
 [data-workshop-action-copy] {
   display: inline-grid;
+  place-items: center;
   position: relative;
   min-inline-size: 0;
 }
@@ -24,6 +11,14 @@
   grid-area: 1 / 1;
 }
 
+[data-workshop-action-idle],
+[data-workshop-action-busy] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--item-gap);
+}
+
 [data-workshop-action-idle][data-busy] {
   opacity: 0;
 }
@@ -31,6 +26,7 @@
 [data-workshop-action-reserve]::after {
   content: attr(data-workshop-action-reserve);
   visibility: hidden;
+  padding-inline: calc((1em + var(--item-gap)) / 2);
 }
 
 [data-workshop-action-busy],

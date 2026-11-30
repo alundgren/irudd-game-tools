@@ -7,7 +7,7 @@ The viewport shows the live character and keeps its overlays to the edges, so th
 The top of the viewport holds a caption and the view controls:
 
 - **Caption**: the character name and the stage, such as **Slatewing › Draft**, in mono.
-- **Camera**: Front, Side, Back, Three-quarter and Portrait on keys 1–5, plus help for orbit, pan and zoom. Portrait is a head-and-shoulders view.
+- **Camera** shows the current view with a chevron. The menu lists Front, Side, Back, Three-quarter and Portrait on keys 1–5. Help for orbit, pan and zoom appears in the menu and tooltip. Portrait is a head-and-shoulders view.
 - **Focus** (F) frames the selection, or the whole character with nothing selected. While a draft is pending, Focus moves into the Camera menu to leave room for the draft bar.
 
 Shading, Handles and Joints are in the [context bar](header.md#context-bar).
@@ -34,7 +34,7 @@ One of three bars sits at the bottom centre, never more than one:
 | Transport bar | In Test: Play or pause (Space), clip, scrub, loop, speed and step a frame (`,` and `.`) |
 | Action deck | Otherwise: the stage's moves, at most three with one primary |
 
-The action deck gives the next available move primary emphasis and shows an enabling step under a blocked move. Shuffle body's split button offers scope and strength. Export GLB's split button offers the preset. Try new look opens a popover with the look direction and Generate look. The stage moves are listed in [stages](window.md#stages).
+The action deck gives the next available move primary emphasis and shows an enabling step under a blocked move. The separate menu beneath Shuffle body shows its scope and strength. The menu beneath Export GLB shows its preset. Try new look opens a popover with the look direction and Generate look. The stage moves are listed in [stages](window.md#stages).
 
 ## Handles
 

@@ -1,6 +1,6 @@
 # Tool rail
 
-The tool rail is a 56 px column at the start of the window. Each group is a raised menu trigger with a chevron, and the active tool's key shows as a small label. The rail is empty on Start.
+The tool rail is a 56 px column at the start of the window. Each group is a raised menu trigger with a tool mark and a chevron. The active tool’s shortcut appears in the tooltip. The rail is empty on Start.
 
 | Group | Tools | Stages |
 | --- | --- | --- |
@@ -21,6 +21,8 @@ While a sculpt tool is active, the inspector pins its [Tool section](inspector.m
 | Cage | Edits the part through its control cage, with face operations on the selection chip |
 
 ## Outliner
+
+A branch has one disclosure chevron that turns down when expanded. Each row offers a separate ⋯ button for part actions. Shift+F10 opens those actions from the focused row.
 
 The outliner is a drawer beside the tool rail that lists the character's parts as a tree. In Refine it opens when nothing is selected. Elsewhere, O opens it. It grows with its rows and scrolls when it reaches the bottom of the viewport, and it can stay open over the viewport.
 

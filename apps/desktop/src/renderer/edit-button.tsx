@@ -1,13 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { CharacterDocument } from "@irudd/document";
 import type { PreparedEdit } from "./action-feedback.js";
-import {
-  disabledWith,
-  ActionButton,
-  SplitButton,
-  type ActionButtonProps,
-  type SplitButtonOptions,
-} from "./ui/controls.js";
+import { disabledWith, ActionButton, type ActionButtonProps } from "./ui/controls.js";
 
 export interface EditPreview {
   predictEdit(
@@ -26,7 +20,6 @@ export function EditButton({
   title,
   disabled,
   reason,
-  split,
   ...props
 }: ActionButtonProps & {
   editor?: EditPreview | null | undefined;
@@ -35,7 +28,6 @@ export function EditButton({
   previewVersion?: number | undefined;
   prepare?: (() => PreparedEdit | undefined) | undefined;
   run: (event: Event, edit?: PreparedEdit) => unknown;
-  split?: SplitButtonOptions | undefined;
 }) {
   const source = useRef(Symbol("edit preview"));
   const outlined = useRef(false);
@@ -126,5 +118,5 @@ export function EditButton({
       return run(event.nativeEvent, current?.prepared);
     },
   };
-  return split ? <SplitButton {...split} action={action} /> : <ActionButton {...action} />;
+  return <ActionButton {...action} />;
 }

@@ -1,6 +1,6 @@
 # Keyboard
 
-Every command can be reached from the keyboard. Shortcuts appear in tooltips, on Everything cards, on tool-rail key labels and on tier 1 buttons.
+Every command can be reached from the keyboard. Shortcuts appear in tooltips, in menus and on Everything command results.
 
 Single-letter keys work only while the pointer is over the viewport or it has focus, so typing in a field never triggers a tool. Escape closes one thing at a time, from the top: placement, proposal export review, chat, history, Check file and then preview.
 

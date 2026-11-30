@@ -25,6 +25,8 @@ The chip opens the **Workshop access** menu, which is the person's only:
 
 After connecting, the person starts a fresh agent session and asks it to use Irudd Workshop. [Connect agents to the workshop](../../workshop-clients.md) has the details.
 
+Workshop access uses the same panel inset for registration status, client actions and advanced pairing. Each paired agent gets an inset group with a full-height start rule and an aligned row of connection actions that wraps as needed.
+
 ## What the agent can do
 
 | Level | The agent can | It shows as | The person |
@@ -43,7 +45,7 @@ While connected, the agent always sees the live window. There is no sharing swit
 
 ## Chat
 
-The chat drawer opens up from the console prompt over the end of the viewport and closes with Escape. It holds the conversation, a steering field with an **About this character** switch, **Send to ‹agent›** and, without an agent, **Pair an agent**. Agent actions appear inline as mono log lines, such as "turned camera → Side". References to pins, drafts, locked parts and revisions are chips that highlight their target on hover.
+The chat drawer opens from the console prompt over the end of the viewport and closes with Escape. It fits beside the inspector and above the action deck or draft bar. Its heading, fields and actions share the panel inset. It holds the conversation, a steering field with an **About this character** switch, **Send to ‹agent›** and, without an agent, **Pair an agent**. Agent actions appear inline as mono log lines, such as "turned camera → Side". References to pins, drafts, locked parts and revisions are chips that highlight their target on hover.
 
 ## Drafts
 
@@ -73,6 +75,6 @@ The bar can't be collapsed by accident. Hold B anywhere outside a text field to 
 
 ## Artwork requests
 
-**Request artwork** is a split button in the Refine deck. Its menu picks the kind: repaint the region, redesign the part, fit an open or closed garment over it, revise the portrait or fit a clean scalp on a calibrated head, or design a whole character. The selection chip also offers a painted edit for the selected part.
+**Request artwork** opens the brief composer from the Refine deck. Its Artwork field picks the kind: repaint the region, redesign the part, fit an open or closed garment over it, revise the portrait or fit a clean scalp on a calibrated head, or design a whole character. The selection chip also offers a painted edit for the selected part.
 
 It opens a brief composer in the chat drawer with the selected regions, pictures, measured views and draw. The reply arrives as a draft with its credit and licence fields. Without a paired agent, the composer's ⋯ menu saves the brief to a file and later imports the finished artwork as a draft. [Artwork](../../artwork.md) describes the brief and reply.

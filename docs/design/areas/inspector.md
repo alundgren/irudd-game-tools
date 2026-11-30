@@ -46,6 +46,8 @@ Some features sit where the person thinks of them rather than where the code kee
 
 ## Sections
 
+Each tab panel has a full border and the panel inset. Its sections and empty states start at that inset and use the group and item gaps.
+
 Sections are either always open or collapsible. A collapsible section is a disclosure with a noun header, a one-line summary of its values and a chevron. Only one collapsible section is open at a time, and an open section indents its controls inside a panel with an accent start edge. Actions inside sections use verb labels and button styling. A section shows about eight fields before deeper detail moves to a drill-in page with a back link.
 
 **Graft** in Part › Part construction takes a part from a project character, a shelf component or a saved character file, chosen in one grouped source list, so no second character has to be open. Its mode attaches the donor branch or replaces the part or its whole branch, and a switch wears it in the current outfit.

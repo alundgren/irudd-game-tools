@@ -365,7 +365,7 @@ test("deck and selection commands draft on a generated creature", async () => {
         runtime={context}
         session={context.session}
         commands={context.registry.read()}
-        draftBar={null}
+        deckRef={null}
         draft={false}
         slot={() => null}
       />

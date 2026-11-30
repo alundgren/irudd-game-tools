@@ -4,6 +4,8 @@ Export answers "Is it ready to ship?" The live character stays in view, and the 
 
 ## Export settings
 
+The Export GLB face runs the export. A separate menu beneath it shows the current preset.
+
 The Export tab has a **Game export** section with two switches: include the skeleton and motion, and include all saved outfits. The action deck holds **Export GLB** as the primary action, with an **Export preset** dropdown beside it (Clay, Full, Game or Portrait), and **Check file**. Ctrl+E exports from any stage.
 
 Writing a file is the person's only. The agent may run a game inspection and read its review.

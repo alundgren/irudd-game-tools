@@ -12,8 +12,8 @@ import {
   type Proposal,
 } from "@irudd/document";
 import { wornOutfit } from "@irudd/character";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
-import { disabledWith, ActionButton, TextField } from "./ui/controls.js";
+import { Collapsible, CollapsiblePanel } from "@ui-sdk/react/collapsible";
+import { disabledWith, ActionButton, TextField, DisclosureTrigger } from "./ui/controls.js";
 import type { DocumentCommit, WindowSession } from "./window-session.js";
 import { activeDraft, type WindowStore } from "./window-state.js";
 import { useWorkshopWindow } from "./workshop-context.js";
@@ -270,7 +270,7 @@ export function DraftChanges({
         </p>
       ))}
       <Collapsible>
-        <CollapsibleTrigger>Draft changes</CollapsibleTrigger>
+        <DisclosureTrigger>Draft changes</DisclosureTrigger>
         <CollapsiblePanel>{details}</CollapsiblePanel>
       </Collapsible>
     </section>

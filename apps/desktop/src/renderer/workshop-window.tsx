@@ -88,8 +88,8 @@ export function WorkshopWindow({
     checkingFile.current = state.checkFileOpen;
   }, [state.checkFileOpen, state.stage]);
   const setHistoryOpen = (open: boolean) => store.set({ historyFocus: open ? {} : null });
-  const draftBar = useRef<HTMLDivElement>(null);
-  const [draftHeight, setDraftHeight] = useState(0);
+  const deck = useRef<HTMLDivElement>(null);
+  const [deckHeight, setDeckHeight] = useState(0);
   const [inspectorWidths, setInspectorWidths] = useState<
     Partial<Record<Stage, number | undefined>>
   >({});
@@ -105,15 +105,14 @@ export function WorkshopWindow({
   const sculptTool = sculptTools.find(({ label }) => label === state.shapeMode) ?? sculptTools[0];
   const draft = activeDraft(state);
   useLayoutEffect(() => {
-    if (!state.chatOpen || !draft || !draftBar.current) {
-      setDraftHeight(0);
+    if (!state.chatOpen || !deck.current) {
+      setDeckHeight(0);
       return;
     }
-    const view = draftBar.current;
+    const view = deck.current;
     const measure = () => {
-      const bottom = view.closest(".shell-body")?.getBoundingClientRect().bottom;
-      if (bottom !== undefined)
-        setDraftHeight(Math.ceil(bottom - view.getBoundingClientRect().top));
+      const bottom = view.closest(".shell-workspace")?.getBoundingClientRect().bottom;
+      if (bottom !== undefined) setDeckHeight(Math.ceil(bottom - view.getBoundingClientRect().top));
     };
     const observer = new ResizeObserver(measure);
     observer.observe(view);
@@ -567,12 +566,6 @@ export function WorkshopWindow({
                 >
                   {slot("outliner")}
                 </div>
-                {activeStage === "refine" && state.document && !state.selection && (
-                  <p className="shell-refine-hint">
-                    Click a part of the character to shape, colour or dress it. You can also choose
-                    a part in the outliner.
-                  </p>
-                )}
                 <WorkshopBanner banner={state.banner} dismiss={() => store.set({ banner: null })} />
                 {state.checkFileOpen && slot("checkFile")}
                 {showingCharacter && (
@@ -580,7 +573,7 @@ export function WorkshopWindow({
                     runtime={runtime}
                     session={session}
                     commands={commands}
-                    draftBar={draftBar}
+                    deckRef={deck}
                     draft={!!draft}
                     slot={slot}
                   />
@@ -633,40 +626,42 @@ export function WorkshopWindow({
                 tools={slot("tool")}
                 exportResult={activeStage === "export" ? slot("exportResult") : null}
               />
+              <div
+                className="shell-chat"
+                data-panel-interior
+                style={
+                  deckHeight
+                    ? {
+                        bottom: deckHeight + 12,
+                        maxHeight: `min(76vh, calc(100% - ${deckHeight + 24}px))`,
+                      }
+                    : undefined
+                }
+                hidden={!state.chatOpen}
+                aria-label={name ? `Chat with ${name}` : "Agent chat"}
+              >
+                <div className="shell-drawer-heading">
+                  <strong>{name ? `Chat with ${name}` : "Agent chat"}</strong>
+                  <ActionButton size="hud" onClick={() => store.set({ chatOpen: false })}>
+                    Close chat
+                  </ActionButton>
+                </div>
+                <div className="shell-chat-content">
+                  {!name && (
+                    <ActionButton
+                      yoursOnly
+                      onClick={() => {
+                        store.set({ chatOpen: false, accessRequested: true });
+                      }}
+                    >
+                      Connect Claude Code / Codex
+                    </ActionButton>
+                  )}
+                  {slot("chat")}
+                </div>
+              </div>
             </div>
           </main>
-          <div
-            className="shell-chat"
-            data-panel-interior
-            style={
-              draftHeight
-                ? {
-                    bottom: draftHeight + 8,
-                    maxHeight: `min(76vh, calc(100% - ${draftHeight + 16}px))`,
-                  }
-                : undefined
-            }
-            hidden={!state.chatOpen}
-            aria-label={name ? `Chat with ${name}` : "Agent chat"}
-          >
-            <div className="shell-drawer-heading">
-              <strong>{name ? `Chat with ${name}` : "Agent chat"}</strong>
-              <ActionButton size="hud" onClick={() => store.set({ chatOpen: false })}>
-                Close chat
-              </ActionButton>
-            </div>
-            {!name && (
-              <ActionButton
-                yoursOnly
-                onClick={() => {
-                  store.set({ chatOpen: false, accessRequested: true });
-                }}
-              >
-                Connect Claude Code / Codex
-              </ActionButton>
-            )}
-            {slot("chat")}
-          </div>
         </div>
 
         <footer
@@ -686,7 +681,7 @@ export function WorkshopWindow({
                 <span className="shell-prompt-symbol" aria-hidden="true">
                   ›
                 </span>{" "}
-                {name ? `Ask ${name}…` : "Open agent chat"} <kbd>/</kbd>
+                {name ? `Ask ${name}…` : "Open agent chat"}
               </>,
             )}
           </div>
@@ -776,9 +771,8 @@ const toolIcons: Readonly<Record<string, string>> = {
 
 function ToolMark({ shortcut }: { shortcut: string }) {
   return (
-    <span className="shell-tool-mark">
-      <span aria-hidden="true">{toolIcons[shortcut] ?? "◇"}</span>
-      <kbd>{shortcut}</kbd>
+    <span className="shell-tool-mark" aria-hidden="true">
+      {toolIcons[shortcut] ?? "◇"}
     </span>
   );
 }

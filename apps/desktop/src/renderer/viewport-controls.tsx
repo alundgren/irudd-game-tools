@@ -8,7 +8,6 @@ import type { useViewportMotion } from "./joint-hud.js";
 
 const cameraHelp = "Drag to orbit · Shift + drag to pan · Scroll to zoom";
 const viewPaths = {
-  camera: "M4 8h4l2-3h4l2 3h4v11H4ZM15 13a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z",
   focus: "M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5m10-3a2 2 0 1 0-4 0 2 2 0 0 0 4 0Z",
 };
 
@@ -55,16 +54,9 @@ export function ViewportControls({
           inToolbar
           className="shell-menu-trigger viewport-hud-button"
           label="Camera angles"
+          contentClassName="shell-menu shell-control-menu viewport-camera-menu"
           hint={cameraHelp}
-          text={
-            <>
-              <ViewIcon kind="camera" />
-              {pickedCamera?.label ?? "Camera"} {pickedCamera && <kbd>{pickedCamera.key}</kbd>}
-              <span className="viewport-camera-hint" aria-hidden="true">
-                ?
-              </span>
-            </>
-          }
+          text={pickedCamera?.label ?? "Camera"}
         >
           <p className="viewport-camera-help">{cameraHelp}</p>
           {cameraPresets.map(({ angle, label, key }) =>
@@ -89,7 +81,7 @@ export function ViewportControls({
             "focus-selection",
             <>
               <ViewIcon kind="focus" />
-              Focus <kbd>F</kbd>
+              Focus
             </>,
             undefined,
             true,

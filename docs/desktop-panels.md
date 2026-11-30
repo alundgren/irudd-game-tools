@@ -293,7 +293,7 @@ Run `vp test run --project desktop-ui` during control edits. The storybook test 
 
 Run `vp run @irudd/desktop#qa:design-system` before merging changes to shared controls, theme styles, fonts or the renderer CSP. It builds the storybook under the production CSP and checks minimum text and target sizes, icon-only control names and tooltips, neutral surfaces, eight local fonts, keyboard paths and reduced motion. It checks computed hover, pressed and focus-visible states, disabled reasons, paired colour signals and the 400 ms minimum for an indicator that appears. The packaged `qa:window-shell` checks names and tooltips on hit-tested buttons, disabled reasons and neutral surfaces in each stage at both window sizes. It prints a stage warning when more than one primary action is visible.
 
-Run `vp run @irudd/desktop#storybook:shots` before reviewing a shared component appearance change. It catches missing or clipped samples, incorrect capture bounds and failed frame captures. Run `vp run check:bundles` after building for the renderer CSP and `vp run check:bundles --packaged $packageDirectory` after packaging to inspect the packaged renderer HTML and check that the package excludes Storybook files. Pass the Windows application directory or the `.app` directory on macOS.
+Run `vp run @irudd/desktop#storybook:shots` before reviewing a shared component appearance change. It catches missing or clipped samples, incorrect capture bounds and failed frame captures. The storybook capture, design-system gate and window-shell gate measure rendered button centring, panel insets, trailing affordances and shortcut placement. The storybook gate measures 118 button faces and 138 surfaces. Run the cheap geometry sweep with the existing gates when shared controls or layout change. Run `vp run check:bundles` after building for the renderer CSP and `vp run check:bundles --packaged $packageDirectory` after packaging to inspect the packaged renderer HTML and check that the package excludes Storybook files. Pass the Windows application directory or the `.app` directory on macOS.
 
 Run `vp run @irudd/desktop#qa:action-feedback -- $packagedExecutable $screenshotDirectory` in a visible window after changing edit or export progress. When work reaches one second, a frame callback commits the progress state before the next paint. A timer checks the deadline when frames pause. The gate measures click-to-progress against the first eligible frame and checks the completion mark, stable button width, frame gaps and export cancellation.
 
@@ -305,6 +305,13 @@ The storybook commands build the gallery and start Electron with a fresh profile
 | `vp run @irudd/desktop#qa:design-system` with `IRUDD_QA_VISIBLE` unset | 13.40 s | 13.45 s |
 | `vp run @irudd/desktop#storybook:shots --record` at scale 1 | 6.10 s | 5.97 s |
 | `vp run @irudd/desktop#storybook:shots --compare` at scale 1 | 6.76 s | 6.79 s |
+
+Layout sweep timings on Windows with hardware compositing and rasterization on the RTX 5070 Ti. Cold is the first invocation of the gate in this measurement pair. Warm is the immediate repeat. Each invocation launches a fresh Electron window.
+
+| Gate | Cold elapsed | Warm elapsed | Geometry work, cold / warm |
+| --- | ---: | ---: | ---: |
+| `qa:design-system` | 14.20 s | 16.10 s | 17.40 ms / 27.80 ms |
+| `storybook:shots` | 6.60 s | 6.41 s | 9.70 ms / 11.20 ms |
 | `vp test run --project desktop-ui` for contrast, tokens, shared controls and states | 50.11 s | 47.24 s |
 | `vp run @irudd/desktop#typecheck` for disabled reasons and the desktop type contracts | 9.92 s | 11.24 s |
 | `vp run @irudd/desktop#qa:window-shell -- $packagedExecutable $screenshotDirectory --hidden` | 202.14 s | 194.72 s |

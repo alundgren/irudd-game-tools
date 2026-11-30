@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Collapsible, CollapsiblePanel } from "@ui-sdk/react/collapsible";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { VisibleDraftChanges, NameEdit } from "./draft-fields.js";
 import { type PanelRegistration, visibleInspectorPanels } from "./panel-registry.js";
@@ -12,7 +12,7 @@ import {
   type WindowStore,
 } from "./window-state.js";
 import type { WindowSession } from "./window-session.js";
-import { ActionButton, MenuButton } from "./ui/controls.js";
+import { ActionButton, MenuButton, DisclosureTrigger } from "./ui/controls.js";
 import { AgentSelectionLabel, PartSelectionIdentity } from "./panels/core-parts.js";
 
 const tabNames = {
@@ -99,10 +99,10 @@ function InspectorSection({
       {item.tier === 3 ? (
         <Collapsible id={item.id} className="core-section" open={open} onOpenChange={onOpenChange}>
           <h3>
-            <CollapsibleTrigger aria-label={item.title} aria-description={summary}>
+            <DisclosureTrigger aria-label={item.title} aria-description={summary}>
               {item.title}
               {summary && <span className="inspector-card-summary">{summary}</span>}
-            </CollapsibleTrigger>
+            </DisclosureTrigger>
           </h3>
           <CollapsiblePanel>{content}</CollapsiblePanel>
         </Collapsible>

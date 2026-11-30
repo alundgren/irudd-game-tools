@@ -9,7 +9,7 @@ The row is 56 px tall and holds, from start to end:
 1. **The brand menu.** A raised trigger with the Irudd mark, the "Workshop" wordmark and a visible chevron. See [brand menu](#brand-menu).
 2. **The character title.** Static text with the character's name. An untitled character with changes shows **· Unsaved** after its name until it is saved to a file.
 3. **The stage rail.** Tabs for Start, Draft, Refine, Test and Export. Each tab shows its number (01–05) and has an Alt+1 to Alt+5 tooltip. The current stage is rung 2 of the ladder, and the other tabs are rung 3. A diamond in the agent colour marks the stage the agent's last action relates to. The rail is the only navigation in this row.
-4. **The header actions.** Everything with its Ctrl+K key label, then Undo and Redo as icon buttons with names and tooltips. Undo and Redo are toolbar controls on rung 4. When available, their tooltips include the shortcut and say "Only you". When there is nothing to undo or redo, the tooltip and accessible description give the reason, "No edits to undo." or "No edits to redo." The buttons leave their space empty on Start.
+4. **The header actions.** Everything, then Undo and Redo as icon buttons with names and tooltips. Everything shows Ctrl+K in its tooltip. Undo and Redo are toolbar controls on rung 4. When available, their tooltips include the shortcut and say "Only you". When there is nothing to undo or redo, the tooltip and accessible description give the reason, "No edits to undo." or "No edits to redo." The buttons leave their space empty on Start.
 
 The header actions sit visibly apart from the native window controls.
 
@@ -29,7 +29,7 @@ When an update needs attention, a small dot on the trigger points to it: accent 
 The context bar is 30 px tall and sits under the header row on the canvas surface. All of its controls are toolbar controls on rung 4, so they stay quieter than the stage rail.
 
 - At the start, **Subject** shows what edits apply to as a static tag, such as **body · Part** or **Whole character**. With nothing to edit, it shows the stage's purpose.
-- At the end, **Display** holds Shading (Colour, Clay and Silhouette) and Joints in Test (J). In Draft and Refine, a generated creature also has a Handles toggle (H). Choose Select to use it. V cycles shading and holding Shift+V shows the silhouette.
+- At the end, **Display** holds Shading (Colour, Clay and Silhouette) and Joints in Test (J). In Draft and Refine, a generated creature also has a Handles button (H) with an inset pressed face when handles are on. Choose Select to use it. V cycles shading and holding Shift+V shows the silhouette.
 
 The [tool rail](tool-rail.md) holds the active tool.
 

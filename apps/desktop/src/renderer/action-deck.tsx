@@ -5,7 +5,13 @@ import { runCommand, type CommandContext, type WindowCommand } from "./commands.
 import { EditButton } from "./edit-button.js";
 import { LookDirection } from "./panels/core-registration.js";
 import { presets } from "./panels/export-settings.js";
-import { disabledWith, ActionButton, MenuButton, type SplitButtonOptions } from "./ui/controls.js";
+import {
+  disabledWith,
+  ActionButton,
+  ActionOptions,
+  MenuButton,
+  type ActionOptionsProps,
+} from "./ui/controls.js";
 import type { WorkshopSlot } from "./panel-registry.js";
 import type { ActionSource, WindowSession } from "./window-session.js";
 
@@ -21,14 +27,14 @@ export function ActionDeck({
   runtime,
   session,
   commands,
-  draftBar,
+  deckRef,
   draft,
   slot,
 }: {
   runtime: CommandContext;
   session: WindowSession;
   commands: readonly WindowCommand[];
-  draftBar: Ref<HTMLDivElement>;
+  deckRef: Ref<HTMLDivElement>;
   draft: boolean;
   slot: (name: WorkshopSlot) => ReactNode;
 }) {
@@ -55,9 +61,9 @@ export function ActionDeck({
     deck[0];
 
   return (
-    <div className="shell-deck">
+    <div className="shell-deck" ref={deckRef}>
       {draft && slot("draft") ? (
-        <div ref={draftBar}>{slot("draft")}</div>
+        <div>{slot("draft")}</div>
       ) : playing && slot("transport") ? (
         slot("transport")
       ) : (
@@ -138,7 +144,7 @@ function DeckMove({
     );
 
   const exporting = command.id === "export";
-  let split: SplitButtonOptions | undefined;
+  let options: ActionOptionsProps | undefined;
   let shuffleDescription: string | undefined;
   let draftOptions = false;
   if (command.id === "shuffle") {
@@ -147,13 +153,15 @@ function DeckMove({
     const strengthDraft = choices?.isDraft("strength") ?? false;
     const strengthLabel = strengths.find(({ value }) => value === strength)?.label ?? strength;
     draftOptions = scopeDraft || strengthDraft;
-    shuffleDescription = `${scope} · ${strengthLabel} strength${draftOptions ? " · Draft" : ""}`;
+    shuffleDescription = `${scope} · ${strengthLabel}${draftOptions ? " · Draft" : ""}`;
     const choose = (
       update: Parameters<NonNullable<typeof choices>["set"]>[0],
       source: ActionSource,
     ) => choices?.set(update, source, session);
-    split = {
+    options = {
       label: "Shuffle scope and strength",
+      text: shuffleDescription,
+      draft: draftOptions,
       groups: [
         {
           label: "Scope",
@@ -178,8 +186,10 @@ function DeckMove({
       ],
     };
   } else if (exporting) {
-    split = {
+    options = {
       label: "Export preset",
+      text:
+        presets.find(({ value }) => value === state.exportOptions.preset)?.label ?? "Export preset",
       variants: presets.map(({ value, label }) => ({
         value,
         label,
@@ -209,18 +219,16 @@ function DeckMove({
         previewVersion={previewVersion}
         prepare={command.prepare && (() => command.prepare?.(runtime))}
         run={(event, prepared) => runCommand(command, runtime, session, { event }, prepared)}
-        split={split}
       >
         {command.label}
       </EditButton>
-      {shuffleDescription && (
-        <small
-          id={`${reasonId}-options`}
-          className="shell-shuffle-options"
-          data-state={draftOptions ? "draft" : undefined}
+      {options && (
+        <div
+          id={shuffleDescription ? `${reasonId}-options` : undefined}
+          className="shell-move-options"
         >
-          {shuffleDescription}
-        </small>
+          <ActionOptions {...options} {...(reason ? { reason } : {})} />
+        </div>
       )}
     </>
   );

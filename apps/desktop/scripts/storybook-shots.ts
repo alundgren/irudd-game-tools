@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import type { Page } from "@playwright/test";
 import { appDir } from "./electron.js";
+import { measureLayout } from "./layout-audit.js";
 import {
   bounds,
   cssSession,
@@ -32,6 +33,8 @@ const baseline = join(appDir, "dist", "storybook", "baseline");
 const output = values.record ? baseline : join(appDir, "dist", "storybook", "shots");
 const started = performance.now();
 const differences: string[] = [];
+const layoutFailures: string[] = [];
+let layoutMs = 0;
 
 function compare(page: Page, before: Buffer, after: Buffer) {
   return page.evaluate(
@@ -158,6 +161,9 @@ await withStorybook(
         }
       }
       await renderedFrame(page);
+      const layout = await measureLayout(page);
+      layoutMs += layout.milliseconds;
+      layoutFailures.push(...layout.failures.map((failure) => `${id}: ${failure}`));
       const viewport = await page.evaluate(() => ({
         width: innerWidth,
         height: innerHeight,
@@ -207,6 +213,8 @@ await withStorybook(
           );
       }
     });
+    console.log(`Storybook layout measurements took ${layoutMs.toFixed(2)} ms.`);
+    assert.deepEqual(layoutFailures, []);
     assert.deepEqual(problems, []);
   },
   { offscreen: true },

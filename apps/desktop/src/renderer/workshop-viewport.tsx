@@ -247,11 +247,7 @@ export function WorkshopViewport({
       {showing &&
         state.stage === "draft" &&
         state.document &&
-        generatedCreature(state.document) && (
-          <span className="shell-handle-help">
-            <kbd>H</kbd> · handles
-          </span>
-        )}
+        generatedCreature(state.document) && <span className="shell-handle-help">H · handles</span>}
       {showing && <div className="shell-view-finish" aria-hidden="true" />}
       <ViewportControls
         runtime={runtime}

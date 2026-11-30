@@ -231,13 +231,11 @@ function PendingDraft({ draft }: { draft?: Proposal | undefined }) {
             ) : reviewingOlder ? (
               <span>Previewing v{version} · Accept and Discard apply to the latest draft</span>
             ) : (
-              <span>
-                <kbd>B</kbd> compare
-              </span>
+              <span>B compare</span>
             )
           }
           menu={
-            <MenuButton label="Draft options" text="⋯">
+            <MenuButton label="Draft options" affordance="ellipsis">
               <ActionButton
                 tier={3}
                 yoursOnly

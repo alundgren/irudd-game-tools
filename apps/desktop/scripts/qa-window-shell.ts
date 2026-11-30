@@ -444,7 +444,9 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           const partId = await partItems(page).first().getAttribute("data-part-id");
           assert.ok(partId);
           await selectPart(page, partId);
-          const name = await selectedPartItem(page).locator("[data-slot=tree-label]").innerText();
+          const name = await selectedPartItem(page)
+            .locator(":scope > [data-slot=tree-label] > .core-tree-name")
+            .innerText();
           await expect(
             page.locator(".shell-stage-subject [data-workshop-static-tag]"),
           ).toContainText("· Part");

@@ -151,25 +151,22 @@ export function ActionButton({
   const error = result && "error" in result ? result.error : undefined;
   const label = (content: ReactNode) => (
     <span data-workshop-label>
-      {reservesBusy && (
-        <span data-workshop-action-icon aria-hidden="true">
-          {indicator ? (
-            <span data-workshop-spinner />
-          ) : result && "done" in result ? (
-            <span data-workshop-done>{"\u2713"}</span>
-          ) : null}
-        </span>
-      )}
       <span
         data-workshop-action-copy
         data-workshop-action-reserve={reservesBusy ? busyLabel : undefined}
       >
         <span data-workshop-action-idle data-busy={indicator || undefined}>
           {content}
+          {result && "done" in result && (
+            <span data-workshop-done aria-hidden="true">
+              ✓
+            </span>
+          )}
         </span>
         {indicator && (
           <span data-workshop-action-busy aria-hidden="true">
-            {busyLabel}
+            <span data-workshop-spinner />
+            <span>{busyLabel}</span>
           </span>
         )}
       </span>
@@ -562,12 +559,17 @@ export function PanelTabs<T extends string>({
 }
 
 export function Chevron() {
-  return <span data-workshop-chevron aria-hidden="true" />;
+  return (
+    <svg data-workshop-chevron data-workshop-affordance viewBox="0 0 12 12" aria-hidden="true">
+      <path d="m2.5 4.25 3.5 3.5 3.5-3.5" />
+    </svg>
+  );
 }
 
 export function MenuButton({
   label,
   text,
+  affordance = "chevron",
   children,
   hiddenFromAgent,
   id,
@@ -590,6 +592,7 @@ export function MenuButton({
 }: DisabledProps & {
   label: string;
   text?: ReactNode;
+  affordance?: "chevron" | "ellipsis";
   children: ReactNode;
   hiddenFromAgent?: boolean;
   id?: string;
@@ -634,8 +637,16 @@ export function MenuButton({
   };
   const triggerContent = (
     <>
-      {text ?? label}
-      <Chevron />
+      {affordance === "ellipsis" ? (
+        <span data-workshop-affordance aria-hidden="true">
+          ⋯
+        </span>
+      ) : (
+        <>
+          {text ?? label}
+          <Chevron />
+        </>
+      )}
     </>
   );
   const contentProps = {
@@ -693,84 +704,78 @@ export function MenuButton({
   );
 }
 
-type SplitChoice = { value: string; label: string };
-type SplitVariant = SplitChoice & DisabledProps & { onSelect: () => void };
-type SplitChoiceGroup = {
+type OptionChoice = { value: string; label: string };
+type ActionVariant = OptionChoice & DisabledProps & { onSelect: () => void };
+type OptionChoiceGroup = {
   label: string;
   value: string;
   draft?: boolean;
-  items: readonly SplitChoice[];
+  items: readonly OptionChoice[];
   onChange: NonNullable<ComponentProps<typeof MenuRadioGroup>["onValueChange"]>;
 };
-export type SplitButtonOptions = {
+export type ActionOptionsProps = {
   label: string;
+  text?: string;
+  draft?: boolean;
   reason?: string;
   defaultOpen?: boolean;
 } & (
-  | { variants: readonly SplitVariant[]; groups?: never }
-  | { variants?: never; groups: readonly SplitChoiceGroup[] }
+  | { variants: readonly ActionVariant[]; groups?: never }
+  | { variants?: never; groups: readonly OptionChoiceGroup[] }
 );
 
-export function SplitButton({
-  action,
+export function ActionOptions({
+  text,
+  draft,
   label,
   reason,
   defaultOpen,
   variants,
   groups,
-}: { action: ActionButtonProps } & SplitButtonOptions) {
-  const sharedReasonId = useId();
-  const actionReason = action.disabled ? action.reason : undefined;
-  const actionReasonId = action.reasonTarget ?? sharedReasonId;
+}: ActionOptionsProps) {
   const disabled = Boolean(
-    action.disabled ||
+    reason ||
     (variants?.every((item) => item.disabled) ?? groups?.every(({ items }) => !items.length)),
   );
   const triggerReason =
     reason ??
-    actionReason ??
-    (disabled ? variants?.find((item) => item.disabled)?.reason : undefined);
-  const unavailable = useDisabledReason(disabled, {
-    reason: triggerReason,
-    reasonTarget: triggerReason === actionReason ? actionReasonId : undefined,
-  });
+    (disabled ? variants?.find((item) => item.disabled)?.reason : undefined) ??
+    (disabled ? "No options available." : undefined);
+  const unavailable = useDisabledReason(disabled, { reason: triggerReason });
   return (
     <>
-      <div data-workshop-split-button>
-        <ActionButton {...action} reasonTarget={actionReasonId} />
-        <Menu
-          {...(defaultOpen === undefined ? {} : { defaultOpen })}
-          onAction={(value) => variants?.find((item) => item.value === value)?.onSelect()}
+      <Menu
+        {...(defaultOpen === undefined ? {} : { defaultOpen })}
+        onAction={(value) => variants?.find((item) => item.value === value)?.onSelect()}
+      >
+        <MenuTrigger
+          {...unavailable.props}
+          data-workshop-menu-trigger
+          data-workshop-options-trigger
+          data-state={draft ? "draft" : undefined}
+          aria-label={label}
+          aria-describedby={unavailable.describe()}
+          title={disabled ? triggerReason : label}
+          disabled={disabled}
         >
-          <MenuTrigger
-            {...unavailable.props}
-            data-workshop-menu-trigger
-            aria-label={label}
-            aria-describedby={unavailable.describe()}
-            title={disabled ? triggerReason : label}
-            disabled={disabled}
-          >
-            <Chevron />
-          </MenuTrigger>
-          <MenuContent {...(groups ? { "data-workshop-split-options": "" } : {})}>
-            {variants?.map((variant) => (
-              <SplitMenuItem key={variant.value} {...variant} />
-            ))}
-            {groups?.map((group, index) => (
-              <SplitRadioOptions key={group.label} group={group} separated={index > 0} />
-            ))}
-          </MenuContent>
-        </Menu>
-      </div>
-      {actionReason && !action.reasonTarget && (
-        <ReasonSlot id={actionReasonId}>{actionReason}</ReasonSlot>
-      )}
+          {text ?? label}
+          <Chevron />
+        </MenuTrigger>
+        <MenuContent {...(groups ? { "data-workshop-action-options": "" } : {})}>
+          {variants?.map((variant) => (
+            <ActionOptionItem key={variant.value} {...variant} />
+          ))}
+          {groups?.map((group, index) => (
+            <ActionRadioOptions key={group.label} group={group} separated={index > 0} />
+          ))}
+        </MenuContent>
+      </Menu>
       {unavailable.slot}
     </>
   );
 }
 
-function SplitMenuItem({ value, label, disabled, reason, reasonTarget }: SplitVariant) {
+function ActionOptionItem({ value, label, disabled, reason, reasonTarget }: ActionVariant) {
   const unavailable = useDisabledReason(disabled, { reason, reasonTarget });
   return (
     <MenuItem
@@ -785,7 +790,13 @@ function SplitMenuItem({ value, label, disabled, reason, reasonTarget }: SplitVa
   );
 }
 
-function SplitRadioOptions({ group, separated }: { group: SplitChoiceGroup; separated: boolean }) {
+function ActionRadioOptions({
+  group,
+  separated,
+}: {
+  group: OptionChoiceGroup;
+  separated: boolean;
+}) {
   return (
     <>
       {separated && <MenuSeparator />}
@@ -797,7 +808,7 @@ function SplitRadioOptions({ group, separated }: { group: SplitChoiceGroup; sepa
       >
         <MenuGroupLabel>
           {group.label}
-          {group.draft && <span data-workshop-split-draft>Draft</span>}
+          {group.draft && <span data-workshop-option-draft>Draft</span>}
         </MenuGroupLabel>
         {group.items.map(({ value, label }) => (
           <MenuRadioItem
@@ -855,12 +866,7 @@ export function ToggleButton({ reason, reasonTarget, children, ...props }: Toggl
         data-size="hud"
         aria-describedby={unavailable.describe(props["aria-describedby"])}
       >
-        {(state) => (
-          <>
-            <span data-workshop-toggle-glyph aria-hidden="true" />
-            {typeof children === "function" ? children(state) : children}
-          </>
-        )}
+        {children}
       </Toggle>
       {unavailable.slot}
     </>
@@ -957,6 +963,24 @@ export function ChoiceCardGroup<T extends string>({
   );
 }
 
+export function DisclosureTrigger({
+  children,
+  ...props
+}: ComponentProps<typeof CollapsibleTrigger>) {
+  return (
+    <CollapsibleTrigger {...props}>
+      {(state) => (
+        <>
+          <Chevron />
+          <span data-workshop-disclosure-copy>
+            {typeof children === "function" ? children(state) : children}
+          </span>
+        </>
+      )}
+    </CollapsibleTrigger>
+  );
+}
+
 export function Disclosure({
   label,
   summary,
@@ -978,15 +1002,14 @@ export function Disclosure({
       data-workshop-disclosure
       aria-describedby={unavailable.describe()}
     >
-      <CollapsibleTrigger
+      <DisclosureTrigger
         {...unavailable.props}
         aria-label={label}
         aria-describedby={unavailable.describe(summaryId)}
       >
-        <Chevron />
         <strong>{label}</strong>
         <span id={summaryId}>{summary}</span>
-      </CollapsibleTrigger>
+      </DisclosureTrigger>
       {unavailable.slot}
       <CollapsiblePanel>{children}</CollapsiblePanel>
     </Collapsible>

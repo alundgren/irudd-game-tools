@@ -1,8 +1,8 @@
 import { useState, useSyncExternalStore } from "react";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Collapsible, CollapsiblePanel } from "@ui-sdk/react/collapsible";
 import type { RecipientRoute, RecipientView } from "@irudd/workshop/wire";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { ActionButton, TextField, ChoiceField } from "../ui/controls.js";
+import { ActionButton, TextField, ChoiceField, DisclosureTrigger } from "../ui/controls.js";
 import { describeRoute, hostNames, time } from "../steering.js";
 import { failure } from "./context.js";
 import type { ArtworkController } from "../art.js";
@@ -71,7 +71,7 @@ function Pairing({ controller }: { controller: ArtworkController }) {
         <p>Claude Code and Codex on this computer pair when they open the workshop.</p>
       )}
       <Collapsible className="core-section">
-        <CollapsibleTrigger>Other agents (advanced)</CollapsibleTrigger>
+        <DisclosureTrigger>Other agents (advanced)</DisclosureTrigger>
         <CollapsiblePanel className="collab-fields">
           <TextField label="Agent ID" value={id} onValueChange={setId} placeholder="e.g. claude" />
           <ActionButton
@@ -122,7 +122,7 @@ function Connection({
     conversation?.project,
   ].filter(Boolean);
   return (
-    <article className="steer-identity">
+    <article className="steer-identity" data-state={availability.state}>
       <strong>{agent.name ?? agent.agent}</strong>
       <p>
         {availability.state === "unbound" || availability.state === "offline"

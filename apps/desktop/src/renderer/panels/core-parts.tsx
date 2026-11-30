@@ -35,7 +35,14 @@ import {
   type WindowCommand,
   useWorkshopCommands,
 } from "../commands.js";
-import { disabledWith, ActionButton, MenuButton, ChoiceField, ReasonSlot } from "../ui/controls.js";
+import {
+  disabledWith,
+  ActionButton,
+  Chevron,
+  MenuButton,
+  ChoiceField,
+  ReasonSlot,
+} from "../ui/controls.js";
 import { SelectionIdentity, SelectionMark } from "../ui/feedback.js";
 import { shortcutText } from "../command-palette.js";
 import { NumberField, randomSeed } from "./core-fields.js";
@@ -360,22 +367,24 @@ export function PartCommandButton({
     >
       {protectedPart && <span className="core-lock-icon" aria-hidden="true" />}
       {label ?? command.label}
-      {small && shortcut && <kbd aria-hidden="true">{shortcut}</kbd>}
     </ActionButton>
   );
 }
 
 export function SelectionActions({
-  outliner = false,
+  partId,
   menuOpen,
   onMenuOpenChange,
 }: {
-  outliner?: boolean;
+  partId?: string;
   menuOpen?: boolean;
   onMenuOpenChange?: (open: boolean) => void;
 }) {
-  const context = useWorkshopWindow();
-  const { editor, registry, state, session } = context;
+  const workshop = useWorkshopWindow();
+  const outliner = partId !== undefined;
+  const state = outliner ? { ...workshop.state, selection: partId } : workshop.state;
+  const context = outliner ? { ...workshop, state } : workshop;
+  const { editor, registry, session } = context;
   const entries: readonly SelectionCommand[] = useSyncExternalStore(
     registry.subscribe,
     registry.read,
@@ -432,12 +441,18 @@ export function SelectionActions({
         open={open}
         onOpenChange={onMenuOpenChange ?? setOpen}
         label={outliner ? "Outliner branch actions" : "Selected part actions"}
-        trigger={{ "aria-keyshortcuts": outliner ? undefined : "Shift+F10" }}
-        hint={outliner ? "Outliner branch actions" : "Selected part actions (Shift+F10)"}
+        hiddenFromAgent={outliner && workshop.state.selection !== partId}
+        trigger={{
+          "aria-keyshortcuts": "Shift+F10",
+          ...(outliner ? { tabIndex: -1, onClick: (event) => event.stopPropagation() } : {}),
+        }}
+        hint={
+          outliner ? `Actions for ${part.label} (Shift+F10)` : "Selected part actions (Shift+F10)"
+        }
         className="core-part-menu-trigger"
         contentClassName="shell-menu core-part-menu"
         popupTitle="Part actions"
-        text={<span aria-hidden="true">⋯</span>}
+        affordance="ellipsis"
       >
         {available
           .filter(
@@ -492,7 +507,8 @@ function PartMenuItem({
 
 export function Outliner() {
   const { editor, session, state } = useWorkshopWindow();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [menuPart, setMenuPart] = useState<string>();
+  const labelPrefix = useId();
   const [hoverPreview] = useState(() => Symbol("Outliner hover"));
   const [focusPreview] = useState(() => Symbol("Outliner focus"));
   useEffect(
@@ -550,7 +566,7 @@ export function Outliner() {
     event.preventDefault();
     event.stopPropagation();
     editor?.selectPart(part.id);
-    setMenuOpen(true);
+    setMenuPart(part.id);
   }
   const render = (parent: string | null, depth = 0) =>
     branches.get(parent)?.map((part) => {
@@ -564,7 +580,7 @@ export function Outliner() {
           key={part.id}
           value={part.id}
           data-part-id={part.id}
-          aria-label={part.label}
+          aria-labelledby={`${labelPrefix}-${part.id}`}
           aria-description={looking ? "Agent is looking at this part." : undefined}
           onFocus={(event) => {
             if (
@@ -593,12 +609,18 @@ export function Outliner() {
             onPointerLeave={() => editor?.viewport.previewAffectedParts([], hoverPreview)}
           >
             {children ? (
-              <TreeItemIndicator aria-label={`Expand ${part.label}`}>›</TreeItemIndicator>
+              <TreeItemIndicator
+                aria-label={`${tree.expanded.includes(part.id) ? "Collapse" : "Expand"} ${part.label}`}
+              >
+                <Chevron />
+              </TreeItemIndicator>
             ) : (
               <span className="core-tree-leaf" />
             )}
             {selected && <SelectionMark />}
-            <span className="core-tree-name">{part.label}</span>
+            <span className="core-tree-name" id={`${labelPrefix}-${part.id}`}>
+              {part.label}
+            </span>
             {looking && (
               <span className="core-tree-agent" data-workshop-diamond aria-hidden="true" />
             )}
@@ -617,6 +639,14 @@ export function Outliner() {
             >
               <span className="core-lock-icon" aria-hidden="true" />
             </Button>
+            <SelectionActions
+              partId={part.id}
+              menuOpen={menuPart === part.id}
+              onMenuOpenChange={(open) => {
+                if (open && !selected) editor?.selectPart(part.id);
+                setMenuPart(open ? part.id : undefined);
+              }}
+            />
           </TreeItemLabel>
           {children && <TreeGroup>{render(part.id, depth + 1)}</TreeGroup>}
         </TreeItem>
@@ -626,7 +656,6 @@ export function Outliner() {
     <section className="core-outliner" aria-label="Parts outliner" id="outliner">
       <header>
         <h2>Parts</h2>
-        <SelectionActions outliner menuOpen={menuOpen} onMenuOpenChange={setMenuOpen} />
       </header>
       <Tree
         aria-label="Parts"

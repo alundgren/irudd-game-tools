@@ -44,12 +44,6 @@
   font: 12px/1.4 var(--font-ui);
 }
 
-.viewport-camera-hint {
-  border-inline-start: 1px solid var(--control-edge);
-  padding-inline-start: 5px;
-  color: var(--text-secondary);
-}
-
 .shell-hud {
   z-index: 1;
   position: absolute;

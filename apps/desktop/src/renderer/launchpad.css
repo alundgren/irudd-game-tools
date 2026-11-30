@@ -72,13 +72,13 @@
 .core-launch-card {
   display: flex;
   align-items: center;
-  justify-content: start;
-  gap: var(--space-3);
+  justify-content: center;
+  gap: var(--item-gap);
   padding: var(--space-3);
   width: 100%;
   block-size: auto;
   min-block-size: 76px;
-  text-align: start;
+  text-align: center;
   border-width: 1px;
   border-radius: var(--radius-panel);
 }
@@ -181,7 +181,7 @@
 .shell-start-files {
   display: grid;
   gap: var(--space-3);
-  padding-block: 0 var(--space-6);
+  padding: var(--panel-padding);
   border-top: 0;
   border-radius: 0 0 var(--radius-panel) var(--radius-panel);
   box-shadow: 4px 5px var(--ink);

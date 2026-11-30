@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { auditDesign } from "./design-audit.js";
+import { measureLayout } from "./layout-audit.js";
 import { expect, type CDPSession, type Page } from "@playwright/test";
 import {
   bounds,
@@ -351,20 +352,11 @@ async function checkPairedSignals(page: Page) {
   await expect(error.getByRole("alert")).toBeVisible();
 
   await openStory(page, "toggle");
-  for (const [state, property] of [
-    ["off", "insetInlineStart"],
-    ["on", "insetInlineEnd"],
-  ] as const) {
-    const glyph = page.locator(sample(state)).locator("[data-workshop-toggle-glyph]");
-    await expect(glyph).toBeVisible();
-    assert.equal(
-      await glyph.evaluate(
-        (element, property) => getComputedStyle(element, "::before")[property],
-        property,
-      ),
-      "1px",
-    );
-  }
+  const off = page.locator(sample("off")).getByRole("button", { pressed: false });
+  const on = page.locator(sample("on")).getByRole("button", { pressed: true });
+  await expect(off).toBeVisible();
+  await expect(on).toBeVisible();
+  await expect(on).toHaveCSS("box-shadow", /inset/);
 }
 
 async function checkBusyTime(page: Page) {
@@ -450,16 +442,27 @@ await withStorybook(
     const failures: string[] = [];
     let sampled = 0;
     let boxMs = 0;
+    let layoutMs = 0;
+    let layoutButtons = 0;
+    let layoutPanels = 0;
     await visitStories(page, async (id) => {
       const faces = await checkFaces(page, cdp, id);
       sampled += faces.sampled;
       boxMs += faces.boxMs;
+      const layout = measureLayout(page);
+      const measured = await layout;
+      layoutMs += measured.milliseconds;
+      layoutButtons += measured.buttons;
+      layoutPanels += measured.panels;
       failures.push(
         ...faces.failures,
         ...(await checkReasons(page, id)),
-        ...(await auditDesign(page, id)),
+        ...(await auditDesign(page, id, undefined, layout)),
       );
     });
+    console.log(
+      `Measured ${layoutButtons} button faces and ${layoutPanels} surfaces in ${layoutMs.toFixed(2)} ms.`,
+    );
     assert.deepEqual(failures, []);
     console.log(
       `Hover kept all ${sampled} sampled control boxes in place (${boxMs.toFixed(2)} ms to measure and compare).`,

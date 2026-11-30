@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Collapsible, CollapsiblePanel } from "@ui-sdk/react/collapsible";
 import {
   AlertDialog,
   AlertDialogBackdrop,
@@ -8,7 +8,7 @@ import {
   AlertDialogTitle,
 } from "@ui-sdk/react/alert-dialog";
 import { readDocument } from "@irudd/document";
-import { ActionButton, TextField } from "../ui/controls.js";
+import { ActionButton, TextField, DisclosureTrigger } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { failure } from "./context.js";
 import {
@@ -103,7 +103,7 @@ function AlternateShelf({ project }: { project: string }) {
 
   return (
     <Collapsible id="alternate-shelf" className="core-section">
-      <CollapsibleTrigger>Variations and alternates</CollapsibleTrigger>
+      <DisclosureTrigger>Variations and alternates</DisclosureTrigger>
       <CollapsiblePanel className="collab-fields">
         <div data-agent-hidden>
           <TextField

@@ -21,7 +21,7 @@ This document describes how the workshop's interface looks and behaves, independ
 | R2 | Text MUST reach 4.5:1 against its surface. Control edges, focus outlines, the selection outline and other state cues MUST reach 3:1 against their neighbours. Character paint is exempt. | Contrast |
 | R3 | Colour MUST NOT be the only signal. Each colour role appears with its paired signal from the [colour table](#colours-with-meaning). | Required states, review |
 | R4 | Every focusable element MUST show a visible focus outline: 2 px `--accent` with a 3 px offset on `:focus-visible`. | Required states |
-| R5 | Clickable things MUST look raised, or underlined for tertiary text actions. Things that aren't clickable MUST NOT look raised. A menu trigger MUST show a chevron. | Shared controls only, review |
+| R5 | Clickable things MUST look raised, or underlined for tertiary text actions. Things that aren't clickable MUST NOT look raised. A menu trigger MUST show a chevron or an ellipsis for item actions. | Shared controls only, review |
 | R6 | Every control MUST have default, hover, pressed, `focus-visible` and disabled states, plus the extra states listed in [which control when](#which-control-when). | Required states |
 | R7 | A disabled control MUST give its reason in a tooltip and an accessible description linked with `aria-describedby`. | Required states |
 | R8 | A toast MUST NOT be the only route to an action or the only report of a problem. Anything the person must act on stays in a message bar until it is resolved. | Review |
@@ -41,7 +41,6 @@ This document describes how the workshop's interface looks and behaves, independ
 - **Follow the ladder.** Give each element the rung its decision deserves on the [visual-strength ladder](#visual-strength-ladder). Rank follows the size of the decision, not how often it is used. Undo is used constantly but is a quiet control, and Export is used rarely but is a move.
 - **Keep accent for interaction.** Use the accent for the primary action, checked and pressed states, small selection cues and focus. Keep saturated roles to small areas: the primary face, indicators, strokes up to about 5 px, identity marks and icons.
 - **Pick first, then show options.** Ask one question, and reveal the options for the answer once it is chosen. A long form of every option at once hides the decision.
-- **Keep options beside their action.** An action that needs options shows them in a split-button menu or an inline panel, not a dialog.
 - **Navigation names its destination.** A control that takes the person somewhere shows where, with an arrow, such as **Go to Start →**. Actions use a verb.
 - **Headers are nouns and actions are verbs.** The wording tells a label from a command.
 - **One selection identity.** A selected thing looks the same wherever it appears, with the same name, mark, colour and count.
@@ -137,6 +136,30 @@ Nothing decorative loops, except the presence pulse while an agent is working. S
 
 Reserve space for the spinner and busy verb so the control doesn't move. A placeholder takes the shape of its result. Fixed chrome, such as navigation tabs, never gets a placeholder.
 
+## Layout and control anatomy
+
+| Role | Token | Use |
+| --- | --- | --- |
+| Panel padding | `--panel-padding` | `--space-3` (12 px) inside a panel, card, menu or popover |
+| Group gap | `--group-gap` | `--space-4` (16 px) between groups with different purposes |
+| Item gap | `--item-gap` | `--space-2` (8 px) between related controls or a label and its field |
+| Control padding | `--control-padding` | `--space-2` (8 px) on each inline edge of a compact control |
+
+**Rules**
+
+- Content MUST clear each edge of its panel, card or popover by at least the panel padding. Each nested surface has its own inset. Leave room for borders, focus outlines and hard shadows.
+- A button MUST centre its visible content group horizontally and vertically within 1 px. This includes full-width buttons and busy states.
+- A persistent control MUST use at most a label, one leading icon and one trailing affordance. Show key badges in menus and give shortcuts in tooltips.
+- An icon MUST communicate the control it belongs to. A switch track and thumb belong to a switch. A pressed button communicates its state through the button face.
+- Use the shared chevron for dropdowns and menus. An expandable row uses one disclosure chevron, rotated to show whether the row is open. Item actions have their own button.
+- A large action MUST have one uninterrupted face. Put its options in a separate control alongside it, below it or in the nearby inspector.
+
+**Guidelines**
+
+- **Keep options near the action.** Use a compact menu whose label names the current choice. Use inline controls when people need to see and adjust several settings together.
+- **Keep related actions aligned.** Group text actions on a common inset with a fixed gap. Wrap the whole group when space runs out.
+- **Keep the work in view.** Size popovers to the available workspace and let long contents scroll within their frame.
+
 ## Visual-strength ladder
 
 Emphasis follows rank, from strongest to quietest.
@@ -157,9 +180,9 @@ Build every control from the shared components in the renderer's UI module. The 
 | Control | Use for | Use instead | Required extra states |
 | --- | --- | --- | --- |
 | Button | Anything that does something. Moves, edits and tertiary text actions are its three tiers, with primary and danger tones | A tab or navigation card to go somewhere; a toggle or dropdown for a setting | Pending, with a spinner and busy verb in reserved space |
-| Split button | Variants of one action, such as a scope | Separate buttons when the variants are different actions | Menu open |
+| Action options | Scope, strength or preset for a nearby action | Inline fields for settings edited together | Menu open and current choice |
 | Dropdown | One choice from more than four options, or from options that change | A segmented control for two to four fixed options | Open, highlighted item and selected item |
-| Toggle | A setting that applies at once. A toolbar toggle carries a small switch glyph | A button for a command with a result | On and off, told apart by knob position as well as fill |
+| Toggle button | A toolbar setting that applies at once | Switch for a setting in a form | Pressed face with an inset edge and accessible pressed state |
 | Checkbox | Options applied together, and several choices from a list | A toggle for a setting that applies at once | Checked with a check mark and indeterminate with a dash |
 | Segmented control | Two to four fixed, exclusive options that stay visible | Tabs to switch panels | Checked segment, raised in its trough |
 | Choice card group | An exclusive choice that needs a title and short description on each card | A segmented control for brief labels | Pressed card and visible focus outline |

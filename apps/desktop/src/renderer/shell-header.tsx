@@ -190,9 +190,10 @@ export function ShellHeader({
             size="hud"
             yoursOnly
             aria-keyshortcuts={shortcutText("Mod+K")}
+            title={`Everything · ${shortcutText("Mod+K")}`}
             onClick={() => setPaletteOpen(true)}
           >
-            Everything <kbd>{shortcutText("Mod+K")}</kbd>
+            Everything
           </ActionButton>
           {showingCharacter && commandButton("undo", "↶", undefined, true)}
           {showingCharacter && commandButton("redo", "↷", undefined, true)}
@@ -276,21 +277,11 @@ export function StageContext({
           {(stage === "draft" || stage === "refine") &&
             state.document &&
             generatedCreature(state.document) &&
-            commandButton(
-              "body-handles",
-              <>
-                Handles <kbd>H</kbd>
-              </>,
-              handles,
-              false,
-              "Handles",
-            )}
+            commandButton("body-handles", "Handles", handles, false, "Handles")}
           {stage === "test" &&
             commandButton(
               "show-joints",
-              <>
-                Joints <kbd>J</kbd>
-              </>,
+              "Joints",
               !!playback?.bones && !playback.preview?.playing,
               false,
               "Joints",

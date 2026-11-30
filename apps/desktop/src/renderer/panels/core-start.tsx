@@ -1,5 +1,5 @@
 import { useActInput } from "../act-field.js";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Collapsible, CollapsiblePanel } from "@ui-sdk/react/collapsible";
 import { useCoreEdit } from "./core-edit.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
@@ -19,7 +19,13 @@ import {
   randomDressedAdult,
 } from "@irudd/character/human";
 import { creatureFamilies, isJson } from "@irudd/document";
-import { disabledWith, ActionButton, ChoiceCardGroup, ChoiceField } from "../ui/controls.js";
+import {
+  disabledWith,
+  ActionButton,
+  ChoiceCardGroup,
+  ChoiceField,
+  DisclosureTrigger,
+} from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { useWorkshopCommands, type WindowCommand } from "../commands.js";
 import { hasOpenModal } from "../project-confirmation.js";
@@ -439,7 +445,7 @@ export function StartExamples() {
   return (
     <div className="core-launch-shelf">
       <Collapsible className="core-section">
-        <CollapsibleTrigger id="start-studies">Starters and studies</CollapsibleTrigger>
+        <DisclosureTrigger id="start-studies">Starters and studies</DisclosureTrigger>
         <CollapsiblePanel>{editor && <StarterShelf service={editor.start} />}</CollapsiblePanel>
       </Collapsible>
       <TraceTools launch />
