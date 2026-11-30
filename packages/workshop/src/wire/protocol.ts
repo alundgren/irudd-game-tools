@@ -27,7 +27,6 @@ import { AgentId } from "./ids.js";
 import {
   InboxEvent,
   SteerEvent,
-  steeringAgentMethods,
   steeringParams,
   type InboxView,
   type Recipient,
@@ -37,21 +36,15 @@ import {
 } from "./steering.js";
 import {
   ReviewJobEvent,
-  reviewAgentMethods,
+  reviewRendererMethods,
   reviewParams,
   type ReviewMethodResults,
 } from "./review.js";
-import {
-  ArtEvent,
-  artAgentMethods,
-  artParams,
-  type ArtMethodResults,
-  type ArtReadView,
-} from "./art.js";
+import { ArtEvent, artParams, type ArtMethodResults, type ArtReadView } from "./art.js";
 import {
   SessionEvent,
   SessionRequest,
-  sessionAgentMethods,
+  sessionRendererMethods,
   sessionParams,
   type SessionMethodResults,
 } from "./session.js";
@@ -245,27 +238,14 @@ export const methodNames = Object.keys(methodParams).filter(isMethodName);
 export type MethodParams = { readonly [M in MethodName]: (typeof methodParams)[M]["Encoded"] };
 export type DecodedParams = { readonly [M in MethodName]: (typeof methodParams)[M]["Type"] };
 
-export const agentMethods: ReadonlySet<MethodName> = new Set<MethodName>([
-  "project.info",
-  "whoami",
-  "starters",
-  "documents",
-  "current",
-  "inspect",
-  "changes",
-  "diff",
-  "draft",
-  "receipt",
-  "apply",
-  "start",
-  "subscribe",
-  ...steeringAgentMethods,
-  ...reviewAgentMethods,
-  ...artAgentMethods,
-  ...sessionAgentMethods,
+export const rendererMethods: ReadonlySet<MethodName> = new Set<MethodName>([
+  ...sessionRendererMethods,
+  ...reviewRendererMethods,
 ]);
 
-export const humanOnlyCommands: ReadonlySet<string> = new Set(["policy.set"]);
+export const agentMethods: ReadonlySet<MethodName> = new Set<MethodName>(
+  methodNames.filter((method) => !rendererMethods.has(method)),
+);
 
 export interface StarterPreset {
   readonly id: string;

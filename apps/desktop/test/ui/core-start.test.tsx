@@ -535,7 +535,9 @@ test("every commit refreshes the project's character list, whatever its command"
   const core = await coreFixture(shown);
   const inspect = core.store.read().inspect;
   const listeners = new Set<(notice: CommitNotice) => void>();
-  let index = [{ documentId: shown.id, label: shown.label, revision: 1 }];
+  let index: { documentId: string; label: string; revision: number }[] = [
+    { documentId: shown.id, label: shown.label, revision: 1 },
+  ];
   vi.stubGlobal("fetch", async () => ({ json: async () => [] }));
   const editor = mountStartEditor(core, {
     onCommit: (listener) => {

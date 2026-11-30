@@ -324,15 +324,6 @@ test("a brief with attachments reaches the bound conversation and the reply is t
     );
     const bytes = await readArtFile(agent, requested.artId, front.digest);
     assert.equal(bytes.bytes.length, front.byteLength);
-    await failsWith(
-      agent.call("art.request", {
-        agent: "claude",
-        requestId: requestId("x"),
-        brief: requested.brief,
-      }),
-      "Forbidden",
-    );
-
     const submitted = await agent.call("art.submit", {
       artId: requested.artId,
       submissionId: requestId("sub"),
@@ -561,7 +552,7 @@ test("a cancelled request refuses later replies", async () => {
       brief: brief("variation", 1, [{ role: "front", digest: front.digest }]),
     });
     await agent.call("inbox.ack", { messageId: r.messageId });
-    const cancelled = await human.call("art.cancel", { artId: r.artId });
+    const cancelled = await agent.call("art.cancel", { artId: r.artId });
     assert.equal(cancelled.state, "cancelled");
     assert.match(cancelled.closed?.detail ?? "", /after the agent read the brief/);
     await failsWith(
@@ -572,7 +563,6 @@ test("a cancelled request refuses later replies", async () => {
       }),
       "ArtClosed",
     );
-    await failsWith(agent.call("art.cancel", { artId: r.artId }), "Forbidden");
     assert.equal((await agent.call("art.list", {})).requests.length, 0);
     assert.equal((await agent.call("art.list", { all: true })).requests.length, 1);
   });

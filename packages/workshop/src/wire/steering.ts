@@ -90,14 +90,6 @@ export const steeringParams = {
   "inbox.pushed": Schema.Struct({ messageId: SteeringMessageId }),
 } as const;
 
-export const steeringAgentMethods = [
-  "inbox.read",
-  "inbox.ack",
-  "inbox.applied",
-  "inbox.watch",
-  "inbox.pushed",
-] as const;
-
 export interface Recipient {
   readonly agent: string;
   readonly pairingId: string;

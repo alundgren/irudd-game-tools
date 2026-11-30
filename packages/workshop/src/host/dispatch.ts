@@ -18,7 +18,6 @@ import type {
 import {
   agentMethods,
   decodeParams,
-  humanOnlyCommands,
   isMethodName,
   methodParams,
   toWireError,
@@ -115,11 +114,9 @@ export class Dispatcher {
     if (!isMethodName(method))
       return error("UnknownMethod", `The host has no method ${method}.`, { method });
     if (caller.role === "agent" && !agentMethods.has(method))
-      return error(
-        "Forbidden",
-        `${method} needs a person. Agents read, create documents and propose changes; a person accepts them.`,
-        { method },
-      );
+      return error("Forbidden", `${method} belongs to the workshop window's renderer connection.`, {
+        method,
+      });
     if (
       caller.role === "agent" &&
       method.startsWith("session.") &&
@@ -512,25 +509,15 @@ export class Dispatcher {
   }
 
   async apply(caller: Caller, request: unknown, options?: SessionApplyOptions): Promise<Outcome> {
-    if (typeof request === "object" && request !== null && !Array.isArray(request)) {
-      if ("actor" in request)
-        return {
-          ok: true,
-          value: rejected(
-            "forbidden",
-            ["actor"],
-            "Leave actor out of the request. The host stamps the actor bound to this connection.",
-          ),
-        };
-      const command: unknown = Reflect.get(request, "command");
-      const type: unknown =
-        typeof command === "object" && command !== null ? Reflect.get(command, "type") : undefined;
-      if (caller.role === "agent" && typeof type === "string" && humanOnlyCommands.has(type))
-        return {
-          ok: true,
-          value: rejected("forbidden", ["command", "type"], `Only a person can send ${type}.`),
-        };
-    }
+    if (typeof request === "object" && request !== null && "actor" in request)
+      return {
+        ok: true,
+        value: rejected(
+          "forbidden",
+          ["actor"],
+          "Leave actor out of the request. The host stamps the actor bound to this connection.",
+        ),
+      };
     const outcome = await run(caller.session.apply(request, options));
     if (outcome.ok) {
       this.notify(caller.actor, outcome.value);

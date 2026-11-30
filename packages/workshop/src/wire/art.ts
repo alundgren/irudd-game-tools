@@ -388,15 +388,6 @@ export const artParams = {
   "art.cancel": Schema.Struct({ artId: ArtId }),
 } as const;
 
-export const artAgentMethods = [
-  "art.capabilities",
-  "art.put",
-  "art.list",
-  "art.get",
-  "art.read",
-  "art.submit",
-] as const;
-
 export interface ArtFile {
   readonly digest: string;
   readonly mediaType: string;
