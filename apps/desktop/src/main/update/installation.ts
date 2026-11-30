@@ -497,11 +497,16 @@ export async function prepare(
 export async function activate(
   root: string,
   build: string,
-  options: OperationOptions = {},
+  options: OperationOptions & { readonly expectedCurrent?: string | undefined } = {},
 ): Promise<void> {
   validateBuild(root, build);
   const commit = commitOf(root, build);
   await withLock(root, options, async (state) => {
+    if (options.expectedCurrent !== undefined) {
+      if (state.current === commit) return;
+      if (state.current !== options.expectedCurrent || state.prepared !== commit)
+        throw new Error("The active or prepared build changed. Check for updates again.");
+    }
     checkLaunchers(root);
     const next: InstallationState = { ...state, current: commit };
     if (state.current && state.current !== commit) next.previous = state.current;

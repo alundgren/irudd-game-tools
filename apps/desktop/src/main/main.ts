@@ -1105,13 +1105,17 @@ function requestQuit() {
   void canLeaveProject(true)
     .then(async (leave) => {
       if (!leave) return;
-      quitting = true;
-      await closeProject();
-      app.quit();
+      const updateReady = updater?.status().phase === "ready";
+      try {
+        await closeProject().catch((error: unknown) => console.warn(String(error)));
+        if (updateReady) await updater?.installOnQuit();
+      } finally {
+        quitting = true;
+        app.quit();
+      }
     })
     .catch((error: unknown) => {
       console.warn(String(error));
-      if (quitting) app.quit();
     })
     .finally(() => {
       closingProject = false;
@@ -1119,7 +1123,7 @@ function requestQuit() {
 }
 
 app.on("before-quit", (event) => {
-  if (quitting || (!link && !opening)) return;
+  if (quitting || !updater) return;
   event.preventDefault();
   requestQuit();
 });

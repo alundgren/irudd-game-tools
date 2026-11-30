@@ -1,6 +1,6 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import path from "node:path";
-import { stripVTControlCharacters } from "node:util";
+import { promisify, stripVTControlCharacters } from "node:util";
 
 const system = (): string => process.env["SystemRoot"] ?? "C:\\Windows";
 const powerShell = (): string =>
@@ -112,19 +112,25 @@ export function prepareBuild(
   );
 }
 
-export function activateBuild(build: string, root: string): Promise<string> {
-  return run(
+export async function activateBuild(
+  build: string,
+  root: string,
+  expectedCurrent: string,
+): Promise<void> {
+  await promisify(execFile)(
     path.join(build, "Irudd Workshop", "Irudd Workshop.exe"),
     [
       path.join(build, "Irudd Workshop", "resources", "app", "dist", "update", "activate.mjs"),
       "activate",
       root,
       build,
+      expectedCurrent,
     ],
     {
       cwd: root,
-      env: { ELECTRON_RUN_AS_NODE: "1" },
-      signal: AbortSignal.timeout(120_000),
+      env: environment({ ELECTRON_RUN_AS_NODE: "1" }),
+      timeout: 15_000,
+      windowsHide: true,
     },
   );
 }
