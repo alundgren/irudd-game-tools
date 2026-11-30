@@ -1387,6 +1387,11 @@ export function mountEditor(
 
   function announceAgentCommit(notice: CommitNotice) {
     if (notice.actor.kind !== "agent") return;
+    const created = notice.command.startsWith("document.") && notice.revision === 1;
+    if (notice.documentId !== documentId) {
+      if (created) say(`${notice.actor.name ?? notice.actor.id} created a character`);
+      return;
+    }
     const action =
       notice.command === "proposal.create"
         ? "drafted a change"
@@ -1394,7 +1399,7 @@ export function mountEditor(
           ? "revised its draft"
           : notice.command === "proposal.discard"
             ? "withdrew its draft"
-            : notice.command === "document.create"
+            : created
               ? "created the character"
               : "edited the character";
     say(`${notice.actor.name ?? notice.actor.id} ${action}`);
@@ -1428,14 +1433,37 @@ export function mountEditor(
         `Move cancelled: ${who} changed this character (revision ${notice.revision}) while you were dragging. It now shows that revision.`,
       );
     }
+    announceAgentCommit(notice);
     if (notice.documentId === documentId) {
-      announceAgentCommit(notice);
       if (!busy)
         void loadDocument(notice.command === "edit").then(() => showAgentEditFeedback(notice));
     }
-    if (notice.command === "document.create" || notice.command === "document.open")
-      void loadDocuments();
+    refreshIndex();
   });
+
+  let indexRefresh: Promise<void> | undefined;
+  let indexStale = false;
+  function refreshIndex() {
+    indexStale = true;
+    indexRefresh ??= (async () => {
+      try {
+        while (indexStale) {
+          indexStale = false;
+          const seq = listRequest;
+          const shown = project;
+          if (!shown) return;
+          const list = await host.call("documents", {});
+          if (seq !== listRequest || shown !== project || disposed) continue;
+          store.set({ characters: list });
+          if (!documentId && list.length && !store.read().characterLoading) await loadDocuments();
+        }
+      } catch (error) {
+        say(failure(error));
+      } finally {
+        indexRefresh = undefined;
+      }
+    })();
+  }
 
   async function initialize() {
     app = await api.app();

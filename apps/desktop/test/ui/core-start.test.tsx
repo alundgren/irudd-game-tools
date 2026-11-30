@@ -530,6 +530,60 @@ test("a failed first Create selects and announces the character created by the a
   }
 });
 
+test("every commit refreshes the project's character list, whatever its command", async () => {
+  const shown = character("figure-42");
+  const core = await coreFixture(shown);
+  const inspect = core.store.read().inspect;
+  const listeners = new Set<(notice: CommitNotice) => void>();
+  let index = [{ documentId: shown.id, label: shown.label, revision: 1 }];
+  vi.stubGlobal("fetch", async () => ({ json: async () => [] }));
+  const editor = mountStartEditor(core, {
+    onCommit: (listener) => {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    call: async (method) => {
+      if (method === "documents") return { ok: true, value: index };
+      if (method === "inspect") return { ok: true, value: inspect };
+      return { ok: true, value: method === "recipient.list" ? [] : { starters: [] } };
+    },
+  });
+  const commit = (notice: CommitNotice) => {
+    for (const listener of listeners) listener(notice);
+  };
+  try {
+    await editor.ready;
+    index = [...index, { documentId: "doc-generated", label: "Generated", revision: 1 }];
+    commit({
+      documentId: "doc-generated",
+      revision: 1,
+      sequence: 1,
+      command: "document.generate",
+      actor: { kind: "agent", id: "quill", name: "Quill" },
+    });
+    await waitFor(() => expect(core.store.read().characters).toEqual(index));
+    expect(core.store.read()).toMatchObject({
+      documentId: shown.id,
+      status: "Quill created a character",
+    });
+    index = index.map((entry) =>
+      entry.documentId === "doc-generated" ? { ...entry, label: "Renamed", revision: 2 } : entry,
+    );
+    commit({
+      documentId: "doc-generated",
+      revision: 2,
+      sequence: 2,
+      command: "edit",
+      actor: { kind: "agent", id: "quill" },
+    });
+    await waitFor(() => expect(core.store.read().characters).toEqual(index));
+  } finally {
+    vi.unstubAllGlobals();
+    editor.dispose();
+    core.session.dispose();
+  }
+});
+
 test("Escape returns from Start to the character's saved stage", async () => {
   const doc = character("figure-42");
   const core = await coreFixture(doc);
