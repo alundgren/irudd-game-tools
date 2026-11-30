@@ -57,6 +57,7 @@ Each shared control has one contract: when to use it, what to use instead, its a
 - **CM11 · Guideline.** A value or control changed by a pending draft looks different from both busy and error, with the draft colour, hatching and a "Draft" label. *Check:* the storybook shows the draft state beside the busy and error states.
 - **CM12 · Rule.** A persistent control shows at most a label, one leading icon and one trailing affordance. Shortcuts appear in its tooltip and in menus, never as text on the control. *Check:* count the visible parts of each persistent control, and confirm no visible control text holds a key name.
 - **CM13 · Rule.** A control looks like what it is. A thing that isn't a switch never shows a track and thumb, and a thing that isn't a checkbox never shows a box. *Check:* review the storybook for controls whose icon imitates another control.
+- **CM14 · Rule.** A group of controls holds one kind of thing. A tool group holds tools, a menu holds commands, a tab strip holds views of one subject and a segmented control holds choices. Anything of another kind, such as showing or hiding a panel, lives with its own kind and has its own icon. *Check:* list each group's items and name each one's kind. Every item matches the group.
 
 ## Buttons
 

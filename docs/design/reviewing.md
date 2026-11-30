@@ -72,6 +72,26 @@ Capture fresh screenshots of the same fixed scene for every review: the same cha
 
 Describe a direction in plain, specific words. "Clean", "modern", "sleek", "minimal" and "premium" describe nothing.
 
+## Sweeps
+
+Reading the rules isn't enough to find what breaks them: a reviewer finds what they look for. Run each sweep over every screenshot, one surface at a time. Write down what the sweep lists before judging it.
+
+- **RV20 · Rule.** Every screenshot review runs all nine sweeps. A sweep that wasn't run is listed under Not checked. *Check:* the report names each sweep and what it covered.
+
+1. **Inventory.** For each surface, list every element and name its kind: command, setting, navigation, view, status or decoration. Flag an element that looks like another kind (GR5, CM13), and a group whose members aren't all one kind (CM14).
+2. **Actions.** List each surface's actions with their tier and consequence. Flag:
+   - more than one action at the primary tier (HI1);
+   - three or more actions at one weight with nothing to rank them (HI6);
+   - a destructive or access-changing action that isn't in the danger tone, isn't set apart, or can't be undone and doesn't ask first (BT5, FB8);
+   - an available action that doesn't fit the state shown (WR25).
+3. **Edges and fit.** Draw vertical lines through the start edges in each panel group at pixel coordinates (AL5). Measure each container's padding on all four sides and the empty run after its last child (SP5, SP6, SP10). Compare inner and outer radii (DE5).
+4. **Neighbours.** Read each piece of text with the text around it: eyebrow, title, subtitle, the trigger that opened it, sibling headings and the tab name. Flag restatement (WR18) and names that read alike (WR24).
+5. **Truth.** Check every status, hint, disabled reason, count and navigation prompt against what the screenshot shows (WR21, WR25, WR26). Flag two surfaces that show the same state differently.
+6. **Across views.** Put the same region from each stage and tab side by side. Widths, the treatment of matching structures and the position of the same control agree (LY1, GR9, LY12).
+7. **Smallest size.** At the smallest size, note how much each region takes and what gave way, and compare it with the collapse order (RS2, RS4).
+8. **Platform leftovers.** Look for unstyled browser or system parts: native disclosure triangles, default underlined links, default scrollbars and focus rings (DS2, CO9).
+9. **Obstruction.** For each open overlay, name what it covers: other floating UI, its own trigger, the primary action, or the character or part being worked on (OV1 to OV5, OV8).
+
 ## Reporting
 
 - **RV12 · Rule.** Rank findings by their effect on the task: things that block or slow a task come first, then things that say something untrue, then broken or missing states, then looks. *Check:* the report's order follows these bands.

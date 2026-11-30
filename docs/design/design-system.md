@@ -66,6 +66,7 @@ Spacing has roles. Pick the role first, and the role decides the step.
 - **SP7 · Rule.** Every element uses `box-sizing: border-box`, so a stated size includes its padding and border. *Check:* read the computed `box-sizing` of the shared controls.
 - **SP8 · Guideline.** Space siblings with `gap` on the parent and insets with `padding`. Shared components set no outer margin, so they fit anywhere they are placed. *Check:* the root rule of each shared component has no `margin`.
 - **SP9 · Guideline.** In a compact window, layout gaps may drop one step of the scale. Token values never change by window size. *Check:* the theme declares each token once, outside any media query, and the compact screenshots still pass SP3.
+- **SP10 · Rule.** A floating container fits its content. A chip, popover, menu or card is as large as its content plus its padding, with no empty run beside the last child. Only docked regions take their size from the layout. *Check:* for each floating container, the space between its last child and its edge equals its padding within 2 px.
 
 ### Layout and regions
 
@@ -123,6 +124,7 @@ The window has fixed regions around a flexible viewport. The [window area](areas
 - **GR6 · Guideline.** Cards hold items that differ in kind. A collection of similar items is a list. *Check:* a collection of more than about eight items of one structure renders as rows.
 - **GR7 · Guideline.** A container holds one purpose. Related controls share a container, and unrelated ones don't share it just because they sit near each other. *Check:* name each container's purpose in a few words. A container that needs "and" is two.
 - **GR8 · Guideline.** One job, one control. Two visible controls in one view never run the same action, except in the command drawer, Everything. *Check:* within each view, no two visible controls share a command ID.
+- **GR9 · Rule.** The same structure looks the same wherever it appears. A list of sections, a group of actions or a panel header uses one treatment of containers, dividers and spacing across tabs, stages and overlays. *Check:* place matching structures from different views side by side. Their treatments agree.
 
 ### Hierarchy
 

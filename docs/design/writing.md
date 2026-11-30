@@ -28,9 +28,12 @@ Words are part of the interface. They say what a control does, what state things
 - **WR16 · Rule.** A disabled control's reason names the step that enables it, such as "Create a character first." *Check:* review each reason for an actionable step.
 - **WR17 · Rule.** A tooltip on a labelled control adds the effect or the shortcut and never repeats the label. *Check:* the tooltip text differs from the control's accessible name.
 - **WR18 · Guideline.** Secondary text adds a fact. A description never restates its title, an eyebrow never repeats the heading below it, and no caption repeats what its view already asks. *Check:* compare each description with its title and each eyebrow with its heading.
+- **WR24 · Rule.** Names that appear together are distinct. Sibling headings, sections, tabs and options in one view never use near-synonyms, or one name inside another, such as "Colours" beside "Body colours". *Check:* list the headings and option names in each view, and flag pairs that share a head noun or could swap meanings.
 - **WR19 · Guideline.** An empty state states what will appear and offers a verb-led action. It never just says "No data". *Check:* review empty-state copy.
 - **WR20 · Guideline.** A confirmation is short and skips "successfully". *Check:* search confirmations for "successfully".
 - **WR21 · Rule.** Words are true. A label goes where it says, "recent" is recent, a count counts everything, and a safety claim matches what happens. *Check:* FB5, FB6 and FB7 in [patterns](patterns.md#feedback).
+- **WR25 · Rule.** Text that depends on state is true in the state shown. A status, hint, disabled reason or navigation prompt never sends the person where they already are, never contradicts another surface, and changes when the state changes. *Check:* for each screenshot, read every status, hint and reason against the stage, selection and connection it shows.
+- **WR26 · Rule.** A count reads correctly at zero, one and many, such as "No changes", "1 change" and "3 changes". Plurals come from a shared formatter. *Check:* render each counted string at 0, 1 and 2.
 
 ## Numbers and keys
 
