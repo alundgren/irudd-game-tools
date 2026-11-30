@@ -13,7 +13,7 @@ import {
   tab,
 } from "./core-controls.js";
 import assert from "node:assert/strict";
-import { hardwareRenderer } from "./display-check.js";
+import { captureFrame, hardwareRenderer } from "./display-check.js";
 import {
   copyFileSync,
   cpSync,
@@ -25,7 +25,7 @@ import {
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Page } from "@playwright/test";
 import { connect, type WorkshopClient } from "@irudd/workshop/client";
@@ -604,14 +604,7 @@ async function run() {
       const box = await element.boundingBox();
       assert.ok(box, "The viewport canvas has a capture box.");
       assert.ok(app, "The workshop is running.");
-      await app.capture({ x: 0, y: 0, width: 1, height: 1 });
-      await page.evaluate(
-        () =>
-          new Promise<void>((done) => {
-            requestAnimationFrame(() => requestAnimationFrame(() => done()));
-          }),
-      );
-      return app.capture({
+      return captureFrame(page, app.capture.bind(app), {
         x: Math.round(box.x),
         y: Math.round(box.y),
         width: Math.round(box.width),
@@ -926,7 +919,12 @@ async function run() {
     async () => {
       assert.ok(agent);
       await page.getByRole("button", { name: "Close chat" }).click();
-      await verifyVariation(page, agent, documentId);
+      await verifyVariation(
+        page,
+        agent,
+        documentId,
+        values.hidden ? app?.capture.bind(app) : undefined,
+      );
     },
   );
 

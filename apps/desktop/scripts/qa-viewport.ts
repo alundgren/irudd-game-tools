@@ -817,7 +817,15 @@ try {
   const looks = (await personState()).activity.filter(
     ({ label, at }) => label === "Looked at your view" && at >= recent,
   );
-  assert.equal(looks.length, 1);
+  assert.ok(looks.length > 0, "A capture adds an activity entry.");
+  for (let index = 1; index < looks.length; index++) {
+    const earlier = looks[index - 1];
+    const later = looks[index];
+    assert.ok(
+      earlier && later && later.at - earlier.at >= 3_000,
+      "Nearby captures share an activity entry.",
+    );
+  }
   const tools = await agent.tools();
   assert.doesNotMatch(
     JSON.stringify([initialization["instructions"], tools]),

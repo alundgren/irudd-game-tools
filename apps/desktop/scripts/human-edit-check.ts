@@ -233,9 +233,11 @@ export async function verifyHumanEditing(
     .fill("skin = #9d735b | #745241\noutfit = Smart | Festive");
   await choose(page, "Variation range", "Subtle");
   await page.getByRole("button", { name: "Draw variation", exact: true }).click();
-  const skinChoice = page.getByRole("region", { name: "Drawn direction" }).getByText(/^skin = /);
+  const skinChoice = page
+    .getByRole("region", { name: "Drawn direction" })
+    .getByRole("switch", { name: /^Pin skin = / });
   await expect(skinChoice).toBeVisible();
-  const chosenSkin = (await skinChoice.innerText()).split(" = ")[1];
+  const chosenSkin = (await skinChoice.getAttribute("aria-label"))?.split(" = ")[1];
   assert.ok(chosenSkin);
   await tab(page, "Refine");
   await tab(page, "Wear");
