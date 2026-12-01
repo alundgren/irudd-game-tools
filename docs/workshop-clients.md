@@ -3,15 +3,15 @@
 ## Connect an agent
 
 1. Open a character in the desktop workshop.
-2. Beside **Open agent chat**, open the presence menu and choose **Connect Claude
-   Code / Codex**. The menu shows which installed clients are set up. You can
+2. Beside **Open agent chat**, open **Agent access** and choose **Set up Claude
+   Code and Codex**. The menu shows which installed clients are set up. You can
    also reach the connection menu from the empty chat.
 3. Start a new agent session and ask it to use Irudd Workshop. Open **Agent
    chat** to talk to the agent. Its edits appear on the open character and in
    its history, where you can undo them.
 
-The installer sets up Claude Code and Codex when it finds them. Use the presence
-menu to repeat or remove setup, or open **Other agents (advanced)** to pair
+The installer sets up Claude Code and Codex when it finds them. Use **Agent
+access** to repeat or remove setup, or open **Other agents** to pair
 another client. An installed app registers a stable launcher through updates.
 From a source run, the menu shows the checkout path and offers **Restore
 installed launcher** when one is available.

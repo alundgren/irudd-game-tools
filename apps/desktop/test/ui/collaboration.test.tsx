@@ -399,18 +399,16 @@ test("collaboration acts use real artwork controllers with WebGL preview, captur
         "Replay camera: turned the camera",
         "Compose artwork brief",
         "Prepare updated brief",
-        "Other agents (advanced)",
+        "Other agents",
       ]),
     );
-    await f.press("Other agents (advanced)");
+    await f.press("Other agents");
     expect(first).toContain("Save brief");
     await f.press("Show edit 2 for Shape crest");
     expect(f.store.read().historyFocus).toEqual({ revision: 2 });
     await f.press("Revision 2 · Shape crest");
     expect(await f.labels()).toContain("Restore revision 2");
-    await f.press("Show revisions by", "setValue", ["agent"]);
-    expect(screen.queryByRole("button", { name: "Revision 2 · Shape crest" })).toBeNull();
-    await f.press("Show revisions by", "setValue", ["all"]);
+    expect(screen.queryByRole("combobox", { name: "Show revisions by" })).toBeNull();
     await f.press("Replay camera: turned the camera");
     expect(f.setCameraPose).toHaveBeenCalledOnce();
     await f.press("Agent to steer", "setValue", ["ember"]);
@@ -435,14 +433,14 @@ test("collaboration acts use real artwork controllers with WebGL preview, captur
     f.session.dispose();
   }
 }, 15_000);
-test("person undo passes over an agent's revision", async () => {
+test("undo reverts the latest edit regardless of who made it", async () => {
   const f = await fixture();
   try {
     const undo = personHistory({ commit: f.commit, say: vi.fn() });
     await undo(false, f.history);
     expect(f.commit).toHaveBeenCalledWith(
-      { type: "undo", target: 2 },
-      "Undo Shape crest",
+      { type: "undo", target: 3 },
+      "Undo Paint crest",
       undefined,
       undefined,
     );
@@ -695,7 +693,7 @@ test("redo clears after a new person edit and undo forwards the keyboard event",
     commit.mockClear();
     await undo(true, [created, undone, entry, { ...edited, revision: 4 }], event);
     expect(commit).not.toHaveBeenCalled();
-    expect(say).toHaveBeenCalledWith("Nothing of yours to redo.");
+    expect(say).toHaveBeenCalledWith("Nothing to redo.");
   } finally {
     f.session.dispose();
   }

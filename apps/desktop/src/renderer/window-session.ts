@@ -167,6 +167,7 @@ export function createWindowSession(
     | undefined;
   let personCommit: DocumentCommit | undefined;
   let isUnchanged: ((command: Record<string, unknown>) => boolean) | undefined;
+  let isProtected: ((partId: string) => boolean) | undefined;
   let readCamera: (() => Json) | undefined;
   let openCharacter: ((documentId: string, signal: AbortSignal) => Promise<void>) | undefined;
   let publishedCamera: Json = null;
@@ -448,6 +449,14 @@ export function createWindowSession(
         act.unchangedSteps.add(act.completedSteps);
         return false;
       }
+      const lockedPart = protectedPartIn(command);
+      if (lockedPart) {
+        const partLabel =
+          store.read().document?.parts.find(({ id }) => id === lockedPart)?.label ?? lockedPart;
+        throw new Error(
+          `${partLabel} is protected. Ask the person to release protection before editing it.`,
+        );
+      }
       const edit = steerChanges(act, command);
       act.requests.push({
         requestId: `desk-${crypto.randomUUID()}`,
@@ -464,6 +473,57 @@ export function createWindowSession(
     );
     actionObserver(source?.event)?.(work);
     return track(act, work);
+  }
+
+  function protectedPartIn(command: Record<string, unknown>): string | undefined {
+    if (!isProtected || command["type"] !== "edit" || !Array.isArray(command["ops"]))
+      return undefined;
+    const parts = store.read().document?.parts ?? [];
+    for (const op of command["ops"]) {
+      if (!isJson(op) || !isJsonObject(op) || typeof op["op"] !== "string") continue;
+      const kind = op["op"];
+      if (
+        kind === "part.replace" &&
+        isJsonObject(op["part"]) &&
+        typeof op["part"]["id"] === "string"
+      ) {
+        if (isProtected(op["part"]["id"])) return op["part"]["id"];
+        continue;
+      }
+      if (kind === "part.remove" && typeof op["part"] === "string") {
+        const target = op["part"];
+        if (isProtected(target)) return target;
+        if (op["cascade"] === true) {
+          const stack = [target];
+          const seen = new Set(stack);
+          while (stack.length) {
+            const parent = stack.pop();
+            for (const part of parts) {
+              if (part.parent !== parent || seen.has(part.id)) continue;
+              if (isProtected(part.id)) return part.id;
+              seen.add(part.id);
+              stack.push(part.id);
+            }
+          }
+        }
+        continue;
+      }
+      if (
+        [
+          "part.set",
+          "part.rename",
+          "part.transform",
+          "sculpt.set",
+          "sculpt.remove",
+          "sculpt.at",
+          "feature.set",
+        ].includes(kind) &&
+        typeof op["part"] === "string" &&
+        isProtected(op["part"])
+      )
+        return op["part"];
+    }
+    return undefined;
   }
 
   function steerChanges(
@@ -989,6 +1049,9 @@ export function createWindowSession(
     setPersonCommit: (value: DocumentCommit | undefined, predictsNoChange?: typeof isUnchanged) => {
       personCommit = value;
       isUnchanged = predictsNoChange;
+    },
+    setProtectedCheck: (check: ((partId: string) => boolean) | undefined) => {
+      isProtected = check;
     },
     dispose() {
       unsubscribeStore();

@@ -196,7 +196,7 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
               placeholder={
                 canSend
                   ? `Tell ${recipient?.name ?? recipient?.agent} what to do next`
-                  : "Bind a conversation in Workshop access"
+                  : "Choose a conversation in Workshop access"
               }
             />
             <div className="row-actions">

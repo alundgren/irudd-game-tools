@@ -80,7 +80,7 @@ function Pairing({ controller }: { controller: ArtworkController }) {
         <p>Claude Code and Codex on this computer pair when they open the workshop.</p>
       )}
       <Collapsible className="core-section">
-        <DisclosureTrigger>Other agents (advanced)</DisclosureTrigger>
+        <DisclosureTrigger>Other agents</DisclosureTrigger>
         <CollapsiblePanel className="collab-fields">
           <TextField label="Agent ID" value={id} onValueChange={setId} placeholder="e.g. claude" />
           <ActionButton
@@ -94,7 +94,7 @@ function Pairing({ controller }: { controller: ArtworkController }) {
               });
             }}
           >
-            Pair
+            Pair an agent
           </ActionButton>
         </CollapsiblePanel>
       </Collapsible>
@@ -164,7 +164,7 @@ function Connection({
           reason="Wait for the connection change to finish."
           onClick={(event) => check(event.nativeEvent)}
         >
-          Check route
+          Test delivery
         </ActionButton>
         <ActionButton
           tier={3}
@@ -172,7 +172,7 @@ function Connection({
           reason="Wait for the connection change to finish."
           onClick={() => setEditing(!editing)}
         >
-          {route ? "Change conversation" : "Bind conversation"}
+          Choose conversation…
         </ActionButton>
         {route && (
           <ActionButton
@@ -181,16 +181,17 @@ function Connection({
             reason="Wait for the connection change to finish."
             onClick={(event) => unbind(event.nativeEvent)}
           >
-            Unbind
+            Clear conversation
           </ActionButton>
         )}
         <ActionButton
           tier={3}
+          tone="danger"
           disabled={busy}
           reason="Wait for the connection change to finish."
           onClick={(event) => revoke(event.nativeEvent)}
         >
-          Revoke pairing
+          Unpair
         </ActionButton>
       </div>
       {editing && (
@@ -296,10 +297,10 @@ function RouteForm({
       />
       <ActionButton
         disabled={busy || (transport === "claude-channel" && !channel)}
-        reason={busy ? "Wait for the connection change to finish." : "Enter the channel first."}
+        reason={busy ? "Wait for the connection change to finish." : "Choose a conversation first."}
         onClick={(event) => bind(event.nativeEvent)}
       >
-        Bind
+        Save conversation
       </ActionButton>
     </div>
   );

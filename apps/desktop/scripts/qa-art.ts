@@ -496,9 +496,9 @@ try {
 
   await step("pair the agent and bind its inbox", async () => {
     await page.getByRole("button", { name: "Agent access", exact: true }).click();
-    await page.getByRole("button", { name: "Other agents (advanced)", exact: true }).click();
+    await page.getByRole("button", { name: "Other agents", exact: true }).click();
     await page.getByRole("textbox", { name: "Agent ID" }).fill("claude");
-    await page.getByRole("button", { name: "Pair", exact: true }).click();
+    await page.getByRole("button", { name: "Pair an agent", exact: true }).click();
     await page.waitForSelector("#agents p:has-text('Paired claude')");
     const hosts = join(stateDir, "hosts");
     const credential = readdirSync(hosts)
@@ -506,9 +506,9 @@ try {
       .find((candidate) => existsSync(candidate));
     assert.ok(credential);
     credentialFile = credential;
-    await page.getByRole("button", { name: "Bind conversation", exact: true }).click();
+    await page.getByRole("button", { name: "Choose conversation…", exact: true }).click();
     await choose(page, "Host", "claude-code");
-    await page.getByRole("button", { name: "Bind", exact: true }).click();
+    await page.getByRole("button", { name: "Save conversation", exact: true }).click();
     await page.locator("#agents p:has-text('Bound claude')").waitFor();
     await page.keyboard.press("Escape");
     agent = await connect({

@@ -437,9 +437,9 @@ async function run() {
 
   await step("pair an agent and connect it", async () => {
     await page.getByRole("button", { name: "Agent access", exact: true }).click();
-    await press(page, "Other agents (advanced)");
+    await press(page, "Other agents");
     await page.getByRole("textbox", { name: "Agent ID" }).fill("qa-agent");
-    await press(page, "Pair");
+    await press(page, "Pair an agent");
     await page.getByRole("status").filter({ hasText: "Paired qa-agent" }).waitFor();
     const file = join(stateDir, "hosts");
     const credential = readdirSync(file)
@@ -772,10 +772,10 @@ async function run() {
   await step("steer the paired agent: bind, send, acknowledge, apply, cancel", async () => {
     assert.ok(agent);
     await page.getByRole("button", { name: "Agent access", exact: true }).click();
-    await press(page, "Bind conversation");
+    await press(page, "Choose conversation…");
     await choose(page, "How to reach the conversation", "Inbox only (no push)");
     await page.getByRole("textbox", { name: "Conversation", exact: true }).fill("qa-session");
-    await press(page, "Bind");
+    await press(page, "Save conversation");
     const route = await page.getByText(/^Agent inbox for qa-session/).innerText();
     await page.keyboard.press("Escape");
     await openChat(page);
