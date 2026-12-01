@@ -1,4 +1,4 @@
-import { observeEditorErrors } from "./editor-session.js";
+import { launchEditor, type Running } from "./editor-session.js";
 import {
   currentCharacter,
   choose,
@@ -13,7 +13,7 @@ import {
   tab,
 } from "./core-controls.js";
 import assert from "node:assert/strict";
-import { hardwareRenderer } from "./display-check.js";
+import { captureFrame, hardwareRenderer } from "./display-check.js";
 import {
   copyFileSync,
   cpSync,
@@ -25,10 +25,9 @@ import {
   rmSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { spawn } from "node:child_process";
-import { chromium, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { connect, WorkshopError, type WorkshopClient } from "@irudd/workshop/client";
 import { verifyVariation } from "./variation-check.js";
 import { appDir, appEnvironment, electronExecutable } from "./electron.js";
@@ -81,107 +80,21 @@ async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
-interface Running {
-  readonly page: Page;
-  readonly browser: Browser;
-  close(): Promise<void>;
-}
-
-async function editorPage(context: BrowserContext): Promise<Page> {
-  const found = Promise.withResolvers<Page>();
-  const watched = new Set<Page>();
-  const inspect = (): void => {
-    const editor = context
-      .pages()
-      .find((page) => /^file:.*\/dist\/renderer\/index\.html$/.test(page.url()));
-    if (editor) found.resolve(editor);
-  };
-  const watch = (page: Page): void => {
-    if (watched.has(page)) return;
-    watched.add(page);
-    page.on("framenavigated", inspect);
-    inspect();
-  };
-  context.on("page", watch);
-  const timeout = setTimeout(
-    () => found.reject(new Error("The desktop editor page did not open.")),
-    60_000,
-  );
-  try {
-    context.pages().forEach(watch);
-    return await found.promise;
-  } finally {
-    clearTimeout(timeout);
-    context.off("page", watch);
-    for (const page of watched) page.off("framenavigated", inspect);
-  }
-}
-
-async function launch(extra: string[]): Promise<Running> {
-  const child = spawn(
+function launch(extra: string[]): Promise<Running> {
+  return launchEditor(
     installed ?? electronExecutable(),
-    [
-      ...(installed ? [] : [distribution]),
-      ...(values.hidden ? ["--hidden"] : []),
-      "--remote-debugging-port=0",
-      ...(scale !== undefined ? [`--force-device-scale-factor=${scale}`] : []),
-      "--user-data",
-      userData,
-      ...extra,
-    ],
-    {
-      cwd: installed ? dirname(installed) : distribution,
-      env: appEnvironment({
-        IRUDD_STATE_DIR: stateDir,
-        ...(installed && process.platform === "win32"
-          ? { PATH: join(process.env["SystemRoot"] ?? "C:\\Windows", "System32") }
-          : {}),
-      }),
-      stdio: ["ignore", "ignore", "pipe"],
-    },
+    [...(scale !== undefined ? [`--force-device-scale-factor=${scale}`] : []), ...extra],
+    userData,
+    appEnvironment({
+      IRUDD_STATE_DIR: stateDir,
+      ...(installed && process.platform === "win32"
+        ? { PATH: join(process.env["SystemRoot"] ?? "C:\\Windows", "System32") }
+        : {}),
+    }),
+    problems,
+    installed ? undefined : distribution,
+    !values.hidden,
   );
-  const exited = new Promise<void>((done) => child.once("exit", () => done()));
-  try {
-    const endpoint = await new Promise<string>((done, fail) => {
-      let text = "";
-      const timer = setTimeout(
-        () => fail(new Error(`No DevTools endpoint: ${text.slice(-800)}`)),
-        60_000,
-      );
-      child.stderr.on("data", (chunk: Buffer) => {
-        text += chunk.toString();
-        const match = /DevTools listening on (ws:\/\/\S+)/.exec(text);
-        if (match?.[1]) {
-          clearTimeout(timer);
-          done(match[1]);
-        }
-      });
-      child.once("exit", (code) =>
-        fail(new Error(`The app exited with ${code}: ${text.slice(-800)}`)),
-      );
-    });
-    const browser = await chromium.connectOverCDP(endpoint);
-    const context = browser.contexts()[0];
-    if (!context) throw new Error("The app has no browser context.");
-    const page = await editorPage(context);
-    await observeEditorErrors(page, problems);
-    await page.waitForSelector("body[data-ready=true]", { timeout: 60_000 });
-    return {
-      page,
-      browser,
-      async close() {
-        await page.evaluate(() => window.close()).catch(() => undefined);
-        const timeout = setTimeout(() => child.kill(), 20_000);
-        await exited;
-        clearTimeout(timeout);
-        assert.equal(child.exitCode, 0, "the app quit cleanly");
-      },
-    };
-  } catch (error) {
-    if (child.exitCode === null) child.kill();
-    await exited;
-    throw error;
-  }
 }
 
 async function revisions(page: Page) {
@@ -630,10 +543,22 @@ async function run() {
   };
   const pickTransform = async (name: "Select" | "Move") => {
     await page.getByRole("button", { name: "Transform tools" }).click();
-    await page.getByRole("button", { name, exact: true }).click();
+    await page.getByRole("menuitemradio", { name, exact: true }).click();
   };
   const xArrow = async () => {
-    const canvas = () => page.locator("#viewport canvas").screenshot({ scale: "device" });
+    const canvas = async () => {
+      const element = page.locator("#viewport canvas");
+      if (!values.hidden) return element.screenshot({ scale: "device" });
+      const box = await element.boundingBox();
+      assert.ok(box, "The viewport canvas has a capture box.");
+      assert.ok(app, "The workshop is running.");
+      return captureFrame(page, app.capture.bind(app), {
+        x: Math.round(box.x),
+        y: Math.round(box.y),
+        width: Math.round(box.width),
+        height: Math.round(box.height),
+      });
+    };
     await pickTransform("Select");
     const before = await canvas();
     await pickTransform("Move");
@@ -896,7 +821,12 @@ async function run() {
     async () => {
       assert.ok(agent);
       await page.getByRole("button", { name: "Close chat" }).click();
-      await verifyVariation(page, agent, documentId);
+      await verifyVariation(
+        page,
+        agent,
+        documentId,
+        values.hidden ? app?.capture.bind(app) : undefined,
+      );
     },
   );
 

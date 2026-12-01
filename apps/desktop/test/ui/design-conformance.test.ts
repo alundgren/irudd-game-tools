@@ -113,7 +113,7 @@ test("renderer actions use the shared controls", () => {
           if (pointer && /^[a-z]/.test(tag) && !accessible)
             failures.push(`${path}:${line} <${tag}> needs an interactive role.`);
           if (triggers.has(tag) || /\.(MenuTrigger|PopoverTrigger)$/.test(tag))
-            failures.push(`${path}:${line} <${tag}> needs MenuButton or SplitButton.`);
+            failures.push(`${path}:${line} <${tag}> needs MenuButton or ActionOptions.`);
         }
         node.forEachChild(visit);
       }
@@ -163,6 +163,11 @@ test("the theme defines the design system foundation tokens", () => {
     documented.set(name, value);
   }
 
+  for (const [, name = "", reference = ""] of design.matchAll(
+    /\x60(--[\w-]+)\x60 \| \x60(--space-[\d]+)\x60/g,
+  )) {
+    documented.set(name, `var(${reference})`);
+  }
   expect([...theme.keys()].filter((name) => !name.startsWith("--ui-")).sort()).toEqual(
     [...documented.keys()].sort(),
   );

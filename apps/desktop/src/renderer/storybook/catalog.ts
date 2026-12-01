@@ -1,6 +1,6 @@
 export const stories = {
   button: "Button",
-  "split-button": "Split button",
+  "action-options": "Action options",
   dropdown: "Dropdown",
   "choice-card": "Choice card",
   "menu-button": "Menu button",

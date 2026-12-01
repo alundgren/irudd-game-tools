@@ -14,7 +14,7 @@ import {
   PanelTabs,
   ReasonSlot,
   SegmentedField,
-  SplitButton,
+  ActionOptions,
   StaticTag,
   SwitchField,
   TextField,
@@ -133,33 +133,32 @@ const variants = [
   { value: "visible", label: "Shuffle visible parts", onSelect: noop },
 ];
 
-function SplitButtons() {
+function ActionOptionsSamples() {
   return (
     <ControlSamples
       render={(disabled) => (
-        <SplitButton
-          label="Shuffle scope"
-          action={{ children: "Shuffle selection", ...availability(disabled) }}
-          variants={variants}
-        />
+        <>
+          <ActionButton tier={1} {...availability(disabled)}>
+            Shuffle selection
+          </ActionButton>
+          <ActionOptions
+            label="Shuffle scope"
+            variants={variants}
+            {...(disabled ? { reason: "Choose a character first." } : {})}
+          />
+        </>
       )}
     >
       <Sample state="open">
-        <SplitButton
-          defaultOpen
-          label="Choose shuffle scope"
-          action={{ children: "Shuffle selection" }}
-          variants={variants}
-        />
+        <ActionButton tier={1}>Shuffle selection</ActionButton>
+        <ActionOptions defaultOpen label="Choose shuffle scope" variants={variants} />
       </Sample>
       <Sample state="grouped">
-        <SplitButton
+        <ActionButton tier={1}>Shuffle body</ActionButton>
+        <ActionOptions
           defaultOpen
           label="Shuffle scope and strength"
-          action={{
-            children: "Shuffle body",
-            "aria-description": "Head · Exploratory strength",
-          }}
+          text="Head · Exploratory strength"
           groups={[
             {
               label: "Scope",
@@ -603,7 +602,7 @@ function Operations() {
 
 const entries: Record<StoryId, ComponentType> = {
   button: Buttons,
-  "split-button": SplitButtons,
+  "action-options": ActionOptionsSamples,
   dropdown: Dropdowns,
   "choice-card": ChoiceCards,
   "menu-button": MenuButtons,

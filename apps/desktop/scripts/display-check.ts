@@ -52,10 +52,25 @@ type CapturePage = (rect: {
   height: number;
 }) => Promise<Buffer>;
 
+export async function captureFrame(
+  page: Page,
+  capture: CapturePage,
+  bounds: Parameters<CapturePage>[0],
+) {
+  await capture({ x: 0, y: 0, width: 1, height: 1 });
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done()));
+      }),
+  );
+  return capture(bounds);
+}
+
 export async function workshopScreenshot(page: Page, capture?: CapturePage) {
   if (!capture) return page.screenshot();
   const size = await page.evaluate(() => ({ width: innerWidth, height: innerHeight }));
-  return capture({ x: 0, y: 0, ...size });
+  return captureFrame(page, capture, { x: 0, y: 0, ...size });
 }
 
 export async function viewportScreenshot(page: Page, capture?: CapturePage) {
@@ -73,7 +88,7 @@ export async function viewportScreenshot(page: Page, capture?: CapturePage) {
     if (!capture) return await canvas.screenshot({ scale: "device" });
     const bounds = await canvas.boundingBox();
     assert.ok(bounds, "The viewport canvas needs to be visible in the window.");
-    return await capture({
+    return await captureFrame(page, capture, {
       x: Math.round(bounds.x),
       y: Math.round(bounds.y),
       width: Math.round(bounds.width),

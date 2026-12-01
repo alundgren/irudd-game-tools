@@ -1,6 +1,6 @@
 # Console
 
-The console is a 60 px row at the bottom of the window. It holds the timeline, the prompt row and the status line.
+The console is a 60 px row at the bottom of the window. Its zones stay fixed: the timeline at the start, the prompt row in the middle, and the status line at the end.
 
 ## Timeline
 
@@ -21,12 +21,12 @@ Revision history is a drawer opened from the brand menu or a timeline mark. It l
 
 The prompt row holds, from start to end:
 
-- **Agent access**, which opens the [Workshop access](agent.md#workshop-access) popover, where the person connects, removes and pairs agents.
-- While an agent is connected, its [entry](agent.md#presence): **›**, the agent's diamond, name and state, and the `/` key label. It opens the [chat drawer](agent.md#chat). With no agent connected, it isn't shown.
+- **Agent access**, which opens the [Workshop access](agent.md#workshop-access) popover, where the person sets up clients and pairs agents.
+- While an agent is connected, its [entry](agent.md#presence): **›** and the agent's diamond, name and state. Its tooltip names the `/` shortcut. It opens the [chat drawer](agent.md#chat). With no agent connected, it isn't shown.
 - **[Hands off](agent.md#hands-off)**, a switch the person owns. It shows while an agent is connected, or while it is on.
 
 Pressing `/`, or **Open agent chat** in Everything, also opens the chat drawer, and Escape returns focus to where it was.
 
 ## Status line
 
-The status line reports what just happened, why a command can't run and the revision state, in one sentence each. A character saved in an older file format opens read-only, and the console offers **Upgrade to edit**, which the agent can also run.
+The status line reports what just happened, why a command can't run and the revision state, in one sentence each. Selecting a report opens its entry in revision history. A character saved in an older file format opens read-only, and the console offers **Upgrade to edit**, which the agent can also run.

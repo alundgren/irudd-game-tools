@@ -105,6 +105,7 @@ export function AgentAccess({
       className="shell-presence"
       contentClassName="shell-menu shell-access"
       popupTitle="Workshop access"
+      scrollBody
       trigger={{ "data-workshop-presence-trigger": true }}
       keepMounted
       closeOnAction={false}

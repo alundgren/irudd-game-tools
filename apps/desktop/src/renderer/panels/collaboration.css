@@ -1,6 +1,6 @@
 .collab-fields {
   display: grid;
-  gap: 8px;
+  gap: var(--item-gap);
   min-width: 0;
 }
 
@@ -141,6 +141,56 @@
 
 .shell-check-file .pl-shots img {
   max-width: 100%;
+}
+
+.shell-chat > .shell-drawer-heading {
+  margin: 0 0 var(--item-gap);
+  padding-inline: var(--space-1);
+}
+
+.shell-chat :is(.steering, .steer-compose) {
+  display: grid;
+  gap: var(--item-gap);
+}
+
+.shell-chat .steering > p {
+  margin: 0;
+}
+
+.shell-chat .steer-compose {
+  margin-block-start: var(--item-gap);
+}
+
+.shell-chat .steer-compose > .row-actions {
+  margin: 0;
+  gap: var(--item-gap);
+}
+
+.shell-chat .steer-compose > .row-actions > [data-slot="button"] {
+  margin-inline-start: auto;
+}
+
+.shell-access #agents {
+  gap: var(--group-gap);
+}
+
+.shell-access .steer-identity .row-actions {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  margin: 0;
+}
+
+.shell-access .steer-identity .row-actions [data-workshop-action-reserve]::after {
+  content: none;
+}
+
+.shell-access .steer-identity [data-tier="3"] {
+  padding-inline: 0;
+}
+
+.shell-access #agents > .core-section {
+  margin: 0;
 }
 
 .shell-chat .art-parts {

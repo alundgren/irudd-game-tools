@@ -17,15 +17,13 @@ While an agent is connected, its entry sits in the [console](console.md#prompt-r
 
 ## Workshop access
 
-**Agent access** in the console prompt row opens the **Workshop access** popover:
+**Agent access** in the console prompt row opens the **Workshop access** popover. It uses the [agent connection terms](../writing.md#agent-connection) and reads its states from the same source as the [agent entry](#presence), so the two always agree. Its groups are:
 
-- The connected agents with their state, or **Connect an agent to share this workshop.** when there are none.
-- Which clients are set up, with **Connect Claude Code / Codex**, **Remove from Claude Code / Codex** once one is set up, and **Restore installed launcher** when the workshop runs from a source checkout.
-- **Disconnect ‹agent›** while an agent is connected.
-- For each paired agent, how to reach its conversation, with bind or unbind and revoke.
-- **Other agents (advanced)** for pairing another client.
+- **Clients.** Each client's setup state, with **Set up ‹client›** or **Remove setup**, and **Restore installed launcher** when the workshop runs from a source checkout.
+- **Paired agents.** For each agent: its state, its conversation, **Choose conversation…** and **Test delivery**, and **Disconnect ‹agent›** while it is connected. **Unpair** sits last, in the danger tone, and asks first because the agent must pair again. With no paired agent, the group reads **Connect an agent to share this workshop.**
+- **Other agents**, a disclosure with **Pair an agent…** for another client.
 
-After connecting, the person starts a fresh agent session and asks it to use Irudd Workshop. [Connect agents to the workshop](../../workshop-clients.md) has the details.
+After setting up a client, the person starts a fresh agent session and asks it to use Irudd Workshop. [Connect agents to the workshop](../../workshop-clients.md) has the details.
 
 ## Hands off
 
@@ -53,7 +51,7 @@ While connected, the agent always sees the live window. There is no sharing swit
 
 ## Chat
 
-The chat drawer opens up from the console prompt over the end of the viewport and closes with Escape. It holds the conversation, a steering field with an **About this character** switch, **Send to ‹agent›** and, without an agent, **Pair an agent**. Agent actions appear inline as mono log lines, such as "turned camera → Side". References to pins, locked parts and revisions are chips that highlight their target on hover.
+The chat drawer opens up from the console prompt over the end of the viewport and closes with Escape. It fits beside the inspector, clear of the floating viewport controls, and above the action deck. It holds the conversation, a steering field with an **About this character** switch that applies when the message is sent, **Send to ‹agent›** and, without an agent, **Pair an agent…**. Agent actions appear inline as mono log lines, such as "turned camera → Side". References to pins, locked parts and revisions are chips that highlight their target on hover.
 
 Each message the person sends shows its status: delivered, acknowledged or applied. An applied message names its revision, such as **Applied in revision 12**.
 
@@ -67,6 +65,6 @@ After **Generate coat** or **Try new look** in Refine, hold B to see the charact
 
 ## Artwork requests
 
-**Request artwork** is a split button in the Refine deck. Its menu picks the kind: repaint the region, redesign the part, fit an open or closed garment over it, revise the portrait or fit a clean scalp on a calibrated head, or design a whole character. The selection chip also offers a painted edit for the selected part.
+**Request artwork…** opens the brief composer from the Refine deck. Its Artwork field picks the kind: repaint the region, redesign the part, fit an open or closed garment over it, revise the portrait or fit a clean scalp on a calibrated head, or design a whole character. The selection chip also offers a painted edit for the selected part.
 
 It opens a brief composer in the chat drawer with the selected regions, pictures, measured views and draw. The chat hint says that replies apply to the character and that Undo reverts them. The agent's reply applies to the character as one edit, with its credit and licence recorded, and its status reads **applied**. A reply applies only while its character is open in the window and Hands off is off. Without a paired agent, the composer's ⋯ menu saves the brief to a file and later imports the finished artwork, which applies the same way. [Artwork](../../artwork.md) describes the brief and reply.

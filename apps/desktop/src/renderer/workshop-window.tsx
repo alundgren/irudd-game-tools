@@ -14,6 +14,12 @@ import {
   DialogDescription,
   DialogTitle,
 } from "@ui-sdk/react/dialog";
+import {
+  MenuCheckboxItem,
+  MenuItemIndicator,
+  MenuRadioGroup,
+  MenuRadioItem,
+} from "@ui-sdk/react/menu";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { createToaster } from "@ui-sdk/react/toast";
 import type { DesktopApi } from "../shared/api.js";
@@ -43,7 +49,7 @@ import { FamilyPanels } from "./panels/family-registration.js";
 import { OperationStrip } from "./ui/action-progress.js";
 import { disabledWith, ActionButton, MenuButton } from "./ui/controls.js";
 import { PresenceChip, WorkshopBanner, WorkshopStatus, WorkshopToasts } from "./ui/feedback.js";
-import type { WindowSession } from "./window-session.js";
+import type { ActionSource, WindowSession } from "./window-session.js";
 import { stages, type Stage, type WindowState, type WindowStore } from "./window-state.js";
 import { sculptTools, transformTools } from "./workshop-commands.js";
 
@@ -82,6 +88,8 @@ export function WorkshopWindow({
     checkingFile.current = state.checkFileOpen;
   }, [state.checkFileOpen, state.stage]);
   const setHistoryOpen = (open: boolean) => store.set({ historyFocus: open ? {} : null });
+  const deck = useRef<HTMLDivElement>(null);
+  const [deckHeight, setDeckHeight] = useState(0);
   const [inspectorWidths, setInspectorWidths] = useState<
     Partial<Record<Stage, number | undefined>>
   >({});
@@ -94,6 +102,21 @@ export function WorkshopWindow({
   const activeStage = state.stage;
   const transformTool = transformTools.find(({ tool }) => tool === state.tool) ?? transformTools[0];
   const sculptTool = sculptTools.find(({ label }) => label === state.shapeMode) ?? sculptTools[0];
+  useLayoutEffect(() => {
+    if (!state.chatOpen || !deck.current) {
+      setDeckHeight(0);
+      return;
+    }
+    const view = deck.current;
+    const measure = () => {
+      const bottom = view.closest(".shell-workspace")?.getBoundingClientRect().bottom;
+      if (bottom !== undefined) setDeckHeight(Math.ceil(bottom - view.getBoundingClientRect().top));
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(view);
+    measure();
+    return () => observer.disconnect();
+  }, [state.chatOpen, state.stage, state.checkFileOpen]);
   const offerStage = useCallback(
     (label: string, stage: ShellStage) => {
       store.set({ status: `${label} is available in ${stageNames[stage]}.` });
@@ -395,6 +418,11 @@ export function WorkshopWindow({
     );
   }
 
+  function chooseRailCommand(id: string, source: ActionSource) {
+    const command = commands.find((entry) => entry.id === id);
+    if (command) void runCommand(command, runtime, session, source);
+  }
+
   return (
     <WorkshopPanelContext.Provider value={runtime}>
       <CorePanels />
@@ -428,40 +456,53 @@ export function WorkshopWindow({
           >
             {showingCharacter && state.document && (
               <>
-                <MenuButton
-                  inToolbar
+                <RailToolMenu
                   label="Transform tools"
-                  hint={`${transformTool.label} (${transformTool.shortcut})`}
-                  text={<ToolMark shortcut={transformTool.shortcut} />}
-                >
-                  {transformTools.map(({ id, tool }) =>
-                    commandButton(
-                      id,
-                      undefined,
-                      state.tool === tool && state.shapeMode === "Select",
-                    ),
-                  )}
-                </MenuButton>
+                  tools={transformTools}
+                  current={transformTool}
+                  selected={state.shapeMode === "Select" ? transformTool.id : null}
+                  onChoose={chooseRailCommand}
+                />
                 {activeStage === "refine" &&
                   (slot("toolRail") ?? (
-                    <MenuButton
-                      inToolbar
+                    <RailToolMenu
                       label="Sculpt tools"
-                      hint={`${sculptTool.label} (${sculptTool.shortcut})`}
-                      text={<ToolMark shortcut={sculptTool.shortcut} />}
-                    >
-                      {sculptTools.map(({ id, label }) =>
-                        commandButton(id, undefined, state.shapeMode === label),
-                      )}
-                    </MenuButton>
+                      tools={sculptTools}
+                      current={sculptTool}
+                      selected={state.shapeMode === sculptTool.label ? sculptTool.id : null}
+                      onChoose={chooseRailCommand}
+                    />
                   ))}
                 <MenuButton
                   inToolbar
                   label="Workshop panels"
+                  menu={{}}
                   text={<span aria-hidden="true">▤</span>}
                 >
-                  {commandButton("outliner-toggle", "Outliner", state.outlinerOpen)}
-                  {commandButton("inspector-toggle", "Inspector", state.inspectorOpen)}
+                  <MenuCheckboxItem
+                    value="outliner-toggle"
+                    label="Outliner"
+                    aria-keyshortcuts="O"
+                    checked={state.outlinerOpen}
+                    closeOnSelect
+                    onCheckedChange={(_, source) => chooseRailCommand("outliner-toggle", source)}
+                  >
+                    <MenuItemIndicator />
+                    <span>Outliner</span>
+                    <kbd aria-hidden="true">O</kbd>
+                  </MenuCheckboxItem>
+                  <MenuCheckboxItem
+                    value="inspector-toggle"
+                    label="Inspector"
+                    aria-keyshortcuts="I"
+                    checked={state.inspectorOpen}
+                    closeOnSelect
+                    onCheckedChange={(_, source) => chooseRailCommand("inspector-toggle", source)}
+                  >
+                    <MenuItemIndicator />
+                    <span>Inspector</span>
+                    <kbd aria-hidden="true">I</kbd>
+                  </MenuCheckboxItem>
                 </MenuButton>
               </>
             )}
@@ -521,7 +562,13 @@ export function WorkshopWindow({
                 <WorkshopBanner banner={state.banner} dismiss={() => store.set({ banner: null })} />
                 {state.checkFileOpen && slot("checkFile")}
                 {showingCharacter && (
-                  <ActionDeck runtime={runtime} session={session} commands={commands} slot={slot} />
+                  <ActionDeck
+                    runtime={runtime}
+                    session={session}
+                    commands={commands}
+                    deckRef={deck}
+                    slot={slot}
+                  />
                 )}
               </section>
               {showingCharacter && state.inspectorOpen && (
@@ -570,31 +617,41 @@ export function WorkshopWindow({
                 tools={slot("tool")}
                 exportResult={activeStage === "export" ? slot("exportResult") : null}
               />
+              <div
+                className="shell-chat"
+                data-panel-interior
+                style={
+                  deckHeight
+                    ? {
+                        bottom: deckHeight + 12,
+                        maxBlockSize: `min(76vh, calc(100% - var(--chat-top) - ${deckHeight + 12}px))`,
+                      }
+                    : undefined
+                }
+                hidden={!state.chatOpen}
+                aria-label={name ? `Chat with ${name}` : "Agent chat"}
+              >
+                <div className="shell-drawer-heading">
+                  <strong>{name ? `Chat with ${name}` : "Agent chat"}</strong>
+                  <ActionButton size="hud" onClick={() => store.set({ chatOpen: false })}>
+                    Close chat
+                  </ActionButton>
+                </div>
+                <div className="shell-chat-content">
+                  {!name && (
+                    <ActionButton
+                      onClick={() => {
+                        store.set({ chatOpen: false, accessRequested: true });
+                      }}
+                    >
+                      Connect Claude Code / Codex
+                    </ActionButton>
+                  )}
+                  {slot("chat")}
+                </div>
+              </div>
             </div>
           </main>
-          <div
-            className="shell-chat"
-            data-panel-interior
-            hidden={!state.chatOpen}
-            aria-label={name ? `Chat with ${name}` : "Agent chat"}
-          >
-            <div className="shell-drawer-heading">
-              <strong>{name ? `Chat with ${name}` : "Agent chat"}</strong>
-              <ActionButton size="hud" onClick={() => store.set({ chatOpen: false })}>
-                Close chat
-              </ActionButton>
-            </div>
-            {!name && (
-              <ActionButton
-                onClick={() => {
-                  store.set({ chatOpen: false, accessRequested: true });
-                }}
-              >
-                Connect Claude Code / Codex
-              </ActionButton>
-            )}
-            {slot("chat")}
-          </div>
         </div>
 
         <footer
@@ -620,7 +677,6 @@ export function WorkshopWindow({
                     name={name ?? connected.actor.id}
                     state={presenceState(connected.status)}
                   />
-                  <kbd>/</kbd>
                 </>,
                 undefined,
                 undefined,
@@ -706,11 +762,52 @@ const toolIcons: Readonly<Record<string, string>> = {
   K: "◇",
 };
 
+type RailTool = { id: string; label: string; shortcut: string };
+
+function RailToolMenu({
+  label,
+  tools,
+  current,
+  selected,
+  onChoose,
+}: {
+  label: string;
+  tools: readonly RailTool[];
+  current: RailTool;
+  selected: string | null;
+  onChoose: (id: string, source: ActionSource) => void;
+}) {
+  return (
+    <MenuButton
+      inToolbar
+      label={label}
+      menu={{}}
+      hint={`${current.label} (${current.shortcut})`}
+      text={<ToolMark shortcut={current.shortcut} />}
+    >
+      <MenuRadioGroup aria-label={label} value={selected} onValueChange={onChoose}>
+        {tools.map(({ id, label, shortcut }) => (
+          <MenuRadioItem
+            key={id}
+            value={id}
+            label={label}
+            aria-keyshortcuts={shortcut}
+            closeOnSelect
+          >
+            <MenuItemIndicator />
+            <span>{label}</span>
+            <kbd aria-hidden="true">{shortcut}</kbd>
+          </MenuRadioItem>
+        ))}
+      </MenuRadioGroup>
+    </MenuButton>
+  );
+}
+
 function ToolMark({ shortcut }: { shortcut: string }) {
   return (
-    <span className="shell-tool-mark">
-      <span aria-hidden="true">{toolIcons[shortcut] ?? "◇"}</span>
-      <kbd>{shortcut}</kbd>
+    <span className="shell-tool-mark" aria-hidden="true">
+      {toolIcons[shortcut] ?? "◇"}
     </span>
   );
 }

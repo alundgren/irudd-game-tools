@@ -12,7 +12,7 @@ import {
   MenuButton,
   ReasonSlot,
   SegmentedField,
-  SplitButton,
+  ActionOptions,
   SwitchField,
   TextField,
   ValueSlider,
@@ -224,9 +224,7 @@ test.each([
     );
     const button = screen.getByRole("button", { name: "Run action" });
     const reserve = button.querySelector("[data-workshop-action-copy]");
-    const icon = button.querySelector("[data-workshop-action-icon]");
     expect(reserve?.getAttribute("data-workshop-action-reserve")).toBe(busyLabel);
-    expect(icon).not.toBeNull();
     fireEvent(button, personEvent(createEvent.click(button)));
     const pending = screen.getByRole("button", { name: "Run action" });
     expect(pending.textContent).not.toContain(busyLabel);
@@ -240,8 +238,9 @@ test.each([
     expect(store.read().operations[0]?.label).toBe(busyLabel);
     expect(pending.textContent).toContain(busyLabel);
     expect(pending.querySelector("[data-workshop-action-copy]")).toBe(reserve);
-    expect(pending.querySelector("[data-workshop-action-icon]")).toBe(icon);
-    expect(icon?.querySelector("[data-workshop-spinner]")).not.toBeNull();
+    expect(
+      pending.querySelector("[data-workshop-action-busy] [data-workshop-spinner]"),
+    ).not.toBeNull();
     await act(async () => finish?.());
     expect(store.read().operations).toEqual([]);
     expect(pending.hasAttribute("data-pending")).toBe(true);
@@ -321,37 +320,26 @@ test("unavailable controls describe visible reasons including an external toolba
   }
 });
 
-test("a split button shares its action reason and can derive one from disabled variants", () => {
+test("action options announce their own availability or derive it from their variants", () => {
   const onSelect = vi.fn();
   const variant = { value: "selection", label: "Selected part", onSelect };
   const { rerender } = render(
-    <SplitButton
-      action={{ children: "Shuffle", disabled: true, reason: "Create a character." }}
-      label="Shuffle scope"
-      variants={[variant]}
-    />,
+    <ActionOptions label="Shuffle scope" reason="Create a character." variants={[variant]} />,
   );
-  const action = screen.getByRole("button", {
-    name: "Shuffle",
-    description: "Create a character.",
-  });
   const trigger = screen.getByRole("button", {
     name: "Shuffle scope",
     description: "Create a character.",
   });
   expect(trigger).toHaveProperty("disabled", true);
   expect(trigger.hasAttribute("data-unavailable")).toBe(true);
-  expect(trigger.getAttribute("aria-describedby")).toBe(action.getAttribute("aria-describedby"));
   expect(screen.getByText("Create a character.").hidden).toBe(false);
 
   rerender(
-    <SplitButton
-      action={{ children: "Shuffle" }}
+    <ActionOptions
       label="Shuffle scope"
       variants={[{ ...variant, disabled: true, reason: "Select a part." }]}
     />,
   );
-  expect(screen.getByRole("button", { name: "Shuffle" })).toHaveProperty("disabled", false);
   expect(
     screen.getByRole("button", { name: "Shuffle scope", description: "Select a part." }),
   ).toHaveProperty("disabled", true);
@@ -363,13 +351,13 @@ test("an empty disabled reason is a programming error", () => {
   expect(() => disabledWith(" ")).toThrow("A disabled reason cannot be empty.");
 });
 
-test("a split button announces checked choices in each group", () => {
+test("action options announce checked choices in each group", () => {
   const scopeChanged = vi.fn();
   const strengthChanged = vi.fn();
   render(
-    <SplitButton
+    <ActionOptions
       defaultOpen
-      action={{ children: "Shuffle body", "aria-description": "Head · Subtle strength" }}
+      text="Head · Subtle strength"
       label="Shuffle scope and strength"
       groups={[
         {

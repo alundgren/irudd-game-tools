@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Collapsible, CollapsiblePanel } from "@ui-sdk/react/collapsible";
 import { EditButton, type EditPreview } from "../edit-button.js";
 import type { CharacterDocument } from "@irudd/document";
 import type { PreparedEdit } from "../action-feedback.js";
 import {
   ActionButton,
+  DisclosureTrigger,
   SwitchField,
   TextField,
   ValueSlider,
@@ -297,7 +298,7 @@ export function CoreSection({
       className="core-section"
       data-inspector-subsection={title}
     >
-      <CollapsibleTrigger>{title}</CollapsibleTrigger>
+      <DisclosureTrigger>{title}</DisclosureTrigger>
       <CollapsiblePanel>
         <div className="core-fields">{children}</div>
       </CollapsiblePanel>

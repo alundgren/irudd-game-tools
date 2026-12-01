@@ -3,33 +3,18 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import type { WorkshopClient } from "@irudd/workshop/client";
-import { hardwareRenderer, viewportScreenshot } from "./display-check.js";
-
-async function captureWindow(page: Page, path: string) {
-  const session = await page.context().newCDPSession(page);
-  const frame = Promise.withResolvers<string>();
-  session.once("Page.screencastFrame", ({ data }) => frame.resolve(data));
-  const timeout = setTimeout(
-    () => frame.reject(new Error("No frame from the hidden workshop window.")),
-    15000,
-  );
-  try {
-    await session.send("Page.startScreencast", { format: "png" });
-    writeFileSync(path, Buffer.from(await frame.promise, "base64"));
-  } finally {
-    clearTimeout(timeout);
-    await session.detach();
-  }
-}
+import { hardwareRenderer, viewportScreenshot, workshopScreenshot } from "./display-check.js";
+import type { Running } from "./editor-session.js";
 
 export async function verifyVariation(
   page: Page,
   agent: WorkshopClient,
   documentId: string,
-  out = mkdtempSync(join(tmpdir(), "irudd-variation-output-")),
+  capture?: Running["capture"],
 ) {
+  const out = mkdtempSync(join(tmpdir(), "irudd-variation-output-"));
   mkdirSync(out, { recursive: true });
   console.log("Variation output", out);
   console.log("Variation GPU", await hardwareRenderer(page));
@@ -107,11 +92,11 @@ export async function verifyVariation(
   await press(page, "Replay direction");
   assert.deepEqual(await rows.allInnerTexts(), expected);
   assert.equal(await rows.first().getByRole("switch").getAttribute("aria-checked"), "true");
-  await captureWindow(page, join(out, "direction.png"));
+  writeFileSync(join(out, "direction.png"), await workshopScreenshot(page, capture));
   await tab(page, "Refine");
   await tab(page, "Refs");
   await choose(page, "Reference role", "Body silhouette");
-  const picture = await viewportScreenshot(page);
+  const picture = await viewportScreenshot(page, capture);
   const guide = join(out, "guide.png");
   writeFileSync(guide, picture);
   const cdp = await page.context().newCDPSession(page);
@@ -136,7 +121,7 @@ export async function verifyVariation(
       );
     });
   await page.locator("#reference-pictures").scrollIntoViewIfNeeded();
-  await captureWindow(page, join(out, "refs-tab.png"));
+  writeFileSync(join(out, "refs-tab.png"), await workshopScreenshot(page, capture));
   const items = expected.map((s) => s.trim().replace(/^Pin /, ""));
   async function briefFor(text: string) {
     const message = (await agent.call("inbox.read", {})).messages.find((m) =>
@@ -176,7 +161,7 @@ export async function verifyVariation(
   await tab(page, "Variation");
   await press(page, "Ask agent");
   const message = page.getByRole("textbox", { name: "Steering message" });
-  assert.match(await message.inputValue(), /current direction, references and protected parts/);
+  await expect(message).toHaveValue(/current direction, references and protected parts/);
   await message.fill("Try the steering direction");
   await press(page, "Send to qa-agent");
   const request = await briefFor("Try the steering direction");
@@ -212,7 +197,7 @@ export async function verifyVariation(
     .filter({ hasText: "Try the steering direction" })
     .getByText(`Applied in revision ${revision}`, { exact: true })
     .waitFor();
-  await captureWindow(page, join(out, "protected-brief-applied.png"));
+  writeFileSync(join(out, "protected-brief-applied.png"), await workshopScreenshot(page, capture));
   await press(page, "Close chat");
   await page.locator("#viewport").focus();
   await page.keyboard.press("Control+z");

@@ -1,14 +1,13 @@
 # Tool rail
 
-The tool rail is a 56 px column at the start of the window. Each group is a raised menu trigger with a chevron, and the active tool's key shows as a small label. The rail is empty on Start.
+The tool rail is a 56 px vertical [toolbar](../components.md#toolbar) at the start of the window. Each tool is a [tool button](../components.md#tool-button): one click makes it the active tool. The active tool shows a pressed face, and its name appears as the title of the inspector's Tool section, or in the status line for the transform tools. Each tooltip gives the tool's name, what it does and its shortcut. The rail is hidden on Start.
 
 | Group | Tools | Stages |
 | --- | --- | --- |
-| Transform tools | Select (Q), Move (G), Rotate (R), Scale (S). The trigger shows the current transform tool's key. | Draft, Refine, Test and Export |
-| Sculpt tools | Pull (P), Draw (D), Place branch (A), Mark (M), Cage (K). The trigger shows the current sculpt tool's key. | Refine |
-| Workshop panels | Outliner (O) and Inspector (I). | Draft, Refine, Test and Export |
+| Transform | Select (Q), Move (G), Rotate (R) and Scale (S) | Draft, Refine, Test and Export |
+| Sculpt | Pull (P), Draw (D), Place branch (A), Mark (M) and Cage (K) | Refine |
 
-Sculpt skin (Shift+P) is a variant of Pull for connected adult regions, run from the keyboard or Everything. Single-letter keys work only while the viewport has focus, so typing in a field never changes the tool.
+A gap separates the two groups. Pull has a corner mark that opens its variant, Sculpt skin (Shift+P), which works on the skin across connected adult regions. Single-letter keys work only while the viewport has focus or the pointer is over it, so typing in a field never changes the tool.
 
 While a sculpt tool is active, the inspector pins its [Tool section](inspector.md#tool-section) above the tabs. Returning to Select closes it.
 
@@ -20,8 +19,12 @@ While a sculpt tool is active, the inspector pins its [Tool section](inspector.m
 | Mark | Names a location on the model for later reference |
 | Cage | Edits the part through its control cage, with face operations on the selection chip |
 
+The Outliner and Inspector toggles live in the [context bar](header.md#context-bar), not among the tools.
+
 ## Outliner
 
-The outliner is a drawer beside the tool rail that lists the character's parts as a tree. In Refine it opens when nothing is selected. Elsewhere, O opens it. It grows with its rows and scrolls when it reaches the bottom of the viewport, and it can stay open over the viewport.
+The outliner is a drawer beside the tool rail that lists the character's parts as a [tree](../components.md#tree-and-list-rows). In Refine it opens when nothing is selected. Elsewhere, O or its toggle in the context bar opens it. It grows with its rows, scrolls when it reaches the bottom of the viewport, and can stay open over the viewport. A filter field at its top keeps matching parts and their ancestors.
 
-The selected row has the corner-bracket mark and a start edge in the person colour. Each row has a lock column for **Keep shape in AI edits**. A diamond in the agent colour marks the part the agent is looking at. Shift+F10 or a context click opens the same part menu as the [selection chip](viewport.md#selection).
+Each row has a disclosure chevron for a branch, the part's name, a lock column for **Keep shape in AI edits** and a ⋯ button for part actions. A locked part shows its lock on every row without hover. The selected row has the corner-bracket mark and a start edge in the person colour. A diamond in the agent colour marks the part the agent is looking at.
+
+Selecting a part in the viewport expands its ancestors and scrolls its row into view. The outliner remembers which branches are expanded for each character. Shift+F10 or a context click opens the same part menu as the [selection chip](viewport.md#selection).

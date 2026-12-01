@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
+import { Collapsible, CollapsiblePanel } from "@ui-sdk/react/collapsible";
 import { Textarea } from "@ui-sdk/react/textarea";
 import { figureHairCap, type CharacterDocument, type Part } from "@irudd/document";
 import { ArtFitError, depthRefusal, traceTarget } from "@irudd/character/art-fit";
@@ -12,6 +12,7 @@ import type { ArtworkController, CaptureView } from "../art.js";
 import { sheetViews } from "../art-views.js";
 import {
   ActionButton,
+  DisclosureTrigger,
   SwitchField,
   ValueSlider,
   ChoiceField,
@@ -100,9 +101,9 @@ function ArtPanel({ controller }: { controller: ArtworkController }) {
           else details.cancel();
         }}
       >
-        <CollapsibleTrigger>
-          Artwork {requests.length ? `· ${requests.length}` : ""}
-        </CollapsibleTrigger>
+        <DisclosureTrigger chevron="end">
+          Artwork briefs {requests.length ? `· ${requests.length}` : ""}
+        </DisclosureTrigger>
         <CollapsiblePanel>
           {snapshot.error && <p role="status">{snapshot.error}</p>}
           {!openedKind && (
@@ -474,7 +475,7 @@ function ArtComposer({
             />
           ) : (
             <Collapsible>
-              <CollapsibleTrigger>Parts ({chosen.length})</CollapsibleTrigger>
+              <DisclosureTrigger>Parts ({chosen.length})</DisclosureTrigger>
               <CollapsiblePanel className="collab-fields">
                 {choices.map(({ id, label, paint: texture }) => (
                   <SwitchField
@@ -538,7 +539,7 @@ function ArtComposer({
       )}
       {(kind === "turnaround" || kind === "depth") && (
         <Collapsible>
-          <CollapsibleTrigger>Fitting adjustments</CollapsibleTrigger>
+          <DisclosureTrigger>Fitting adjustments</DisclosureTrigger>
           <CollapsiblePanel className="collab-fields">
             <p>Size and facial features use percent, moves use centimetres, turns use degrees.</p>
             {axes.map((axis) => (

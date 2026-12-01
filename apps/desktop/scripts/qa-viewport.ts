@@ -106,7 +106,7 @@ try {
   };
   const camera = async (label: string) => {
     await page.getByRole("button", { name: "Camera angles", exact: true }).click();
-    await page.getByRole("button", { name: label + " camera", exact: true }).click();
+    await page.getByRole("menuitemradio", { name: label + " camera", exact: true }).click();
   };
   const readScenePng = async () =>
     inlineCapture(await agent.call("session_read", { capture: "scene" }));
@@ -299,12 +299,12 @@ try {
   await page.getByRole("button", { name: "Camera angles", exact: true }).click();
   assert.equal(
     await page
-      .getByRole("button", { name: "Front camera", exact: true })
-      .getAttribute("aria-pressed"),
+      .getByRole("menuitemradio", { name: "Front camera", exact: true })
+      .getAttribute("aria-checked"),
     "true",
   );
   assert.match(
-    await page.getByRole("button", { name: "Front camera", exact: true }).innerText(),
+    await page.getByRole("menuitemradio", { name: "Front camera", exact: true }).innerText(),
     /Front\s+1/,
   );
   await snap("viewport-hud.png");
@@ -757,7 +757,15 @@ try {
   const looks = (await personState()).activity.filter(
     ({ label, at }) => label === "Looked at your view" && at >= recent,
   );
-  assert.equal(looks.length, 1);
+  assert.ok(looks.length > 0, "A capture adds an activity entry.");
+  for (let index = 1; index < looks.length; index++) {
+    const earlier = looks[index - 1];
+    const later = looks[index];
+    assert.ok(
+      earlier && later && later.at - earlier.at >= 3_000,
+      "Nearby captures share an activity entry.",
+    );
+  }
   const tools = await agent.tools();
   assert.doesNotMatch(
     JSON.stringify([initialization["instructions"], tools]),

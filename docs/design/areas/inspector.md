@@ -1,6 +1,8 @@
 # Inspector
 
-The inspector sits at the end of the window and holds the edits for the current subject. It starts at 448 px in Draft and Refine and 320 px in Test and Export. Drag the divider to set a width from 320 to 480 px for the stage, or double-click it to reset. I hides and shows it. It keeps its width across tabs and disclosures.
+The inspector sits at the end of the window and holds the edits for the current subject. It keeps one width in every stage, tab and section: 400 px by default. A [splitter](../components.md#splitter) on its start edge sets a width from 320 to 480 px with the pointer or the arrow keys, Enter or a double-click resets it, and the width is remembered between sessions. I, or its toggle in the context bar, hides and shows it. A hidden inspector leaves a handle at the window's end edge that brings it back.
+
+The selection header and the tab strip stay pinned while the sections below them scroll.
 
 ## Selection header
 
@@ -17,11 +19,11 @@ The Part tab's selection header has a start edge in the person colour, matching 
 
 ## Tabs by stage
 
-A tab shows only if it has at least one section for the current character. **All** shows every section from the stage's tabs.
+A tab shows only if it has at least one section for the current character, and the tab strip shows only with two or more tabs. **All** shows every section from the stage's tabs.
 
 | Stage | Tab | Sections |
 | --- | --- | --- |
-| Draft | Body plan | For creatures: family, biome, colour range, spine sliders and limb groups, each with its own drill-in, plus Head and tail, Wings (membrane, ribs and colours) and Back growth and equipment. For adult humans: Anatomy (region, measurement and reroll region), archetype and stature, with a posture shortcut |
+| Draft | Body plan | For creatures: family, biome, colour range, spine sliders and limb groups, each with its own drill-in, plus Head and tail, Wings (membrane, ribs and colours) and Back growth and equipment. For adult humans: Anatomy (region, measurement and Shuffle region), archetype and stature, with a posture shortcut |
 | Draft | Variation | Range (Subtle, Exploratory or Radical), draw direction, cue results with pins, decks with a drill-in editor, direction code (copy, replay and clear), Ask agent for a variation brief and Keep current variation |
 | Draft | Scale | World height, pin height for comparison and compare characters |
 | Draft | Part | Controls for the selected creature region: body, limb, wing, head, tail or back. Wing shape starts with length, rise and sweep, and the scope line and outline show the wing group an edit affects |
@@ -35,7 +37,7 @@ A tab shows only if it has at least one section for the current character. **All
 | Test | Pose | Joint, Guide, Arms, Posture and Named poses |
 | Test | Face | Gaze pad and expressions |
 | Test | Review | Review renders |
-| Export | Export | See [Export](export.md) |
+| Export | Export, shown without a tab strip | See [Export](export.md) |
 
 Some features sit where the person thinks of them rather than where the code keeps them:
 
@@ -46,7 +48,9 @@ Some features sit where the person thinks of them rather than where the code kee
 
 ## Sections
 
-Sections are either always open or collapsible. A collapsible section is a disclosure with a noun header, a one-line summary of its values and a chevron. Only one collapsible section is open at a time, and an open section indents its controls inside a panel with an accent start edge. Actions inside sections use verb labels and button styling. A section shows about eight fields before deeper detail moves to a drill-in page with a back link.
+Each tab panel holds its sections directly, at the panel inset, separated by the section gap. Sections are either always open or [disclosures](../components.md#disclosure) with a noun header and a one-line summary of their values. A tab's most-used section is always open, and so is a tab's only section. Several sections can be open at once, Ctrl-click on a header keeps only that section open, and each section's open state is remembered per character.
+
+Inside a section, properties form a [property grid](../patterns.md#inspector): labels in a shared label column, values in a value column and a state column at the end that marks values the agent changed. Numbers use the [number field](../components.md#number-field), with the unit inside the field and reset to default, and every slider pairs with one. Free text, such as a name or a brief, keeps its label above the field. Fields apply when committed. A section shows about eight fields before deeper detail moves to a drill-in page with a back control.
 
 **Graft** in Part › Part construction takes a part from a project character, a shelf component or a saved character file, chosen in one grouped source list, so no second character has to be open. Its mode attaches the donor branch or replaces the part or its whole branch, and a switch wears it in the current outfit.
 
@@ -71,4 +75,4 @@ The inspector shows the tools that apply to the current subject.
 - **Unavailable** tools apply to the character or part and need an enabling step. For a figure with its body selected, Sculpt shows Face disabled with "Select a figure head or traced face." A child part's menu shows Release seated surface disabled until the surface is seated. These reasons appear beside the controls and are available to assistive technology.
 - **Not applicable** tools belong to a different subject or stage. Sculpt leaves Face out when the character has no figure head or traced face, and a root part's menu leaves out Seat or release. The commands stay findable in [Everything](everything.md), which shows why they are unavailable or opens their home when they can run.
 
-An edit form with no changes keeps Apply disabled and describes what to change first.
+A batch form with no changes keeps Apply disabled and describes what to change first.

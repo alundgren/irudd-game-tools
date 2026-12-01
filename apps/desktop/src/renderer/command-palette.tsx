@@ -435,7 +435,7 @@ export function CommandPalette({
           >
             {["All", ...categories].map((item) => (
               <Toggle key={item} value={item}>
-                {item}
+                <span>{item}</span>
               </Toggle>
             ))}
           </ToggleGroup>

@@ -145,8 +145,8 @@ test("Part controls and the Tree route selection and edits through the session",
     const outliner = core.render(<Outliner />);
     await core.drive("Parts", "setValue", [part.id]);
     expect(core.store.read().selection).toBe(part.id);
-    await core.drive("Outliner branch actions", "press");
-    await core.drive("Outliner branch actions", "press", ["Keep shape in AI edits"]);
+    await core.drive(`Actions for ${part.label}`, "press");
+    await core.drive(`Actions for ${part.label}`, "press", ["Keep shape in AI edits"]);
     expect(core.editor.isProtected(part.id)).toBe(true);
     const row = screen.getByRole("treeitem", { name: part.label });
     expect(row.getAttribute("aria-selected")).toBe("true");
@@ -400,6 +400,7 @@ test("deck and selection commands draft on a generated creature", async () => {
         runtime={context}
         session={context.session}
         commands={context.registry.read()}
+        deckRef={null}
         slot={() => null}
       />
     );

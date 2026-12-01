@@ -92,10 +92,10 @@ export async function verifyShapes(
   const mode = async (name: string) => {
     if (["Cage", "Pull", "Mark", "Draw"].includes(name)) {
       await press(page, "Sculpt tools");
-      await press(page, name);
+      await page.getByRole("menuitemradio", { name, exact: true }).click();
     } else if (name === "Select") {
       await press(page, "Transform tools");
-      await press(page, "Select");
+      await page.getByRole("menuitemradio", { name, exact: true }).click();
     } else {
       await section(page, "Sculpt");
       await shape.getByRole("radio", { name, exact: true }).click();

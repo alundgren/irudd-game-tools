@@ -25,7 +25,7 @@ export const statusText: Record<SteeringStatus, string> = {
 };
 
 export function time(ms: number | null | undefined): string {
-  return ms ? new Date(ms).toLocaleTimeString() : "";
+  return ms ? new Date(ms).toLocaleTimeString().replace(/\s/g, "\u00a0") : "";
 }
 
 type Compose = (text: string, send?: Event) => void;

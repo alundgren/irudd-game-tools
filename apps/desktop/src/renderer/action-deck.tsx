@@ -1,11 +1,17 @@
-import { useId, useSyncExternalStore, type ReactNode } from "react";
+import { useId, useSyncExternalStore, type ReactNode, type Ref } from "react";
 import { creatureScopes, generatedCreature } from "@irudd/character/creature";
 import { humanAdultId } from "@irudd/character/human";
 import { runCommand, type CommandContext, type WindowCommand } from "./commands.js";
 import { EditButton } from "./edit-button.js";
 import { LookDirection } from "./panels/core-registration.js";
 import { presets } from "./panels/export-settings.js";
-import { disabledWith, ActionButton, MenuButton, type SplitButtonOptions } from "./ui/controls.js";
+import {
+  disabledWith,
+  ActionButton,
+  ActionOptions,
+  MenuButton,
+  type ActionOptionsProps,
+} from "./ui/controls.js";
 import type { WorkshopSlot } from "./panel-registry.js";
 import type { ActionSource, WindowSession } from "./window-session.js";
 
@@ -21,11 +27,13 @@ export function ActionDeck({
   runtime,
   session,
   commands,
+  deckRef,
   slot,
 }: {
   runtime: CommandContext;
   session: WindowSession;
   commands: readonly WindowCommand[];
+  deckRef: Ref<HTMLDivElement>;
   slot: (name: WorkshopSlot) => ReactNode;
 }) {
   const { state } = runtime;
@@ -51,12 +59,13 @@ export function ActionDeck({
     deck[0];
 
   return (
-    <div className="shell-deck">
+    <div className="shell-deck" ref={deckRef}>
       {playing && slot("transport") ? (
         slot("transport")
       ) : (
         <div
           className="shell-moves"
+          data-shuffle-deck={deck.some(({ command }) => command.id === "shuffle") || undefined}
           role="toolbar"
           aria-label={playing ? "Transport" : "Action deck"}
         >
@@ -75,7 +84,7 @@ export function ActionDeck({
             </div>
           )}
           {deck.map((move) => (
-            <div key={move.command.id} className="shell-deck-move">
+            <div key={move.command.id} className="shell-deck-move" data-move={move.command.id}>
               <DeckMove
                 {...move}
                 primary={move === primaryMove}
@@ -131,7 +140,7 @@ function DeckMove({
     );
 
   const exporting = command.id === "export";
-  let split: SplitButtonOptions | undefined;
+  let options: ActionOptionsProps | undefined;
   let shuffleDescription: string | undefined;
   if (command.id === "shuffle") {
     const { scope = "Whole creature", strength = "exploratory" } = choices?.get() ?? {};
@@ -141,8 +150,9 @@ function DeckMove({
       update: Parameters<NonNullable<typeof choices>["set"]>[0],
       source: ActionSource,
     ) => choices?.set(update, source, session);
-    split = {
+    options = {
       label: "Shuffle scope and strength",
+      text: shuffleDescription,
       groups: [
         {
           label: "Scope",
@@ -165,8 +175,10 @@ function DeckMove({
       ],
     };
   } else if (exporting) {
-    split = {
+    options = {
       label: "Export preset",
+      text:
+        presets.find(({ value }) => value === state.exportOptions.preset)?.label ?? "Export preset",
       variants: presets.map(({ value, label }) => ({
         value,
         label,
@@ -193,14 +205,16 @@ function DeckMove({
         previewVersion={previewVersion}
         prepare={command.prepare && (() => command.prepare?.(runtime))}
         run={(event, prepared) => runCommand(command, runtime, session, { event }, prepared)}
-        split={split}
       >
         {command.label}
       </EditButton>
-      {shuffleDescription && (
-        <small id={`${reasonId}-options`} className="shell-shuffle-options">
-          {shuffleDescription}
-        </small>
+      {options && (
+        <div
+          id={shuffleDescription ? `${reasonId}-options` : undefined}
+          className="shell-move-options"
+        >
+          <ActionOptions {...options} {...(reason ? { reason } : {})} />
+        </div>
       )}
     </>
   );

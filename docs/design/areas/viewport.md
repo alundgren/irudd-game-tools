@@ -4,10 +4,10 @@ The viewport shows the live character and keeps its overlays to the edges, so th
 
 ## View controls
 
-The top of the viewport holds a caption and the view controls:
+The top of the viewport holds a caption at the start and the view controls at the end:
 
-- **Caption**: the character name and the stage, such as **Slatewing › Draft**, in mono.
-- **Camera**: Front, Side, Back, Three-quarter and Portrait on keys 1–5, plus help for orbit, pan and zoom. Portrait is a head-and-shoulders view.
+- **Caption**: the character name and the stage, such as **Slatewing › Draft**, as static text.
+- **Camera** is a menu button that names the current view, or Custom after a free orbit. Its menu lists Front, Side, Back, Three-quarter and Portrait as choices on keys 1–5, with a check on the current view. Help for orbit, pan and zoom is in its tooltip. Portrait is a head-and-shoulders view.
 - **Focus** (F) frames the selection, or the whole character with nothing selected.
 
 Shading, Handles and Joints are in the [context bar](header.md#context-bar).
@@ -19,8 +19,8 @@ The untouched default camera refits the character whenever the visible viewport 
 The selection has one identity everywhere: the name and kind, such as **body · Part**, a count such as "1 selected", the corner-bracket selection mark and the person colour. The viewport outline, the selection chip and the inspector's [selection header](inspector.md#selection-header) all use it.
 
 - **The outline** is a dashed stroke in the person colour with a hard ink shadow. The two colours give the outline at least 3:1 contrast against the character and background. An agent highlight uses a solid stroke in the agent colour.
-- **The selection chip** sits beside the part's screen bounds and moves away from the agent's pins. It shows the name, kind and count with the corner-bracket mark. When the agent picked the part, its diamond and "‹agent› selected" appear beside that identity. In Refine the chip has quick buttons for **Nudge** and **Keep shape** (L).
-- **The part menu** opens from the chip's ⋯ button or Shift+F10. It holds Add a part, Remove branch (Delete), Seat or Release, Shuffle selected region, Graft and Pin selection. The [outliner](tool-rail.md#outliner) opens the same actions with Shift+F10 or a context click.
+- **The selection chip** sits beside the part's screen bounds, clear of the rest of the character, and moves away from the agent's pins. Where no place beside the character fits, it docks to the nearest viewport edge. It shows the name, kind and count with the corner-bracket mark. When the agent picked the part, its diamond and "‹agent› selected" appear beside that identity. In Refine the chip has a **Nudge** button and a **Keep shape** toggle button (L).
+- **The part menu** opens from the chip's ⋯ button or Shift+F10. Its groups are: Add a part…, Graft… and Pin selection; Seat or Release, and Shuffle selected region; and last, Remove branch (Delete). Add a part… opens a popover for the shape and its options. The [outliner](tool-rail.md#outliner) opens the same actions with Shift+F10 or a context click.
 
 Hovering over a part in Refine or focusing its outliner row with the keyboard shows a dashed preview alongside the selection. Whole-body operations show a tooltip instead of outlining every part. A successful edit, the person's or the agent's, briefly marks the affected parts and the new timeline step.
 
@@ -33,7 +33,7 @@ One of two bars sits at the bottom centre, never both:
 | Transport bar | In Test: Play or pause (Space), clip, scrub, loop, speed and step a frame (`,` and `.`) |
 | Action deck | Otherwise: the stage's moves, at most three with one primary |
 
-The action deck gives the next available move primary emphasis and shows an enabling step under a blocked move. Shuffle body's split button offers scope and strength. Export GLB's split button offers the preset. Try new look opens a popover with the look direction and Generate look. The stage moves are listed in [stages](window.md#stages).
+The action deck gives the next available move primary emphasis and shows an enabling step under a blocked move. The options control beneath Shuffle body names its scope and strength, and the one beneath Export GLB names its preset. Generate look… opens a popover with the look direction and **Generate look**. The transport bar's controls are toolbar controls. The stage moves are listed in [stages](window.md#stages).
 
 ## Handles
 
@@ -49,13 +49,13 @@ In Test, the Joints control starts off. Turned on, it follows the rig.
 
 - Moving across the character or the joint menu previews a joint. A hover preview leaves the selected surface tint in place.
 - Picking a joint shows its name, pivot, affected surface and rotation rings sized to the bone, with a hint such as "Drag a ring to rotate".
-- The joint menu groups joints by body area. ▲ and ▼, or `[` and `]`, step to the parent or child. Shift with a bracket steps to a sibling.
+- The joint menu groups joints by body area. The Parent and Child buttons, or `[` and `]`, step to the parent or child. Shift with a bracket steps to a sibling.
 - W guides the wrist and T guides a limb tip, with a target handle in the viewport.
 - Playback hides the posing overlays, and pausing restores the selection.
 
 ## Placing parts
 
-In Refine, Add part previews the chosen shape on the selected surface. A contact ring and tick show its origin and direction. Off the part, the preview snaps to the nearest surface facing the camera. A notice reads "Placing… Esc to cancel". Click to attach or press Escape to cancel. From the keyboard or the agent, Add part uses the selected surface point nearest the view centre. With nothing selected, it uses the character's main part.
+In Refine, Add part previews the chosen shape on the selected surface. A contact ring and tick show its origin and direction. Off the part, the preview snaps to the nearest surface facing the camera. The status line reads "Click to attach · Esc to cancel". Click to attach or press Escape to cancel. From the keyboard or the agent, Add part uses the selected surface point nearest the view centre. With nothing selected, it uses the character's main part.
 
 ## Hints
 

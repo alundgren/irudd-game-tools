@@ -25,6 +25,7 @@ import { appEnvironment } from "./electron.js";
 import { expect, type Page } from "@playwright/test";
 import { countControls } from "./window-controls.js";
 import { auditDesign } from "./design-audit.js";
+import { measureLayout } from "./layout-audit.js";
 import { generatedCreature } from "@irudd/character/creature";
 
 const args = process.argv.slice(2);
@@ -414,6 +415,18 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         );
         if (mode === "host")
           await picture(running, `${stage.toLowerCase()}-${width}`, width, height);
+        if (mode === "host" && stage === "Draft") {
+          for (const name of ["Camera angles", "Transform tools", "Workshop panels"]) {
+            await press(page, name);
+            await page.getByRole("menu", { name, exact: true }).waitFor();
+            const measured = await measureLayout(page);
+            assert.ok(measured.startRows > 0);
+            conformance.push(
+              ...measured.failures.map((failure) => `${name} at ${width}px: ${failure}`),
+            );
+            await page.keyboard.press("Escape");
+          }
+        }
         if (mode === "host" && stage === "Export") {
           await page.keyboard.press("Control+k");
           await page.getByRole("dialog", { name: "Everything drawer" }).waitFor();
@@ -422,6 +435,19 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           const presence = page.getByRole("button", { name: "Agent access", exact: true });
           await presence.click();
           await page.getByRole("button", { name: "Connect Claude Code / Codex" }).waitFor();
+          const access = page.getByRole("dialog", { name: "Workshop access", exact: true });
+          const bounds = await access.evaluate((panel) => {
+            const rect = panel.getBoundingClientRect();
+            const title = panel.querySelector("[data-slot=popover-title]");
+            const body = panel.querySelector<HTMLElement>("[data-workshop-popover-body]");
+            if (!title || !body) throw new Error("Workshop access needs a title and scroll body.");
+            const top = title.getBoundingClientRect().top;
+            body.scrollTop = body.scrollHeight;
+            const fixedTitle = top === title.getBoundingClientRect().top;
+            body.scrollTop = 0;
+            return { fixedTitle, fits: rect.top >= 0 && rect.bottom <= innerHeight };
+          });
+          assert.deepEqual(bounds, { fixedTitle: true, fits: true });
           await picture(running, `agent-presence-${width}`, width, height);
           await page.keyboard.press("Escape");
         }
@@ -440,7 +466,9 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           const partId = await partItems(page).first().getAttribute("data-part-id");
           assert.ok(partId);
           await selectPart(page, partId);
-          const name = await selectedPartItem(page).locator("[data-slot=tree-label]").innerText();
+          const name = await selectedPartItem(page)
+            .locator(":scope > [data-slot=tree-label] > .core-tree-name")
+            .innerText();
           await expect(
             page.locator(".shell-stage-subject [data-workshop-static-tag]"),
           ).toContainText("· Part");
@@ -480,18 +508,18 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           assert.equal(highlight.outlineColor, highlight.person);
           assert.equal(highlight.backgroundColor, highlight.hover);
           await page.getByRole("button", { name: "Sculpt tools" }).click();
-          await page.getByRole("button", { name: "Pull", exact: true }).click();
+          await page.getByRole("menuitemradio", { name: "Pull", exact: true }).click();
           await page
-            .getByRole("button", { name: "Pull", exact: true })
+            .getByRole("menuitemradio", { name: "Pull", exact: true })
             .waitFor({ state: "hidden" });
           assert.equal((await agent.call("session.read", {})).state.tool, "Pull");
           const selected = await countControls(page);
           counts["Refine with Pull"] = selected.total;
           await picture(running, `refine-pull-${width}`, width, height);
           await page.getByRole("button", { name: "Transform tools" }).click();
-          await page.getByRole("button", { name: "Select", exact: true }).click();
+          await page.getByRole("menuitemradio", { name: "Select", exact: true }).click();
           await page
-            .getByRole("button", { name: "Select", exact: true })
+            .getByRole("menuitemradio", { name: "Select", exact: true })
             .waitFor({ state: "hidden" });
           await page.locator("#viewport").click({ position: { x: 5, y: 100 } });
           assert.equal((await agent.call("session.read", {})).state.selection, null);
@@ -706,7 +734,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       stamp: session.state.stamp,
       steps: [
         { ref: "Camera angles", action: "press" },
-        { ref: "Side camera", action: "press" },
+        { ref: "Camera angles", action: "press", args: ["Side"] },
       ],
     });
     assert.equal(camera.completedSteps, 2, JSON.stringify(camera));
@@ -739,7 +767,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         intent: "edit",
         steps: [
           { ref: "Selected part name", action: "setValue", args: [title] },
-          { ref: "Camera angles", action: "press" },
+          { ref: "Refine workspace > Camera angles", action: "press" },
         ],
       });
       assert.equal(act.status, "completed", JSON.stringify(act));
@@ -767,6 +795,8 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           const drawer = document.querySelector(".shell-chat")?.getBoundingClientRect();
           return !!drawer && drawer.height > 0 && drawer.right <= innerWidth + 1;
         });
+        const measured = await measureLayout(page);
+        conformance.push(...measured.failures.map((failure) => `Chat at ${width}px: ${failure}`));
         await picture(running, `review-agent-edit-with-chat-${width}`, width, height);
       }
       await page.getByRole("button", { name: "Close chat" }).click();
@@ -849,6 +879,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       const handles = page.getByRole("button", { name: "Handles", exact: true });
       const handleView = page.locator("#viewport");
       await expect(handles).toHaveAttribute("aria-pressed", "false");
+      await expect(handles).toHaveText("Handles off");
       await handleView.press("g");
       await expect(handles).toBeDisabled();
       await expect(handles).toHaveAccessibleDescription("Choose Select to show handles.");
@@ -856,6 +887,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await handleView.press("q");
       await handles.click();
       await expect(handles).toHaveAttribute("aria-pressed", "true");
+      await expect(handles).toHaveText("Handles on");
       await handleView.press("h");
       await expect(handles).toHaveAttribute("aria-pressed", "false");
       await handsOn(agent);

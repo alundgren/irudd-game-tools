@@ -1,6 +1,6 @@
 # Workbenches
 
-A workbench is a dialog for a multi-step task that is too large for inspector sections, such as marking two pictures or comparing against a reference mesh. Each keeps its changes staged until the person applies them, and applying records one History edit.
+A workbench is a dialog for a multi-step task that is too large for inspector sections, such as marking two pictures or comparing against a reference mesh. Each keeps its changes staged until the person applies them, and applying records one History edit. Its title names the workbench, and its action group ends with Cancel and then the Apply action at the trailing end.
 
 ## Portrait workbench
 

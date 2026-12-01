@@ -1,4 +1,5 @@
 import { expect, type Page } from "@playwright/test";
+import { measureLayout } from "./layout-audit.js";
 
 const surfaces = [
   ".shell-header",
@@ -26,7 +27,12 @@ const surfaces = [
   "[data-slot=alert-dialog-content]",
 ].join(",");
 
-export async function auditDesign(page: Page, context: string, hitTested?: readonly string[]) {
+export async function auditDesign(
+  page: Page,
+  context: string,
+  hitTested?: readonly string[],
+  layout = measureLayout(page),
+) {
   const { failures, primary, buttons } = await page.evaluate(
     ({ surfaces, hitTested }) => {
       const failures: string[] = [];
@@ -206,5 +212,5 @@ export async function auditDesign(page: Page, context: string, hitTested?: reado
     }),
   );
   if (hitTested && primary > 1) console.warn(`WARN ${context}: ${primary} visible primary actions`);
-  return failures.map((failure) => `${context}: ${failure}`);
+  return [...failures, ...(await layout).failures].map((failure) => `${context}: ${failure}`);
 }

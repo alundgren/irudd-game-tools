@@ -14,11 +14,10 @@
 }
 
 .viewport-part-chip {
-  display: flex;
-  align-items: center;
+  display: grid;
+  justify-items: start;
   gap: 7px;
   max-width: min(380px, 80%);
-  flex-wrap: wrap;
   padding: 4px 9px;
   border: 2px solid var(--person);
   border-radius: var(--radius-pill);

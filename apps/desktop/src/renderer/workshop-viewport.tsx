@@ -147,31 +147,40 @@ export function WorkshopViewport({
     const layer = anchors.current;
     if (!viewport || !layer || !showing) return;
     const chip = layer.querySelector<HTMLElement>("[data-part-chip]");
+    const chat = layer.closest(".shell-workspace")?.querySelector(".shell-chat");
     const pointer = layer.querySelector<HTMLElement>("[data-agent-pointer]");
     const markers = [...layer.querySelectorAll<HTMLElement>("[data-viewport-pin]")];
     let chipSize = { width: 0, height: 0 };
     let previous = -1;
+    let previousChatTop: number | undefined;
     const observer =
-      chip &&
-      new ResizeObserver(([entry]) => {
-        if (!entry) return;
-        const box = entry.borderBoxSize[0];
-        chipSize = {
-          width: box?.inlineSize ?? entry.contentRect.width,
-          height: box?.blockSize ?? entry.contentRect.height,
-        };
+      (chip || chat) &&
+      new ResizeObserver((entries) => {
+        const entry = entries.find(({ target }) => target === chip);
+        if (entry) {
+          const box = entry.borderBoxSize[0];
+          chipSize = {
+            width: box?.inlineSize ?? entry.contentRect.width,
+            height: box?.blockSize ?? entry.contentRect.height,
+          };
+        }
         previous = -1;
         viewport.request();
       });
     if (observer && chip) observer.observe(chip);
+    if (observer && chat) observer.observe(chat);
     const place = () => {
       const area = availableArea.current;
       const stamp = viewport.projectionStamp();
-      if (!area || stamp === previous) return;
+      if (!area) return;
+      const box = chat?.getBoundingClientRect();
+      const chatTop = box?.height ? box.top - layer.getBoundingClientRect().top : undefined;
+      if (stamp === previous && chatTop === previousChatTop) return;
       previous = stamp;
+      previousChatTop = chatTop;
       positionAnchors(
         viewport,
-        area,
+        chatTop === undefined ? area : { ...area, bottom: Math.min(area.bottom, chatTop - 8) },
         pins,
         markers,
         chip,
@@ -187,7 +196,7 @@ export function WorkshopViewport({
       observer?.disconnect();
       stop();
     };
-  }, [viewport, showing, showPartChip, part?.id, pins, cue]);
+  }, [viewport, showing, showPartChip, part?.id, pins, cue, state.chatOpen]);
 
   function previewPart(id?: string) {
     if (id === hovered.current) return;
@@ -228,11 +237,7 @@ export function WorkshopViewport({
       {showing &&
         state.stage === "draft" &&
         state.document &&
-        generatedCreature(state.document) && (
-          <span className="shell-handle-help">
-            <kbd>H</kbd> · handles
-          </span>
-        )}
+        generatedCreature(state.document) && <span className="shell-handle-help">H · handles</span>}
       {showing && <div className="shell-view-finish" aria-hidden="true" />}
       <ViewportControls
         runtime={runtime}
@@ -411,18 +416,23 @@ function positionAnchors(
   if (chip && partId) {
     const bounds = viewport.projectSelectionBounds(partId);
     if (bounds && width && height && width + 20 <= right - left && height + 20 <= bottom - top) {
+      const figure = viewport.projectCharacterBounds() ?? bounds;
       const center = bounds.getCenter(bounds.min.clone());
-      const candidates = [
-        fit(bounds.max.x + 12, center.y - height / 2, width, height),
-        fit(bounds.min.x - width - 12, center.y - height / 2, width, height),
-        fit(center.x - width / 2, bounds.min.y - height - 12, width, height),
-        fit(center.x - width / 2, bounds.max.y + 12, width, height),
+      const beside = (box: typeof bounds) => [
+        fit(box.max.x + 12, center.y - height / 2, width, height),
+        fit(box.min.x - width - 12, center.y - height / 2, width, height),
+        fit(center.x - width / 2, box.min.y - height - 12, width, height),
+        fit(center.x - width / 2, box.max.y + 12, width, height),
       ];
-      const outside = ([x, y]: readonly [number, number]) =>
-        x + width < bounds.min.x ||
-        x > bounds.max.x ||
-        y + height < bounds.min.y ||
-        y > bounds.max.y;
+      const docked = [
+        fit(right, center.y - height / 2, width, height),
+        fit(left, center.y - height / 2, width, height),
+        fit(center.x - width / 2, top, width, height),
+        fit(center.x - width / 2, bottom, width, height),
+      ];
+      const covered = ([x, y]: readonly [number, number], box: typeof bounds) =>
+        Math.max(0, Math.min(x + width, box.max.x) - Math.max(x, box.min.x)) *
+        Math.max(0, Math.min(y + height, box.max.y) - Math.max(y, box.min.y));
       const clear = ([x, y]: readonly [number, number]) =>
         occupied.every(
           (box) =>
@@ -431,16 +441,15 @@ function positionAnchors(
             box.bottom + 6 < y ||
             box.top - 6 > y + height,
         );
-      const outsideCandidates = candidates.filter(outside);
-      const above = [
-        clamp(center.x - width / 2, left + 10, right - width - 10),
-        Math.max(4, top - height - 4),
-      ] as const;
+      const candidates = [...beside(bounds), ...beside(figure), ...docked];
+      const offSelection = candidates.filter((point) => !covered(point, bounds));
+      const least = (points: readonly (readonly [number, number])[]) =>
+        points.reduce<readonly [number, number] | undefined>(
+          (best, point) => (best && covered(best, figure) <= covered(point, figure) ? best : point),
+          undefined,
+        );
       const point =
-        outsideCandidates.find(clear) ??
-        (outside(above) && clear(above) ? above : outsideCandidates[0]) ??
-        candidates.find(clear) ??
-        candidates[0];
+        least(offSelection.filter(clear)) ?? least(candidates.filter(clear)) ?? least(candidates);
       if (point) placements.push({ node: chip, point });
     } else delete chip.dataset["positioned"];
   }

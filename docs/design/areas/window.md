@@ -7,10 +7,10 @@ The viewport is the centre of the window, and everything else is arranged by how
 | Region | Size | Contents | Area |
 | --- | --- | --- | --- |
 | Header row | 56 px tall | Brand menu, character title, stage rail, Everything, Undo and Redo | [Header](header.md) |
-| Context bar | 30 px tall | Subject and display options for the current stage | [Header](header.md) |
+| Context bar | 30 px tall | Subject, display options and panel toggles for the current stage | [Header](header.md) |
 | Tool rail | 56 px wide, left | Transform tools, sculpt tools and the panels menu | [Tool rail](tool-rail.md) |
 | Viewport | The rest | The character, view controls, selection chip and the action deck or transport bar | [Viewport](viewport.md) |
-| Inspector | 320–480 px, right | Selection header, tabs and sections | [Inspector](inspector.md) |
+| Inspector | One width in every stage, 320–480 px, right | Selection header, tabs and sections | [Inspector](inspector.md) |
 | Console | 60 px tall, bottom | Timeline, Agent access, the agent entry, Hands off and the status line | [Console](console.md) |
 
 On Start, the [launchpad](start.md) replaces the viewport, and the tool rail and inspector are hidden. F6 and Shift+F6 move focus between regions in the order header, tool rail, viewport, inspector and console.
@@ -20,10 +20,10 @@ On Start, the [launchpad](start.md) replaces the viewport, and the tool rail and
 | # | Stage | Question it answers | Default view | Bottom of the viewport |
 | --- | --- | --- | --- | --- |
 | 1 | Start | What am I making? | The launchpad | None |
-| 2 | Draft | Is the big shape right? | Clay, body-plan handles | Action deck: Shuffle body (primary, with a scope menu), Draw variation, Limbs |
-| 3 | Refine | Are the parts, surface and clothes right? | Colour, selection chip, outliner when nothing is selected | Action deck: Generate coat (creature) or Try new look (human), Request artwork |
-| 4 | Test | Does it move and read? | Colour, joints on request | Transport bar: play, clip, scrub, loop, speed |
-| 5 | Export | Is it ready to ship? | The character with export settings | Action deck: Export GLB (primary) with its preset, Check file |
+| 2 | Draft | Is the big shape right? | Clay, body-plan handles | Action deck: Shuffle body (primary, with its options), Generate variation, Add limbs |
+| 3 | Refine | Are the parts, surface and clothes right? | Colour, selection chip, outliner when nothing is selected | Action deck: Generate coat (creature) or Generate look… (human), Request artwork… |
+| 4 | Test | Does it move and read? | Colour, joints on request | Transport bar: play, clip, scrub, loop and speed, as toolbar controls |
+| 5 | Export | Is it ready to ship? | The character with export settings | Action deck: Export GLB (primary) with its preset options, Check file |
 
 ### Stages set emphasis, not modes
 
@@ -48,7 +48,7 @@ Two stages change the screen itself. Start replaces the viewport with the launch
 
 | Tier | Purpose | Where | Ladder rung | Limit |
 | --- | --- | --- | --- | --- |
-| 1 · Moves | Start or finish a piece of work: create, shuffle, draw a variation, add limbs, generate a coat, request artwork, play, export | Action deck, launchpad | 1 for the one primary, 3 for the others | At most three per stage, with one primary |
+| 1 · Moves | Start or finish a piece of work: create, shuffle, generate a variation, add limbs, generate a coat or look, request artwork, play, export | Action deck, launchpad | 1 for the one primary, 3 for the others | At most three per stage, with one primary |
 | 2 · Edits | Change the selection or the stage's subject | Inspector sections, selection chip, transport bar, view controls | 3 and 4 | About eight visible fields before a disclosure |
 | 3 · Detail | Rare or deep parameters | Collapsed sections, menus, workbench dialogs, Everything | 4 and 5 | None, but each has an entry in Everything |
 
@@ -76,8 +76,8 @@ A control's tier follows the decision it represents. Removing a saved outfit or 
 | An edit lands, the person's or the agent's | The edited parts flash, and a mark appears in the timeline's Edits lane |
 | The agent's action was refused | A toast naming the agent. The refusal also stays as a mark on the timeline's Agent lane |
 | The agent asks to run an action that needs consent | A dialog with Decline and Confirm |
-| Unsaved changes when leaving an untitled project | A dialog with Save, Discard and Keep editing |
+| Unsaved changes when leaving an untitled project | A dialog with Discard at the leading end, then Keep editing and Save |
 
 ## Widths
 
-The full layout is measured at 1440 × 900 and at 1024 × 700. The inspector stays docked at both sizes. Below 1280 px the stage rail drops its stage numbers, and long names in the header truncate.
+The window's minimum size is 1024 × 700, and the layout is measured at 1024 × 700, 1440 × 900 and 1920 × 1080. The inspector stays docked at every size. As the window narrows, it follows the [collapse order](../design-system.md#responsive-layout): below 1280 px the stage rail drops its stage numbers, and long names in the header and the agent entry truncate. The inspector gives way to its minimum width before the viewport shrinks, and at wide sizes the extra space goes to the viewport.
