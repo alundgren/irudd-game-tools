@@ -4,7 +4,6 @@ import type {
   ChangesView,
   CurrentView,
   DocumentSummary,
-  DraftView,
   InspectView,
   RevisionDelta,
 } from "@irudd/workshop/contract";
@@ -27,10 +26,7 @@ export function applied(result: ApplyResult, documentId: string, requestId: stri
       const what = r.appended
         ? `revision ${r.revision}`
         : `${r.command} (head stays at revision ${r.revision})`;
-      const proposal = r.proposal
-        ? ` Proposal ${r.proposal.id} v${r.proposal.version} is ${r.proposal.status}.`
-        : "";
-      return `Committed ${what} of ${documentId} (request ${requestId}, journal entry ${result.entry.sequence}).${proposal}${affected(r.affectedParts)}`;
+      return `Committed ${what} of ${documentId} (request ${requestId}, journal entry ${result.entry.sequence}).${affected(r.affectedParts)}`;
     }
     case "replayed":
       return `Already applied: request ${requestId} committed ${result.receipt.command} at revision ${result.receipt.revision} earlier. Nothing new was written.${affected(result.receipt.affectedParts)}`;
@@ -91,7 +87,7 @@ export function current(view: CurrentView): string {
   const doc = view.document;
   const lines = [
     `${view.documentId}  revision ${view.revision}  ${doc ? `"${doc.label}"` : "(not created)"}`,
-    `digest ${view.documentDigest ?? "-"}  access ${view.access.mode}  agents edit directly: ${view.policy.agentDirectEdit ? "on" : "off"}`,
+    `digest ${view.documentDigest ?? "-"}  access ${view.access.mode}`,
   ];
   if (view.access.diagnostics.length > 0) lines.push(diagnostics(view.access.diagnostics));
   if (doc) {
@@ -117,11 +113,7 @@ export function current(view: CurrentView): string {
 }
 
 function deltaLine(d: RevisionDelta | InspectView["history"][number]): string {
-  const extra = [
-    d.undone ? "undone" : "",
-    d.undoes === undefined ? "" : `undoes ${d.undoes}`,
-    d.proposal ? `from ${d.proposal.id} v${d.proposal.version}` : "",
-  ]
+  const extra = [d.undone ? "undone" : "", d.undoes === undefined ? "" : `undoes ${d.undoes}`]
     .filter(Boolean)
     .join(", ");
   return `  r${d.revision}  ${d.kind}  by ${d.actor.kind} ${d.actor.id}  ${d.changeCount} change(s)${d.summary ? `  "${d.summary}"` : ""}${extra ? `  (${extra})` : ""}`;
@@ -130,21 +122,7 @@ function deltaLine(d: RevisionDelta | InspectView["history"][number]): string {
 export function inspect(view: InspectView): string {
   const lines = [current({ ...view, document: null }).split("\n")[1] ?? "", "", "History:"];
   for (const item of view.history) lines.push(deltaLine(item));
-  lines.push("", proposals(view));
   return lines.join("\n");
-}
-
-export function proposals(view: InspectView): string {
-  if (view.proposals.length === 0) return "No proposals.";
-  return (
-    "Proposals:\n" +
-    view.proposals
-      .map(
-        (p) =>
-          `  ${p.id}  v${p.version}  ${p.status}  base r${p.baseRevision}  by ${p.author.kind} ${p.author.id}  ${p.changes.length} change(s)  "${p.summary}"`,
-      )
-      .join("\n")
-  );
 }
 
 export function changes(view: ChangesView): string {
@@ -165,27 +143,6 @@ function change(c: unknown): string {
   const path: unknown = Reflect.get(c, "path");
   const rest = Object.fromEntries(Object.entries(c).filter(([k]) => k !== "path"));
   return `${Array.isArray(path) ? path.join(".") : ""} ${JSON.stringify(rest)}`.slice(0, 240);
-}
-
-export function draft(view: DraftView, documentId: string): string {
-  if (!view.ok) return `Cannot preview:\n${diagnostics(view.diagnostics)}`;
-  const p = view.proposal;
-  const lines = [
-    `${p.id} v${p.version} on ${documentId}: "${p.summary}" by ${p.author.kind} ${p.author.id}, ${p.status}`,
-    `base revision ${p.baseRevision}${view.stale ? " (the head has moved since; the changes below are rebased onto it)" : ""}`,
-    "",
-    "Changes against its base:",
-    ...view.changes.map((c) => `  ${change(c)}`),
-  ];
-  if (view.stale) {
-    lines.push("", view.rebased.ok ? "Rebased onto the head:" : "Does not rebase onto the head:");
-    lines.push(
-      ...(view.rebased.ok
-        ? view.rebased.changes.map((c) => `  ${change(c)}`)
-        : [diagnostics(view.rebased.diagnostics)]),
-    );
-  }
-  return lines.join("\n");
 }
 
 export function pairings(list: ReadonlyArray<Pairing>): string {

@@ -52,10 +52,6 @@
   font: 600 11px/1.3 var(--font-ui);
 }
 
-.shell-shuffle-options[data-state="draft"] {
-  color: var(--draft);
-}
-
 .shell-deck-move [data-workshop-action-idle]:has(> [data-workshop-chevron]) {
   display: inline-flex;
   align-items: center;

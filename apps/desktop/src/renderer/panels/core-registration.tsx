@@ -73,7 +73,6 @@ export function LookDirection() {
         label="New looks lean"
         items={lookDirections}
         value={settings.get().lean}
-        draft={settings.isDraft("lean") ? "draft" : undefined}
         onChange={(lean, source) => settings.set({ lean }, source, session)}
       />
     </div>
@@ -370,7 +369,7 @@ export const corePanelCommands: readonly SelectionCommand[] = [
     home: "Refine › Part › Spine plates",
     group: "selection",
     tier: 2,
-    exposure: "draft",
+    exposure: "edit",
     chip: "menu",
     applies: (state) => !!figurePlateSite.read(selectedPart(state)?.features ?? {}),
     unavailable: ({ state }) => {

@@ -1,0 +1,812 @@
+[
+  {
+    "digest": "sha256:6672ceb623a736bcc6b7e5eecc105991d790753ea996861ca8afe74d0e1da386",
+    "effect": {
+      "revision": {
+        "author": {
+          "id": "user",
+          "kind": "human"
+        },
+        "changes": [],
+        "digest": "sha256:d9585f9b4065759782450748e5e2ebb03d25581453538e33f488a8a14cf68c4d",
+        "document": {
+          "assets": [],
+          "catalog": [],
+          "extensions": {},
+          "features": {},
+          "format": "irudd.character",
+          "id": "doc-fixture1",
+          "label": "Reed heron",
+          "parts": [
+            {
+              "color": "#808080",
+              "features": {},
+              "id": "p-body",
+              "label": "Body",
+              "parent": null,
+              "position": [0, 1, 0],
+              "rotation": [0, 0, 0, 1],
+              "sculpt": [],
+              "shape": "box",
+              "size": [1, 1, 1]
+            },
+            {
+              "color": "#808080",
+              "features": {},
+              "id": "p-neck",
+              "label": "Neck",
+              "parent": null,
+              "position": [0, 2, 0],
+              "rotation": [0, 0, 0, 1],
+              "sculpt": [],
+              "shape": "box",
+              "size": [1, 1, 1]
+            }
+          ],
+          "poses": [],
+          "requires": [
+            {
+              "feature": "core.parts",
+              "version": 1
+            }
+          ],
+          "version": 1
+        },
+        "kind": "create"
+      }
+    },
+    "envelope": {
+      "actor": {
+        "id": "user",
+        "kind": "human"
+      },
+      "command": {
+        "document": {
+          "assets": [],
+          "catalog": [],
+          "extensions": {},
+          "features": {},
+          "format": "irudd.character",
+          "id": "doc-fixture1",
+          "label": "Reed heron",
+          "parts": [
+            {
+              "color": "#808080",
+              "features": {},
+              "id": "p-body",
+              "label": "Body",
+              "parent": null,
+              "position": [0, 1, 0],
+              "rotation": [0, 0, 0, 1],
+              "sculpt": [],
+              "shape": "box",
+              "size": [1, 1, 1]
+            },
+            {
+              "color": "#808080",
+              "features": {},
+              "id": "p-neck",
+              "label": "Neck",
+              "parent": null,
+              "position": [0, 2, 0],
+              "rotation": [0, 0, 0, 1],
+              "sculpt": [],
+              "shape": "box",
+              "size": [1, 1, 1]
+            }
+          ],
+          "poses": [],
+          "requires": [
+            {
+              "feature": "core.parts",
+              "version": 1
+            }
+          ],
+          "version": 1
+        },
+        "type": "document.create"
+      },
+      "documentId": "doc-fixture1",
+      "expectedRevision": 0,
+      "format": "irudd.command",
+      "requestId": "legacy-create-0001",
+      "version": 1
+    },
+    "format": "irudd.journal",
+    "previous": null,
+    "receipt": {
+      "appended": true,
+      "command": "document.create",
+      "documentDigest": "sha256:d9585f9b4065759782450748e5e2ebb03d25581453538e33f488a8a14cf68c4d",
+      "documentId": "doc-fixture1",
+      "payload": "sha256:4f2ed8bc53961cd744d62047ae20af073d9d61eafa4db7109c272fa9dce56604",
+      "requestId": "legacy-create-0001",
+      "revision": 1
+    },
+    "sequence": 1,
+    "version": 1
+  },
+  {
+    "digest": "sha256:351759a76361f08a152ae68e6b496ea486572f8771f1981b02a903f83f3a968d",
+    "effect": {
+      "policy": {
+        "agentDirectEdit": true
+      }
+    },
+    "envelope": {
+      "actor": {
+        "id": "user",
+        "kind": "human"
+      },
+      "command": {
+        "agentDirectEdit": true,
+        "type": "policy.set"
+      },
+      "documentId": "doc-fixture1",
+      "expectedRevision": 1,
+      "format": "irudd.command",
+      "requestId": "legacy-policy-0002",
+      "version": 1
+    },
+    "format": "irudd.journal",
+    "previous": "sha256:6672ceb623a736bcc6b7e5eecc105991d790753ea996861ca8afe74d0e1da386",
+    "receipt": {
+      "appended": false,
+      "command": "policy.set",
+      "documentDigest": "sha256:d9585f9b4065759782450748e5e2ebb03d25581453538e33f488a8a14cf68c4d",
+      "documentId": "doc-fixture1",
+      "payload": "sha256:5381fd513d0cc3b403cd319c05131a88ec912fb075f4c0f9baf828d37bb519c5",
+      "requestId": "legacy-policy-0002",
+      "revision": 1
+    },
+    "sequence": 2,
+    "version": 1
+  },
+  {
+    "digest": "sha256:3aea424ef2e5a4dc401ac281de1568c9352743831eab3850af27034b3848ec30",
+    "effect": {
+      "revision": {
+        "author": {
+          "id": "assistant",
+          "kind": "agent"
+        },
+        "changes": [
+          {
+            "after": "Long neck",
+            "before": "Neck",
+            "path": ["parts", "p-neck", "label"]
+          }
+        ],
+        "digest": "sha256:46f14d8d0a5b6627550cb2b4463b1f25234d5e7dfc0c62262bcf5cb0a263140e",
+        "kind": "edit",
+        "summary": "Rename neck"
+      }
+    },
+    "envelope": {
+      "actor": {
+        "id": "assistant",
+        "kind": "agent"
+      },
+      "command": {
+        "ops": [
+          {
+            "label": "Long neck",
+            "op": "part.rename",
+            "part": "p-neck"
+          }
+        ],
+        "summary": "Rename neck",
+        "type": "edit"
+      },
+      "documentId": "doc-fixture1",
+      "expectedRevision": 1,
+      "format": "irudd.command",
+      "requestId": "legacy-edit-0003",
+      "version": 1
+    },
+    "format": "irudd.journal",
+    "previous": "sha256:351759a76361f08a152ae68e6b496ea486572f8771f1981b02a903f83f3a968d",
+    "receipt": {
+      "affectedParts": [],
+      "appended": true,
+      "command": "edit",
+      "documentDigest": "sha256:46f14d8d0a5b6627550cb2b4463b1f25234d5e7dfc0c62262bcf5cb0a263140e",
+      "documentId": "doc-fixture1",
+      "payload": "sha256:4e92a18805569ce421586b023c18f4b07e026318ee2afb1028929d853259f9fe",
+      "requestId": "legacy-edit-0003",
+      "revision": 2
+    },
+    "sequence": 3,
+    "version": 1
+  },
+  {
+    "digest": "sha256:a804a2747958ca54875e617aecd50e078ff0cfe1abd042d76a1ca356eb4bd7d3",
+    "effect": {
+      "policy": {
+        "agentDirectEdit": false
+      }
+    },
+    "envelope": {
+      "actor": {
+        "id": "user",
+        "kind": "human"
+      },
+      "command": {
+        "agentDirectEdit": false,
+        "type": "policy.set"
+      },
+      "documentId": "doc-fixture1",
+      "expectedRevision": 2,
+      "format": "irudd.command",
+      "requestId": "legacy-policy-0004",
+      "version": 1
+    },
+    "format": "irudd.journal",
+    "previous": "sha256:3aea424ef2e5a4dc401ac281de1568c9352743831eab3850af27034b3848ec30",
+    "receipt": {
+      "appended": false,
+      "command": "policy.set",
+      "documentDigest": "sha256:46f14d8d0a5b6627550cb2b4463b1f25234d5e7dfc0c62262bcf5cb0a263140e",
+      "documentId": "doc-fixture1",
+      "payload": "sha256:778e8a770979b9ffa6c6cdb4e25743f6dd36621f73eae79ae8262cb031767e43",
+      "requestId": "legacy-policy-0004",
+      "revision": 2
+    },
+    "sequence": 4,
+    "version": 1
+  },
+  {
+    "digest": "sha256:bd41bf16c2f4a74aa6abfb17e2fce56f615e0fd70a0ec04700821e003a96bf48",
+    "effect": {
+      "proposal": {
+        "author": {
+          "id": "assistant",
+          "kind": "agent"
+        },
+        "baseRevision": 2,
+        "changes": [
+          {
+            "after": "#3a6b8c",
+            "before": "#808080",
+            "path": ["parts", "p-body", "color"]
+          }
+        ],
+        "id": "prop-crest",
+        "lastEditor": {
+          "id": "assistant",
+          "kind": "agent"
+        },
+        "status": "draft",
+        "summary": "Recolour body",
+        "version": 1
+      }
+    },
+    "envelope": {
+      "actor": {
+        "id": "assistant",
+        "kind": "agent"
+      },
+      "command": {
+        "content": {
+          "kind": "ops",
+          "ops": [
+            {
+              "op": "part.set",
+              "part": "p-body",
+              "set": {
+                "color": "#3a6b8c"
+              }
+            }
+          ]
+        },
+        "proposal": "prop-crest",
+        "summary": "Recolour body",
+        "type": "proposal.create"
+      },
+      "documentId": "doc-fixture1",
+      "expectedRevision": 2,
+      "format": "irudd.command",
+      "requestId": "legacy-draft-0005",
+      "version": 1
+    },
+    "format": "irudd.journal",
+    "previous": "sha256:a804a2747958ca54875e617aecd50e078ff0cfe1abd042d76a1ca356eb4bd7d3",
+    "receipt": {
+      "affectedParts": ["p-body"],
+      "appended": false,
+      "command": "proposal.create",
+      "documentDigest": "sha256:46f14d8d0a5b6627550cb2b4463b1f25234d5e7dfc0c62262bcf5cb0a263140e",
+      "documentId": "doc-fixture1",
+      "payload": "sha256:2a2d887e173ced06275c286023560e8628d03db3d4bee83ec2a57f8cbebaf822",
+      "proposal": {
+        "id": "prop-crest",
+        "status": "draft",
+        "version": 1
+      },
+      "requestId": "legacy-draft-0005",
+      "revision": 2
+    },
+    "sequence": 5,
+    "version": 1
+  },
+  {
+    "digest": "sha256:75795a9c784f25be58ca34877d9f5e4b7eea480ded2829f2231e37f2c10cf506",
+    "effect": {
+      "proposal": {
+        "author": {
+          "id": "assistant",
+          "kind": "agent"
+        },
+        "baseRevision": 2,
+        "changes": [
+          {
+            "after": "#3a6b8c",
+            "before": "#808080",
+            "path": ["parts", "p-body", "color"]
+          },
+          {
+            "after": [0, 2.25, 0],
+            "before": [0, 2, 0],
+            "path": ["parts", "p-neck", "position"]
+          }
+        ],
+        "id": "prop-crest",
+        "lastEditor": {
+          "id": "assistant",
+          "kind": "agent"
+        },
+        "status": "draft",
+        "summary": "Recolour body and lift neck",
+        "version": 2
+      }
+    },
+    "envelope": {
+      "actor": {
+        "id": "assistant",
+        "kind": "agent"
+      },
+      "command": {
+        "content": {
+          "kind": "draft-ops",
+          "ops": [
+            {
+              "op": "part.transform",
+              "part": "p-neck",
+              "translate": [0, 0.25, 0]
+            }
+          ]
+        },
+        "proposal": "prop-crest",
+        "summary": "Recolour body and lift neck",
+        "type": "proposal.refine",
+        "version": 1
+      },
+      "documentId": "doc-fixture1",
+      "expectedRevision": 2,
+      "format": "irudd.command",
+      "requestId": "legacy-refine-0006",
+      "version": 1
+    },
+    "format": "irudd.journal",
+    "previous": "sha256:bd41bf16c2f4a74aa6abfb17e2fce56f615e0fd70a0ec04700821e003a96bf48",
+    "receipt": {
+      "affectedParts": ["p-body", "p-neck"],
+      "appended": false,
+      "command": "proposal.refine",
+      "documentDigest": "sha256:46f14d8d0a5b6627550cb2b4463b1f25234d5e7dfc0c62262bcf5cb0a263140e",
+      "documentId": "doc-fixture1",
+      "payload": "sha256:8f2335c29310ce3f61d1b6814786cfd9d65c2ea0e12c4d347a8f6ebf89eb7689",
+      "proposal": {
+        "id": "prop-crest",
+        "status": "draft",
+        "version": 2
+      },
+      "requestId": "legacy-refine-0006",
+      "revision": 2
+    },
+    "sequence": 6,
+    "version": 1
+  },
+  {
+    "digest": "sha256:704b9c7b06f99c21056c0d13a9e8e658d10507cc65c0992909aed7569d14a54b",
+    "effect": {
+      "proposal": {
+        "author": {
+          "id": "assistant",
+          "kind": "agent"
+        },
+        "baseRevision": 2,
+        "changes": [
+          {
+            "after": "Torso",
+            "before": "Body",
+            "path": ["parts", "p-body", "label"]
+          }
+        ],
+        "id": "prop-gone",
+        "lastEditor": {
+          "id": "assistant",
+          "kind": "agent"
+        },
+        "status": "draft",
+        "summary": "Rename body",
+        "version": 1
+      }
+    },
+    "envelope": {
+      "actor": {
+        "id": "assistant",
+        "kind": "agent"
+      },
+      "command": {
+        "content": {
+          "kind": "ops",
+          "ops": [
+            {
+              "label": "Torso",
+              "op": "part.rename",
+              "part": "p-body"
+            }
+          ]
+        },
+        "proposal": "prop-gone",
+        "summary": "Rename body",
+        "type": "proposal.create"
+      },
+      "documentId": "doc-fixture1",
+      "expectedRevision": 2,
+      "format": "irudd.command",
+      "requestId": "legacy-draft-0007",
+      "version": 1
+    },
+    "format": "irudd.journal",
+    "previous": "sha256:75795a9c784f25be58ca34877d9f5e4b7eea480ded2829f2231e37f2c10cf506",
+    "receipt": {
+      "affectedParts": [],
+      "appended": false,
+      "command": "proposal.create",
+      "documentDigest": "sha256:46f14d8d0a5b6627550cb2b4463b1f25234d5e7dfc0c62262bcf5cb0a263140e",
+      "documentId": "doc-fixture1",
+      "payload": "sha256:d874380449fb89a0f9882dfbe1ea4ec876a92a1c81dfa9b526b576f431a1f6d0",
+      "proposal": {
+        "id": "prop-gone",
+        "status": "draft",
+        "version": 1
+      },
+      "requestId": "legacy-draft-0007",
+      "revision": 2
+    },
+    "sequence": 7,
+    "version": 1
+  },
+  {
+    "digest": "sha256:b21918f13399c9ac1843b9258b20fda385f46052b581b8ef12fe9cccb2874029",
+    "effect": {
+      "proposal": {
+        "author": {
+          "id": "assistant",
+          "kind": "agent"
+        },
+        "baseRevision": 2,
+        "changes": [
+          {
+            "after": "Torso",
+            "before": "Body",
+            "path": ["parts", "p-body", "label"]
+          }
+        ],
+        "id": "prop-gone",
+        "lastEditor": {
+          "id": "assistant",
+          "kind": "agent"
+        },
+        "status": "discarded",
+        "summary": "Rename body",
+        "version": 1
+      }
+    },
+    "envelope": {
+      "actor": {
+        "id": "user",
+        "kind": "human"
+      },
+      "command": {
+        "proposal": "prop-gone",
+        "type": "proposal.discard"
+      },
+      "documentId": "doc-fixture1",
+      "expectedRevision": 2,
+      "format": "irudd.command",
+      "requestId": "legacy-discard-0008",
+      "version": 1
+    },
+    "format": "irudd.journal",
+    "previous": "sha256:704b9c7b06f99c21056c0d13a9e8e658d10507cc65c0992909aed7569d14a54b",
+    "receipt": {
+      "appended": false,
+      "command": "proposal.discard",
+      "documentDigest": "sha256:46f14d8d0a5b6627550cb2b4463b1f25234d5e7dfc0c62262bcf5cb0a263140e",
+      "documentId": "doc-fixture1",
+      "payload": "sha256:efaeed2052ce410b9c68f4fef6eaf522249ebfd33ceced273d5fa34782724256",
+      "proposal": {
+        "id": "prop-gone",
+        "status": "discarded",
+        "version": 1
+      },
+      "requestId": "legacy-discard-0008",
+      "revision": 2
+    },
+    "sequence": 8,
+    "version": 1
+  },
+  {
+    "digest": "sha256:82716d60ccb05dc6df9ed780018cc9430c1c7da013aacdded345a78249f15f80",
+    "effect": {
+      "proposal": {
+        "acceptedRevision": 3,
+        "author": {
+          "id": "assistant",
+          "kind": "agent"
+        },
+        "baseRevision": 2,
+        "changes": [
+          {
+            "after": "#3a6b8c",
+            "before": "#808080",
+            "path": ["parts", "p-body", "color"]
+          },
+          {
+            "after": [0, 2.25, 0],
+            "before": [0, 2, 0],
+            "path": ["parts", "p-neck", "position"]
+          }
+        ],
+        "id": "prop-crest",
+        "lastEditor": {
+          "id": "assistant",
+          "kind": "agent"
+        },
+        "status": "accepted",
+        "summary": "Recolour body and lift neck",
+        "version": 2
+      },
+      "revision": {
+        "author": {
+          "id": "assistant",
+          "kind": "agent"
+        },
+        "changes": [
+          {
+            "after": "#3a6b8c",
+            "before": "#808080",
+            "path": ["parts", "p-body", "color"]
+          },
+          {
+            "after": [0, 2.25, 0],
+            "before": [0, 2, 0],
+            "path": ["parts", "p-neck", "position"]
+          }
+        ],
+        "digest": "sha256:919d3c9feefebb3ca97374f1718528659406858040413a3802d4a3b5c22766b5",
+        "kind": "proposal",
+        "proposal": {
+          "id": "prop-crest",
+          "version": 2
+        },
+        "summary": "Recolour body and lift neck"
+      }
+    },
+    "envelope": {
+      "actor": {
+        "id": "user",
+        "kind": "human"
+      },
+      "command": {
+        "proposal": "prop-crest",
+        "type": "proposal.accept",
+        "version": 2
+      },
+      "documentId": "doc-fixture1",
+      "expectedRevision": 2,
+      "format": "irudd.command",
+      "requestId": "legacy-accept-0009",
+      "version": 1
+    },
+    "format": "irudd.journal",
+    "previous": "sha256:b21918f13399c9ac1843b9258b20fda385f46052b581b8ef12fe9cccb2874029",
+    "receipt": {
+      "affectedParts": ["p-body", "p-neck"],
+      "appended": true,
+      "command": "proposal.accept",
+      "documentDigest": "sha256:919d3c9feefebb3ca97374f1718528659406858040413a3802d4a3b5c22766b5",
+      "documentId": "doc-fixture1",
+      "payload": "sha256:4e612ccd95515463544ed71539505c9e3d3d18058ca3faf42e98612d41c5986a",
+      "proposal": {
+        "id": "prop-crest",
+        "status": "accepted",
+        "version": 2
+      },
+      "requestId": "legacy-accept-0009",
+      "revision": 3
+    },
+    "sequence": 9,
+    "version": 1
+  },
+  {
+    "digest": "sha256:a3afa7438b7ae6dcfbff3273fa5fa80b04fed201c2abb3f79432aecbd7b53a16",
+    "effect": {
+      "revision": {
+        "author": {
+          "id": "user",
+          "kind": "human"
+        },
+        "changes": [
+          {
+            "after": "Heron body",
+            "before": "Body",
+            "path": ["parts", "p-body", "label"]
+          }
+        ],
+        "digest": "sha256:90a0bbaa139ab73055d7a3a5d9f3219b898820fa33a88980771cf2f96ae968cb",
+        "kind": "edit"
+      }
+    },
+    "envelope": {
+      "actor": {
+        "id": "user",
+        "kind": "human"
+      },
+      "command": {
+        "ops": [
+          {
+            "label": "Heron body",
+            "op": "part.rename",
+            "part": "p-body"
+          }
+        ],
+        "type": "edit"
+      },
+      "documentId": "doc-fixture1",
+      "expectedRevision": 3,
+      "format": "irudd.command",
+      "requestId": "legacy-edit-0010",
+      "version": 1
+    },
+    "format": "irudd.journal",
+    "previous": "sha256:82716d60ccb05dc6df9ed780018cc9430c1c7da013aacdded345a78249f15f80",
+    "receipt": {
+      "affectedParts": [],
+      "appended": true,
+      "command": "edit",
+      "documentDigest": "sha256:90a0bbaa139ab73055d7a3a5d9f3219b898820fa33a88980771cf2f96ae968cb",
+      "documentId": "doc-fixture1",
+      "payload": "sha256:4f0b7813cf568ff1d55f7cb7754585cced98cc4ac69ed8ff79a8d1758e2e60de",
+      "requestId": "legacy-edit-0010",
+      "revision": 4
+    },
+    "sequence": 10,
+    "version": 1
+  },
+  {
+    "digest": "sha256:461471f2f3807d158d56da8df362b02f6c3765242b75fcb51f8ab2c2f99f2ca4",
+    "effect": {
+      "revision": {
+        "author": {
+          "id": "user",
+          "kind": "human"
+        },
+        "changes": [
+          {
+            "after": "Body",
+            "before": "Heron body",
+            "path": ["parts", "p-body", "label"]
+          }
+        ],
+        "digest": "sha256:919d3c9feefebb3ca97374f1718528659406858040413a3802d4a3b5c22766b5",
+        "kind": "undo",
+        "undoes": 4
+      }
+    },
+    "envelope": {
+      "actor": {
+        "id": "user",
+        "kind": "human"
+      },
+      "command": {
+        "target": 4,
+        "type": "undo"
+      },
+      "documentId": "doc-fixture1",
+      "expectedRevision": 4,
+      "format": "irudd.command",
+      "requestId": "legacy-undo-0011",
+      "version": 1
+    },
+    "format": "irudd.journal",
+    "previous": "sha256:a3afa7438b7ae6dcfbff3273fa5fa80b04fed201c2abb3f79432aecbd7b53a16",
+    "receipt": {
+      "affectedParts": [],
+      "appended": true,
+      "command": "undo",
+      "documentDigest": "sha256:919d3c9feefebb3ca97374f1718528659406858040413a3802d4a3b5c22766b5",
+      "documentId": "doc-fixture1",
+      "payload": "sha256:64930de516e64d2478973315d67773de4c29e2116f35f6a2d68379da9e0cddfb",
+      "requestId": "legacy-undo-0011",
+      "revision": 5
+    },
+    "sequence": 11,
+    "version": 1
+  },
+  {
+    "digest": "sha256:280c53c8e367a056c6f63f3a50c303566148f5231545fb49ce2079e42910cf10",
+    "effect": {
+      "proposal": {
+        "author": {
+          "id": "assistant",
+          "kind": "agent"
+        },
+        "baseRevision": 5,
+        "changes": [
+          {
+            "after": "Neck",
+            "before": "Long neck",
+            "path": ["parts", "p-neck", "label"]
+          }
+        ],
+        "id": "prop-open",
+        "lastEditor": {
+          "id": "assistant",
+          "kind": "agent"
+        },
+        "status": "draft",
+        "summary": "Still open",
+        "version": 1
+      }
+    },
+    "envelope": {
+      "actor": {
+        "id": "assistant",
+        "kind": "agent"
+      },
+      "command": {
+        "content": {
+          "kind": "ops",
+          "ops": [
+            {
+              "label": "Neck",
+              "op": "part.rename",
+              "part": "p-neck"
+            }
+          ]
+        },
+        "proposal": "prop-open",
+        "summary": "Still open",
+        "type": "proposal.create"
+      },
+      "documentId": "doc-fixture1",
+      "expectedRevision": 5,
+      "format": "irudd.command",
+      "requestId": "legacy-draft-0012",
+      "version": 1
+    },
+    "format": "irudd.journal",
+    "previous": "sha256:461471f2f3807d158d56da8df362b02f6c3765242b75fcb51f8ab2c2f99f2ca4",
+    "receipt": {
+      "affectedParts": [],
+      "appended": false,
+      "command": "proposal.create",
+      "documentDigest": "sha256:919d3c9feefebb3ca97374f1718528659406858040413a3802d4a3b5c22766b5",
+      "documentId": "doc-fixture1",
+      "payload": "sha256:da93aa80e381094e17fd336cbf73b1a17401fd495cd7fc29ac3c323a462d959f",
+      "proposal": {
+        "id": "prop-open",
+        "status": "draft",
+        "version": 1
+      },
+      "requestId": "legacy-draft-0012",
+      "revision": 5
+    },
+    "sequence": 12,
+    "version": 1
+  }
+]

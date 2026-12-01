@@ -6,7 +6,7 @@ This guide explains how renderer code adds content to the desktop window. The [a
 
 Register panel content with `workshopPanels.register(entries)` from the module that owns it. Use `useWorkshopPanels(registry, entries)` for content whose lifetime follows a mounted component. Pass a stable array. The registration returns cleanup for the entries it accepted.
 
-- A slot entry supplies `id`, `slot` and `component`. The slots are `launchpad`, `viewToolbar`, `viewportOverlay`, `toolRail`, `tool`, `outliner`, `transport`, `draft`, `timeline`, `chat`, `presenceMenu` and `characterMenu`.
+- A slot entry supplies `id`, `slot` and `component`. The slots are `launchpad`, `viewToolbar`, `viewportOverlay`, `toolRail`, `tool`, `outliner`, `transport`, `timeline`, `chat`, `presenceMenu` and `characterMenu`.
 - An inspector section supplies `id`, `tab`, `title`, `tier` and `component`. Optional `partKinds` matches selected shapes and `visible(state)` restricts a section to the state it supports. Tier-three sections open by default in the stages listed in `defaultOpen`. **All** shows the sections from the active stage's tabs. Keep state that must survive a tab change above the section.
 - Import `useWorkshopWindow()` from `workshop-context.ts` to read the document, selection, stage, session and registries. A duplicate ID is diagnosed and the original entry stays registered.
 
@@ -18,7 +18,7 @@ A deck command requires `tier: 1`, a stage and `deck: { order, primary }`. The r
 
 ## Creating and opening characters
 
-Person-initiated Create, the starter shelf and character opens use the editor's character replacement flow. A canceled file picker leaves the current character and selection in place. The flow clears the viewport, selection and published document before host creation, import or reading begins. Create and starters enter Draft. Recent characters enter their saved stage, and a file import restores its saved stage when it returns its document ID. The editor publishes the character and its title after `viewport.afterFrame`. Failed changes return to Start, restore the previous character's selection and draft preview, and show an error message bar. If the project had no character and an agent created one during the failed load, the editor opens the new character. Agent notices for the displayed character resume when the load finishes. The character file picker issues a single-use ticket for the current project.
+Person-initiated Create, the starter shelf and character opens use the editor's character replacement flow. A canceled file picker leaves the current character and selection in place. The flow clears the viewport, selection and published document before host creation, import or reading begins. Create and starters enter Draft. Recent characters enter their saved stage, and a file import restores its saved stage when it returns its document ID. The editor publishes the character and its title after `viewport.afterFrame`. Failed changes return to Start, restore the previous character and selection, and show an error message bar. A character an agent creates opens through the same flow. Agent notices for the displayed character resume when the load finishes. The character file picker issues a single-use ticket for the current project.
 
 The `viewportOverlay` slot shows the character placeholder after 1 s of work and retains a painted indicator for at least 400 ms. A fast finish can retire a pending indicator before its first paint. After 3 s the slot shows the current renderer phase, from creation or import through document reading, paint preparation, mesh building and the first frame.
 
@@ -37,14 +37,14 @@ Packaging took 12.1 s. The visible gate took 17.0–17.5 s per run with a fresh 
 
 ## Edits and permissions
 
-Use `look` for UI changes and decisions such as files, pairing or accepting a draft, and `draft` for character edits. Every control is in the agent's view. Gate a handler with `session.allows(event)`, which accepts a person's trusted event or a step of the agent's running act, and never with `isTrusted` alone. Keep `isTrusted` for raw keyboard and pointer input.
+Use `look` for UI changes and decisions such as files or pairing, `point` for pins and pointing, and `edit` for character edits. Edits commit directly as the agent. Every control is in the agent's view. Gate a handler with `session.allows(event)`, which accepts a person's trusted event or a step of the agent's running act, and never with `isTrusted` alone. Keep `isTrusted` for raw keyboard and pointer input.
 
-Use the `commit` supplied to a registered command. A standalone click handler uses `session.runEdit((commit) => …, { event: event.nativeEvent })`. A field uses `session.runDraftValue((commit) => …, details)` for an agent-sourced change. The latter keeps the field's local value and returns the edit as a document request. Keep asynchronous preparation and the commit inside the callback and return its promise.
+Use the `commit` supplied to a registered command. A standalone click handler uses `session.runEdit((commit) => …, { event: event.nativeEvent })`. A field uses `session.runAgentValue((commit) => …, details)` for an agent-sourced change, which commits it as the agent's edit. Keep asynchronous preparation and the commit inside the callback and return its promise.
 
 ```tsx
 onValueChange={(label, details) => {
   if (details.source === "agent") {
-    void session.runDraftValue(async (commit) => {
+    void session.runAgentValue(async (commit) => {
       const cleaned = await prepareLabel(label);
       return commit({
         type: "edit",
@@ -72,18 +72,17 @@ The live `Viewport` component exposes these `session_act` steps. Use the documen
 | `setTool` | Tool label such as `Move` or `Pull`, or the matching command ID |
 | `setDisplayMode` | `studio`, `clay` or `silhouette` |
 | `pin` | Part ID, three-coordinate part-local point, note text and optional chat message ID |
-| `showDraft` | Optional proposal ID and version. Omit the ID for the pending draft or pass `null` to clear the ghost |
 | `capture` | None. Uses the host request's 1568-pixel limit |
 
-Draft review can call `editor.showDraftGhost(proposalId?, version?, signal?)` to load the full proposal preview with the editor's paint and assets, or clear it by omitting the ID. `viewport.peekBeforeDraft(boolean)` supports hold-to-compare. Call `await viewport.afterFrame(signal)` when a consumer needs to wait for the rendered change.
+Call `await viewport.afterFrame(signal)` when a consumer needs to wait for the rendered change.
 
-Session reads and the Viewport `capture` step use `captureWindow`. Desktop main checks that the session job is active, then uses Electron's `webContents.capturePage` with the viewport bounds in device-independent coordinates. It uses the image's device scale to fit the compositor bitmap to the long-edge cap before encoding PNG. The renderer retries the crop once when native and page dimensions disagree. The image includes the displayed ghost and DOM overlays such as the part chip, agent pointer and pins. A dialog, menu or backdrop over the viewport, or an unavailable compositor, yields a labelled scene-only capture. Person capture callers use `captureLive(longEdge)` for the WebGL scene. Pin anchors have `data-viewport-pin` and optional `data-message-id`.
+Session reads and the Viewport `capture` step use `captureWindow`. Desktop main checks that the session job is active, then uses Electron's `webContents.capturePage` with the viewport bounds in device-independent coordinates. It uses the image's device scale to fit the compositor bitmap to the long-edge cap before encoding PNG. The renderer retries the crop once when native and page dimensions disagree. The image includes DOM overlays such as the part chip, agent pointer and pins. A dialog, menu or backdrop over the viewport, or an unavailable compositor, yields a labelled scene-only capture. Person capture callers use `captureLive(longEdge)` for the WebGL scene. Pin anchors have `data-viewport-pin` and optional `data-message-id`.
 
 The Viewport owns the canvas, view HUD, selection chip, anchor layer, camera banner, body handles and their H shortcut. Panel items should leave those regions in place. Use the `viewToolbar` and `viewportOverlay` slots for added controls or overlays, and keep body-plan settings in the inspector.
 
 ## Local verification
 
-Run `vp test run --project desktop-ui` for edit attribution, takeover, concurrent acts, confirmation timing, and draft field isolation. Package and run the visible Electron gate after changing shell layout, startup or the session bridge.
+Run `vp test run --project desktop-ui` for edit attribution, Hands off, concurrent acts, confirmation timing and agent field values. Package and run the visible Electron gate after changing shell layout, startup or the session bridge.
 
 ```powershell
 vp run @irudd/desktop#package --out $packageDirectory
@@ -91,7 +90,7 @@ vp run @irudd/desktop#qa:window-shell -- $packagedExecutable $screenshotDirector
 vp run @irudd/desktop#qa:viewport -- $packagedExecutable $screenshotDirectory
 ```
 
-The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, compares fixed header slots during loading and in every stage, and counts hit-tested controls. It verifies that stage switches keep the header, tool rail and canvas mounted, and samples three viewport frames after each switch into a character stage. The visible gate checks that the default camera refits as the inspector changes width, including a viewport where width constrains the framing. The ready update bar must persist for 30 seconds and across stage changes. The gate also verifies CSP, bundled fonts and the draft path. A separate window at device scale 2 checks that the composed viewport PNG preserves its aspect ratio and caps the long edge at 1568 pixels.
+The gate uses hardware graphics, isolated profile and project state, and both project host modes. It captures 1440×900 and 1024×700 layouts, compares fixed header slots during loading and in every stage, and counts hit-tested controls. It verifies that stage switches keep the header, tool rail and canvas mounted, and samples three viewport frames after each switch into a character stage. The visible gate checks that the default camera refits as the inspector changes width, including a viewport where width constrains the framing. The ready update bar must persist for 30 seconds and across stage changes. The gate also verifies CSP and bundled fonts. A separate window at device scale 2 checks that the composed viewport PNG preserves its aspect ratio and caps the long edge at 1568 pixels.
 
 The header, context bar and tool rail have the same visible control counts at both widths. These counts are for an example form without a generated body plan, include disabled buttons and count each shading option once. A generated creature adds Handles in Draft and Refine.
 
@@ -101,9 +100,9 @@ The header, context bar and tool rail have the same visible control counts at bo
 
 On Windows with an RTX 5070 Ti, building and packaging took 11.9 seconds. Measured in sequence against the package with fresh profiles and projects, the hidden shell gate took 210.7 seconds and the visible shell gate took 185.5 seconds. The cold hidden run including packaging took 222.6 seconds.
 
-Run `qa:viewport` after viewport, session-action or capture changes. The visible packaged gate compares real MCP acts with mouse input to catch handler drift. It also interrupts an in-flight camera move with trusted input to catch takeover regressions and checks selection and capture while minimized.
+Run `qa:viewport` after viewport, session-action or capture changes. The visible packaged gate compares real MCP acts with mouse input to catch handler drift. It also checks selection and capture while minimized.
 
-The Feline Worker capture check compares the inline MCP PNG against a Playwright screenshot of the same viewport, with a pin, selected part and pending draft ghost on screen. It checks the caption, saves the image through the packaged CLI, and exercises explicit scene capture, dialog fallback, and capture activity. The desktop node and UI suites cover crop geometry, a compositor that returns no image, one resize retry, and a canceled capture.
+The Feline Worker capture check compares the inline MCP PNG against a Playwright screenshot of the same viewport, with a pin and selected part on screen. It checks the caption, saves the image through the packaged CLI, and exercises explicit scene capture, dialog fallback, and capture activity. The desktop node and UI suites cover crop geometry, a compositor that returns no image, one resize retry, and a canceled capture.
 
 On the same machine, the cold viewport run took 94.4 seconds including build and packaging. The warm run reused the package and took 58.6 seconds. The Feline Worker phase took 5.9 and 7.8 seconds respectively.
 
@@ -123,7 +122,7 @@ The first entry to Test skins the character and links its skinned shaders. Later
 
 The minimized check verifies Electron's native window state. On an isolated Windows desktop, Chromium can omit the page visibility change. In that case the QA harness supplies the hidden flag to exercise the synchronous frame path and reports that it did so.
 
-Run the same shell gate with `--hidden` after changes to the session field bridge. Agent-entered values stay in a draft overlay while ui-sdk settles the field. The session restores the committed values at the end of the act and preserves the SDK values and appeared controls in the result. Electron can pause animation frames while leaving document.hidden false. Each SDK act uses a 40 ms timer fallback for missing animation callbacks, then restores the normal scheduler. The two-step regression tests run with real animation frames and with animation frames suspended. Both check the following button press and enforce a sub-second result.
+Run the same shell gate with `--hidden` after changes to the session field bridge. Agent-entered values stay in an overlay while ui-sdk settles the field. The session restores the committed values at the end of the act and preserves the SDK values and appeared controls in the result. Electron can pause animation frames while leaving document.hidden false. Each SDK act uses a 40 ms timer fallback for missing animation callbacks, then restores the normal scheduler. The two-step regression tests run with real animation frames and with animation frames suspended. Both check the following button press and enforce a sub-second result.
 
 ## Selection commands
 
@@ -153,47 +152,45 @@ The UI coverage runs the Start, Parts and Surface, Shape and Trace, and Display 
 
 Use `qa:window-shell` after changes to keyboard routing, panel layout or the docked frame. The gate reports hit-tested totals at 1440×900 and 1024×700, including the visible part chip, body handles and messages. See [Local verification](#local-verification) for the fixed frame counts. The gate checks the 100-entry snapshot limit. The 52-part human produced 20 snapshot entries with branches collapsed and 20 with branches expanded. The Parts Tree entry described all 52 rows.
 
-## Artwork requests and refinements
+## Artwork requests
 
 Use `api.onArt(listener)` from the renderer bridge. The listener receives an `art.changed` frame with `artId` and `documentId`. Subscribe before loading the first result with `art.get` or `art.list`, then refresh the matching request when the frame arrives. The host emits after a request, reply or cancellation returns. A replay can emit the same notice, so key updates by art ID and submission ID. Unsubscribe when the tool closes or changes project. The window receives these notices in both host and attached mode. A human pipe client can subscribe with `client.onEvent` and `client.call("subscribe", {})`. A co-located window can subscribe with `host.onArt`.
 
-The renderer sends a refinement with `art.request` and an `ArtBrief` whose `kind` is `variation`. The `ArtRefinement` schema in the workshop wire contract identifies the proposal and version and carries the earlier direction, spatial guide, surface marks and optional export metrics. When selected, export differences travel with paired renders in the brief attachments. The action catalog's `art_brief` and `art_submit` descriptions explain that refinement operations target that draft version.
+An agent's reply, or an artwork file the person imports, commits as one edit on the character's current head, attributed to the submitter, so Undo reverts it and the submission reports `applied`. The host refuses an agent's reply while its character isn't open in the window or Hands off is on.
 
 ## Collaboration mounts
 
 Keep the shared provider in `workshop-context.ts`, including its `api` field. Start owns recent characters and projects. The `startFiles` slot holds saved variations and alternates. Electron’s native File menu invokes the renderer’s project and character actions through the preload API. The `exportResult` and `checkFile` slots sit inside Export. Leaving Export closes the file check.
 
-Register `collaborationCommands` and `collaborationPanels` once in the renderer entry. They mount `SteeringChat`, `WorkshopUpdates`, `DraftControls`, `Timeline` and `RevisionHistory`, `Agents` and `VariationSettings`. The editor owns `createArtwork`, `createProposalReview`, `createVariation` and `personHistory` for its lifetime. The Library player is scoped to the workshop window and pauses while its panel is hidden.
+Register `collaborationCommands` and `collaborationPanels` once in the renderer entry. They mount `SteeringChat`, `WorkshopUpdates`, `Timeline` and `RevisionHistory`, `Agents` and `VariationSettings`. The editor owns `createArtwork`, `createVariation` and `personHistory` for its lifetime. The Library player is scoped to the workshop window and pauses while its panel is hidden.
 
-## Draft review
+## Agent edits and Hands off
 
-The `draft` slot renders `DraftControls` for the pending proposal. Read `activeDraft(state)` for the proposal and `state.draftGhost` for the version shown. Call `editor.showDraftGhost(id, version)` to preview a version. Hold B anywhere outside editable controls to compare with the head. Use `editor.peekDraft(holder, held)` to manage independent keyboard and comparison holders. `state.refinement` opens the composer for a stamped proposal. `state.proposalReviewOwner` records who opened the export review. The shared session publishes preview ownership and the waiting draft through the session view.
+An agent's edit commits directly as the agent. The window flashes the edited parts and adds an agent mark to the timeline's Edits lane, and Undo reverts it like any other edit. The person's input never interrupts an agent act, so both can work at once.
 
-Discard is on the draft bar and checks the displayed proposal version at commit. Use the options menu to compare side by side, inspect the game export, view an earlier version, keep an alternate, or move a refinement file. Comparison images and refinement job status live in the window store across proposal replacement.
+A value the agent sets in a window-only control, such as a choice, number, text field or workbench option, stays set after the act like the person's. A control bound to the character shows the agent's value while its act runs and the committed character after.
 
-Use **Draft options → Preview draft** to hold the version in view. While a person previews or compares, an incoming agent draft waits. The session reports the visible proposal and version under `state.preview` and the queued choice under `state.preview.waiting`. Use **Show [agent]’s draft** in the notice or release B to show the waiting draft. The inspector shows the displayed version’s changes until then.
+The window publishes the person's **Hands off** switch with every session view. While it is on, the host refuses agent acts, edits, new characters and art submissions, and cancels an act in flight. Receipts the act already committed stay. Agents can still read, capture, steer and read art briefs. The switch is not in the agent's view.
 
-Pass the returned draft ID to `Viewport.showDraft` immediately after the edit. The action reads the current proposal list from the host before it chooses a version.
+When an agent creates a character, the host sends the window an `open` job and the editor opens the character through the character replacement flow.
 
-Use the packaged draft gate after changing the preview queue, editing attribution or shared steering.
+Use the packaged agent gate after changing agent edits, editing attribution or shared steering.
 
 ```powershell
-$screenshotDirectory = Join-Path $env:TEMP 'irudd-agent-drafts'
-vp run @irudd/desktop#qa:agent-drafts -- $packagedExecutable $screenshotDirectory
-vp run @irudd/desktop#qa:agent-drafts -- $packagedExecutable $screenshotDirectory real-client
+$screenshotDirectory = Join-Path $env:TEMP 'irudd-agent-edits'
+vp run @irudd/desktop#qa:agent-edits -- $packagedExecutable $screenshotDirectory
+vp run @irudd/desktop#qa:agent-edits -- $packagedExecutable $screenshotDirectory real-client
 ```
 
-The gate uses the packaged client and a fresh visible GPU window. It sends steering through the chat, compares the same ear draft under agent and person preview at a fixed camera, and checks acceptance, discard and replacement. The guardrails phase inventories protected controls from the desktop views, exercises Duplicate branch, and uses Graft branch to test a handler that awaits a host asset write. A seeded adult supplies the posture slider. Run `draft-in-view`, `point-ask` or `guardrails` to focus a run. The `real-client` phase uses a signed-in Claude Code client with a strict local MCP configuration and records its tool calls and results.
-
-The act result reports `preview: "shown" | "waiting"` for a show request. A default wait can return a draft event with `kind`, `proposalId`, `version`, and `outcome`. Its outcomes are `shown`, `waiting`, `replaced`, `accepted`, and `discarded`.
+The gate uses the packaged client and a fresh visible GPU window. It sends steering through the chat and checks an agent edit at a fixed camera, its attribution and Undo. The guardrails phase inventories protected controls from the desktop views, exercises Duplicate branch, and uses Graft branch to test a handler that awaits a host asset write. A seeded adult supplies the posture slider. Run `edit-in-view`, `point-ask`, `guardrails`, `highlight` or `wing-highlight` to focus a run. The `real-client` phase uses a signed-in Claude Code client with a strict local MCP configuration and records its tool calls and results.
 
 On Windows x64 with an RTX 5070 Ti, the guardrails phase took 86.8 seconds with a prepared package and 106.5 seconds including build and packaging. The scripted Claude and Codex identity phase took 32.1 seconds with a prepared package. The real Claude Code phase uses a signed-in Haiku client and depends on its response time. Its tool transcript records any recovered or incomplete attempts.
 
 ## Collaboration coverage
 
-Run `vp test run --project desktop-ui` after changing a collaboration control or its keyboard path. The fixture runs named actions against the window session bridge with a revision history, paired agents, a draft and an artwork request. It checks that state changes reach the same handlers as a person and that Accept, restore, pairing, refinement files and other reserved controls stay out of the snapshot. The packaged shell gate also drives Open agent chat and Draw variation through `session.act` and checks the file and access menus while open.
+Run `vp test run --project desktop-ui` after changing a collaboration control or its keyboard path. The fixture runs named actions against the window session bridge with a revision history, paired agents and an artwork request. It checks that state changes reach the same handlers as a person and that Hands off stays out of the agent's snapshot. The packaged shell gate also drives Open agent chat and Draw variation through `session.act` and checks the file and access menus while open.
 
-The UI suite uses the real artwork and proposal controllers with IPC fixtures and substitutes canvas rendering, capture and camera placement. It exercises the typed refinement through `ArtBrief`, person undo and field restoration during an in-flight agent act, stale steering receipts, recipient permissions and Library selection. On Windows, passing default-worker review runs took 44.3 seconds alongside several packaged checks and 23.0 seconds on rerun.
+The UI suite uses the real artwork controller with IPC fixtures and substitutes canvas rendering, capture and camera placement. It exercises artwork briefs through `ArtBrief`, person undo and field restoration during an in-flight agent act, stale steering receipts, recipient permissions and Library selection. On Windows, passing default-worker review runs took 44.3 seconds alongside several packaged checks and 23.0 seconds on rerun.
 
 Use a visible packaged app with a fresh project and profile for the art, review and player gates.
 
@@ -203,7 +200,7 @@ vp run @irudd/desktop#qa:review --packaged $packageDirectory --keep
 vp run @irudd/desktop#qa:player --packaged $packagedExecutable --screenshots $screenshotDirectory
 ```
 
-Here `$packageDirectory` is the directory containing the Windows executable. Run the art gate for changes to artwork requests, previews, acceptance, refinement, files or undo. Run the review gate for exporter changes. It checks revision pinning, image repeatability, the isolated review worker, wardrobe scenes and recovery after a worker exits. Run the player gate for Library changes. It checks camera, surface, sheet rendering and twenty visits after loading a GLB produced by the real host. Both the editor and player canvases and their GPU contexts must survive. The standalone portion also tests portrait views, gaze and motion.
+Here `$packageDirectory` is the directory containing the Windows executable. Run the art gate for changes to artwork requests, applying replies, files or undo. Run the review gate for exporter changes. It checks revision pinning, image repeatability, the isolated review worker, wardrobe scenes and recovery after a worker exits. Run the player gate for Library changes. It checks camera, surface, sheet rendering and twenty visits after loading a GLB produced by the real host. Both the editor and player canvases and their GPU contexts must survive. The standalone portion also tests portrait views, gaze and motion.
 
 The timings used Windows x64 with an RTX 5070 Ti and hardware rendering. Packaging took 15.31 seconds. All packaged gates launched fresh profiles. The Artwork gate compares scene-only samples through the live host so chat and inspector placement cannot change the pixel comparison.
 
@@ -215,7 +212,7 @@ The timings used Windows x64 with an RTX 5070 Ti and hardware rendering. Packagi
 
 ## Family panel verification
 
-Run the desktop UI suite after changing a family form, its Inspector registration, or its session binding. It uses generated creature and adult documents, an imported hybrid, a fitted garment, and portraits with front, profile and depth pictures. Group staged field changes and Apply in one agent act to check the captured document request, transient draft values and field reset. The fixture requires zero person commits. Portrait pictures and local reference files use a native file chooser that the person answers.
+Run the desktop UI suite after changing a family form, its Inspector registration, or its session binding. It uses generated creature and adult documents, an imported hybrid, a fitted garment, and portraits with front, profile and depth pictures. Group field changes and Apply in one agent act to check the captured document request and that the agent's field values stay in the window after the act. The fixture requires zero person commits. Portrait pictures and local reference files use a native file chooser that the person answers.
 
 Use a fresh project and visible packaged window for geometry, reference and export checks.
 
@@ -232,7 +229,7 @@ vp run @irudd/desktop#qa:viewport -- $packagedExecutable $screenshotDirectory
 
 Place the package under the OS temporary directory. Character, adult, portrait and variation checks also write their output there by default. The character, adult and portrait commands accept `--out` for an explicit output directory.
 
-Run Character QA after changing character geometry, controls, rendering or export. The `--only creature` option focuses on seeded creation, paired wings, pointer handles, limb groups, scoped shuffles and coat edits. Run Adult QA for exported provenance, carried part edits, measurements, appearance and wardrobe. Run Portrait QA for painting, landmarks, profiles, depth, and a comparison fit that stays staged through Undo and records one revision on Apply. Run Reference Parity for the Fitting room and head transfer. It compares against the browser workshop and reopens the saved fit in a fresh desktop project. Run base QA for staging and delivery of the Variation brief, including reference bytes and protected part IDs. Run shell QA for layout, fixed-frame counts, focus and visible draft state. Run Viewport QA for real pointer targets, agent selection, live captures and overlays.
+Run Character QA after changing character geometry, controls, rendering or export. The `--only creature` option focuses on seeded creation, paired wings, pointer handles, limb groups, scoped shuffles and coat edits. Run Adult QA for exported provenance, carried part edits, measurements, appearance and wardrobe. Run Portrait QA for painting, landmarks, profiles, depth, and a comparison fit that stays staged through Undo and records one revision on Apply. Run Reference Parity for the Fitting room and head transfer. It compares against the browser workshop and reopens the saved fit in a fresh desktop project. Run base QA for staging and delivery of the Variation brief, including reference bytes and protected part IDs. Run shell QA for layout, fixed-frame counts, focus and visible agent state. Run Viewport QA for real pointer targets, agent selection, live captures and overlays.
 
 Run the UI suite separately from the GPU gates to keep action deadlines steady. A fitting step uses the same hardware renderer as the live viewport and draws the original and fitted shapes side by side.
 
@@ -255,7 +252,7 @@ The gates ran on Windows x64 with an RTX 5070 Ti, ANGLE and fresh projects and p
 
 Keep `<meta property="csp-nonce" />` in the renderer head. The empty marker tells ui-sdk to use constructed stylesheets for its behaviour rules under `style-src 'self'`.
 
-Put control styles in `ui/workshop.css` and keep the values defined in the [design system foundations](design/design-system.md#foundations). Use tokens for colors and hard shadows. Style ui-sdk parts by `data-slot` and state attributes such as `data-pressed`, `data-selected` and `data-highlighted`. App hooks include `data-stage`, `data-author="person|agent"` and `data-state="draft"`.
+Put control styles in `ui/workshop.css` and keep the values defined in the [design system foundations](design/design-system.md#foundations). Use tokens for colors and hard shadows. Style ui-sdk parts by `data-slot` and state attributes such as `data-pressed`, `data-selected` and `data-highlighted`. App hooks include `data-stage` and `data-author="person|agent"`.
 
 The packaged build checks that markup carries no inline `style` attributes and that CSSOM custom properties are allowed for runtime coordinates. Set coordinates for pins, the agent pointer and the selection chip with `element.style.setProperty("--x", value)`. Use `data-workshop-motion="camera-crossfade"` on the camera overlay for the reduced-motion crossfade.
 
@@ -288,8 +285,7 @@ Style the shared components with their slots and workshop hooks. Each story samp
 | Message bar | | `data-workshop-message-bar`, `data-workshop-message-icon`, `data-workshop-message-copy`, `data-workshop-message-action` |
 | Toast | `toast-region`, `toast`, `toast-title`, `toast-description`, `toast-action`, `toast-close` | `data-workshop-toasts`, `data-workshop-toast-stamp`, `data-workshop-toast-copy` |
 | Reason slot | | `data-workshop-reason`, referenced by `aria-describedby` |
-| Presence chip | | `data-workshop-presence`, `data-workshop-avatar`, `data-workshop-presence-state`, `data-workshop-pulse` |
-| Draft bar | | `data-workshop-draft-bar`, `data-workshop-draft-copy`, `data-workshop-draft-actions`, `data-workshop-draft-accept-error`, `data-workshop-diamond`, `data-workshop-conflict` |
+| Agent entry | | `data-workshop-presence`, `data-workshop-avatar`, `data-workshop-presence-state`, `data-workshop-pulse` |
 | Pin | `button` | `data-workshop-pin`, `data-workshop-pin-with-reason` |
 | Selection identity | | `data-workshop-selection-identity`, `data-workshop-selection-count` |
 | Selection mark | | `data-workshop-selection-mark` |

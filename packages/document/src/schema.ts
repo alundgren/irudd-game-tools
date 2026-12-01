@@ -27,12 +27,6 @@ export const EditId = pattern(/^d-[a-z0-9][a-z0-9-]{0,62}$/, "Use an edit ID lik
 );
 export type EditId = typeof EditId.Type;
 
-export const ProposalId = pattern(
-  /^prop-[a-z0-9][a-z0-9-]{0,62}$/,
-  "Use a proposal ID like prop-1.",
-).pipe(Schema.brand("ProposalId"));
-export type ProposalId = typeof ProposalId.Type;
-
 export const Digest = pattern(/^sha256:[0-9a-f]{64}$/, "Use a sha256:<64 hex> digest.").pipe(
   Schema.brand("Digest"),
 );

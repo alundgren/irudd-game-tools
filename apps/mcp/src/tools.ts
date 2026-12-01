@@ -1,26 +1,29 @@
-import { CharacterDocument, Operation, Operations, type Json } from "@irudd/document";
+import { CharacterDocument, Operation, Operations } from "@irudd/document";
 import { Schema } from "effect";
 import { actions, liveEditInstructions } from "@irudd/workshop/actions";
-import { envelope, steerOperation, WorkshopError } from "@irudd/workshop/client";
+import { envelope, steerOperation } from "@irudd/workshop/client";
 import type { ApplyResult } from "@irudd/workshop/contract";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { actionTool, json, text } from "./actions.js";
 import type { HostConnection } from "./connection.js";
 
-function applied(result: ApplyResult, request: string, summary?: string): CallToolResult {
+function applied(
+  result: ApplyResult,
+  request: string,
+  note = "",
+  value: unknown = result,
+): CallToolResult {
   switch (result.kind) {
     case "committed":
-      if (summary && result.receipt.proposal?.status === "draft")
-        return json(
-          `Drafted ${summary}; head unchanged at r${result.receipt.revision}. Next: Viewport.showDraft ${result.receipt.proposal.id}`,
-          result,
-        );
       return json(
-        `Committed (request ${request}): head is revision ${result.receipt.revision}.${result.receipt.proposal ? ` Proposal ${result.receipt.proposal.id} v${result.receipt.proposal.version} is ${result.receipt.proposal.status}.` : ""}`,
-        result,
+        `Committed (request ${request}): head is revision ${result.receipt.revision}.${note}`,
+        value,
       );
     case "replayed":
-      return json(`Already applied earlier (request ${request}); nothing new was written.`, result);
+      return json(
+        `Already applied earlier (request ${request}); nothing new was written.${note}`,
+        value,
+      );
     case "rejected":
       return json(
         `Rejected; nothing was written (request ${request}). Fix the fields named below${result.diagnostics.some((d) => d.code === "stale-revision") ? ", or read the document again and use its current revision" : ""}.`,
@@ -37,21 +40,6 @@ function editOperations(ops: ReadonlyArray<Operation>) {
 }
 
 export function documentTools(host: HostConnection) {
-  const content = (args: {
-    readonly ops?: ReadonlyArray<Operation>;
-    readonly document?: CharacterDocument;
-    readonly steer?: Json;
-  }): Json => {
-    const given = [args.ops, args.document, args.steer].filter((v) => v !== undefined).length;
-    if (given !== 1)
-      throw new WorkshopError({
-        _tag: "InvalidArgument",
-        message: "Give exactly one of ops, document and steer.",
-      });
-    if (args.document !== undefined) return { kind: "replace", document: args.document };
-    if (args.ops !== undefined) return { kind: "ops", ops: editOperations(args.ops) };
-    return { kind: "ops", ops: [steerOperation(args.steer ?? {})] };
-  };
   return [
     actionTool(actions.status, async () => {
       const info = await host.call("project.info", {});
@@ -72,12 +60,23 @@ export function documentTools(host: HostConnection) {
         ...(args.seed === undefined ? {} : { seed: args.seed }),
         ...(args.label === undefined ? {} : { label: args.label }),
       });
-      return applied(started.result, args.requestId);
+      const note =
+        started.opened === undefined
+          ? ""
+          : started.opened
+            ? ` ${args.documentId} is open in the workshop window.`
+            : ` The workshop window did not open ${args.documentId}. Ask the person to open it.${started.openError ? ` Reason: ${started.openError}` : ""}`;
+      const { opened, openError } = started;
+      return applied(started.result, args.requestId, note, {
+        ...started.result,
+        ...(opened === undefined ? {} : { opened }),
+        ...(openError === undefined ? {} : { openError }),
+      });
     }),
     actionTool(actions.document, async (args) => {
       const view = await host.call("current", { documentId: args.documentId });
       const { document, ...head } = view;
-      const guidance = `${view.documentId} is at revision ${view.revision}. ${liveEditInstructions("mcp", view.policy.agentDirectEdit)}`;
+      const guidance = `${view.documentId} is at revision ${view.revision}. ${liveEditInstructions("mcp")}`;
       if (args.partId !== undefined) {
         const part = document?.parts.find(({ id }) => id === args.partId);
         if (!part)
@@ -123,7 +122,7 @@ export function documentTools(host: HostConnection) {
       return json("Schema reference:", { ...reference, $defs: definitions });
     }),
     actionTool(actions.history, async (args) =>
-      json("History and proposals:", await host.call("inspect", { documentId: args.documentId })),
+      json("History:", await host.call("inspect", { documentId: args.documentId })),
     ),
     actionTool(actions.changes, async (args) => {
       const view = await host.call("changes", {
@@ -136,91 +135,12 @@ export function documentTools(host: HostConnection) {
         view,
       );
     }),
-    actionTool(actions.propose, async (args) => {
-      const result = await host.call("apply", {
-        request: envelope(
-          args.documentId,
-          args.baseRevision,
-          {
-            type: "proposal.create",
-            proposal: args.proposalId,
-            summary: args.summary,
-            content: content(args),
-          },
-          args.requestId,
-        ),
-      });
-      return applied(result, args.requestId, args.summary);
-    }),
-    actionTool(actions.refine, async (args) => {
-      const result = await host.call("apply", {
-        request: envelope(
-          args.documentId,
-          args.baseRevision,
-          {
-            type: "proposal.refine",
-            proposal: args.proposalId,
-            version: args.version,
-            summary: args.summary,
-            content: content(args),
-          },
-          args.requestId,
-        ),
-      });
-      return applied(result, args.requestId, args.summary);
-    }),
-    actionTool(actions.preview, async (args) => {
-      const view = await host.call("draft", {
-        documentId: args.documentId,
-        proposalId: args.proposalId,
-      });
-      if (!view.ok) return json("Cannot preview:", view.diagnostics, true);
-      const { preview: _preview, ...rest } = view;
-      return json(
-        `${view.proposal.id} v${view.proposal.version} is ${view.proposal.status}${view.stale ? `; stale (head moved past base ${view.proposal.baseRevision}), ${view.rebased.ok ? "rebases cleanly" : "does not rebase"}` : ""}.`,
-        rest,
-      );
-    }),
-    actionTool(actions.withdraw, async (args) => {
-      const head = await host.call("current", { documentId: args.documentId });
-      const result = await host.call("apply", {
-        request: envelope(
-          args.documentId,
-          head.revision,
-          { type: "proposal.discard", proposal: args.proposalId },
-          args.requestId,
-        ),
-      });
-      return applied(result, args.requestId);
-    }),
-    actionTool(actions.accept, async (args) => {
-      const result = await host.call("apply", {
-        request: envelope(
-          args.documentId,
-          args.baseRevision,
-          { type: "proposal.accept", proposal: args.proposalId, version: args.version },
-          args.requestId,
-        ),
-      });
-      return applied(result, args.requestId);
-    }),
     actionTool(actions.undo, async (args) => {
       const result = await host.call("apply", {
         request: envelope(
           args.documentId,
           args.baseRevision,
           { type: "undo", target: args.target },
-          args.requestId,
-        ),
-      });
-      return applied(result, args.requestId);
-    }),
-    actionTool(actions.policy, async (args) => {
-      const result = await host.call("apply", {
-        request: envelope(
-          args.documentId,
-          args.baseRevision,
-          { type: "policy.set", agentDirectEdit: args.agentDirectEdit },
           args.requestId,
         ),
       });
@@ -278,13 +198,7 @@ export function documentTools(host: HostConnection) {
     }),
     actionTool(actions.acknowledge, async (args) => {
       const acked = await host.call("inbox.ack", { messageId: args.messageId });
-      const view = acked.documentId
-        ? await host.call("current", { documentId: acked.documentId })
-        : undefined;
-      return json(
-        `Acknowledged ${acked.messageId}. ${liveEditInstructions("mcp", view?.policy.agentDirectEdit)}`,
-        acked,
-      );
+      return json(`Acknowledged ${acked.messageId}. ${liveEditInstructions("mcp")}`, acked);
     }),
     actionTool(actions.applied, async (args) => {
       const done = await host.call("inbox.applied", {
@@ -293,7 +207,7 @@ export function documentTools(host: HostConnection) {
         requestId: args.requestId,
       });
       return json(
-        `Linked ${done.messageId} to request ${args.requestId}: ${done.applied ? `applied in revision ${String(done.applied.revision)}` : done.status === "proposed" ? "awaiting the person's review" : done.status}.`,
+        `Linked ${done.messageId} to request ${args.requestId}: ${done.applied ? `applied in revision ${String(done.applied.revision)}` : done.status}.`,
         done,
       );
     }),

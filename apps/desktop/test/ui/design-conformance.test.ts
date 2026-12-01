@@ -28,8 +28,7 @@ const theme = new Map(
 const filePickers = new Map([
   ["panels/artwork-card.tsx:input", "Choose a picture or artwork map to import."],
   ["panels/artwork-card.tsx:mapInput", "Choose the optional trace map for imported artwork."],
-  ["panels/artwork.tsx:fileInput", "Attach imported artwork to a proposal."],
-  ["panels/draft-controls.tsx:file", "Import a saved refinement reply."],
+  ["panels/artwork.tsx:fileInput", "Add a picture to the artwork brief."],
   ["panels/fitting-room.tsx:file", "Choose a local 3D mesh for the fitting room."],
   ["panels/marking-picture.tsx:file", "Choose a reference picture to mark up."],
   ["panels/reference-tools.tsx:file:Reference pictures", "Choose one or more reference pictures."],

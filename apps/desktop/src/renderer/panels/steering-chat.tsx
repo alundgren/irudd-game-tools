@@ -19,7 +19,6 @@ export function newestMessage(previous: SteeringMessage, next: SteeringMessage) 
     Math.max(
       m.closed?.at ?? 0,
       m.applied?.at ?? 0,
-      m.review?.decidedAt ?? 0,
       m.report?.at ?? 0,
       m.acknowledged?.at ?? 0,
       m.delivery.receipt?.at ?? 0,
@@ -178,46 +177,44 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
                 : `Waiting for ${recipient.name ?? recipient.agent} to connect.`}
             </p>
           )}
-          {!state.refinement && (
-            <div className="steer-compose collab-fields">
-              <Textarea
-                ref={prompt}
-                rows={3}
-                maxLength={8000}
-                aria-label="Steering message"
-                value={draft}
-                onValueChange={setDraft}
-                placeholder={
-                  canSend
-                    ? `Tell ${recipient?.name ?? recipient?.agent} what to do next`
-                    : "Bind a conversation in Workshop access"
-                }
+          <div className="steer-compose collab-fields">
+            <Textarea
+              ref={prompt}
+              rows={3}
+              maxLength={8000}
+              aria-label="Steering message"
+              value={draft}
+              onValueChange={setDraft}
+              placeholder={
+                canSend
+                  ? `Tell ${recipient?.name ?? recipient?.agent} what to do next`
+                  : "Bind a conversation in Workshop access"
+              }
+            />
+            <div className="row-actions">
+              <SwitchField
+                label="About this character"
+                checked={!!state.documentId && about}
+                disabled={!state.documentId}
+                reason="Open or create a character first."
+                onCheckedChange={setAbout}
               />
-              <div className="row-actions">
-                <SwitchField
-                  label="About this character"
-                  checked={!!state.documentId && about}
-                  disabled={!state.documentId}
-                  reason="Open or create a character first."
-                  onCheckedChange={setAbout}
-                />
-                <ActionButton
-                  disabled={!canSend || (!draft.trim() && !sending)}
-                  reason={
-                    !canSend
-                      ? "Connect a paired agent and open a character first."
-                      : "Write a message first."
-                  }
-                  busyLabel="Sending…"
-                  onClick={(event) => send(draft, event.nativeEvent)}
-                >
-                  {recipient
-                    ? `Send to ${recipient.name ?? recipient.agent}`
-                    : "Send variation brief"}
-                </ActionButton>
-              </div>
+              <ActionButton
+                disabled={!canSend || (!draft.trim() && !sending)}
+                reason={
+                  !canSend
+                    ? "Connect a paired agent and open a character first."
+                    : "Write a message first."
+                }
+                busyLabel="Sending…"
+                onClick={(event) => send(draft, event.nativeEvent)}
+              >
+                {recipient
+                  ? `Send to ${recipient.name ?? recipient.agent}`
+                  : "Send variation brief"}
+              </ActionButton>
             </div>
-          )}
+          </div>
           {!recipient && (
             <ActionButton
               onClick={(event) => {
@@ -244,12 +241,6 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
             <Message
               key={message.messageId}
               message={message}
-              reply={state.inspect?.proposals.find(
-                (proposal) =>
-                  proposal.id === message.review?.proposalId &&
-                  proposal.author.kind === "agent" &&
-                  proposal.author.id === message.agent,
-              )}
               action={(kind, event) => {
                 if (!session.allows(event)) return;
                 void host
@@ -266,71 +257,34 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
   );
 }
 
-function Step({
-  label,
-  done,
-  title,
-  review = false,
-}: {
-  label: string;
-  done: boolean;
-  title?: string;
-  review?: boolean;
-}) {
+function Step({ label, done, title }: { label: string; done: boolean; title?: string }) {
   return (
-    <span className={`step${done ? " on" : ""}${review ? " review" : ""}`} title={title}>
+    <span className={`step${done ? " on" : ""}`} title={title}>
       {label}
     </span>
   );
 }
 
-function Outcome({
-  message,
-  currentVersion,
-}: {
-  message: SteeringMessage;
-  currentVersion?: number | undefined;
-}) {
-  const { applied, review } = message;
+function Outcome({ message }: { message: SteeringMessage }) {
+  const { applied } = message;
   if (applied)
     return (
       <Step
         done
-        label={`${applied.via === "proposal-accepted" ? "Accepted" : "Applied"} in revision ${applied.revision}`}
-        title={`${applied.documentId} · ${applied.requestId}${applied.acceptedBy ? ` · accepted by ${applied.acceptedBy.name ?? applied.acceptedBy.id}` : ""}`}
+        label={`Applied in revision ${applied.revision}`}
+        title={`${applied.documentId} · ${applied.requestId}`}
       />
     );
-  if (!review) return <Step label="Applied" done={false} />;
-  const label = {
-    pending: "Awaiting review",
-    discarded: "Discarded",
-    superseded: currentVersion
-      ? `Revised to v${currentVersion}`
-      : `Superseded by v${review.latestVersion}`,
-    accepted: `Accepted in revision ${review.acceptedRevision ?? "?"}`,
-  }[review.state];
-  return (
-    <Step
-      label={label}
-      done={review.state === "accepted"}
-      review
-      {...(review.decidedBy
-        ? { title: `${review.decidedBy.name ?? review.decidedBy.id} at ${time(review.decidedAt)}` }
-        : {})}
-    />
-  );
+  return <Step label="Applied" done={false} />;
 }
 
 function Message({
   message: m,
-  reply,
   action,
 }: {
   message: SteeringMessage;
-  reply?: { author: { id: string; name?: string }; summary: string; version: number } | undefined;
   action: (kind: "cancel" | "retry", event: Event) => void;
 }) {
-  const revised = !!(reply && m.review && reply.version > m.review.version);
   const receipt = m.delivery.receipt;
   const inbox = m.route.transport === "inbox" || m.delivery.state === "inbox-only";
   const open = !m.acknowledged && !m.closed && !m.applied;
@@ -342,21 +296,14 @@ function Message({
   return (
     <li data-message={m.messageId} data-status={m.status} data-author="person">
       <p className="steer-head">
-        <span className={`badge status-${m.status}`}>
-          {revised && m.status === "proposal-superseded" ? "Draft revised" : statusText[m.status]}
-        </span>{" "}
+        <span className={`badge status-${m.status}`}>{statusText[m.status]}</span>{" "}
         {time(m.createdAt)}
       </p>
       <p className="steer-text">{m.text}</p>
-      {reply && (
-        <p data-author="agent">
-          {reply.author.name ?? reply.author.id} {revised ? "revised" : "drafted"}: {reply.summary}
-        </p>
-      )}
       <p className="muted">{inbox ? `Waiting in ${m.agent}’s inbox.` : `Sent to ${m.agent}.`}</p>
       <details className="muted">
         <summary>Message details</summary>
-        <p>{[m.messageId, m.documentId, m.review?.proposalId].filter(Boolean).join(" · ")}</p>
+        <p>{[m.messageId, m.documentId].filter(Boolean).join(" · ")}</p>
       </details>
       <div className="steer-track">
         {inbox ? (
@@ -381,7 +328,7 @@ function Message({
               }
             : {})}
         />
-        <Outcome message={m} currentVersion={reply?.version} />
+        <Outcome message={m} />
       </div>
       {m.status === "queued" && (
         <p className="muted">

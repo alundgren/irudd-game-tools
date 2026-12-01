@@ -16,7 +16,7 @@ import {
 import type { HostConnection } from "./connection.js";
 
 function line(s: ArtSubmissionView): string {
-  return `${s.submissionId}: ${s.state}${s.duplicateOf ? ` (duplicate of ${s.duplicateOf})` : ""}${s.proposal ? `, proposal ${s.proposal.id} v${s.proposal.version} ${s.proposal.status}` : ""}${s.source.stale ? `, stale: the person moved the head to ${s.source.headAtSubmit}` : ""}${s.diagnostics.length ? `. ${s.diagnostics.map((d) => d.message).join(" ")}` : ""}`;
+  return `${s.submissionId}: ${s.state}${s.duplicateOf ? ` (duplicate of ${s.duplicateOf})` : ""}${s.edit ? `, edit ${s.edit.requestId} ${s.edit.status}${s.edit.revision === null ? "" : ` in revision ${s.edit.revision}`}` : ""}${s.source.stale ? `, stale: the person moved the head to ${s.source.headAtSubmit}` : ""}${s.diagnostics.length ? `. ${s.diagnostics.map((d) => d.message).join(" ")}` : ""}`;
 }
 
 function summary(r: ArtRequestView): string {
@@ -132,10 +132,10 @@ export function artTools(host: HostConnection) {
       return json(
         caps.kinds
           .flatMap((k) => [
-            `${k.kind}: ${k.apply.available ? "proposed" : `recorded only (${k.apply.reason ?? ""})`}`,
+            `${k.kind}: ${k.apply.available ? "applied" : `recorded only (${k.apply.reason ?? ""})`}`,
             ...(k.intents ?? []).map(
               (i) =>
-                `${k.kind} ${i.intent}: ${i.apply.available ? "proposed" : `recorded only (${i.apply.reason ?? ""})`}`,
+                `${k.kind} ${i.intent}: ${i.apply.available ? "applied" : `recorded only (${i.apply.reason ?? ""})`}`,
             ),
           ])
           .join("\n"),

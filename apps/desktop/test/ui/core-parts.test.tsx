@@ -22,10 +22,19 @@ import {
 import { SurfacePanel } from "../../src/renderer/panels/core-surface.js";
 import { familyCommands } from "../../src/renderer/panels/family-registration.js";
 import { ActionButton } from "../../src/renderer/ui/controls.js";
+import { HandsOff } from "../../src/renderer/panels/agent-presence.js";
 import { ActionDeck } from "../../src/renderer/action-deck.js";
 import { useWorkshopWindow } from "../../src/renderer/workshop-context.js";
 import assert from "node:assert/strict";
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { expect, test, vi } from "vite-plus/test";
 import { character, generatedCharacter, viewportFixture, coreFixture } from "./core-fixture.js";
 
@@ -209,7 +218,7 @@ test("Part controls and the Tree route selection and edits through the session",
   }
 }, 14_000);
 
-test("person takeover clears in-flight nudge values", async () => {
+test("Hands off stops an act and keeps the nudge values it set", async () => {
   const core = await coreFixture(character("arched-glider"));
   let finish = () => {};
   const held = new Promise<void>((resolve) => {
@@ -234,16 +243,16 @@ test("person takeover clears in-flight nudge values", async () => {
     await waitFor(() => expect(axis.textContent).toBe("Z"), { timeout: 5_000 });
     expect(operation.textContent).toBe("Turn (degrees)");
     act(() => {
-      document.dispatchEvent(core.personEvent("wheel"));
+      core.session.setHandsOff(true, core.personEvent("click"));
     });
-    expect(operation.textContent).toBe("Size (%)");
-    expect(axis.textContent).toBe("X");
+    expect(operation.textContent).toBe("Turn (degrees)");
+    expect(axis.textContent).toBe("Z");
     await waitFor(() => {
       const reply = core.responses.find(
         (item) => "requestId" in item && item.requestId === job.requestId,
       );
       assert.ok(reply && "outcome" in reply && !reply.outcome.ok);
-      expect(reply.outcome.message).toBe("The person took control.");
+      expect(reply.outcome.message).toContain("The person turned on Hands off.");
     });
   } finally {
     finish();
@@ -251,6 +260,31 @@ test("person takeover clears in-flight nudge values", async () => {
     cleanup();
   }
 }, 10_000);
+
+test("only the person can flip Hands off, which agents cannot see", async () => {
+  const core = await coreFixture(character("arched-glider"));
+  try {
+    core.render(<HandsOff />);
+    const toggle = screen.getByRole("switch", { name: "Hands off" });
+    expect(toggle.closest("[data-agent-hidden]")).not.toBeNull();
+    const job = core.start([{ ref: "Hands off", action: "setChecked", args: [true] }]);
+    await waitFor(() => {
+      const reply = core.responses.find(
+        (item) => "requestId" in item && item.requestId === job.requestId,
+      );
+      expect(JSON.stringify(reply)).toContain('No component \\"Hands off\\" on the page');
+    });
+    expect(core.store.read().handsOff).toBe(false);
+    act(() => {
+      fireEvent(toggle, core.personEvent(createEvent.click(toggle)));
+    });
+    expect(core.store.read().handsOff).toBe(true);
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+});
 
 test("surface materials and markings on a figure draft through the bridge", async () => {
   const core = await coreFixture(character("figure-42"));
@@ -366,8 +400,6 @@ test("deck and selection commands draft on a generated creature", async () => {
         runtime={context}
         session={context.session}
         commands={context.registry.read()}
-        draftBar={null}
-        draft={false}
         slot={() => null}
       />
     );
@@ -404,7 +436,7 @@ test("deck and selection commands draft on a generated creature", async () => {
       1,
     );
     expect(shuffle?.command).toMatchObject({ summary: "Shuffle head" });
-    await waitFor(() => expect(core.editor.coreChoices.get().scope).toBe("Whole creature"));
+    expect(core.editor.coreChoices.get().scope).toBe("Head");
     await core.drive("Generate coat", "press", undefined, 1);
     await core.drive("Selected part actions", "press");
     await core.drive("Selected part actions", "press", ["Shuffle selected region"], 1);
@@ -416,7 +448,7 @@ test("deck and selection commands draft on a generated creature", async () => {
   }
 });
 
-test("agent form values stay available to Apply during the act and clear before a person edit", async () => {
+test("agent form values stay in the form for the person's Apply", async () => {
   const core = await coreFixture(character("figure-42"));
   try {
     core.render(<SurfacePanel group="partSurface" />);
@@ -431,13 +463,15 @@ test("agent form values stay available to Apply during the act and clear before 
       1,
     );
     expect(JSON.stringify(requests)).toContain('"spacing":0.37');
-    expect(input.value).toBe(committed);
+    expect(input.value).not.toBe(committed);
+    expect(input.value).toBe("0.37");
     act(() => {
       screen
         .getByRole("button", { name: "Apply markings" })
         .dispatchEvent(core.personEvent("click"));
     });
-    expect(core.humanCommit).not.toHaveBeenCalled();
+    await waitFor(() => expect(core.humanCommit).toHaveBeenCalledOnce());
+    expect(JSON.stringify(core.humanCommit.mock.calls[0]?.[0])).toContain('"spacing":0.37');
   } finally {
     core.session.dispose();
     cleanup();

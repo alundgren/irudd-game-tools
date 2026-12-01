@@ -1,7 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire, syncBuiltinESMExports } from "node:module";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
@@ -23,7 +22,6 @@ import {
 } from "@irudd/workshop/host";
 import { Effect } from "effect";
 import {
-  applyChanges,
   assetCredits,
   assetCreditsNamespace,
   decodeWith,
@@ -34,6 +32,7 @@ import { ArtBrief as ArtBriefSchema, ArtReply, type artParams } from "@irudd/wor
 import type { ArtBrief, ArtEvent, MethodResults, RecipientRoute } from "@irudd/workshop/wire";
 import { docId, generate, rename, request, requestId, tempDir } from "./support/fixtures.js";
 import { png } from "./support/png.js";
+import { openWindow, type TestWindow } from "./support/window.js";
 
 const require = createRequire(import.meta.url);
 const childProcess: unknown = require("node:child_process");
@@ -76,6 +75,7 @@ interface Rig {
   readonly agent: WorkshopClient;
   readonly credentialFile: string;
   readonly pairingId: string;
+  readonly window: TestWindow;
   close(): Promise<void>;
 }
 
@@ -123,6 +123,7 @@ async function openRig(root: string, o: RigOptions = {}, earlier?: Rig): Promise
     }
   });
   if (!earlier) await human.call("recipient.bind", { agent: "claude", route });
+  const window = await openWindow(human, docId);
   return {
     root,
     project,
@@ -133,6 +134,7 @@ async function openRig(root: string, o: RigOptions = {}, earlier?: Rig): Promise
     agent,
     credentialFile,
     pairingId,
+    window,
     close: async () => {
       agent.close();
       human.close();
@@ -258,7 +260,7 @@ test("an offline brief preserves its images for a human import without sending a
       submissionId: requestId("import"),
       reply: variation(await headPart(rig), "Heron"),
     });
-    assert.equal(reply.submission.state, "proposed");
+    assert.equal(reply.submission.state, "applied");
     assert.equal(reply.submission.via, "person-import");
     await rig.human.call("art.cancel", { artId: saved.artId });
     const notice = { t: "event", event: "art.changed", artId: saved.artId, documentId: docId };
@@ -269,7 +271,7 @@ test("an offline brief preserves its images for a human import without sending a
   });
 });
 
-test("a brief with attachments reaches the bound conversation and the reply is the agent's proposal", async () => {
+test("a brief with attachments reaches the bound conversation and the reply is the agent's edit", async () => {
   await withRig("flow", async (rig) => {
     const { human, agent, fake } = rig;
     const { front, side } = await views(rig);
@@ -331,41 +333,27 @@ test("a brief with attachments reaches the bound conversation and the reply is t
     });
     assert.equal(submitted.outcome, "new");
     const s = submitted.submission;
-    assert.equal(s.state, "proposed", JSON.stringify(s.diagnostics));
+    assert.equal(s.state, "applied", JSON.stringify(s.diagnostics));
     assert.equal(s.via, "agent");
     assert.deepEqual(s.by, { kind: "agent", id: "claude", name: "Claude" });
     assert.equal(s.translator, "operations");
-    assert.equal(s.proposal?.status, "draft");
-    assert.equal(s.proposal?.baseRevision, 1);
+    assert.deepEqual(s.edit && { status: s.edit.status, revision: s.edit.revision }, {
+      status: "applied",
+      revision: 2,
+    });
     assert.deepEqual(s.source, { baseRevision: 1, headAtSubmit: 1, stale: false });
     assert.equal(submitted.request.state, "answered");
 
     const inspected = await human.call("inspect", { documentId: docId });
-    assert.equal(inspected.revision, 1);
-    const proposal = inspected.proposals.find((p) => p.id === s.proposal?.id);
-    assert.equal(proposal?.author.id, "claude");
+    assert.equal(inspected.revision, 2);
+    const revision = inspected.history.find((h) => h.revision === 2);
+    assert.equal(revision?.author.id, "claude");
+    assert.equal(revision?.requestId, s.edit?.requestId);
+    assert.equal(inspected.document?.parts.find((p) => p.id === part)?.label, "Heron head");
     const linked = await human.call("steer.get", { messageId: requested.messageId });
-    assert.equal(linked.status, "proposed");
+    assert.equal(linked.status, "applied");
     assert.equal(linked.acknowledged?.agent, "claude");
-
-    const accepted = committed(
-      await human.call("apply", {
-        request: request(1, {
-          type: "proposal.accept",
-          proposal: s.proposal?.id ?? "",
-          version: 1,
-        }),
-      }),
-    );
-    assert.equal(accepted, 2);
-    const after = await human.call("art.get", { artId: requested.artId });
-    assert.equal(after.submissions[0]?.proposal?.status, "accepted");
-    assert.equal(after.submissions[0]?.proposal?.acceptedRevision, 2);
-    await until(
-      () => human.call("steer.get", { messageId: requested.messageId }),
-      (m) => m.status === "applied",
-      "applied",
-    );
+    assert.equal(linked.applied?.revision, 2);
     committed(await human.call("apply", { request: request(2, { type: "undo", target: 2 }) }));
     const undone = await human.call("current", { documentId: docId });
     assert.notEqual(undone.document?.parts.find((p) => p.id === part)?.label, "Heron head");
@@ -394,7 +382,7 @@ test("a retried reply replays, a changed one conflicts and a repeated one is a d
       reply: variation(part, "Heron"),
     });
     assert.equal(again.outcome, "replayed");
-    assert.deepEqual(again.submission.proposal?.id, first.submission.proposal?.id);
+    assert.deepEqual(again.submission.edit, first.submission.edit);
     await failsWith(
       agent.call("art.submit", {
         artId: r.artId,
@@ -409,9 +397,9 @@ test("a retried reply replays, a changed one conflicts and a repeated one is a d
       reply: variation(part, "Heron"),
     });
     assert.equal(duplicate.submission.duplicateOf, id);
-    assert.equal(duplicate.submission.proposal?.id, first.submission.proposal?.id);
+    assert.deepEqual(duplicate.submission.edit, first.submission.edit);
     const inspected = await human.call("inspect", { documentId: docId });
-    assert.equal(inspected.proposals.length, 1, "a duplicate drafts nothing new");
+    assert.equal(inspected.revision, 2, "a duplicate applies nothing new");
     const same = await human.call("art.request", {
       agent: "claude",
       requestId: r.requestId,
@@ -429,7 +417,7 @@ test("a retried reply replays, a changed one conflicts and a repeated one is a d
   });
 });
 
-test("a reply after a manual edit is a stale proposal that leaves the head alone", async () => {
+test("a reply after a manual edit applies on the current head and the person can undo it", async () => {
   await withRig("stale", async (rig) => {
     const { human, agent } = rig;
     const { front } = await views(rig);
@@ -447,40 +435,49 @@ test("a reply after a manual edit is a stale proposal that leaves the head alone
         reply: variation(part, "Heron head"),
       })
     ).submission;
-    assert.equal(s.state, "proposed");
+    assert.equal(s.state, "applied", JSON.stringify(s.diagnostics));
     assert.deepEqual(s.source, { baseRevision: 1, headAtSubmit: 2, stale: true });
+    assert.equal(s.edit?.revision, 3);
     const current = await human.call("current", { documentId: docId });
-    assert.equal(current.revision, 2);
-    assert.equal(current.document?.parts.find((p) => p.id === part)?.label, "Person's skull");
-    const draft = await human.call("draft", {
-      documentId: docId,
-      proposalId: s.proposal?.id ?? "",
-    });
-    assert.ok(draft.ok);
-    assert.equal(draft.ok && draft.stale, true);
-    assert.equal(draft.ok && draft.preview.parts.find((p) => p.id === part)?.label, "Heron head");
-    const refused = await human.call("apply", {
-      request: request(2, { type: "proposal.accept", proposal: s.proposal?.id ?? "", version: 1 }),
-    });
-    assert.equal(refused.kind, "rejected");
-    assert.equal(refused.kind === "rejected" && refused.diagnostics[0]?.code, "stale-revision");
-    committed(
-      await human.call("apply", {
-        request: request(2, { type: "proposal.discard", proposal: s.proposal?.id ?? "" }),
-      }),
-    );
-    await until(
-      () => human.call("steer.get", { messageId: r.messageId }),
-      (m) => m.status === "proposal-discarded",
-      "discard",
-    );
+    assert.equal(current.document?.parts.find((p) => p.id === part)?.label, "Heron head");
+    committed(await human.call("apply", { request: request(3, { type: "undo", target: 3 }) }));
+    const undone = await human.call("current", { documentId: docId });
+    assert.equal(undone.document?.parts.find((p) => p.id === part)?.label, "Person's skull");
     const view = await human.call("art.get", { artId: r.artId });
-    assert.equal(view.submissions[0]?.proposal?.status, "discarded");
+    assert.equal(view.submissions[0]?.edit?.status, "applied");
     assert.equal(view.stale, true);
   });
 });
 
-test("invalid replies are recorded with diagnostics and propose nothing", async () => {
+test("an agent's reply waits for its character to be open in the window", async () => {
+  await withRig("visible", async (rig) => {
+    const { human, agent, window } = rig;
+    const { front } = await views(rig);
+    const part = await headPart(rig);
+    const r = await human.call("art.request", {
+      agent: "claude",
+      requestId: requestId("art"),
+      brief: brief("variation", 1, [{ role: "front", digest: front.digest }]),
+    });
+    const submissionId = requestId("sub");
+    const submit = () =>
+      agent.call("art.submit", { artId: r.artId, submissionId, reply: variation(part, "Heron") });
+    await window.show(null);
+    await failsWith(submit(), "NotVisible");
+    await window.close();
+    await failsWith(submit(), "WindowUnavailable");
+    const none = await human.call("art.get", { artId: r.artId });
+    assert.equal(none.submissions.length, 0, "a refused reply records nothing");
+    assert.equal((await human.call("current", { documentId: docId })).revision, 1);
+    await openWindow(human, docId);
+    const applied = await submit();
+    assert.equal(applied.outcome, "new");
+    assert.equal(applied.submission.state, "applied");
+    assert.equal((await human.call("current", { documentId: docId })).revision, 2);
+  });
+});
+
+test("invalid replies are recorded with diagnostics and apply nothing", async () => {
   await withRig("invalid", async (rig) => {
     const { human, agent } = rig;
     const { front } = await views(rig);
@@ -514,14 +511,14 @@ test("invalid replies are recorded with diagnostics and propose nothing", async 
     assert.equal(badOp.submission.state, "rejected");
     assert.ok(badOp.submission.diagnostics.length > 0);
     assert.equal(decodeWith(ArtReply, { kind: "variation" }).ok, false);
-    assert.equal((await human.call("inspect", { documentId: docId })).proposals.length, 0);
+    assert.equal((await human.call("current", { documentId: docId })).revision, 1);
     assert.equal((await human.call("art.get", { artId: r.artId })).state, "open");
     const good = await agent.call("art.submit", {
       artId: r.artId,
       submissionId: requestId("sub"),
       reply: variation(part, "Heron"),
     });
-    assert.equal(good.submission.state, "proposed");
+    assert.equal(good.submission.state, "applied");
     await failsWith(
       human.call("art.request", {
         agent: "claude",
@@ -904,7 +901,7 @@ test("a trace brief's intent picks its translator; a brief without one fits as b
         submissionId: requestId("sub"),
         reply,
       });
-      assert.equal(answer.submission.state, "proposed");
+      assert.equal(answer.submission.state, "applied");
       assert.equal(answer.submission.translator, "fixture-build");
       const fitAnswer = await agent.call("art.submit", {
         artId: fitted.artId,
@@ -913,10 +910,10 @@ test("a trace brief's intent picks its translator; a brief without one fits as b
       });
       assert.equal(fitAnswer.submission.translator, "fixture-fit");
       assert.deepEqual(calls, ["build", "fit"]);
-      const proposals = (await human.call("inspect", { documentId: docId })).proposals;
-      const summary = (id: string | undefined) => proposals.find((p) => p.id === id)?.summary;
+      const history = (await human.call("inspect", { documentId: docId })).history;
+      const summary = (id: string | undefined) => history.find((h) => h.requestId === id)?.summary;
       assert.equal(
-        summary(answer.submission.proposal?.id),
+        summary(answer.submission.edit?.requestId),
         `trace for ${built.artId}: A fin (Not built: fin (outside the sheet).)`,
       );
     },
@@ -924,7 +921,7 @@ test("a trace brief's intent picks its translator; a brief without one fits as b
   );
 });
 
-test("a registered turnaround translator drafts the repaint; a small or non-square sheet is refused", async () => {
+test("a registered turnaround translator applies the repaint; a small or non-square sheet is refused", async () => {
   const repaint: ArtTranslator = {
     kind: "turnaround",
     id: "fixture-repaint",
@@ -1036,12 +1033,11 @@ const turnaround = (
   ...(attribution ? { attribution } : {}),
 });
 
-const accept = async (rig: Rig, revision: number, proposal: string | undefined) =>
-  committed(
-    await rig.human.call("apply", {
-      request: request(revision, { type: "proposal.accept", proposal: proposal ?? "", version: 1 }),
-    }),
-  );
+const applied = (result: MethodResults["art.submit"]): number => {
+  assert.equal(result.submission.state, "applied", JSON.stringify(result.submission));
+  assert.equal(result.submission.edit?.status, "applied");
+  return result.submission.edit?.revision ?? -1;
+};
 
 test("a turnaround brief's source sheet must be the sheet its regions paint from at that revision", async () => {
   await withRig(
@@ -1079,7 +1075,7 @@ test("a turnaround brief's source sheet must be the sheet its regions paint from
   );
 });
 
-test("accepted artwork carries its credits through backup, restore and a portable archive", async () => {
+test("applied artwork carries its credits through backup, restore and a portable archive", async () => {
   const backupDir = tempDir("art-credits-backup");
   const backup = path.join(backupDir, "copy.irudd-backup");
   const root = tempDir("art-credits");
@@ -1130,9 +1126,7 @@ test("accepted artwork carries its credits through backup, restore and a portabl
         source: "image tool in the paired conversation",
       }),
     });
-    assert.equal(agentReply.submission.state, "proposed", JSON.stringify(agentReply));
-    assert.equal((await credits()).credits.size, 0);
-    let head = await accept(rig, painted.head, agentReply.submission.proposal?.id);
+    let head = applied(agentReply);
 
     const byPerson = await ask(head, made.digest);
     const imported = await uploadArt(human, sheetPng());
@@ -1146,7 +1140,7 @@ test("accepted artwork carries its credits through backup, restore and a portabl
       }),
     });
     assert.equal(personReply.submission.via, "person-import");
-    head = await accept(rig, head, personReply.submission.proposal?.id);
+    head = applied(personReply);
     const both = await credits();
     assert.deepEqual(both.credits.get(made.digest), {
       digest: made.digest,
@@ -1170,7 +1164,7 @@ test("accepted artwork carries its credits through backup, restore and a portabl
       submissionId: requestId("imp"),
       reply: turnaround(made.digest, "Back to oilskin", { author: "Somebody else" }),
     });
-    head = await accept(rig, head, reused.submission.proposal?.id);
+    head = applied(reused);
     const shippedAsk = await ask(head, made.digest);
     const shippedSheet = await uploadArt(agent, bundled);
     const shippedReply = await agent.call("art.submit", {
@@ -1178,7 +1172,7 @@ test("accepted artwork carries its credits through backup, restore and a portabl
       submissionId: requestId("sub"),
       reply: turnaround(shippedSheet.digest, "Bundled sheet", { author: "Claude" }),
     });
-    head = await accept(rig, head, shippedReply.submission.proposal?.id);
+    head = applied(shippedReply);
     const kept = await credits();
     assert.equal(kept.credits.get(made.digest)?.author, "the conversation's image tool");
     assert.equal(kept.credits.get(made.digest)?.submittedBy.id, "claude");
@@ -1197,8 +1191,7 @@ test("accepted artwork carries its credits through backup, restore and a portabl
         operations: [{ op: "asset.remove", digest: imported.digest }],
       },
     });
-    assert.equal(removed.submission.state, "proposed", JSON.stringify(removed.submission));
-    head = await accept(rig, head, removed.submission.proposal?.id);
+    head = applied(removed);
     const after = await credits();
     assert.deepEqual(
       after.stored.map((c) => c.digest),
@@ -1301,7 +1294,7 @@ const currentDoc = async (rig: Rig) => {
   return doc;
 };
 
-test("concurrent repaints of different regions merge their credits; one region twice still conflicts", async () => {
+test("repaints from briefs on the same revision merge their credits; the latest repaint of a region wins", async () => {
   await withRig(
     "concurrent-credits",
     async (rig) => {
@@ -1342,8 +1335,8 @@ test("concurrent repaints of different regions merge their credits; one region t
           submissionId: requestId("sub"),
           reply: turnaround(made.digest, `repaint by ${maker}`, { author: maker }),
         });
-        assert.equal(s.submission.state, "proposed", JSON.stringify(s.submission));
-        return { digest: made.digest, proposal: s.submission.proposal?.id ?? "" };
+        applied(s);
+        return { digest: made.digest };
       };
       const first = await reply(
         (await repaintBrief(rig, front.digest, painted, s1.digest, [a])).artId,
@@ -1357,44 +1350,13 @@ test("concurrent repaints of different regions merge their credits; one region t
         (await repaintBrief(rig, front.digest, painted, s1.digest, [a])).artId,
         "Cy",
       );
-      const head = await accept(rig, painted, first.proposal);
-
-      const d = await human.call("draft", { documentId: docId, proposalId: second.proposal });
-      assert.ok(d.ok && d.stale);
-      assert.ok(d.rebased.ok, JSON.stringify(d.rebased));
-      const rebased = applyChanges(await currentDoc(rig), d.rebased.changes);
-      assert.ok(rebased.ok);
-      committed(
-        await human.call("apply", {
-          request: request(head, {
-            type: "proposal.refine",
-            proposal: second.proposal,
-            version: 1,
-            summary: "repaint by Bo, on the current head",
-            content: { kind: "replace", document: rebased.value },
-          }),
-        }),
-      );
-      committed(
-        await human.call("apply", {
-          request: request(head, {
-            type: "proposal.accept",
-            proposal: second.proposal,
-            version: 2,
-          }),
-        }),
-      );
-      const merged = assetCredits(await currentDoc(rig));
+      const repainted = await currentDoc(rig);
+      const merged = assetCredits(repainted);
       assert.equal(merged.get(first.digest)?.author, "Ada");
       assert.equal(merged.get(second.digest)?.author, "Bo");
-
-      const clash = await human.call("draft", { documentId: docId, proposalId: third.proposal });
-      assert.ok(clash.ok && !clash.rebased.ok);
-      if (clash.ok && !clash.rebased.ok) {
-        const paths = clash.rebased.diagnostics.map((x) => x.path.join("/"));
-        assert.ok(paths.includes(`parts/${a}/paint`), paths.join(", "));
-        assert.ok(!paths.some((p) => p.includes(assetCreditsNamespace)), "the credits merge");
-      }
+      assert.equal(merged.get(third.digest)?.author, "Cy");
+      assert.ok(JSON.stringify(repainted.parts.find((p) => p.id === a)).includes(third.digest));
+      assert.ok(JSON.stringify(repainted.parts.find((p) => p.id === b)).includes(second.digest));
     },
     [fixtureRepaint],
   );
@@ -1415,14 +1377,14 @@ test("a manual removal retires a picture's credit, undo restores it, and the sam
         submissionId: requestId("sub"),
         reply: turnaround(made.digest, "first", { author: "Original Maker", license: "CC-BY-4.0" }),
       });
-      let head = await accept(rig, painted.head, byAgent.submission.proposal?.id);
+      let head = applied(byAgent);
       const scan = await uploadArt(human, sheetPng());
       const imported = await human.call("art.submit", {
         artId: (await repaintBrief(rig, front.digest, head, made.digest, [painted.part])).artId,
         submissionId: requestId("imp"),
         reply: turnaround(scan.digest, "scan", { author: "Ada Weaver" }),
       });
-      head = await accept(rig, head, imported.submission.proposal?.id);
+      head = applied(imported);
 
       const remove = () =>
         human.call("apply", {
@@ -1456,7 +1418,7 @@ test("a manual removal retires a picture's credit, undo restores it, and the sam
         submissionId: requestId("imp"),
         reply: turnaround(made.digest, "reimport", { author: "Someone New", license: "CC0-1.0" }),
       });
-      head = await accept(rig, head, again.submission.proposal?.id);
+      head = applied(again);
       const credit = assetCredits(await currentDoc(rig)).get(made.digest);
       assert.equal(credit?.author, "Someone New", "no credit is inherited from before the removal");
       assert.equal(credit?.via, "person-import");
@@ -1504,8 +1466,7 @@ test("a record holding stale credits is compacted without losing the new one; an
         submissionId: requestId("sub"),
         reply: turnaround(made.digest, "65th", { author: "New Maker" }),
       });
-      assert.equal(s.submission.state, "proposed", JSON.stringify(s.submission.diagnostics));
-      head = await accept(rig, head, s.submission.proposal?.id);
+      head = applied(s);
       const doc = await currentDoc(rig);
       assert.deepEqual(
         storedAssetCredits(doc).map((c) => [c.digest, c.author]),
@@ -1535,7 +1496,7 @@ test("a record holding stale credits is compacted without losing the new one; an
         submissionId: requestId("sub"),
         reply: variation(painted.part, "Heron"),
       });
-      assert.equal(rename.submission.state, "proposed");
+      applied(rename);
     },
     [fixtureRepaint],
   );
@@ -1583,7 +1544,7 @@ test("shipped bytes never take over a stale credit left for them", async () => {
       submissionId: requestId("sub"),
       reply: turnaround(sheet.digest, "bundled sheet", { author: "Claude" }),
     });
-    head = await accept(rig, head, s.submission.proposal?.id);
+    head = applied(s);
     const doc = await currentDoc(rig);
     assert.ok(doc.assets.some((a) => a.digest === sheet.digest));
     assert.equal(assetCredits(doc).has(sheet.digest), false, "shipped bytes keep their own origin");
@@ -1635,26 +1596,25 @@ async function cutReply(name: string, point: ArtCut) {
   return { rig, root, requested, reply, submissionId };
 }
 
-const artProposals = async (rig: Rig, artId: string) =>
-  (await rig.human.call("inspect", { documentId: docId })).proposals.filter((p) =>
-    p.id.startsWith(`prop-${artId}-`),
+const artEdits = async (rig: Rig, artId: string) =>
+  (await rig.human.call("inspect", { documentId: docId })).history.filter((h) =>
+    h.summary?.includes(` for ${artId}: `),
   );
 
-test("a host stopped after the proposal commit links it on restart, and a fresh submission ID is a duplicate", async () => {
+test("a host stopped after the edit commit links it on restart, and a fresh submission ID is a duplicate", async () => {
   const { rig, root, requested, reply, submissionId } = await cutReply(
     "committed",
-    "proposal-committed",
+    "edit-committed",
   );
   try {
     const view = await rig.human.call("art.get", { artId: requested.artId });
     assert.equal(view.submissions.length, 1, "the pending reply was settled from the journal");
     const settled = view.submissions[0];
     assert.equal(settled?.submissionId, submissionId);
-    assert.equal(settled?.state, "proposed");
-    assert.equal(settled?.proposal?.id, `prop-${requested.artId}-1`);
-    assert.equal(settled?.proposal?.status, "draft");
+    assert.equal(settled?.state, "applied");
+    assert.equal(settled?.edit?.status, "applied");
     const message = await rig.human.call("steer.get", { messageId: requested.messageId });
-    assert.equal(message.status, "proposed", "the steering message follows the proposal");
+    assert.equal(message.status, "applied", "the steering message follows the edit");
 
     const fresh = await rig.agent.call("art.submit", {
       artId: requested.artId,
@@ -1662,34 +1622,33 @@ test("a host stopped after the proposal commit links it on restart, and a fresh 
       reply,
     });
     assert.equal(fresh.submission.duplicateOf, submissionId);
-    assert.equal(fresh.submission.proposal?.id, settled?.proposal?.id);
+    assert.deepEqual(fresh.submission.edit, settled?.edit);
     const again = await rig.agent.call("art.submit", {
       artId: requested.artId,
       submissionId,
       reply,
     });
     assert.equal(again.outcome, "replayed");
-    assert.equal((await artProposals(rig, requested.artId)).length, 1, "one proposal, never two");
+    assert.equal((await artEdits(rig, requested.artId)).length, 1, "one edit, never two");
   } finally {
     await rig.close();
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("a host stopped before the proposal commit drops the pending reply; the retry drafts it once", async () => {
+test("a host stopped before the edit commit drops the pending reply; the retry applies it once", async () => {
   const { rig, root, requested, reply } = await cutReply("pending", "submission-pending");
   try {
     const view = await rig.human.call("art.get", { artId: requested.artId });
     assert.equal(view.submissions.length, 0);
-    assert.equal((await artProposals(rig, requested.artId)).length, 0);
+    assert.equal((await artEdits(rig, requested.artId)).length, 0);
     const retried = await rig.agent.call("art.submit", {
       artId: requested.artId,
       submissionId: requestId("sub"),
       reply,
     });
-    assert.equal(retried.submission.state, "proposed");
-    assert.equal(retried.submission.proposal?.id, `prop-${requested.artId}-1`);
-    assert.equal((await artProposals(rig, requested.artId)).length, 1);
+    assert.equal(retried.submission.state, "applied");
+    assert.equal((await artEdits(rig, requested.artId)).length, 1);
   } finally {
     await rig.close();
     fs.rmSync(root, { recursive: true, force: true });
@@ -1702,8 +1661,8 @@ test("a host stopped before the steering link makes it on restart", async () => 
     const view = await rig.human.call("art.get", { artId: requested.artId });
     assert.equal(view.submissions[0]?.submissionId, submissionId);
     const message = await rig.human.call("steer.get", { messageId: requested.messageId });
-    assert.equal(message.status, "proposed");
-    assert.equal(message.report?.requestId, view.submissions[0]?.proposal?.requestId);
+    assert.equal(message.status, "applied");
+    assert.equal(message.report?.requestId, view.submissions[0]?.edit?.requestId);
   } finally {
     await rig.close();
     fs.rmSync(root, { recursive: true, force: true });
@@ -1776,7 +1735,7 @@ test("an art log written before pending replies existed opens and keeps its requ
       submissionId: requestId("sub"),
       reply: variation(part, "Migrated head"),
     });
-    assert.equal(submitted.submission.state, "proposed");
+    assert.equal(submitted.submission.state, "applied");
   } finally {
     await rig.close();
   }
@@ -1788,6 +1747,47 @@ test("an art log written before pending replies existed opens and keeps its requ
     );
   } finally {
     reopened.close();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("briefs and replies an art log recorded in their earlier shape still read", async () => {
+  const root = tempDir("art-log-links");
+  const first = await openRig(root);
+  const { front } = await views(first);
+  const part = await headPart(first);
+  const requested = await first.human.call("art.request", {
+    agent: "claude",
+    requestId: requestId("art"),
+    brief: brief("variation", 1, [{ role: "whole", digest: front.digest }], { parts: [part] }),
+  });
+  const kept = applied(
+    await first.agent.call("art.submit", {
+      artId: requested.artId,
+      submissionId: requestId("sub"),
+      reply: variation(part, "Heron"),
+    }),
+  );
+  const log = path.join(first.host.files.dir, "art.sqlite");
+  await first.close();
+  const db = new DatabaseSync(log);
+  db.exec(`UPDATE submissions SET
+    proposal = json_object('id', 'prop-old-1', 'version', 1,
+      'requestId', json_extract(proposal, '$.requestId'), 'baseRevision', 1),
+    diagnostics = json_array(json_object('code', 'proposal-version', 'path', json_array(), 'message', 'old'))`);
+  db.exec(
+    `UPDATE requests SET brief = json_set(brief, '$.refinement', json_object('proposal', 'prop-old-1', 'version', 1))`,
+  );
+  db.close();
+  const rig = await openRig(root, {}, first);
+  try {
+    const view = await rig.human.call("art.get", { artId: requested.artId });
+    assert.equal(view.submissions[0]?.state, "applied");
+    assert.equal(view.submissions[0]?.edit?.revision, kept);
+    assert.equal(view.submissions[0]?.diagnostics[0]?.code, "conflict");
+    assert.equal("refinement" in view.brief, false);
+  } finally {
+    await rig.close();
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -1832,7 +1832,7 @@ test("an orphaned brief is listed for recovery, sent only on its own retry and n
       submissionId: requestId("sub"),
       reply: variation(part, "Answered without its message"),
     });
-    assert.equal(reply.submission.state, "proposed");
+    assert.equal(reply.submission.state, "applied");
     const retry = (r: typeof answered) =>
       rig.human.call("art.request", { agent: r.agent, requestId: r.requestId, brief: r.brief });
     const noSend = await retry(answered);
@@ -1858,7 +1858,7 @@ test("an orphaned brief is listed for recovery, sent only on its own retry and n
   }
 });
 
-test("after an older backup is restored, a reply whose proposal it lost is drafted once; kept and discarded ones are not", async () => {
+test("after an older backup is restored, a reply whose edit it lost is applied once; a kept one is not", async () => {
   const root = tempDir("art-restore");
   const backupDir = tempDir("art-restore-backup");
   const backupFile = path.join(backupDir, "older.irudd-backup");
@@ -1876,23 +1876,14 @@ test("after an older backup is restored, a reply whose proposal it lost is draft
       submissionId,
       reply: variation(part, label, label),
     });
-  const sub = { discarded: requestId("sub"), heron: requestId("sub"), egret: requestId("sub") };
-  let discarded: MethodResults["art.submit"];
-  let heron: MethodResults["art.submit"];
+  const sub = { kept: requestId("sub"), heron: requestId("sub"), egret: requestId("sub") };
   let egret: MethodResults["art.submit"];
   try {
-    discarded = await submit(first, sub.discarded, "Discarded");
-    committed(
-      await first.human.call("apply", {
-        request: request(1, {
-          type: "proposal.discard",
-          proposal: discarded.submission.proposal?.id ?? "",
-        }),
-      }),
-    );
+    applied(await submit(first, sub.kept, "Kept"));
     await Effect.runPromise(first.host.project.backup(backupFile));
-    heron = await submit(first, sub.heron, "Heron");
+    applied(await submit(first, sub.heron, "Heron"));
     egret = await submit(first, sub.egret, "Egret");
+    applied(egret);
   } finally {
     await first.close();
   }
@@ -1902,166 +1893,30 @@ test("after an older backup is restored, a reply whose proposal it lost is draft
   );
   const rig = await openRig(root, {}, first);
   try {
-    const statuses = async () =>
-      Object.fromEntries((await artProposals(rig, r.artId)).map((p) => [p.id, p.status]));
     const before = await rig.human.call("art.get", { artId: r.artId });
     assert.deepEqual(
-      before.submissions.map((s) => s.proposal?.status),
-      ["discarded", "missing", "missing"],
+      before.submissions.map((s) => s.edit?.status),
+      ["applied", "missing", "missing"],
     );
     const same = await submit(rig, sub.heron, "Heron");
     assert.equal(same.outcome, "replayed");
-    assert.equal(same.submission.proposal?.id, heron.submission.proposal?.id);
-    assert.equal(same.submission.proposal?.status, "draft");
+    assert.equal(same.submission.edit?.status, "applied");
     const twin = await submit(rig, requestId("sub"), "Heron");
     assert.equal(twin.submission.duplicateOf, sub.heron);
     const fresh = await submit(rig, requestId("sub"), "Egret");
     assert.equal(fresh.submission.duplicateOf, null);
-    assert.equal(fresh.submission.proposal?.status, "draft");
-    assert.notEqual(fresh.submission.proposal?.id, egret.submission.proposal?.id);
+    assert.equal(fresh.submission.edit?.requestId, egret.submission.edit?.requestId);
+    applied(fresh);
     const replayed = await submit(rig, sub.egret, "Egret");
     assert.equal(replayed.outcome, "replayed");
-    assert.equal(replayed.submission.proposal?.status, "missing", "recovered once, not twice");
-    const again = await submit(rig, requestId("sub"), "Discarded");
-    assert.equal(again.submission.duplicateOf, sub.discarded);
-    assert.equal(again.submission.proposal?.status, "discarded");
-    assert.deepEqual(await statuses(), {
-      [discarded.submission.proposal?.id ?? ""]: "discarded",
-      [heron.submission.proposal?.id ?? ""]: "draft",
-      [fresh.submission.proposal?.id ?? ""]: "draft",
-    });
-  } finally {
-    await rig.close();
-    for (const dir of [root, backupDir]) fs.rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-test("a proposal an earlier host committed under the submission-derived request ID is adopted by that submission's retry", async () => {
-  await withRig("legacy-receipt", async (rig) => {
-    const { front } = await views(rig);
-    const part = await headPart(rig);
-    const r = await rig.human.call("art.request", {
-      agent: "claude",
-      requestId: requestId("art"),
-      brief: brief("variation", 1, [{ role: "whole", digest: front.digest }], { parts: [part] }),
-    });
-    const legacyId = (submissionId: string) =>
-      `art.${createHash("sha256").update(`${r.artId}\u0000${submissionId}`).digest("hex").slice(0, 40)}`;
-    const create = (
-      client: WorkshopClient,
-      submissionId: string,
-      proposal: string,
-      label: string,
-    ) =>
-      client.call("apply", {
-        request: {
-          format: "irudd.command",
-          version: 1,
-          requestId: legacyId(submissionId),
-          documentId: docId,
-          expectedRevision: 1,
-          command: {
-            type: "proposal.create",
-            proposal,
-            summary: `variation for ${r.artId}: ${label}`,
-            content: { kind: "ops", ops: variation(part, label).operations },
-          },
-        },
-      });
-    const subA = requestId("sub");
-    committed(await create(rig.agent, subA, `prop-${r.artId}-1`, "Heron"));
-    const adopted = await rig.agent.call("art.submit", {
-      artId: r.artId,
-      submissionId: subA,
-      reply: variation(part, "Heron"),
-    });
-    assert.equal(adopted.submission.state, "proposed");
-    assert.equal(adopted.submission.proposal?.id, `prop-${r.artId}-1`);
-    assert.equal(adopted.submission.proposal?.requestId, legacyId(subA));
-    assert.equal((await artProposals(rig, r.artId)).length, 1, "no second proposal");
-    const message = await rig.human.call("steer.get", { messageId: r.messageId });
-    assert.equal(message.status, "proposed", "the steering message follows the adopted proposal");
-
-    const subB = requestId("sub");
-    committed(await create(rig.human, subB, `prop-${r.artId}-7`, "Person's own"));
-    const separate = await rig.agent.call("art.submit", {
-      artId: r.artId,
-      submissionId: subB,
-      reply: variation(part, "Egret"),
-    });
-    assert.equal(separate.submission.state, "proposed");
-    assert.notEqual(separate.submission.proposal?.id, `prop-${r.artId}-7`);
-    const all = await artProposals(rig, r.artId);
+    const again = await submit(rig, requestId("sub"), "Kept");
+    assert.equal(again.submission.duplicateOf, sub.kept);
+    assert.equal(again.submission.edit?.status, "applied");
     assert.deepEqual(
-      [...all].sort((p, q) => (p.id < q.id ? -1 : 1)).map((p) => [p.id, p.author.kind]),
-      [
-        [`prop-${r.artId}-1`, "agent"],
-        [`prop-${r.artId}-7`, "human"],
-        [`prop-${r.artId}-8`, "agent"],
-      ],
+      (await artEdits(rig, r.artId)).map((h) => h.summary),
+      ["Kept", "Heron", "Egret"].map((label) => `variation for ${r.artId}: ${label}`),
+      "each lost edit is applied once, not twice",
     );
-  });
-});
-
-test("an adopted earlier-host proposal lost to a restore is recovered once, whichever submission retries", async () => {
-  const root = tempDir("art-legacy-restore");
-  const backupDir = tempDir("art-legacy-restore-backup");
-  const backupFile = path.join(backupDir, "older.irudd-backup");
-  const first = await openRig(root);
-  const { front } = await views(first);
-  const part = await headPart(first);
-  const r = await first.human.call("art.request", {
-    agent: "claude",
-    requestId: requestId("art"),
-    brief: brief("variation", 1, [{ role: "whole", digest: front.digest }], { parts: [part] }),
-  });
-  await Effect.runPromise(first.host.project.backup(backupFile));
-  const subA = requestId("sub");
-  const legacyId = `art.${createHash("sha256").update(`${r.artId}\u0000${subA}`).digest("hex").slice(0, 40)}`;
-  const reply = variation(part, "Heron");
-  try {
-    committed(
-      await first.agent.call("apply", {
-        request: {
-          format: "irudd.command",
-          version: 1,
-          requestId: legacyId,
-          documentId: docId,
-          expectedRevision: 1,
-          command: {
-            type: "proposal.create",
-            proposal: `prop-${r.artId}-1`,
-            summary: "variation (earlier host)",
-            content: { kind: "ops", ops: variation(part, "Heron").operations },
-          },
-        },
-      }),
-    );
-    const adopted = await first.agent.call("art.submit", {
-      artId: r.artId,
-      submissionId: subA,
-      reply,
-    });
-    assert.equal(adopted.submission.proposal?.requestId, legacyId);
-  } finally {
-    await first.close();
-  }
-  fs.renameSync(first.project, first.project + ".newer");
-  await Effect.runPromise(
-    restoreProject({ backup: backupFile, path: first.project, registry: workshopRegistry() }),
-  );
-  const rig = await openRig(root, {}, first);
-  try {
-    const fresh = await rig.agent.call("art.submit", {
-      artId: r.artId,
-      submissionId: requestId("sub"),
-      reply,
-    });
-    assert.equal(fresh.submission.duplicateOf, null);
-    assert.equal(fresh.submission.proposal?.status, "draft");
-    const again = await rig.agent.call("art.submit", { artId: r.artId, submissionId: subA, reply });
-    assert.equal(again.outcome, "replayed");
-    assert.equal((await artProposals(rig, r.artId)).length, 1);
   } finally {
     await rig.close();
     for (const dir of [root, backupDir]) fs.rmSync(dir, { recursive: true, force: true });

@@ -119,9 +119,9 @@ function PortraitWorkbench({
     modes.find(({ value }) => !reasons[value])?.value,
   );
   const [busy, setBusy] = useState(false);
-  const [facing, setFacing, facingDraft] = useActInput<"right" | "left">(session, "right");
+  const [facing, setFacing] = useActInput<"right" | "left">(session, "right");
   const prior = part && figurePortraitDepth.read(part.features)?.field;
-  const [mix, setMix, mixDraft] = useActInput(session, prior?.mix ?? 0.88);
+  const [mix, setMix] = useActInput(session, prior?.mix ?? 0.88);
   const front = useMarkingPicture(3);
   const optional = useMarkingPicture(3);
   const model = useMarkingPicture(32, false, guide?.image);
@@ -305,7 +305,6 @@ function PortraitWorkbench({
               label="Facing"
               items={["right", "left"] as const}
               value={facing}
-              draft={facingDraft}
               onChange={setFacing}
             />
             <MarkingPicture label="Side portrait" picture={profile} />
@@ -320,7 +319,6 @@ function PortraitWorkbench({
               max={1}
               step={0.01}
               value={mix}
-              draft={mixDraft}
               onValueChange={(value, source) => {
                 if (value !== null) setMix(value, source);
               }}

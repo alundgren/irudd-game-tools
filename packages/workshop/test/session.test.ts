@@ -3,16 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
-import { documentJson } from "@irudd/document";
-import type { WorkshopClient } from "@irudd/workshop/client";
-import {
-  sessionStepsBytes,
-  viewportLabel,
-  type SessionDocumentRequest,
-  type SessionView,
-} from "@irudd/workshop/wire";
+import { WorkshopError, type WorkshopClient } from "@irudd/workshop/client";
+import { sessionStepsBytes, viewportLabel, type SessionView } from "@irudd/workshop/wire";
 import { readZipDirectory, readZipEntry } from "../src/service/zip.js";
-import { docId, request, requestId } from "./support/fixtures.js";
+import { docId, generate, rename, requestId } from "./support/fixtures.js";
 import {
   attachedWindow,
   completed,
@@ -26,8 +20,9 @@ import {
   stamp,
   tagged,
 } from "./support/session.js";
+import { openWindow } from "./support/window.js";
 
-const chat = "Try the side view before drafting.";
+const chat = "Try the side view before editing.";
 const steps = [{ ref: viewportLabel, action: "point", args: ["p-trunk"] }];
 
 test("a document refusal returns a failed act and publishes the reason to the window", async (t) => {
@@ -52,7 +47,7 @@ test("a document refusal returns a failed act and publishes the reason to the wi
     },
   });
   local.publish({ windowId: local.windowId, view: makeView("refusal") });
-  const result = await agent.call("session.act", { stamp, steps, intent: "draft" });
+  const result = await agent.call("session.act", { stamp, steps, intent: "edit" });
   assert.equal(result.status, "failed");
   assert.equal(result.reason?._tag, "SessionEditRefused");
   assert.match(result.reason?.message ?? "", /missing/i);
@@ -61,13 +56,9 @@ test("a document refusal returns a failed act and publishes the reason to the wi
 });
 
 test("edit receipts and live reads report affected parts and active operations", async (t) => {
-  const { host, agent, person, parts } = await sessionRig(t);
+  const { host, agent, parts } = await sessionRig(t);
   const part = parts.at(-1);
   assert.ok(part);
-  const policy = await person.call("apply", {
-    request: request(1, { type: "policy.set", agentDirectEdit: true }),
-  });
-  assert.equal(policy.kind, "committed");
   const operations = [{ label: "Building GLB", cancellable: true }];
   let view: SessionView = { ...makeView("affected"), operations };
   const local = host.registerWindow({
@@ -96,7 +87,7 @@ test("edit receipts and live reads report affected parts and active operations",
     },
   });
   local.publish({ windowId: local.windowId, view });
-  const result = await agent.call("session.act", { stamp, steps, intent: "draft" });
+  const result = await agent.call("session.act", { stamp, steps, intent: "edit" });
   const receipt = result.applied[0];
   assert.ok(receipt?.kind === "committed");
   assert.deepEqual(receipt.receipt.affectedParts, [part]);
@@ -104,7 +95,7 @@ test("edit receipts and live reads report affected parts and active operations",
   assert.deepEqual(read.state.stamp, result.stamp);
   assert.deepEqual(read.state.affectedParts, [part]);
   assert.deepEqual(read.state.operations, operations);
-  const repeated = await agent.call("session.act", { stamp: result.stamp, steps, intent: "draft" });
+  const repeated = await agent.call("session.act", { stamp: result.stamp, steps, intent: "edit" });
   assert.equal(repeated.status, "completed");
   assert.equal(repeated.submitted, false);
   assert.equal(Reflect.get(Object(repeated.result), "unchanged"), true);
@@ -230,8 +221,9 @@ test(
     );
     const query = { ref: viewportLabel };
     assert.deepEqual(await agent.call("session.query", { query }), { result: query });
-    const proposal = await agent.call("session.act", { stamp, steps, intent: "draft" });
-    assert.ok(proposal.draftId && proposal.submitted);
+    const edited = await agent.call("session.act", { stamp, steps, intent: "edit" });
+    assert.ok(edited.submitted);
+    assert.deepEqual(edited.stamp, { documentId: docId, revision: 2 });
     await removePresence(t, agent, observer, "in-process");
 
     local.close();
@@ -289,9 +281,9 @@ test(
       ).event,
       null,
     );
-    assert.equal(
-      (await nextAgent.call("session.act", { stamp, steps, intent: "draft" })).draftId,
-      proposal.draftId,
+    assert.deepEqual(
+      (await nextAgent.call("session.act", { stamp: edited.stamp, steps, intent: "edit" })).stamp,
+      { documentId: docId, revision: 3 },
     );
     await removePresence(t, nextAgent, observer, "attached");
     const archive = path.join(rig.root, "fixture.irudd-character");
@@ -324,7 +316,7 @@ test(
       assert.ok(!saved.includes(marker));
       assert.doesNotMatch(
         saved,
-        /"(?:windowId|participants|preview|pins|activity|camera|selection|driver|pendingConfirm|controlSince)":/u,
+        /"(?:windowId|participants|pins|activity|camera|selection|handsOff|pendingConfirm)":/u,
       );
     }
     t.diagnostic(
@@ -339,12 +331,9 @@ test(
     assert.deepEqual(after.state.activity, []);
     assert.deepEqual(after.state.pins, []);
     assert.equal(after.state.pendingConfirm, null);
-    const restored = await restarted.call("draft", {
-      documentId: docId,
-      proposalId: proposal.draftId,
-    });
-    assert.ok(restored.ok);
-    assert.equal(restored.changes.length, 2);
+    const restored = await restarted.call("inspect", { documentId: docId });
+    assert.equal(restored.revision, 3);
+    assert.ok(restored.history.slice(1).every(({ author }) => author.id === sculptor.id));
     await assert.rejects(
       restarted.call("session.wait", { after: oldCursor, timeoutMs: 0 }),
       tagged("SessionCursorExpired"),
@@ -352,89 +341,152 @@ test(
   },
 );
 
-test("two acts accumulate into a pre-existing draft and newDraft explicitly replaces its content", async (t) => {
-  const { host, person, agent, parts, document } = await sessionRig(t);
-  const [first, second, third] = parts;
-  const draftId = "prop-prior-draft";
-  const prior = await agent.call("apply", {
-    request: {
-      ...request(1, {
-        type: "proposal.create",
-        proposal: draftId,
-        summary: "Earlier draft",
-        content: {
-          kind: "replace",
-          document: documentJson({
-            ...document,
-            parts: document.parts.map((part) =>
-              part.id === first ? { ...part, label: "Earlier edit" } : part,
-            ),
-          }),
-        },
-      }),
-    },
-  });
-  assert.equal(prior.kind, "committed");
-  const view: SessionView = makeView("drafts");
-  let edits: ReadonlyArray<SessionDocumentRequest> = [edit(second, "Second edit")];
+test("agent edits through a live act commit directly as the agent", async (t) => {
+  const { host, person, agent, parts } = await sessionRig(t);
+  const [first, second] = parts;
+  const view = makeView("direct");
   const local = host.registerWindow({
     request(job) {
-      return job.kind !== "act" || local.respond(reply(job, completed(edits)));
+      if (job.kind === "read")
+        return local.respond(reply(job, { kind: "read", view, snapshot: null }));
+      return (
+        job.kind !== "act" ||
+        local.respond(
+          reply(job, completed([edit(first, "First edit"), edit(second, "Second edit")])),
+        )
+      );
     },
     event() {},
   });
   local.publish({ windowId: local.windowId, view });
   await assert.rejects(
     agent.call("session.act", { stamp, steps, intent: "look" }),
-    tagged("Forbidden"),
+    (error: unknown) =>
+      error instanceof WorkshopError &&
+      error._tag === "Forbidden" &&
+      error.message.includes('intent "edit"'),
   );
-  const one = await agent.call("session.act", { stamp, steps, intent: "draft" });
-  assert.equal(one.draftId, draftId);
-  assert.equal(one.replaced, false);
-  edits = [edit(third, "Third edit")];
-  const two = await agent.call("session.act", { stamp: one.stamp, steps, intent: "draft" });
-  assert.equal(two.draftId, draftId);
-  assert.equal(two.replaced, false);
-  assert.notEqual(two.actId, one.actId);
-  assert.notEqual(two.cursor, one.cursor);
-  const before = await person.call("draft", { documentId: docId, proposalId: draftId });
-  assert.ok(before.ok);
-  assert.equal(before.proposal.version, 3);
-  assert.equal(before.proposal.author.id, sculptor.id);
+  const result = await agent.call("session.act", { stamp, steps, intent: "edit" });
+  assert.equal(result.status, "completed");
+  assert.equal(result.submitted, true);
   assert.deepEqual(
-    before.preview.parts.slice(0, 3).map(({ label }) => label),
-    ["Earlier edit", "Second edit", "Third edit"],
+    result.applied.map(({ kind }) => kind),
+    ["committed", "committed"],
   );
-  edits = [edit(third, "Other edit"), edit(second, "One more edit")];
-  await person.call("apply", {
-    request: { ...request(1, { type: "policy.set", agentDirectEdit: true }) },
-  });
-  const replaced = await agent.call("session.act", {
-    stamp,
-    steps,
-    intent: "draft",
-    newDraft: true,
-  });
-  assert.equal(replaced.draftId, draftId);
-  assert.equal(replaced.replaced, true);
-  assert.equal(replaced.applied.length, 2);
+  assert.deepEqual(result.stamp, { documentId: docId, revision: 3 });
+  assert.ok(!("draftId" in result));
   const current = await person.call("inspect", { documentId: docId });
-  assert.equal(current.proposals.filter(({ status }) => status === "draft").length, 1);
-  const after = await person.call("draft", { documentId: docId, proposalId: draftId });
-  assert.ok(after.ok);
   assert.deepEqual(
-    after.preview.parts.slice(0, 3).map(({ label }) => label),
-    [document.parts[0]?.label, "One more edit", "Other edit"],
+    current.document?.parts.slice(0, 2).map(({ label }) => label),
+    ["First edit", "Second edit"],
   );
-  await person.call("apply", {
-    request: { ...request(1, { type: "proposal.discard", proposal: draftId }) },
+  assert.deepEqual(
+    current.history.slice(1).map(({ kind, author }) => [kind, author.id]),
+    [
+      ["edit", sculptor.id],
+      ["edit", sculptor.id],
+    ],
+  );
+  const { state } = await person.call("session.read", {});
+  assert.equal(state.activity.at(-1)?.kind, "edit");
+});
+
+test("agents write and inspect only the character open in the window", async (t) => {
+  const { person, agent, parts } = await sessionRig(t);
+  const other = "doc-other01";
+  assert.equal(
+    (await person.call("apply", { request: { ...generate(requestId("other"), other) } })).kind,
+    "committed",
+  );
+  const renameIn = (documentId: string, label: string) => ({
+    request: { ...rename(1, parts[0], label, requestId("visible"), documentId) },
   });
-  await person.call("apply", {
-    request: { ...request(1, { type: "policy.set", agentDirectEdit: false }) },
+  await assert.rejects(agent.call("apply", renameIn(docId, "No window")), (error: unknown) =>
+    tagged("WindowUnavailable")(error) && error instanceof WorkshopError
+      ? /open the workshop/.test(error.message)
+      : false,
+  );
+  await assert.rejects(agent.call("current", { documentId: docId }), tagged("WindowUnavailable"));
+  assert.equal((await agent.call("documents", {})).length, 2);
+  const window = await openWindow(person);
+  await assert.rejects(agent.call("apply", renameIn(docId, "Nothing open")), (error: unknown) =>
+    tagged("NotVisible")(error) && error instanceof WorkshopError
+      ? error.message.includes("no character is open")
+      : false,
+  );
+  await window.show(docId);
+  await assert.rejects(agent.call("apply", renameIn(other, "Hidden edit")), (error: unknown) =>
+    tagged("NotVisible")(error) && error instanceof WorkshopError
+      ? error.message.includes(`which shows ${docId}`)
+      : false,
+  );
+  for (const method of ["current", "inspect"] as const)
+    await assert.rejects(agent.call(method, { documentId: other }), tagged("NotVisible"));
+  await assert.rejects(
+    agent.call("changes", { documentId: other, since: 0 }),
+    tagged("NotVisible"),
+  );
+  await assert.rejects(
+    agent.call("diff", { documentId: other, from: 0, to: 1 }),
+    tagged("NotVisible"),
+  );
+  await assert.rejects(
+    agent.call("review.inspect", { documentId: other, preset: "clay" }),
+    tagged("NotVisible"),
+  );
+  assert.equal((await person.call("current", { documentId: other })).revision, 1);
+  const visible = await agent.call("apply", renameIn(docId, "Visible edit"));
+  assert.equal(visible.kind, "committed");
+  assert.equal((await agent.call("current", { documentId: docId })).revision, 2);
+  await window.show(other);
+  const otherPart = (await agent.call("current", { documentId: other })).document?.parts[0]?.id;
+  assert.ok(otherPart);
+  const moved = await agent.call("apply", {
+    request: { ...rename(1, otherPart, "Now visible", requestId("visible"), other) },
   });
-  edits = [edit(third, "Fresh draft after discard")];
-  const fresh = await agent.call("session.act", { stamp, steps, intent: "draft" });
-  assert.ok(fresh.draftId);
-  assert.notEqual(fresh.draftId, draftId);
-  assert.equal(fresh.replaced, false);
+  assert.equal(moved.kind, "committed");
+  assert.equal((await person.call("current", { documentId: docId })).revision, 2);
+});
+
+test("creating a character opens it in the person's window", async (t) => {
+  const { person, agent } = await sessionRig(t);
+  const created = "doc-created01";
+  const start = {
+    documentId: created,
+    requestId: requestId("start"),
+    starter: "frame-creature",
+  } as const;
+  await assert.rejects(agent.call("start", start), tagged("WindowUnavailable"));
+  assert.equal((await person.call("documents", {})).length, 1);
+  const window = await openWindow(person, docId);
+  const result = await agent.call("start", start);
+  assert.equal(result.result.kind, "committed");
+  assert.equal(result.opened, true);
+  assert.deepEqual(window.opened, [created]);
+  const { state } = await agent.call("session.read", {});
+  assert.equal(state.stamp?.documentId, created);
+  assert.equal(state.activity.length, 0);
+  assert.equal(
+    (await person.call("session.read", {})).state.activity.at(-1)?.label,
+    `Opened ${created}`,
+  );
+  assert.equal((await agent.call("current", { documentId: created })).revision, 1);
+  await assert.rejects(agent.call("current", { documentId: docId }), tagged("NotVisible"));
+  const replay = await agent.call("start", start);
+  assert.equal(replay.result.kind, "replayed");
+  const generated = "doc-created02";
+  await window.show(docId);
+  const applied = await agent.call("apply", {
+    request: { ...generate(requestId("generated"), generated) },
+  });
+  assert.equal(applied.kind, "committed");
+  assert.deepEqual(window.opened, [created, created, generated]);
+  assert.equal(window.view().stamp?.documentId, generated);
+  const personal = await person.call("start", {
+    documentId: "doc-personal01",
+    requestId: requestId("personal"),
+    starter: "frame-creature",
+  });
+  assert.equal(personal.opened, undefined);
+  assert.equal(window.view().stamp?.documentId, generated);
 });

@@ -64,10 +64,6 @@ body {
   inline-size: 100%;
 }
 
-[data-story-entry="draft-bar"] .story-samples {
-  grid-template-columns: 1fr;
-}
-
 .story-pin-line {
   position: relative;
   min-block-size: calc(var(--size-primary) + var(--space-4));

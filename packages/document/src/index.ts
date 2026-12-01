@@ -21,9 +21,8 @@ export {
   type DocumentState,
   type JournalEffect,
   type JournalEntry,
-  type Proposal,
-  type ProposalStatus,
   type Receipt,
+  type ReceiptKind,
   type RevisionKind,
   type RevisionRecord,
 } from "./state.js";

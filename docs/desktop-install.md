@@ -46,6 +46,8 @@ vp run check:comments
 vp test run --project desktop-ui
 ```
 
+The desktop build fails on any bundler warning. The one exemption is the `"use client"` directive at the top of `@ui-sdk/react` modules: it only matters to React Server Components, and the workshop renders entirely in the window.
+
 When upgrading Vite+, update the `vite` override to the core version reported by `vp toolchain vite-plus-core`. React Fast Refresh uses that same Vite core. [Workspace dependency pins](../pnpm-workspace.yaml)
 
 Run `vp run @irudd/desktop#test` for focused desktop tests, including activation on quit, closing during a build and preserving a prepared update after an activation failure. For Windows installer or update changes, run `vp run @irudd/desktop#rehearse` from a committed checkout. The rehearsal uses a temporary installation and verifies that restarting and closing Workshop both select the prepared build on the next launch. It reports cold install, warm update and individual step times.

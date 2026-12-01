@@ -50,8 +50,6 @@ Sections are either always open or collapsible. A collapsible section is a discl
 
 **Graft** in Part › Part construction takes a part from a project character, a shelf component or a saved character file, chosen in one grouped source list, so no second character has to be open. Its mode attaches the donor branch or replaces the part or its whole branch, and a switch wears it in the current outfit.
 
-While a draft is pending, a **Draft · n changes** list sits above the sections, with before → after values in mono. Parts locked with Keep shape are listed as untouched.
-
 ## Tool section
 
 While a sculpt tool is active, a **Tool** section is pinned above the tabs with that tool's options:

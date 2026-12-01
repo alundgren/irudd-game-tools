@@ -10,7 +10,6 @@ export type WorkshopSlot =
   | "tool"
   | "outliner"
   | "transport"
-  | "draft"
   | "timeline"
   | "chat"
   | "checkFile"

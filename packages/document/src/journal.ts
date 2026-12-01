@@ -12,7 +12,6 @@ import {
   Digest,
   DocumentId,
   JsonValue,
-  ProposalId,
   type CharacterDocument as Document,
   type DocumentId as DocumentIdType,
 } from "./schema.js";
@@ -26,11 +25,12 @@ import {
   detach,
   makeState,
   own,
+  retiredCommandTypes,
   undoStatus,
   type DocumentState,
   type JournalEntry,
-  type Proposal,
   type Receipt,
+  type ReceiptKind,
   type RevisionKind,
   type RevisionRecord,
 } from "./state.js";
@@ -42,21 +42,17 @@ const commandTypes = [
   "edit",
   "undo",
   "restore",
-  "proposal.create",
-  "proposal.refine",
-  "proposal.discard",
-  "proposal.accept",
-  "policy.set",
-] as const;
-type CommandType = (typeof commandTypes)[number];
-const isCommandType = (value: Json | undefined): value is CommandType =>
+  ...retiredCommandTypes,
+] as const satisfies ReadonlyArray<ReceiptKind>;
+const isCommandType = (value: Json | undefined): value is ReceiptKind =>
   commandTypes.some((t) => t === value);
+const isRetired = (value: ReceiptKind): boolean => retiredCommandTypes.some((t) => t === value);
 
 const Count = Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER }));
 const Status = Schema.Literals(["draft", "discarded", "accepted"]);
 
-const ProposalRecord = Schema.Struct({
-  id: ProposalId,
+const RetiredProposal = Schema.Struct({
+  id: Schema.String,
   author: Actor,
   lastEditor: Actor,
   baseRevision: Count,
@@ -102,7 +98,7 @@ const EntryRecord = Schema.Struct({
   receipt: ReceiptRecord,
   effect: Schema.Struct({
     revision: Schema.optionalKey(RevisionEffect),
-    proposal: Schema.optionalKey(ProposalRecord),
+    proposal: Schema.optionalKey(RetiredProposal),
     policy: Schema.optionalKey(Schema.Struct({ agentDirectEdit: Schema.Boolean })),
   }),
   digest: Digest,
@@ -124,7 +120,7 @@ const EnvelopeHeader = Schema.Struct({
 });
 const decodeHeader = Schema.decodeUnknownResult(EnvelopeHeader, { onExcessProperty: "ignore" });
 
-const revisionKinds: Readonly<Record<CommandType, RevisionKind | undefined>> = {
+const revisionKinds: Readonly<Record<ReceiptKind, RevisionKind | "proposal" | undefined>> = {
   "document.create": "create",
   "document.generate": "create",
   "document.upgrade": "upgrade",
@@ -184,10 +180,8 @@ export function openJournal(
 ): Recovery {
   let head = 0;
   let document: Document | undefined;
-  let policy = own({ agentDirectEdit: false });
   const history: RevisionRecord[] = [];
   const receipts = new Map<string, Receipt>();
-  const proposals = new Map<string, Proposal>();
   const retired = new Set<string>();
   const undos = new Map<number, ReadonlyArray<number>>();
   const journal: JournalEntry[] = [];
@@ -226,64 +220,25 @@ export function openJournal(
 
       const proposal = effect.proposal;
       if (type.startsWith("proposal.")) {
-        if (!proposal || proposal.id !== e.command.proposal)
-          throw corrupt([i, "effect", "proposal"], `Entry ${i + 1} lacks its proposal.`);
-        const before = proposals.get(proposal.id);
-        const legal = ((): boolean => {
-          switch (type) {
-            case "proposal.create":
-              return (
-                !before &&
-                proposal.version === 1 &&
-                proposal.status === "draft" &&
-                same(proposal.author, e.actor) &&
-                same(proposal.lastEditor, e.actor)
-              );
-            case "proposal.refine":
-              return (
-                before?.status === "draft" &&
-                proposal.version === before.version + 1 &&
-                proposal.status === "draft" &&
-                same(proposal.author, before.author) &&
-                same(proposal.lastEditor, e.actor)
-              );
-            case "proposal.discard":
-              return (
-                before?.status === "draft" && same(proposal, { ...before, status: "discarded" })
-              );
-            default:
-              return (
-                before?.status === "draft" &&
-                same(proposal, { ...before, status: "accepted", acceptedRevision: head + 1 })
-              );
-          }
-        })();
-        if (!legal || proposal.baseRevision < 1 || proposal.baseRevision > head)
-          throw corrupt(
-            [i, "effect", "proposal"],
-            `Entry ${i + 1}'s proposal change is not legal.`,
-          );
         if (
+          !proposal ||
+          proposal.id !== e.command.proposal ||
           !same(receipt.proposal, {
             id: proposal.id,
             version: proposal.version,
             status: proposal.status,
-          })
+          }) ||
+          (type === "proposal.accept") !==
+            (proposal.status === "accepted" && proposal.acceptedRevision === head + 1)
         )
           throw corrupt(
-            [i, "receipt", "proposal"],
-            `Entry ${i + 1}'s receipt misstates the proposal.`,
+            [i, "effect", "proposal"],
+            `Entry ${i + 1}'s proposal record does not fit.`,
           );
       } else if (proposal || receipt.proposal)
         throw corrupt([i, "effect", "proposal"], `Entry ${i + 1} records an unexpected proposal.`);
-
       if ((type === "policy.set") !== (effect.policy !== undefined))
         throw corrupt([i, "effect", "policy"], `Entry ${i + 1}'s policy effect does not fit.`);
-      if (effect.policy && effect.policy.agentDirectEdit === policy.agentDirectEdit)
-        throw corrupt(
-          [i, "effect", "policy"],
-          `Entry ${i + 1} records a policy that changes nothing.`,
-        );
 
       if (rev) {
         const n = head + 1;
@@ -352,7 +307,7 @@ export function openJournal(
         history.push(
           own({
             revision: n,
-            kind: rev.kind,
+            kind: rev.kind === "proposal" ? "edit" : rev.kind,
             actor: e.actor,
             author: rev.author,
             requestId: e.requestId,
@@ -361,7 +316,6 @@ export function openJournal(
             digest,
             ...(rev.undoes === undefined ? {} : { undoes: rev.undoes }),
             ...(rev.restores === undefined ? {} : { restores: rev.restores }),
-            ...(rev.proposal === undefined ? {} : { proposal: rev.proposal }),
             ...(rev.summary === undefined ? {} : { summary: rev.summary }),
           }),
         );
@@ -377,8 +331,6 @@ export function openJournal(
         if (receipt.revision !== head || receipt.documentDigest !== current)
           throw corrupt([i, "receipt"], `Entry ${i + 1}'s receipt names the wrong head.`);
       }
-      if (proposal) proposals.set(proposal.id, own(proposal));
-      if (effect.policy) policy = own(effect.policy);
       receipts.set(e.requestId, own(receipt));
       journal.push(entry);
     } catch (error) {
@@ -410,8 +362,6 @@ export function openJournal(
     document,
     history: Object.freeze(history),
     receipts: new FrozenMap(receipts),
-    proposals: new FrozenMap(proposals),
-    policy,
     retired: new FrozenSet(retired),
     undone: new FrozenSet(undoStatus(head, undos).undone),
     undos: new FrozenMap(undos),
@@ -420,7 +370,9 @@ export function openJournal(
   return { ok: true, state, access: documentAccess(state, env) };
 }
 
-function readEntry(raw: unknown, i: number, previous: JournalEntry | undefined): JournalEntry {
+type EntryRecord = typeof EntryRecord.Type;
+
+function readEntry(raw: unknown, i: number, previous: JournalEntry | undefined): EntryRecord {
   if (!isJson(raw) || !isJsonObject(raw))
     throw corrupt([i], `Entry ${i + 1} is not a JSON object.`);
   if (raw["format"] !== journalFormat)
@@ -454,7 +406,7 @@ function readEntry(raw: unknown, i: number, previous: JournalEntry | undefined):
   const decoded = decodeWith(EntryRecord, detach(raw), [i]);
   if (!decoded.ok) throw new Corrupt(decoded.diagnostics);
   const { digest: _digest, ...body } = decoded.value;
-  const entry: JournalEntry = own(decoded.value);
+  const entry = own(decoded.value);
   if (entryDigest(body) !== entry.digest || canonicalJson(raw) !== canonicalJson(entry))
     throw corrupt([i, "digest"], `Entry ${i + 1} does not match its digest.`);
   if (entry.sequence !== i + 1)
@@ -480,6 +432,20 @@ export function replayJournal(
     const item = entries[i];
     const stored = isJson(item) && isJsonObject(item) ? item : undefined;
     const envelope = stored?.["envelope"];
+    const receipt = stored?.["receipt"];
+    const command = isJsonObject(receipt) ? receipt["command"] : undefined;
+    if (isCommandType(command) && isRetired(command))
+      return {
+        ok: false,
+        index: i,
+        diagnostics: [
+          diagnostic(
+            "unsupported-format",
+            [i, "receipt", "command"],
+            `Entry ${i + 1} records a retired ${command} command, which forensic replay cannot re-run. Use openJournal to recover the journal.`,
+          ),
+        ],
+      };
     const step = reduce(state, envelope, env);
     if (step.outcome.kind !== "committed")
       return {

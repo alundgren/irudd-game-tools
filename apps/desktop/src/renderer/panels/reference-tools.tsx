@@ -22,23 +22,14 @@ function Pictures({
 }) {
   const { session } = useWorkshopWindow();
   useSyncExternalStore(variation.subscribe, variation.revision);
-  const [role, setRole, draft] = useActInput<(typeof referenceRoles)[number]>(
-    session,
-    referenceRoles[0],
-  );
+  const [role, setRole] = useActInput<(typeof referenceRoles)[number]>(session, referenceRoles[0]);
   const [over, setOver] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const settings = variation.current();
   if (!settings) return null;
   return (
     <div className="core-fields" id="reference-pictures">
-      <ChoiceField
-        label="Reference role"
-        items={referenceRoles}
-        value={role}
-        draft={draft}
-        onChange={setRole}
-      />
+      <ChoiceField label="Reference role" items={referenceRoles} value={role} onChange={setRole} />
       <div
         className="reference-drop"
         data-drag-over={over || undefined}

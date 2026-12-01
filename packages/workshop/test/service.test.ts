@@ -130,12 +130,11 @@ test("a session binds its caller: requests take its actor and cannot name anothe
       assert.deepEqual(rejectedCodes(yield* person.apply(spoof)), ["forbidden"]);
 
       const bot = yield* project.session({ actor: agent });
-      assert.deepEqual(rejectedCodes(yield* bot.apply(rename(2, part, "Bot"))), [
-        "proposal-required",
-      ]);
+      committed(yield* bot.apply(rename(2, part, "Bot")));
 
       const inspect = yield* project.inspect(docId);
-      assert.equal(inspect.history.length, 2);
+      assert.equal(inspect.history.length, 3);
+      assert.equal(inspect.history[2]?.actor.id, "assistant");
       assert.equal(inspect.history[1]?.actor.id, "user");
       assert.equal(inspect.history[1]?.actor.name, "Person");
 
@@ -152,35 +151,19 @@ test("a session binds its caller: requests take its actor and cannot name anothe
   );
 });
 
-test("reads: current, inspect, manual deltas, diff, receipt, journal and drafts", async () => {
+test("reads: current, inspect, manual deltas, diff, receipt and journal", async () => {
   const dir = tempDir("reads");
   await run(
     Effect.gen(function* () {
       const { project, session, part } = yield* seeded(dir);
       const bot = yield* project.session({ actor: agent });
       committed(yield* session.apply(rename(1, part, "Human edit")));
-      const draft = committed(
-        yield* bot.apply(
-          request(2, {
-            type: "proposal.create",
-            proposal: "prop-tail",
-            summary: "Rename the trunk",
-            content: { kind: "ops", ops: [{ op: "part.rename", part, label: "Agent idea" }] },
-          }),
-        ),
-      );
-      assert.equal(draft.receipt.revision, 2);
-      assert.equal(draft.receipt.appended, false);
-      const policy = committed(
-        yield* session.apply(request(2, { type: "policy.set", agentDirectEdit: true })),
-      );
-      assert.equal(policy.entry.sequence, 4);
-      committed(yield* bot.apply(rename(2, part, "Agent edit")));
+      const edit = committed(yield* bot.apply(rename(2, part, "Agent edit")));
+      assert.equal(edit.receipt.revision, 3);
 
       const current = yield* project.current(docId);
       assert.equal(current.revision, 3);
-      assert.equal(current.policy.agentDirectEdit, true);
-      assert.deepEqual(current.journal, { sequence: 5, digest: current.journal?.digest });
+      assert.deepEqual(current.journal, { sequence: 3, digest: current.journal?.digest });
       assert.equal(current.access.mode, "writable");
 
       const manual = yield* project.changes(docId, { since: 1, by: "human" });
@@ -200,25 +183,18 @@ test("reads: current, inspect, manual deltas, diff, receipt, journal and drafts"
       const badDiff = yield* project.diff(docId, 1, 99);
       assert.ok(!badDiff.ok);
 
-      const preview = yield* project.draft(docId, "prop-tail");
-      assert.ok(preview.ok);
-      assert.equal(preview.stale, true);
-      assert.equal(preview.proposal.author.id, "assistant");
-      const unknown = yield* project.draft(docId, "prop-none");
-      assert.ok(!unknown.ok);
-
-      const receipt = yield* project.receipt(docId, policy.receipt.requestId);
-      assert.deepEqual(receipt, policy.receipt);
+      const receipt = yield* project.receipt(docId, edit.receipt.requestId);
+      assert.deepEqual(receipt, edit.receipt);
       assert.equal(yield* project.receipt(docId, "req-never-sent"), undefined);
 
       const journal = yield* project.journal(docId);
-      assert.equal(journal.length, 5);
-      assert.equal((yield* project.journal(docId, 3)).length, 2);
+      assert.equal(journal.length, 3);
+      assert.equal((yield* project.journal(docId, 1)).length, 2);
 
       const listed = yield* project.documents;
       assert.equal(listed.length, 1);
       assert.equal(listed[0]?.revision, 3);
-      assert.equal(listed[0]?.journal.sequence, 5);
+      assert.equal(listed[0]?.journal.sequence, 3);
       assert.equal(listed[0]?.label, "Marsh walker");
 
       assert.equal((yield* Effect.flip(project.current("doc-absent")))._tag, "DocumentMissing");
@@ -227,28 +203,19 @@ test("reads: current, inspect, manual deltas, diff, receipt, journal and drafts"
   );
 });
 
-test("every accepted entry is persisted, including draft and policy entries that leave the head", async () => {
+test("every accepted entry is persisted and recovers exactly", async () => {
   const dir = tempDir("persist");
   const before = await run(
     Effect.gen(function* () {
       const { project, session, part } = yield* seeded(dir);
       const bot = yield* project.session({ actor: agent });
-      committed(
-        yield* bot.apply(
-          request(1, {
-            type: "proposal.create",
-            proposal: "prop-a",
-            summary: "Idea",
-            content: { kind: "ops", ops: [{ op: "part.rename", part, label: "Proposal" }] },
-          }),
-        ),
-      );
-      committed(yield* session.apply(request(1, { type: "policy.set", agentDirectEdit: true })));
-      committed(yield* bot.apply(request(1, { type: "proposal.discard", proposal: "prop-a" })));
+      committed(yield* bot.apply(rename(1, part, "Agent edit")));
+      committed(yield* session.apply(request(2, { type: "undo", target: 2 })));
+      committed(yield* bot.apply(rename(3, part, "Second agent edit")));
       return yield* project.inspect(docId);
     }),
   );
-  assert.equal(before.revision, 1);
+  assert.equal(before.revision, 4);
   assert.equal(before.journal?.sequence, 4);
 
   const after = await run(Effect.flatMap(reopen(dir), (p) => p.inspect(docId)));
@@ -493,7 +460,7 @@ test("artwork is staged and verified before a document may reference it", async 
   );
 });
 
-test("a build without the document's generator reopens it read-only and still replays and sets policy", async () => {
+test("a build without the document's generator reopens it read-only and still replays", async () => {
   const dir = tempDir("retired");
   const ids = await run(
     Effect.gen(function* () {
@@ -514,7 +481,6 @@ test("a build without the document's generator reopens it read-only and still re
       assert.ok(
         rejectedCodes(yield* session.apply(rename(2, ids.part, "No"))).includes("read-only"),
       );
-      committed(yield* session.apply(request(2, { type: "policy.set", agentDirectEdit: true })));
     }),
   );
 });

@@ -1,6 +1,6 @@
 # Console
 
-The console is a 60 px row at the bottom of the window. It holds the timeline, the [presence chip](agent.md#presence), the agent prompt and the status line.
+The console is a 60 px row at the bottom of the window. It holds the timeline, the prompt row and the status line.
 
 ## Timeline
 
@@ -8,18 +8,24 @@ The timeline shows the last twelve items in two lanes.
 
 | Lane | Marks |
 | --- | --- |
-| Edits | Revisions: circles in the person colour for the person's, diamonds in the agent colour for agent revisions the person accepted, and a hatched block in the draft colour for the pending draft |
+| Edits | Revisions: circles in the person colour for the person's, and diamonds in the agent colour for the agent's |
 | Agent | The agent's actions that don't change the character, such as camera moves, selections and refusals, as hollow diamonds in the agent colour |
 
-Hovering a mark shows its sentence. Selecting an activity or revision opens [revision history](#revision-history). Activities with a saved camera offer **Replay view**.
+Hovering a mark shows its sentence. Selecting an activity or revision opens [revision history](#revision-history). Activities with a saved camera offer **Replay view**. A new edit's mark pulses briefly, whoever made it.
 
 ## Revision history
 
-Revision history is a drawer opened from the brand menu or a timeline mark. It lists every revision with its author, filters by Everyone, You or Agents, and offers restore and undo.
+Revision history is a drawer opened from the brand menu or a timeline mark. It lists every revision with its author, filters by Everyone, You or Agents, and offers restore and undo. It is where the person reviews what an agent changed.
 
-## Agent prompt
+## Prompt row
 
-The prompt reads **› Ask ‹agent›…** with a paired agent, or **Open agent chat** without one. Clicking it or pressing `/` opens the [chat drawer](agent.md#chat), and Escape returns focus to where it was.
+The prompt row holds, from start to end:
+
+- **Agent access**, which opens the [Workshop access](agent.md#workshop-access) popover, where the person connects, removes and pairs agents.
+- While an agent is connected, its [entry](agent.md#presence): **›**, the agent's diamond, name and state, and the `/` key label. It opens the [chat drawer](agent.md#chat). With no agent connected, it isn't shown.
+- **[Hands off](agent.md#hands-off)**, a switch the person owns. It shows while an agent is connected, or while it is on.
+
+Pressing `/`, or **Open agent chat** in Everything, also opens the chat drawer, and Escape returns focus to where it was.
 
 ## Status line
 

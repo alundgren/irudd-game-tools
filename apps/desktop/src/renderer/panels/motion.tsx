@@ -322,7 +322,7 @@ export function PoseJoints() {
 export function SavePose() {
   const { playback, motion, session } = useMotion();
   const { ops } = useCoreEdit();
-  const [name, setName, draft] = useActInput(session, "");
+  const [name, setName] = useActInput(session, "");
   if (!playback?.preview) return null;
   const { preview, saved, clip } = playback;
   const pose = saved.find(({ name }) => poseClipName(name) === clip);
@@ -331,13 +331,7 @@ export function SavePose() {
   const title = name || pose?.name || `Pose ${number}`;
   return (
     <div className="core-fields">
-      <TextField
-        label="Pose name"
-        maxLength={60}
-        value={title}
-        data-state={draft}
-        onValueChange={setName}
-      />
+      <TextField label="Pose name" maxLength={60} value={title} onValueChange={setName} />
       <ActionButton
         onClick={(event) =>
           void ops(
@@ -377,7 +371,7 @@ export function PoseArms() {
   const { editor, state, session } = useWorkshopWindow();
   const { ops, report } = useCoreEdit();
   const [armId, selectArm] = useState("");
-  const [color, setColor, draft] = useActInput(session, "");
+  const [color, setColor] = useActInput(session, "");
   const arms = editor?.viewport.arms() ?? [];
   const arm = arms.find(({ upper }) => upper.part.id === armId) ?? arms[0];
   const doc = state.document;
@@ -419,11 +413,10 @@ export function PoseArms() {
         label="Hold carry pose"
         aria-label="Hold carry pose"
         checked={hold.value}
-        data-state={hold.drafting ? "draft" : undefined}
         onCheckedChange={(value, details) => {
           if (hold.preview(value, details))
             void session
-              .runDraftValue(
+              .runAgentValue(
                 (commit) => commit({ type: "edit", ops: carry(value) }, "Set arm carry pose"),
                 details,
               )
@@ -431,12 +424,7 @@ export function PoseArms() {
           else if (details.event) void ops(details.event, "Set arm carry pose", () => carry(value));
         }}
       />
-      <ColorField
-        label="Sleeve colour"
-        draft={draft}
-        value={color || part.color}
-        onChange={setColor}
-      />
+      <ColorField label="Sleeve colour" value={color || part.color} onChange={setColor} />
       <ActionButton
         disabled={!arm.upper.part.sweep || !arm.lower.part.sweep}
         reason="Select an arm with swept upper and lower pieces."

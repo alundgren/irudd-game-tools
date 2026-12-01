@@ -5,7 +5,18 @@ import { isJsonArray, type Json } from "./json.js";
 import { digestJson } from "./sha256.js";
 import type { CharacterDocument, Digest, DocumentId } from "./schema.js";
 
-export type RevisionKind = "create" | "edit" | "undo" | "restore" | "proposal" | "upgrade";
+export type RevisionKind = "create" | "edit" | "undo" | "restore" | "upgrade";
+
+export const retiredCommandTypes = [
+  "proposal.create",
+  "proposal.refine",
+  "proposal.discard",
+  "proposal.accept",
+  "policy.set",
+] as const;
+export type RetiredCommandType = (typeof retiredCommandTypes)[number];
+
+export type ReceiptKind = Command["type"] | RetiredCommandType;
 
 export interface RevisionRecord {
   readonly revision: number;
@@ -18,54 +29,31 @@ export interface RevisionRecord {
   readonly digest: Digest;
   readonly undoes?: number;
   readonly restores?: number;
-  readonly proposal?: { readonly id: string; readonly version: number };
   readonly summary?: string;
 }
-
-export type ProposalStatus = "draft" | "discarded" | "accepted";
 
 export type Receipt = {
   readonly requestId: string;
   readonly payload: Digest;
   readonly documentId: DocumentId;
-  readonly command: Command["type"];
+  readonly command: ReceiptKind;
   readonly revision: number;
   readonly documentDigest: Digest;
   readonly appended: boolean;
   readonly affectedParts?: readonly string[];
-  readonly proposal?: {
-    readonly id: string;
-    readonly version: number;
-    readonly status: ProposalStatus;
-  };
-};
-
-export type Proposal = {
-  readonly id: string;
-  readonly author: Actor;
-  readonly lastEditor: Actor;
-  readonly baseRevision: number;
-  readonly version: number;
-  readonly summary: string;
-  readonly changes: ReadonlyArray<Change>;
-  readonly status: ProposalStatus;
-  readonly acceptedRevision?: number;
 };
 
 export type JournalEffect = {
   readonly revision?: {
-    readonly kind: RevisionKind;
+    readonly kind: RevisionKind | "proposal";
     readonly author: Actor;
     readonly changes: ReadonlyArray<Change>;
     readonly document?: CharacterDocument;
     readonly digest: Digest;
     readonly undoes?: number;
     readonly restores?: number;
-    readonly proposal?: { readonly id: string; readonly version: number };
     readonly summary?: string;
   };
-  readonly proposal?: Proposal;
-  readonly policy?: { readonly agentDirectEdit: boolean };
 };
 
 export const journalFormat = "irudd.journal";
@@ -115,8 +103,6 @@ export interface DocumentState {
   readonly document: CharacterDocument | undefined;
   readonly history: ReadonlyArray<RevisionRecord>;
   readonly receipts: ReadonlyMap<string, Receipt>;
-  readonly proposals: ReadonlyMap<string, Proposal>;
-  readonly policy: { readonly agentDirectEdit: boolean };
   readonly retired: ReadonlySet<string>;
   readonly undone: ReadonlySet<number>;
   readonly undos: ReadonlyMap<number, ReadonlyArray<number>>;

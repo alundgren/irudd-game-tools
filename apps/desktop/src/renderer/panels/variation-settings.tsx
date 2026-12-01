@@ -21,10 +21,7 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
   useSyncExternalStore(variation.subscribe, variation.revision);
   const settings = variation.current();
   if (!settings) return null;
-  const { direction, note, draft } = settings;
-  const text = draft?.text ?? settings.text;
-  const strength = draft?.strength ?? settings.strength;
-  const code = draft?.code ?? settings.code;
+  const { direction, note, text, strength, code } = settings;
   return (
     <div id="variation" className="core-fields">
       <ChoiceField
@@ -34,7 +31,6 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
           label: value[0]?.toUpperCase() + value.slice(1),
         }))}
         value={strength}
-        draft={draft?.strength === undefined ? undefined : "draft"}
         onChange={(next, source) => variation.input("strength", next, source, session)}
       />
       {direction && (
@@ -76,7 +72,6 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
           maxLength={3200}
           rows={3}
           value={text}
-          data-state={draft?.text === undefined ? undefined : "draft"}
           placeholder="mood = calm | wary | fierce"
           onValueChange={(next, source) => variation.input("text", next, source, session)}
         />
@@ -86,7 +81,6 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
           label="Direction code"
           value={code}
           spellCheck={false}
-          data-state={draft?.code === undefined ? undefined : "draft"}
           onValueChange={(next, source) => variation.input("code", next, source, session)}
         />
         <div className="row-actions">
@@ -118,17 +112,14 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
       <CoreSection title="Variation archive">
         <TextField label="Variation name" maxLength={120} value={name} onValueChange={setName} />
         <ActionButton
-          disabled={!state.document || !!state.draftGhost}
-          reason={
-            state.draftGhost
-              ? "Close the draft preview first."
-              : "Open or create a character first."
-          }
+          disabled={!state.document}
+          reason="Open or create a character first."
           busyLabel="Saving variation…"
           onClick={async (event) => {
             if (!editor || !session.allows(event.nativeEvent) || saving) return;
             setSaving(true);
-            await Promise.resolve(editor.proposals.saveCurrent(name))
+            await editor
+              .keepAlternate(name)
               .then(() => setName(""))
               .catch(report)
               .finally(() => setSaving(false));

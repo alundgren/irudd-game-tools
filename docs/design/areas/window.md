@@ -9,9 +9,9 @@ The viewport is the centre of the window, and everything else is arranged by how
 | Header row | 56 px tall | Brand menu, character title, stage rail, Everything, Undo and Redo | [Header](header.md) |
 | Context bar | 30 px tall | Subject and display options for the current stage | [Header](header.md) |
 | Tool rail | 56 px wide, left | Transform tools, sculpt tools and the panels menu | [Tool rail](tool-rail.md) |
-| Viewport | The rest | The character, view controls, selection chip and the action deck, transport bar or draft bar | [Viewport](viewport.md) |
+| Viewport | The rest | The character, view controls, selection chip and the action deck or transport bar | [Viewport](viewport.md) |
 | Inspector | 320–480 px, right | Selection header, tabs and sections | [Inspector](inspector.md) |
-| Console | 60 px tall, bottom | Timeline, presence chip, agent prompt and status line | [Console](console.md) |
+| Console | 60 px tall, bottom | Timeline, Agent access, the agent entry, Hands off and the status line | [Console](console.md) |
 
 On Start, the [launchpad](start.md) replaces the viewport, and the tool rail and inspector are hidden. F6 and Shift+F6 move focus between regions in the order header, tool rail, viewport, inspector and console.
 
@@ -48,11 +48,11 @@ Two stages change the screen itself. Start replaces the viewport with the launch
 
 | Tier | Purpose | Where | Ladder rung | Limit |
 | --- | --- | --- | --- | --- |
-| 1 · Moves | Start or finish a piece of work: create, shuffle, draw a variation, add limbs, generate a coat, request artwork, play, export, accept a draft | Action deck, launchpad, draft bar | 1 for the one primary, 3 for the others | At most three per stage, with one primary |
+| 1 · Moves | Start or finish a piece of work: create, shuffle, draw a variation, add limbs, generate a coat, request artwork, play, export | Action deck, launchpad | 1 for the one primary, 3 for the others | At most three per stage, with one primary |
 | 2 · Edits | Change the selection or the stage's subject | Inspector sections, selection chip, transport bar, view controls | 3 and 4 | About eight visible fields before a disclosure |
 | 3 · Detail | Rare or deep parameters | Collapsed sections, menus, workbench dialogs, Everything | 4 and 5 | None, but each has an entry in Everything |
 
-A control's tier follows the decision it represents. Removing a saved outfit or variation asks for confirmation, because it can't be undone. Other destructive edits, such as removing a branch, discarding a draft or clearing markings, use the danger tone and can be undone.
+A control's tier follows the decision it represents. Removing a saved outfit or variation asks for confirmation, because it can't be undone. Other destructive edits, such as removing a branch or clearing markings, use the danger tone and can be undone.
 
 ## What is visible when
 
@@ -61,10 +61,9 @@ A control's tier follows the decision it represents. Removing a saved outfit or 
 | Header row and context bar | Selection chip, with any selection | Everything (Ctrl+K) |
 | Tool rail, outside Start | Body-plan handles for generated creatures with Select active. Hover in Draft, use Handles in Draft and Refine, or press H with viewport focus in any editing stage. | Outliner, outside Refine (O) |
 | Viewport Camera and Focus | Joint overlays and their menu, when Joints (J) is on in Test | Chat drawer (/) |
-| Action deck or transport bar | Draft bar and draft ghost, while a draft is pending | Workbench dialogs |
+| Action deck or transport bar | Agent entry and Hands off, while an agent is connected | Workbench dialogs |
 | Inspector header and tabs | Tool section, while a sculpt tool is active | Revision history, from the brand menu or a timeline mark |
-| Console | Pins and the agent pointer, while the agent points | Proposal export review, from the draft bar |
-| | Camera handoff notice, while the agent holds the camera | Check file (Ctrl+L) |
+| Console | Pins and the agent pointer, while the agent points | Check file (Ctrl+L) |
 | | Update message bar, while an update is ready or has failed | Rig comparison window |
 
 ## Messages
@@ -74,11 +73,11 @@ A control's tier follows the decision it represents. Removing a saved outfit or 
 | An update is ready, or failed | A [message bar](header.md#update-message) until it is resolved |
 | A long operation runs | A progress strip above the viewport, with its current step |
 | An action finished, or a command can't run | The status line in the console |
-| The person takes the camera back from the agent | A toast, "You have the camera" |
+| An edit lands, the person's or the agent's | The edited parts flash, and a mark appears in the timeline's Edits lane |
 | The agent's action was refused | A toast naming the agent. The refusal also stays as a mark on the timeline's Agent lane |
 | The agent asks to run an action that needs consent | A dialog with Decline and Confirm |
 | Unsaved changes when leaving an untitled project | A dialog with Save, Discard and Keep editing |
 
 ## Widths
 
-The full layout is measured at 1440 × 900 and at 1024 × 700. The inspector stays docked at both sizes. Below 1280 px the stage rail drops its stage numbers, long names in the header truncate and the presence chip narrows.
+The full layout is measured at 1440 × 900 and at 1024 × 700. The inspector stays docked at both sizes. Below 1280 px the stage rail drops its stage numbers, and long names in the header truncate.

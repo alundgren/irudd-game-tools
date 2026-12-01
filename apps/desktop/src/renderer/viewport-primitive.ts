@@ -26,7 +26,6 @@ export const viewportPrimitive = definePrimitive({
       highlight: (part: unknown) => run("highlight", [part]),
       pin: (part: unknown, point: unknown, text: unknown, messageId?: unknown) =>
         run("pin", [part, point, text, messageId]),
-      showDraft: (id?: unknown, version?: unknown) => run("showDraft", [id, version]),
       capture: () => run("capture", []),
     };
   },

@@ -393,7 +393,7 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
     label: "Toggle base shape",
     home: "Refine › Wear",
     tier: 2,
-    exposure: "draft",
+    exposure: "edit",
     shortcut: "Shift+B",
     viewportShortcut: true,
     unavailable: ({ state }) =>
@@ -496,7 +496,7 @@ export const familyCommands: readonly (SelectionCommand | WindowCommand)[] = [
     label: "Shuffle region",
     home: "Draft › Body plan › Shuffle",
     tier: 2,
-    exposure: "draft",
+    exposure: "edit",
     unavailable: ({ state }) => (generated(state) ? undefined : "Open an editable creature plan."),
     run: ({ state, editor, commit }) => {
       const doc = state.document;

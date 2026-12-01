@@ -1,5 +1,3 @@
-"use client";
-
 import { useEffect, useLayoutEffect, useState } from "react";
 import { yieldTask } from "../action-feedback.js";
 import { useWorkshopWindow } from "../workshop-context.js";

@@ -177,7 +177,7 @@ test(
       assert.ok((await call(codex, waitName, waitArgs(codexCursor, 50_001))).isError);
 
       fixture.settings.confirm = true;
-      const act = await call(codex, actName, { stamp, steps: [], intent: "draft" });
+      const act = await call(codex, actName, { stamp, steps: [], intent: "edit" });
       assert.equal(field(act.value, "status"), "waiting-for-person");
       const confirmId = String(field(act.value, "confirmId"));
       const captureId = String(field(act.value, "image", "id"));
@@ -349,17 +349,16 @@ test(
       const windowId = await fixture.serve();
       assert.equal(field((await reopen).value, "event", "state", "windowId"), windowId);
 
-      const takeover = call(codex, waitName, waitArgs(await read(codex), 5_000));
-      await fixture.person.call("session.publish", {
-        windowId,
-        view: { ...view, control: "person" },
-        takeover: true,
-      });
-      const personDriving = await takeover;
-      assert.equal(field(personDriving.value, "event", "kind"), "takeover");
-      const released = call(codex, waitName, waitArgs(cursor(personDriving.value), 5_000));
+      const turnedOn = call(codex, waitName, waitArgs(await read(codex), 5_000));
+      await fixture.person.call("session.publish", { windowId, view: { ...view, handsOff: true } });
+      const handsOff = await turnedOn;
+      assert.equal(field(handsOff.value, "event", "state", "handsOff"), true);
+      const refused = await call(codex, actName, { stamp, steps: [], intent: "look" });
+      assert.ok(refused.isError);
+      assert.match(refused.summary, /^HandsOff: The person turned on Hands off\./);
+      const released = call(codex, waitName, waitArgs(cursor(handsOff.value), 5_000));
       await fixture.person.call("session.publish", { windowId, view });
-      assert.equal(field((await released).value, "event", "state", "control"), "idle");
+      assert.equal(field((await released).value, "event", "state", "handsOff"), false);
 
       const waitHelp = await cli(fixture.env, "session", "wait", "--help");
       assert.match(String(waitHelp.value), /--timeout <seconds>/);

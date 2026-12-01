@@ -4,7 +4,7 @@ import type { ArtKind, AttachmentRole, MethodParams, MethodResults } from "@irud
 export type BriefDraft = MethodParams["art.request"]["brief"];
 
 export const artKindsShown: ReadonlyArray<{ readonly kind: ArtKind; readonly label: string }> = [
-  { kind: "variation", label: "Variation (geometry proposal)" },
+  { kind: "variation", label: "Variation (new geometry)" },
   { kind: "turnaround", label: "Turnaround paint" },
   { kind: "trace", label: "Reference trace fit" },
   { kind: "depth", label: "Portrait depth" },

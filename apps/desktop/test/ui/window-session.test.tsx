@@ -1,11 +1,10 @@
 import { isJsonObject } from "@irudd/document";
 import assert from "node:assert/strict";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { type Proposal } from "@irudd/document";
 import { expect, test, vi } from "vite-plus/test";
 import { sessionCaptureLongEdge } from "@irudd/workshop/wire";
 import { ActionButton, TextField } from "../../src/renderer/ui/controls.js";
-import { DraftChanges, NameEdit } from "../../src/renderer/draft-fields.js";
+import { NameEdit } from "../../src/renderer/name-edit.js";
 import {
   createCommandRegistry,
   runCommand,
@@ -15,49 +14,100 @@ import { collaborationCommands } from "../../src/renderer/panels/collaboration-c
 import { personHistory } from "../../src/renderer/panels/person-history.js";
 import { createPanelRegistry } from "../../src/renderer/panel-registry.js";
 import { captureViewportFrame } from "../../src/renderer/viewport-capture.js";
-import { captureCaption } from "../../src/renderer/capture-caption.js";
 import { viewportPrimitive } from "../../src/renderer/viewport-primitive.js";
 import { createParts } from "@ui-sdk/react/primitive";
-import {
-  createWindowStore,
-  draftPreviewVersion,
-  sessionPreview,
-} from "../../src/renderer/window-state.js";
 import { sessionFixture } from "./session-fixture.js";
 
-test("only a person-owned comparison queues an agent preview", () => {
-  const store = createWindowStore();
-  const agent = { kind: "agent", id: "claude" } as const;
-  const person = { kind: "human", id: "you" } as const;
-  const draft = { proposalId: "prop-review", version: 2 };
-  store.set({ draftComparison: [new Uint8Array(), new Uint8Array()], draftComparisonOwner: agent });
-  expect(sessionPreview(store.read())?.owner).toBe(agent);
-  expect(store.showDraft(draft, agent)).toBe(true);
-  expect(sessionPreview(store.read())).toMatchObject({
-    owner: agent,
-    ...draft,
-    awaiting: "person",
-  });
-  store.set({
-    draftComparison: [new Uint8Array(), new Uint8Array()],
-    draftComparisonOwner: person,
-  });
-  expect(sessionPreview(store.read())).toMatchObject({ owner: person, ...draft, awaiting: null });
-  expect(captureCaption({ bytes: new Uint8Array(), overlays: "scene-only" }, store.read())).toMatch(
-    /side by side/,
-  );
-  expect(store.showDraft({ ...draft, version: 3 }, agent)).toBe(false);
-  expect(store.read().waitingDraft?.version).toBe(3);
-  expect(store.showDraft(null, agent)).toBe(false);
-  expect(store.read().waitingDraft).toBeNull();
-  expect(store.read().draftGhost).toEqual(draft);
+test("only the person can turn on Hands off, which publishes it and refuses agent changes", async () => {
+  const { session, store, start, responses, personEvent, request, windowId, actor } =
+    await sessionFixture();
+  const pressed = vi.fn();
+  const published: unknown[] = [];
+  try {
+    render(<ActionButton onClick={pressed}>Shuffle body</ActionButton>);
+    session.setHandsOff(true, new Event("click"));
+    expect(store.read().handsOff).toBe(false);
+    session.setHandsOff(true, personEvent("click"));
+    expect(store.read().handsOff).toBe(true);
+    const read = {
+      kind: "read",
+      windowId,
+      requestId: crypto.randomUUID(),
+      actor,
+      deadline: Date.now() + 8000,
+      captureLongEdge: sessionCaptureLongEdge,
+      capture: false,
+    } as const;
+    request(read);
+    await waitFor(() => {
+      const reply = responses.find(
+        (item) => "requestId" in item && item.requestId === read.requestId,
+      );
+      assert.ok(
+        reply && "outcome" in reply && reply.outcome.ok && reply.outcome.value.kind === "read",
+      );
+      published.push(reply.outcome.value.view.handsOff);
+    });
+    expect(published).toEqual([true]);
+    const job = start([{ ref: "Shuffle body", action: "press" }]);
+    await waitFor(() =>
+      expect(responses).toContainEqual(
+        expect.objectContaining({
+          requestId: job.requestId,
+          outcome: { ok: false, message: "The person turned on Hands off." },
+        }),
+      ),
+    );
+    expect(pressed).not.toHaveBeenCalled();
+    session.setHandsOff(false, new Event("click"));
+    expect(store.read().handsOff).toBe(true);
+    session.setHandsOff(false, personEvent("click"));
+    expect(store.read().handsOff).toBe(false);
+  } finally {
+    session.dispose();
+    cleanup();
+  }
 });
 
-test("draft previews accept only stored versions", () => {
-  expect(draftPreviewVersion(10)).toBe(10);
-  expect(draftPreviewVersion(10, 2)).toBe(2);
-  for (const version of [0, 1, 10.5, 11, Number.NaN])
-    expect(() => draftPreviewVersion(10, version)).toThrow("That draft version is unavailable.");
+test("an open job opens the character through the window and replies with the new view", async () => {
+  const { session, store, responses, request, windowId, actor } = await sessionFixture();
+  const job = {
+    kind: "open",
+    windowId,
+    requestId: crypto.randomUUID(),
+    actor,
+    deadline: Date.now() + 8000,
+    documentId: "doc-other",
+  } as const;
+  const reply = () =>
+    responses.find((item) => "requestId" in item && item.requestId === job.requestId);
+  try {
+    request(job);
+    await waitFor(() =>
+      expect(reply()).toMatchObject({
+        outcome: { ok: false, message: "The workshop cannot open characters yet." },
+      }),
+    );
+    responses.length = 0;
+    const opener = vi.fn(async (documentId: string) => {
+      const inspect = store.read().inspect;
+      assert.ok(inspect);
+      store.set({ documentId, inspect: { ...inspect, documentId } });
+    });
+    session.setOpener(opener);
+    request(job);
+    await waitFor(() => {
+      const opened = reply();
+      assert.ok(
+        opened && "outcome" in opened && opened.outcome.ok && opened.outcome.value.kind === "open",
+        JSON.stringify(responses),
+      );
+      expect(opened.outcome.value.view.stamp?.documentId).toBe("doc-other");
+    });
+    expect(opener).toHaveBeenCalledWith("doc-other", expect.any(AbortSignal));
+  } finally {
+    session.dispose();
+  }
 });
 
 test("the trusted Ctrl+Z command commits the person's undo while an agent step is in flight", async () => {
@@ -233,8 +283,7 @@ test("capture reads report a scene fallback and stop on cancellation", async () 
 });
 
 test("workshop acts preserve the origin of asynchronous field and button edits", async () => {
-  const { session, store, start, responses, humanCommit, personEvent, confirm } =
-    await sessionFixture();
+  const { session, start, responses, humanCommit, personEvent, confirm } = await sessionFixture();
   function deferred() {
     let resolve = () => {};
     const promise = new Promise<void>((done) => {
@@ -328,7 +377,7 @@ test("workshop acts preserve the origin of asynchronous field and button edits",
         { ...edit("Button name"), summary: "Button rename" },
       ]);
     });
-    await waitFor(() => expect(store.read().control).toBe("idle"));
+    await waitFor(() => expect(session.isAgentExecuting()).toBe(false));
 
     const confirmation = start([{ ref: "Rename after approval", action: "press" }]);
     await waitFor(() => {
@@ -379,7 +428,7 @@ test("workshop acts preserve the origin of asynchronous field and button edits",
         { ...edit("Confirmed name"), summary: "Confirmed rename" },
       ]);
     });
-    await waitFor(() => expect(store.read().control).toBe("idle"));
+    await waitFor(() => expect(session.isAgentExecuting()).toBe(false));
 
     const canceled = start([{ ref: "Late rename", action: "press" }]);
     await waitFor(() => expect(lateStarted).toHaveBeenCalledOnce());
@@ -392,15 +441,15 @@ test("workshop acts preserve the origin of asynchronous field and button edits",
       expect(reply.outcome.message).toContain("Another workshop action");
     });
     expect(session.isAgentExecuting()).toBe(true);
-    document.body.dispatchEvent(personEvent("keydown"));
+    session.setHandsOff(true, personEvent("click"));
     await waitFor(() => {
       const reply = responses.find(
         (item) => "requestId" in item && item.requestId === canceled.requestId,
       );
       assert.ok(reply && "outcome" in reply && !reply.outcome.ok);
-      expect(reply.outcome.message).toContain("The person took control");
+      expect(reply.outcome.message).toContain("The person turned on Hands off.");
     });
-    expect(store.read().control).toBe("person");
+    expect(session.isAgentExecuting()).toBe(false);
     queued.late.resolve();
     await waitFor(() =>
       expect(warn).toHaveBeenCalledWith("Dropped a late workshop edit: Late rename"),
@@ -450,10 +499,9 @@ test("an accepted confirmation reply survives the request deadline and SDK timeo
   }
 });
 
-test("taking control before approving does not let a synthetic edit impersonate the person", async () => {
+test("an approved confirmation does not let a synthetic edit impersonate the person", async () => {
   vi.useFakeTimers();
-  const { session, store, start, responses, personEvent, confirm, humanCommit } =
-    await sessionFixture();
+  const { session, start, responses, personEvent, confirm, humanCommit } = await sessionFixture();
   const attempted = vi.fn();
   try {
     render(
@@ -478,8 +526,6 @@ test("taking control before approving does not let a synthetic edit impersonate 
       true,
     );
     confirm(job.actId, "Proceed?");
-    document.dispatchEvent(personEvent("wheel"));
-    expect(store.read().control).toBe("person");
     session.decide(true, personEvent("click"));
     await vi.advanceTimersByTimeAsync(200);
     expect(attempted).toHaveBeenCalledOnce();
@@ -502,39 +548,26 @@ test("taking control before approving does not let a synthetic edit impersonate 
   }
 });
 
-test("trusted pointer hold keeps control past the quiet period and refuses viewport actions", async () => {
-  vi.useFakeTimers();
-  const { session, store, start, responses, personEvent } = await sessionFixture();
+test("Hands off refuses viewport actions and steps", async () => {
+  const { session, start, responses, personEvent } = await sessionFixture();
   try {
-    render(<div id="viewport" />);
-    const viewport = document.querySelector("#viewport");
-    const down = personEvent("pointerdown");
-    Object.defineProperty(down, "pointerId", { value: 7 });
-    viewport?.dispatchEvent(down);
-    await vi.advanceTimersByTimeAsync(2_000);
-    expect(store.read().control).toBe("person");
+    render(<div aria-label="Viewport" role="application" />);
+    session.setHandsOff(true, personEvent("click"));
     const action = vi.fn(() => "Moved");
-    await expect(session.runViewportAction(action)).rejects.toThrow("person is driving");
+    await expect(session.runViewportAction(action)).rejects.toThrow("No agent step is running.");
     const job = start([{ ref: "Viewport", action: "focus" }]);
-    await vi.advanceTimersByTimeAsync(10);
-    expect(responses).toContainEqual(
-      expect.objectContaining({
-        requestId: job.requestId,
-        outcome: { ok: false, message: "The person is driving the workshop." },
-      }),
+    await waitFor(() =>
+      expect(responses).toContainEqual(
+        expect.objectContaining({
+          requestId: job.requestId,
+          outcome: { ok: false, message: "The person turned on Hands off." },
+        }),
+      ),
     );
     expect(action).not.toHaveBeenCalled();
-    const up = personEvent("pointerup");
-    Object.defineProperty(up, "pointerId", { value: 7 });
-    viewport?.dispatchEvent(up);
-    await vi.advanceTimersByTimeAsync(1_499);
-    expect(store.read().control).toBe("person");
-    await vi.advanceTimersByTimeAsync(1);
-    expect(store.read().control).toBe("idle");
   } finally {
     session.dispose();
     cleanup();
-    vi.useRealTimers();
   }
 });
 
@@ -605,7 +638,7 @@ test("a pin step returns its viewport result text", async () => {
   }
 });
 
-test("takeover settles the viewport callback without an unhandled rejection", async () => {
+test("Hands off settles the viewport callback without an unhandled rejection", async () => {
   const { session, start, personEvent } = await sessionFixture();
   let pending: Promise<void> | undefined;
   try {
@@ -625,7 +658,7 @@ test("takeover settles the viewport callback without an unhandled rejection", as
     );
     start([{ ref: "Orbit", action: "press" }]);
     await waitFor(() => expect(pending).toBeInstanceOf(Promise));
-    document.dispatchEvent(personEvent("wheel"));
+    session.setHandsOff(true, personEvent("click"));
     await pending;
   } finally {
     session.dispose();
@@ -633,20 +666,20 @@ test("takeover settles the viewport callback without an unhandled rejection", as
   }
 });
 
-test("an agent rename stays in the amber draft diff and never becomes editable person text", async () => {
+test("an agent rename becomes an act request and never becomes editable person text", async () => {
   const { session, store, start, responses, humanCommit, personEvent } = await sessionFixture();
-  const field = (pending: boolean) => (
-    <NameEdit
-      label="Mosswing"
-      partId={undefined}
-      disabled={false}
-      pending={pending}
-      session={session}
-      store={store}
-    />
-  );
   try {
-    const ui = render(<main>{field(false)}</main>);
+    render(
+      <main>
+        <NameEdit
+          label="Mosswing"
+          partId={undefined}
+          disabled={false}
+          session={session}
+          store={store}
+        />
+      </main>,
+    );
     const job = start([{ ref: "Character name", action: "setValue", args: ["Marsh Strider"] }]);
     await waitFor(
       () => {
@@ -657,32 +690,20 @@ test("an agent rename stays in the amber draft diff and never becomes editable p
           reply && "outcome" in reply && reply.outcome.ok && reply.outcome.value.kind === "act",
           JSON.stringify(responses),
         );
-        expect(reply.outcome.value.requests).toHaveLength(1);
-        expect(reply.outcome.value.completedSteps).toBe(1);
+        expect(reply.outcome.value.requests.map(({ command }) => command)).toEqual([
+          {
+            type: "edit",
+            summary: "Rename character",
+            ops: [{ op: "document.label", label: "Marsh Strider" }],
+          },
+        ]);
       },
       { timeout: 5_000 },
     );
-    const draft: Proposal = {
-      id: "prop-name",
-      version: 1,
-      baseRevision: 1,
-      summary: "Rename character",
-      status: "draft",
-      author: { kind: "agent", id: "atlas" },
-      lastEditor: { kind: "agent", id: "atlas" },
-      changes: [{ path: ["label"], before: "Mosswing", after: "Marsh Strider" }],
-    };
-    ui.rerender(
-      <main>
-        {field(true)}
-        <DraftChanges draft={draft} document={undefined} />
-      </main>,
-    );
     const input = screen.getByRole<HTMLInputElement>("textbox", { name: "Character name" });
     const apply = screen.getByRole<HTMLButtonElement>("button", { name: "Apply name" });
-    expect(input.value).toBe("Mosswing");
+    await waitFor(() => expect(input.value).toBe("Mosswing"));
     expect(apply.disabled).toBe(true);
-    expect(screen.getByText("Marsh Strider").closest("[data-state=draft]")).not.toBeNull();
     act(() => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
         input,
@@ -691,68 +712,8 @@ test("an agent rename stays in the amber draft diff and never becomes editable p
       input.dispatchEvent(personEvent("input"));
     });
     expect(input.value).toBe("My own name");
-    expect(apply.disabled).toBe(true);
-    apply.click();
+    expect(apply.disabled).toBe(false);
     expect(humanCommit).not.toHaveBeenCalled();
-    ui.rerender(<main>{field(false)}</main>);
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Apply name" }).disabled).toBe(
-      false,
-    );
-    const inspect = store.read().inspect;
-    assert.ok(inspect);
-    store.set({ inspect: { ...inspect, proposals: [draft] } });
-    expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 1 });
-    const acceptError = { proposalId: draft.id, version: 1, message: "Draft conflict" };
-    store.set({ draftAcceptErrors: [acceptError] });
-    store.set({ draftGhost: null });
-    store.set({ inspect: { ...inspect, revision: 2, proposals: [{ ...draft }] } });
-    expect(store.read().draftGhost).toBeNull();
-    expect(store.read().draftAcceptErrors).toEqual([acceptError]);
-    store.set({ inspect: { ...inspect, revision: 2, proposals: [{ ...draft, version: 2 }] } });
-    expect(store.read().draftAcceptErrors).toEqual([]);
-    store.set({ draftGhost: { proposalId: draft.id, version: 1 } });
-    store.set({ inspect: { ...inspect, revision: 3, proposals: [{ ...draft, version: 2 }] } });
-    expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 1 });
-    expect(
-      store.showDraft({ proposalId: draft.id, version: 1 }, { kind: "human", id: "person" }),
-    ).toBe(true);
-    const incoming = { ...draft, id: "prop-incoming" };
-    store.set({ inspect: { ...inspect, proposals: [draft, incoming] } });
-    expect(store.read().waitingDraft).toEqual({ proposalId: incoming.id, version: 1 });
-    store.set({ inspect: { ...inspect, proposals: [draft] } });
-    expect(store.read().waitingDraft).toBeNull();
-    expect(store.read().draftPreviewOwner?.kind).toBe("human");
-    expect(store.showDraft({ proposalId: draft.id, version: 2 }, draft.author)).toBe(false);
-    expect(store.showDraft(null, draft.author)).toBe(false);
-    store.set({ inspect: { ...inspect, revision: 3, proposals: [{ ...draft, version: 3 }] } });
-    expect(store.read().waitingDraft).toEqual({ proposalId: draft.id, version: 3 });
-    expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 1 });
-    store.closePersonDraftPreview();
-    expect(store.read().waitingDraft).toBeNull();
-    expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 3 });
-    const live = store.read().session;
-    assert.ok(live);
-    store.set({
-      session: {
-        ...live,
-        participants: [
-          { actor: draft.author, status: "ready", lastActiveAt: 0, focusPartId: null },
-        ],
-      },
-    });
-    store.showDraft({ proposalId: draft.id, version: 1 }, { kind: "human", id: "person" });
-    store.showDraft({ proposalId: draft.id, version: 3 }, draft.author);
-    expect(store.read().waitingDraft?.version).toBe(3);
-    store.set({ session: { ...live, participants: [] } });
-    expect(store.read().waitingDraft).toBeNull();
-    expect(store.read().draftGhost).toEqual({ proposalId: draft.id, version: 1 });
-    store.set({ inspect: { ...inspect, proposals: [draft, incoming] } });
-    expect(store.read().waitingDraft).toEqual({ proposalId: incoming.id, version: 1 });
-    store.set({
-      inspect: { ...inspect, proposals: [{ ...draft, status: "discarded" }, incoming] },
-    });
-    expect(store.read().waitingDraft).toBeNull();
-    expect(store.read().draftGhost).toEqual({ proposalId: incoming.id, version: 1 });
   } finally {
     session.dispose();
     cleanup();
@@ -775,7 +736,6 @@ test.each(["visible", "hidden"])("two agent steps settle promptly in a %s window
           label="Mosswing"
           partId={undefined}
           disabled={false}
-          pending={false}
           session={session}
           store={store}
         />
@@ -889,13 +849,9 @@ test("registries preserve the first ID and reject a fourth deck move or a second
   }
 });
 
-test("an agent's accept, undo and policy buttons become act requests like any edit", async () => {
+test("an agent's undo button becomes an act request like any edit", async () => {
   const { session, start, responses, humanCommit } = await sessionFixture();
-  const decisions = [
-    { type: "proposal.accept", proposalId: "prop-1", version: 1 },
-    { type: "undo", target: 2 },
-    { type: "policy.set", agentDirectEdit: true },
-  ] as const;
+  const decisions = [{ type: "undo", target: 2 }] as const;
   try {
     render(
       <main>

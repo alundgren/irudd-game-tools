@@ -18,7 +18,6 @@ export const stories = {
   toast: "Toast",
   "reason-slot": "Reason slot",
   presence: "Presence chip",
-  "draft-bar": "Draft bar",
   pin: "Pin",
   "selection-identity": "Selection identity",
   "selection-mark": "Selection mark",

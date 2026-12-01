@@ -2,12 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WorkshopError } from "@irudd/workshop/client";
 import {
-  sessionPersonQuietMs,
   type SessionJob,
   type SessionRequest,
   type SessionWindowReply,
 } from "@irudd/workshop/wire";
-import { docId, rename, request, requestId } from "./support/fixtures.js";
+import { docId, rename, requestId } from "./support/fixtures.js";
 import {
   attachedWindow,
   completed,
@@ -46,12 +45,12 @@ test("attached confirmation resolves once as the original agent and only that ag
       );
   });
   await client.call("session.publish", { windowId: served.windowId, view });
-  const waiting = await agent.call("session.act", { stamp, steps: ["confirm"], intent: "draft" });
+  const waiting = await agent.call("session.act", { stamp, steps: ["confirm"], intent: "edit" });
   assert.equal(waiting.status, "waiting-for-person");
   assert.equal(waiting.confirmId, waiting.actId);
   assert.equal(waiting.requests.length, 1);
   assert.equal(waiting.submitted, false);
-  assert.equal((await person.call("inspect", { documentId: docId })).proposals.length, 0);
+  assert.equal((await person.call("inspect", { documentId: docId })).revision, 1);
   const state = (await observer.call("session.read", {})).state;
   assert.deepEqual(state.pendingConfirm, {
     id: waiting.actId,
@@ -90,8 +89,11 @@ test("attached confirmation resolves once as the original agent and only that ag
   assert.equal(resolution.change.act.submitted, true);
   assert.equal(resolution.change.act.applied[0]?.kind, "committed");
   const doc = await person.call("inspect", { documentId: docId });
-  assert.equal(doc.proposals[0]?.author.id, sculptor.id);
-  assert.equal(doc.proposals[0]?.changes.length, 2);
+  assert.equal(doc.revision, 3);
+  assert.deepEqual(
+    doc.history.slice(1).map(({ author }) => author.id),
+    [sculptor.id, sculptor.id],
+  );
   for (const other of [observer, person]) {
     const unseen = await other.call("session.wait", {
       after: waiting.cursor,
@@ -100,7 +102,7 @@ test("attached confirmation resolves once as the original agent and only that ag
     });
     assert.equal(unseen.event, null);
   }
-  const next = await agent.call("session.act", { stamp, steps: ["decline"], intent: "draft" });
+  const next = await agent.call("session.act", { stamp, steps: ["decline"], intent: "edit" });
   assert.deepEqual(
     await client.call("session.respond", {
       kind: "act-settled",
@@ -118,10 +120,14 @@ test("attached confirmation resolves once as the original agent and only that ag
   assert.ok(declined.event?.change.kind === "act");
   assert.equal(declined.event.change.act.status, "declined");
   assert.equal(declined.event.change.act.submitted, false);
-  assert.equal((await person.call("inspect", { documentId: docId })).proposals[0]?.version, 2);
+  assert.equal((await person.call("inspect", { documentId: docId })).revision, 3);
 
-  const stale = await agent.call("session.act", { stamp, steps: ["stale"], intent: "draft" });
-  await person.call("apply", { request: { ...rename(1, parts[1], "Person edited") } });
+  const stale = await agent.call("session.act", {
+    stamp: { documentId: docId, revision: 3 },
+    steps: ["stale"],
+    intent: "edit",
+  });
+  await person.call("apply", { request: { ...rename(3, parts[1], "Person edited") } });
   await client.call("session.respond", { ...settled, actId: stale.actId });
   const failure = await agent.call("session.wait", {
     after: stale.cursor,
@@ -131,7 +137,7 @@ test("attached confirmation resolves once as the original agent and only that ag
   assert.ok(failure.event?.change.kind === "act");
   assert.equal(failure.event.change.act.status, "failed");
   assert.equal(failure.event.change.act.reason?._tag, "SessionStale");
-  assert.deepEqual(failure.event.change.act.stamp, { documentId: docId, revision: 2 });
+  assert.deepEqual(failure.event.change.act.stamp, { documentId: docId, revision: 4 });
   assert.equal((await agent.call("session.read", {})).state.pendingConfirm, null);
   assert.ok(
     (await Promise.all(responses)).every(
@@ -140,10 +146,10 @@ test("attached confirmation resolves once as the original agent and only that ag
   );
 });
 
-test("takeover reports progress, blocks acts during the quiet period, and leaves live capture unlocked", async (t) => {
+test("person input never stops an act, and Hands off cancels it, refuses changes and keeps reads", async (t) => {
   const rig = await sessionRig(t);
   const { host, person, agent, parts } = rig;
-  let view = makeView("takeover");
+  let view = makeView("hands-off");
   const begun = Promise.withResolvers<Extract<SessionJob, { kind: "act" }>>();
   const canceled = Promise.withResolvers<SessionRequest>();
   const local = host.registerWindow({
@@ -162,17 +168,17 @@ test("takeover reports progress, blocks acts during the quiet period, and leaves
         if (job.act.steps[0] === "hold") begun.resolve(job);
         else
           return local.respond(
-            reply(job, completed(job.act.intent === "draft" ? [edit(parts[0], "Stale edit")] : [])),
+            reply(job, completed(job.act.intent === "edit" ? [edit(parts[0], "Agent edit")] : [])),
           );
       }
       return true;
     },
     event() {},
   });
-  await agent.call("session.read", {});
+  local.publish({ windowId: local.windowId, view });
   const pending = agent.call("session.act", { stamp, steps: ["hold", "move"] });
   const job = await begun.promise;
-  assert.equal(
+  assert.ok(
     local.respond({
       kind: "act-progress",
       windowId: local.windowId,
@@ -180,55 +186,85 @@ test("takeover reports progress, blocks acts during the quiet period, and leaves
       completedSteps: 1,
       result: "pointed",
     }),
-    true,
   );
+  view = { ...view, camera: { azimuth: 12 }, selection: { partId: parts[1] } };
+  local.publish({ windowId: local.windowId, view, activity: "Moved the camera" });
+  await person.call("apply", { request: { ...rename(1, parts[2], "Person edit") } });
   const capture = await agent.call("session.read", { capture: true });
   assert.ok(capture.image);
-  assert.equal(capture.state.control, "agent");
-  assert.equal(capture.state.driver?.id, sculptor.id);
+  assert.equal(capture.state.handsOff, false);
   assert.equal(
     capture.state.participants.find(({ actor }) => actor.id === sculptor.id)?.status,
     "pointing",
   );
-  const takeover = agent.call("session.wait", { after: capture.state.cursor, timeoutMs: 1000 });
-  view = { ...view, control: "person" };
-  const inControl = local.publish({ windowId: local.windowId, view, takeover: true });
-  assert.equal(inControl.driver?.kind, "human");
-  assert.ok(inControl.controlSince);
-  assert.equal((await takeover).event?.change.kind, "takeover");
+  const woke = agent.call("session.wait", { after: capture.state.cursor, timeoutMs: 1000 });
+  view = { ...view, handsOff: true };
+  assert.equal(local.publish({ windowId: local.windowId, view }).handsOff, true);
+  const wake = (await woke).event;
+  assert.ok(wake?.change.kind === "state");
+  assert.equal(wake.change.state.handsOff, true);
   const result = await pending;
   assert.equal(result.status, "canceled");
   assert.equal(result.completedSteps, 1);
   assert.equal(result.result, "pointed");
-  assert.equal(result.reason?._tag, "PersonTookControl");
+  assert.equal(result.reason?._tag, "HandsOff");
+  assert.equal(result.reason?.message, "The person turned on Hands off.");
   assert.equal(result.submitted, false);
   assert.equal((await canceled.promise).requestId, job.requestId);
   assert.equal(local.respond(reply(job, completed())), false);
-  rig.advanceTime(sessionPersonQuietMs + 1);
-  await assert.rejects(agent.call("session.act", { stamp, steps: [] }), tagged("PersonDriving"));
-  local.publish({ windowId: local.windowId, view, takeover: true });
-  view = { ...view, control: "idle" };
+
+  const current = { documentId: docId, revision: 2 };
+  for (const intent of ["look", "point", "edit"] as const)
+    await assert.rejects(
+      agent.call("session.act", { stamp: current, steps: ["turn"], intent }),
+      (error: unknown) =>
+        error instanceof WorkshopError &&
+        error._tag === "HandsOff" &&
+        error.message === "The person turned on Hands off.",
+    );
+  await assert.rejects(
+    agent.call("apply", { request: { ...rename(2, parts[0], "Hands off edit") } }),
+    tagged("HandsOff"),
+  );
+  await assert.rejects(
+    agent.call("start", {
+      documentId: "doc-handsoff",
+      requestId: requestId("start"),
+      starter: "frame-creature",
+    }),
+    tagged("HandsOff"),
+  );
+  assert.equal((await agent.call("session.read", {})).state.handsOff, true);
+  assert.equal((await agent.call("current", { documentId: docId })).revision, 2);
+  assert.ok((await agent.call("session.read", { capture: true })).image);
+  assert.equal((await agent.call("inbox.read", {})).agent, sculptor.id);
+  assert.equal((await person.call("documents", {})).length, 1);
+
+  view = { ...view, handsOff: false };
   local.publish({ windowId: local.windowId, view });
-  rig.advanceTime(sessionPersonQuietMs - 1);
-  await assert.rejects(agent.call("session.act", { stamp, steps: [] }), tagged("PersonDriving"));
-  rig.advanceTime(1);
-  await person.call("apply", { request: { ...rename(1, parts[1], "New revision") } });
   const look = await agent.call("session.act", {
     stamp: { documentId: docId },
     steps: ["look"],
     intent: "look",
   });
   assert.equal(look.status, "completed");
-  assert.deepEqual(look.stamp, { documentId: docId, revision: 2 });
+  assert.deepEqual(look.stamp, current);
   await assert.rejects(
-    agent.call("session.act", { stamp, steps: ["edit"], intent: "draft" }),
+    agent.call("session.act", { stamp, steps: ["edit"], intent: "edit" }),
     (error: unknown) => {
       assert.ok(error instanceof WorkshopError);
       assert.equal(error._tag, "SessionStale");
-      assert.deepEqual(error.detail["stamp"], look.stamp);
+      assert.deepEqual(error.detail["stamp"], current);
       return true;
     },
   );
+  const edited = await agent.call("session.act", {
+    stamp: current,
+    steps: ["edit"],
+    intent: "edit",
+  });
+  assert.equal(edited.status, "completed");
+  assert.deepEqual(edited.stamp, { documentId: docId, revision: 3 });
   view = { ...view, stamp: { documentId: "doc-other01", revision: 1 } };
   await agent.call("session.read", {});
   await assert.rejects(agent.call("session.act", { stamp, steps: [] }), (error: unknown) => {
@@ -239,7 +275,7 @@ test("takeover reports progress, blocks acts during the quiet period, and leaves
   });
 });
 
-test("takeover during document submission retains the receipt already committed", async (t) => {
+test("Hands off during document submission keeps the receipt already committed", async (t) => {
   const { host, person, agent, parts } = await sessionRig(t);
   const view = makeView("partial");
   const local = host.registerWindow({
@@ -260,20 +296,14 @@ test("takeover during document submission retains the receipt already committed"
     event() {},
   });
   local.publish({ windowId: local.windowId, view });
-  await person.call("apply", {
-    request: { ...request(1, { type: "policy.set", agentDirectEdit: true }) },
-  });
   const off = host.onCommit((event) => {
     if (event.actor.id === sculptor.id && event.command === "edit")
-      local.publish({
-        windowId: local.windowId,
-        view: { ...view, control: "person" },
-        takeover: true,
-      });
+      local.publish({ windowId: local.windowId, view: { ...view, handsOff: true } });
   });
   t.after(off);
-  const act = await agent.call("session.act", { stamp, steps: ["edit", "edit"], intent: "draft" });
+  const act = await agent.call("session.act", { stamp, steps: ["edit", "edit"], intent: "edit" });
   assert.equal(act.status, "canceled");
+  assert.equal(act.reason?._tag, "HandsOff");
   assert.equal(act.submitted, true);
   assert.equal(act.applied.length, 1);
   assert.equal(act.applied[0]?.kind, "committed");
@@ -382,7 +412,7 @@ test(
     const waiting = await paired.call("session.act", {
       stamp,
       steps: ["confirm"],
-      intent: "draft",
+      intent: "edit",
     });
     assert.deepEqual(await response, { accepted: true });
     canceled = Promise.withResolvers<SessionRequest>();

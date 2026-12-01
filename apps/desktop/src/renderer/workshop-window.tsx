@@ -24,7 +24,7 @@ import {
   workshopPanels,
 } from "./panel-registry.js";
 import { useWorkshopUpdates, WorkshopUpdateMessage } from "./workshop-updates.js";
-import { RevisionHistory, activitySentence } from "./panels/timeline.js";
+import { RevisionHistory } from "./panels/timeline.js";
 import { CommandPalette, shortcutText } from "./command-palette.js";
 import { runCommand, type CommandRegistry } from "./commands.js";
 import type { Editor } from "./editor.js";
@@ -37,20 +37,14 @@ import { WorkshopPanelContext } from "./workshop-context.js";
 import { CorePanels } from "./panels/core-registration.js";
 import { SelectionActions } from "./panels/core-parts.js";
 import { StartFiles } from "./panels/start-files.js";
-import { AgentPresence } from "./panels/agent-presence.js";
+import { AgentAccess, HandsOff, presenceState } from "./panels/agent-presence.js";
 import { hasOpenModal, ProjectConfirmation } from "./project-confirmation.js";
 import { FamilyPanels } from "./panels/family-registration.js";
 import { OperationStrip } from "./ui/action-progress.js";
 import { disabledWith, ActionButton, MenuButton } from "./ui/controls.js";
-import { WorkshopBanner, WorkshopStatus, WorkshopToasts } from "./ui/feedback.js";
+import { PresenceChip, WorkshopBanner, WorkshopStatus, WorkshopToasts } from "./ui/feedback.js";
 import type { WindowSession } from "./window-session.js";
-import {
-  activeDraft,
-  stages,
-  type Stage,
-  type WindowState,
-  type WindowStore,
-} from "./window-state.js";
+import { stages, type Stage, type WindowState, type WindowStore } from "./window-state.js";
 import { sculptTools, transformTools } from "./workshop-commands.js";
 
 export { Inspector } from "./inspector.js";
@@ -88,8 +82,6 @@ export function WorkshopWindow({
     checkingFile.current = state.checkFileOpen;
   }, [state.checkFileOpen, state.stage]);
   const setHistoryOpen = (open: boolean) => store.set({ historyFocus: open ? {} : null });
-  const draftBar = useRef<HTMLDivElement>(null);
-  const [draftHeight, setDraftHeight] = useState(0);
   const [inspectorWidths, setInspectorWidths] = useState<
     Partial<Record<Stage, number | undefined>>
   >({});
@@ -98,28 +90,10 @@ export function WorkshopWindow({
     setInspectorWidths((current) => ({ ...current, [state.stage]: width }));
   const [toaster] = useState(() => createToaster());
   const update = useWorkshopUpdates(api);
-  const previousControl = useRef(state.control);
   const previousActivity = useRef<WindowState["session"]>(null);
   const activeStage = state.stage;
   const transformTool = transformTools.find(({ tool }) => tool === state.tool) ?? transformTools[0];
   const sculptTool = sculptTools.find(({ label }) => label === state.shapeMode) ?? sculptTools[0];
-  const draft = activeDraft(state);
-  useLayoutEffect(() => {
-    if (!state.chatOpen || !draft || !draftBar.current) {
-      setDraftHeight(0);
-      return;
-    }
-    const view = draftBar.current;
-    const measure = () => {
-      const bottom = view.closest(".shell-body")?.getBoundingClientRect().bottom;
-      if (bottom !== undefined)
-        setDraftHeight(Math.ceil(bottom - view.getBoundingClientRect().top));
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(view);
-    measure();
-    return () => observer.disconnect();
-  }, [state.chatOpen, draft, state.stage, state.checkFileOpen]);
   const offerStage = useCallback(
     (label: string, stage: ShellStage) => {
       store.set({ status: `${label} is available in ${stageNames[stage]}.` });
@@ -137,11 +111,6 @@ export function WorkshopWindow({
     offerStage,
   };
 
-  useEffect(() => {
-    if (previousControl.current === "agent" && state.control === "person")
-      toaster("You have the camera", { type: "info", data: { author: "person" } });
-    previousControl.current = state.control;
-  }, [state.control, toaster]);
   useEffect(() => {
     const previous = previousActivity.current;
     const last = previous?.activity.at(-1);
@@ -227,11 +196,12 @@ export function WorkshopWindow({
         !popupOpen &&
         !state.session?.pendingConfirm &&
         !state.checkFileOpen &&
-        (activeDraft(state) || (state.stage === "refine" && state.editComparison))
+        state.stage === "refine" &&
+        state.editComparison
       ) {
         event.preventDefault();
         if (!event.repeat) {
-          currentEditor?.peekDraft("keyboard", true);
+          currentEditor?.peekBefore(true);
           store.set({ comparingCurrent: true });
         }
         return;
@@ -268,8 +238,7 @@ export function WorkshopWindow({
           event.preventDefault();
           return;
         }
-        if (state.proposalReviewOwner) store.set({ proposalReviewOwner: null });
-        else if (state.chatOpen) store.set({ chatOpen: false });
+        if (state.chatOpen) store.set({ chatOpen: false });
         else if (state.historyFocus) store.set({ historyFocus: null });
         else if (state.checkFileOpen) store.set({ checkFileOpen: false });
         else currentEditor?.closePreview();
@@ -356,7 +325,7 @@ export function WorkshopWindow({
       );
     }
     function stopComparison() {
-      editorRef.current?.peekDraft("keyboard", false);
+      editorRef.current?.peekBefore(false);
       if (!store.read().comparingCurrent) return;
       store.set({ comparingCurrent: false });
     }
@@ -388,19 +357,6 @@ export function WorkshopWindow({
     state.session?.participants.filter(({ actor }) => actor.kind === "agent") ?? [];
   const connected = participants.find(({ status }) => status !== "offline");
   const name = connected?.actor.name ?? connected?.actor.id;
-  useEffect(() => {
-    if (draft?.author.kind !== "agent") return;
-    const activity = store
-      .read()
-      .session?.activity.slice()
-      .reverse()
-      .find(({ kind, proposalId }) => kind === "draft" && proposalId === draft.id);
-    store.set({
-      status: activity
-        ? activitySentence(activity, [draft])
-        : `${draft.author.name ?? draft.author.id} drafted: ${draft.summary}`,
-    });
-  }, [draft, store]);
   const showingCharacter = activeStage !== "start";
   const confirmation = state.session?.pendingConfirm;
   function commandButton(
@@ -542,7 +498,7 @@ export function WorkshopWindow({
                   selectionActions={state.selection ? <SelectionActions /> : null}
                 />
                 <OperationStrip operations={state.operations} />
-                {state.editComparison && !state.draftGhost && activeStage === "refine" && (
+                {state.editComparison && activeStage === "refine" && (
                   <div className="shell-edit-comparison" role="status">
                     {state.comparingCurrent ? "Before" : "Hold B to see before"}
                   </div>
@@ -562,23 +518,10 @@ export function WorkshopWindow({
                 >
                   {slot("outliner")}
                 </div>
-                {activeStage === "refine" && state.document && !state.selection && (
-                  <p className="shell-refine-hint">
-                    Click a part of the character to shape, colour or dress it. You can also choose
-                    a part in the outliner.
-                  </p>
-                )}
                 <WorkshopBanner banner={state.banner} dismiss={() => store.set({ banner: null })} />
                 {state.checkFileOpen && slot("checkFile")}
                 {showingCharacter && (
-                  <ActionDeck
-                    runtime={runtime}
-                    session={session}
-                    commands={commands}
-                    draftBar={draftBar}
-                    draft={!!draft}
-                    slot={slot}
-                  />
+                  <ActionDeck runtime={runtime} session={session} commands={commands} slot={slot} />
                 )}
               </section>
               {showingCharacter && state.inspectorOpen && (
@@ -632,14 +575,6 @@ export function WorkshopWindow({
           <div
             className="shell-chat"
             data-panel-interior
-            style={
-              draftHeight
-                ? {
-                    bottom: draftHeight + 8,
-                    maxHeight: `min(76vh, calc(100% - ${draftHeight + 16}px))`,
-                  }
-                : undefined
-            }
             hidden={!state.chatOpen}
             aria-label={name ? `Chat with ${name}` : "Agent chat"}
           >
@@ -670,18 +605,28 @@ export function WorkshopWindow({
         >
           {slot("timeline")}
           <div className="shell-console-prompt">
-            <AgentPresence participants={participants} connected={connected}>
+            <AgentAccess participants={participants} connected={connected}>
               {slot("presenceMenu")}
-            </AgentPresence>
-            {commandButton(
-              "chat",
-              <>
-                <span className="shell-prompt-symbol" aria-hidden="true">
-                  ›
-                </span>{" "}
-                {name ? `Ask ${name}…` : "Open agent chat"} <kbd>/</kbd>
-              </>,
-            )}
+            </AgentAccess>
+            {connected &&
+              commandButton(
+                "chat",
+                <>
+                  <span className="shell-prompt-symbol" aria-hidden="true">
+                    ›
+                  </span>
+                  <PresenceChip
+                    author="agent"
+                    name={name ?? connected.actor.id}
+                    state={presenceState(connected.status)}
+                  />
+                  <kbd>/</kbd>
+                </>,
+                undefined,
+                undefined,
+                `Chat with ${name ?? connected.actor.id}`,
+              )}
+            {(connected || state.handsOff) && <HandsOff />}
           </div>
           <WorkshopStatus status={state.status} revisionStatus={state.revisionStatus} />
           {state.inspect?.access.mode === "upgrade-required" && (

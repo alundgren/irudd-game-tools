@@ -9,6 +9,7 @@ import { createProject, openProject, type CommandRequest } from "@irudd/workshop
 import { connect } from "@irudd/workshop/client";
 import { startHost } from "@irudd/workshop/host";
 import { inbox, person } from "./support/art-fixtures.js";
+import { openWindow } from "./support/window.js";
 import {
   docId,
   failure,
@@ -18,7 +19,6 @@ import {
   registerHook,
   registry,
   rename,
-  request,
   requestId,
   run,
   supportDir,
@@ -143,60 +143,50 @@ test("a killed owner's lock is released by the OS; the next service opens at onc
   console.log(`# lock released and project reopened ${ms.toFixed(1)} ms after the kill`);
 });
 
-for (const kind of ["edit", "policy"] as const) {
-  const make = (part: string): CommandRequest =>
-    kind === "edit"
-      ? rename(1, part, "Crash edit")
-      : request(1, { type: "policy.set", agentDirectEdit: true });
+const make = (part: string): CommandRequest => rename(1, part, "Crash edit");
 
-  test(`${kind}: a crash inside the append transaction leaves the old state; the retry commits once`, async () => {
-    const dir = tempDir(`crash-before-${kind}`);
-    const envelope = make(await seed(dir));
-    const crashing = start({ path: dir, mode: "crash-before", request: envelope });
-    const exit = await crashing.exited;
-    assert.ok(
-      !crashing.events.some((e) => e["event"] === "returned"),
-      "the child died before replying",
-    );
-    assert.notEqual(exit.code, 0);
+test("edit: a crash inside the append transaction leaves the old state; the retry commits once", async () => {
+  const dir = tempDir("crash-before-edit");
+  const envelope = make(await seed(dir));
+  const crashing = start({ path: dir, mode: "crash-before", request: envelope });
+  const exit = await crashing.exited;
+  assert.ok(
+    !crashing.events.some((e) => e["event"] === "returned"),
+    "the child died before replying",
+  );
+  assert.notEqual(exit.code, 0);
 
-    const after = await reopenAndVerify(dir);
-    assert.equal(after.journal.length, 1, "no part of the entry survived");
-    assert.equal(after.current.revision, 1);
-    assert.equal(after.current.policy.agentDirectEdit, false);
+  const after = await reopenAndVerify(dir);
+  assert.equal(after.journal.length, 1, "no part of the entry survived");
+  assert.equal(after.current.revision, 1);
 
-    const again = await retry(dir, envelope);
-    assert.equal(again.result.kind, "committed");
-    assert.equal(again.journal.length, 2);
-    console.log(`# ${kind} crash-before: reopen ${after.reopenMs.toFixed(1)} ms`);
-  });
+  const again = await retry(dir, envelope);
+  assert.equal(again.result.kind, "committed");
+  assert.equal(again.journal.length, 2);
+  console.log(`# edit crash-before: reopen ${after.reopenMs.toFixed(1)} ms`);
+});
 
-  test(`${kind}: a crash after the commit keeps the new state; the retry replays the receipt`, async () => {
-    const dir = tempDir(`crash-after-${kind}`);
-    const envelope = make(await seed(dir));
-    const crashing = start({ path: dir, mode: "crash-after", request: envelope });
-    await crashing.exited;
-    assert.ok(!crashing.events.some((e) => e["event"] === "returned"));
+test("edit: a crash after the commit keeps the new state; the retry replays the receipt", async () => {
+  const dir = tempDir("crash-after-edit");
+  const envelope = make(await seed(dir));
+  const crashing = start({ path: dir, mode: "crash-after", request: envelope });
+  await crashing.exited;
+  assert.ok(!crashing.events.some((e) => e["event"] === "returned"));
 
-    const after = await reopenAndVerify(dir);
-    assert.equal(after.journal.length, 2, "the committed entry survived the crash");
-    assert.equal(after.current.journal?.sequence, 2);
-    if (kind === "edit") assert.equal(after.current.revision, 2);
-    else {
-      assert.equal(after.current.revision, 1, "a policy entry advances the journal, not the head");
-      assert.equal(after.current.policy.agentDirectEdit, true);
-    }
+  const after = await reopenAndVerify(dir);
+  assert.equal(after.journal.length, 2, "the committed entry survived the crash");
+  assert.equal(after.current.journal?.sequence, 2);
+  assert.equal(after.current.revision, 2);
 
-    const again = await retry(dir, envelope);
-    assert.equal(again.result.kind, "replayed");
-    assert.deepEqual(
-      again.result.kind === "replayed" && again.result.receipt,
-      after.journal[1]?.receipt,
-    );
-    assert.equal(again.journal.length, 2);
-    console.log(`# ${kind} crash-after: reopen ${after.reopenMs.toFixed(1)} ms`);
-  });
-}
+  const again = await retry(dir, envelope);
+  assert.equal(again.result.kind, "replayed");
+  assert.deepEqual(
+    again.result.kind === "replayed" && again.result.receipt,
+    after.journal[1]?.receipt,
+  );
+  assert.equal(again.journal.length, 2);
+  console.log(`# edit crash-after: reopen ${after.reopenMs.toFixed(1)} ms`);
+});
 
 test("random kills in a stream of writes lose no acknowledged commit, and the in-flight retry lands once", async () => {
   const dir = tempDir("crash-stream");
@@ -276,8 +266,7 @@ test("random kills in a stream of writes lose no acknowledged commit, and the in
 function commandOf(value: unknown): CommandRequest["command"] {
   assert.ok(typeof value === "object" && value !== null);
   const type: unknown = Reflect.get(value, "type");
-  if (type === "policy.set")
-    return { type, agentDirectEdit: Reflect.get(value, "agentDirectEdit") === true };
+  if (type === "undo") return { type, target: Number(Reflect.get(value, "target")) };
   const ops: unknown = Reflect.get(value, "ops");
   const op: unknown = Array.isArray(ops) ? ops[0] : undefined;
   assert.ok(type === "edit" && typeof op === "object" && op !== null);
@@ -295,7 +284,7 @@ function commandOf(value: unknown): CommandRequest["command"] {
 
 const artHostScript = path.join(supportDir, "art-host.ts");
 
-for (const point of ["submission-pending", "proposal-committed"] as const)
+for (const point of ["submission-pending", "edit-committed"] as const)
   test(`an art reply whose host is killed at ${point} is settled once on restart`, async () => {
     const root = tempDir(`crash-art-${point}`);
     const project = path.join(root, "project");
@@ -338,6 +327,8 @@ for (const point of ["submission-pending", "proposal-committed"] as const)
 
       const host = start({ path: project, stateDir, cut: point }, artHostScript);
       await host.until((e) => e["event"] === "ready");
+      const watcher = await connect({ credential: { role: "human", project }, stateDir });
+      await openWindow(watcher, docId);
       const agent = await connect({
         credential: { role: "agent", file: pair.credentialFile },
         stateDir,
@@ -358,42 +349,44 @@ for (const point of ["submission-pending", "proposal-committed"] as const)
       const exit = await host.exited;
       assert.notEqual(exit.code, 0, "the host was killed, not stopped");
       agent.close();
+      watcher.close();
 
       const restarted = await startHost(base);
       const restartMs = performance.now() - killedAt;
       const person2 = await connect({ credential: { role: "human", project }, stateDir });
+      await openWindow(person2, docId);
       const agent2 = await connect({
         credential: { role: "agent", file: pair.credentialFile },
         stateDir,
       });
       try {
-        const artProposals = async () =>
-          (await person2.call("inspect", { documentId: docId })).proposals.filter((p) =>
-            p.id.startsWith(`prop-${requested.artId}-`),
+        const artEdits = async () =>
+          (await person2.call("inspect", { documentId: docId })).history.filter((item) =>
+            item.requestId.startsWith("art."),
           );
         const view = await person2.call("art.get", { artId: requested.artId });
-        if (point === "proposal-committed") {
+        if (point === "edit-committed") {
           assert.equal(view.submissions.length, 1, "the committed reply was settled");
-          assert.equal(view.submissions[0]?.state, "proposed");
-          assert.equal((await artProposals()).length, 1);
+          assert.equal(view.submissions[0]?.state, "applied");
+          assert.equal((await artEdits()).length, 1);
           const message = await person2.call("steer.get", { messageId: requested.messageId });
-          assert.equal(message.status, "proposed");
+          assert.equal(message.status, "applied");
         } else {
           assert.equal(view.submissions.length, 0, "the uncommitted reply was dropped");
-          assert.equal((await artProposals()).length, 0);
+          assert.equal((await artEdits()).length, 0);
         }
         const retried = await agent2.call("art.submit", {
           artId: requested.artId,
           submissionId: requestId("sub"),
           reply,
         });
-        assert.equal(retried.submission.state, "proposed");
-        assert.equal(retried.submission.proposal?.id, `prop-${requested.artId}-1`);
+        assert.equal(retried.submission.state, "applied");
+        assert.equal(retried.submission.edit?.status, "applied");
         assert.equal(
           retried.submission.duplicateOf,
-          point === "proposal-committed" ? submissionId : null,
+          point === "edit-committed" ? submissionId : null,
         );
-        assert.equal((await artProposals()).length, 1, "one proposal, never two");
+        assert.equal((await artEdits()).length, 1, "one edit, never two");
         const report = await person2.call("verify", {});
         assert.equal(report.ok, true, JSON.stringify(report));
         console.log(`# art ${point}: kill to restarted host ${restartMs.toFixed(0)} ms`);

@@ -9,6 +9,7 @@ import {
   humanCorrections,
   isJson,
   isJsonObject,
+  type Json,
 } from "@irudd/document";
 import { adultWardrobeParams, buildCharacter, clayMaterials } from "@irudd/character";
 import { Mesh, Quaternion, Triangle, Vector3, type Object3D } from "three";
@@ -380,73 +381,36 @@ try {
   assert.ok(wing);
   const head = await callEditor(page, "current", { documentId: flight.id });
   assert.ok(isJson(head) && isJsonObject(head) && typeof head["revision"] === "number");
-  const proposed = await callEditor(page, "apply", {
+  const edited = await callEditor(page, "apply", {
     request: {
       format: commandFormat,
       version: commandVersion,
-      requestId: "parity-render-frames",
+      requestId: "parity-wing-edit",
       documentId: flight.id,
       expectedRevision: head["revision"],
       command: {
-        type: "proposal.create",
-        proposal: "prop-parity-frames",
-        summary: "Widen the wing for export review",
-        content: {
-          kind: "ops",
-          ops: [{ op: "part.transform", part: wing.id, scale: [1.15, 1.15, 1.15] }],
-        },
+        type: "edit",
+        ops: [{ op: "part.transform", part: wing.id, scale: [1.15, 1.15, 1.15] }],
       },
     },
   });
-  assert.ok(isJson(proposed) && isJsonObject(proposed) && proposed["kind"] === "committed");
-  await page.locator("[data-workshop-draft-bar]").waitFor();
-  await press(page, "Draft options");
-  await press(page, "Inspect game export");
-  const review = page.getByRole("region", { name: "Proposal export review", exact: true });
-  const rest = review.getByRole("img", { name: /^Rest \// }).first();
-  await rest.waitFor({ timeout: 90_000 });
-  const current = await rest.getAttribute("src");
-  await review.getByText("In motion", { exact: true }).click();
-  const movement = review.locator('.collab-review-images img:not([alt^="Rest /"])').first();
-  await movement.waitFor();
-  assert.notEqual(await movement.getAttribute("src"), current);
-  await review.getByText("Earlier export", { exact: true }).click();
-  await review.getByText("At rest", { exact: true }).click();
-  await rest.waitFor();
-  assert.notEqual(await rest.getAttribute("src"), current);
-  await review.getByText("Garment coverage by view", { exact: true }).click();
-  await review.locator("details[open]").waitFor();
-  await press(page, "Close export review");
-  console.log("PASS 59a packaged proposal review renders current, earlier and motion frames");
-
-  await page.evaluate(() => {
-    const create = URL.createObjectURL.bind(URL);
-    URL.createObjectURL = (value) => {
-      if (value instanceof Blob && value.type === "application/json") {
-        void value.text().then((json) => {
-          document.documentElement.dataset["refinementExport"] = json;
-        });
-      }
-      return create(value);
-    };
-  });
-  await press(page, "Draft options");
-  await press(page, "Export refinement");
-  await page.getByLabel("Refinement notes").fill("Leave more room between the wing and the body.");
-  await press(page, "Save refinement file");
-  const output = page.locator("html[data-refinement-export]");
-  await output.waitFor({ state: "attached", timeout: 25_000 });
-  const exported: unknown = JSON.parse((await output.getAttribute("data-refinement-export")) ?? "");
-  assert.ok(isJson(exported) && isJsonObject(exported));
-  const brief = exported["brief"];
-  const files = exported["files"];
-  assert.ok(isJsonObject(brief) && isJsonObject(brief["refinement"]));
-  assert.equal(brief["direction"], "Leave more room between the wing and the body.");
-  assert.ok(Array.isArray(files) && files.length === 2, "The export includes two captured views.");
-  assert.equal(brief["refinement"]["proposal"], "prop-parity-frames");
-  assert.equal(brief["refinement"]["version"], 1);
-  await press(page, "Close chat");
-  console.log("PASS 58b exporting a refinement captures the draft identity and two paired views");
+  assert.ok(isJson(edited) && isJsonObject(edited) && edited["kind"] === "committed");
+  const revision = head["revision"];
+  await page
+    .locator(".shell-timeline")
+    .getByRole("button", { name: new RegExp(`^Show edit ${revision + 1} for `) })
+    .waitFor();
+  await page.locator("#viewport").focus();
+  await page.keyboard.press("Control+z");
+  let reverted: Json | undefined;
+  for (let attempt = 0; attempt < 100 && reverted === undefined; attempt++) {
+    const now = await callEditor(page, "current", { documentId: flight.id });
+    if (isJson(now) && isJsonObject(now) && now["revision"] === revision + 2) reverted = now;
+    else await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.ok(isJson(reverted) && isJsonObject(reverted), "Undo appends a revision");
+  assert.deepEqual(reverted["document"], head["document"], "Undo restores the earlier wing");
+  console.log("PASS 58 an edit shows in the Edits lane and Undo restores the earlier character");
 
   await openExample(page, "feline-worker");
   await page.locator('[data-stage="draft"]').waitFor();

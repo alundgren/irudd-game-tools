@@ -26,14 +26,11 @@ declare global {
 }
 import {
   CharacterDocument,
-  commandFormat,
-  commandVersion,
   decodeWith,
   figureSweep,
   isJson,
   isJsonArray,
   isJsonObject,
-  quatFromAxisAngle,
   type Json,
 } from "@irudd/document";
 import { ActResult, SessionState, type RevisionStamp } from "@irudd/workshop/wire";
@@ -48,13 +45,12 @@ if (!executable || !output)
   throw new Error("Pass the packaged executable and screenshot directory.");
 const shots = resolve(output);
 mkdirSync(shots, { recursive: true });
-const root = mkdtempSync(join(tmpdir(), "irudd-agent-drafts-"));
+const root = mkdtempSync(join(tmpdir(), "irudd-agent-edits-"));
 const env = appEnvironment({ IRUDD_STATE_DIR: join(root, "state"), IRUDD_QA_SESSION: "1" });
 const clients = join(dirname(resolve(executable)), "resources/app/dist/clients");
 const mcpPath = join(clients, "irudd-mcp.mjs");
 const problems: string[] = [];
 const ear = "p-left-ear";
-const draftSelector = "[data-workshop-draft-bar]";
 const started = performance.now();
 type Agent = ReturnType<typeof openMcp>;
 type Step = { ref: string; action: string; args?: Json[] };
@@ -89,22 +85,14 @@ async function until<T>(
   throw new Error(`Timed out waiting for ${label}.`);
 }
 
-async function quiet(agent: Agent) {
-  return until(
-    () => read(agent),
-    ({ state }) => state.control === "idle" && (state.quietUntil ?? 0) < Date.now(),
-    "person control to release",
-  );
+async function ready(agent: Agent) {
+  const view = await read(agent);
+  assert.equal(view.state.handsOff, false, "Hands off stays off while the agent works.");
+  return view;
 }
 
-async function act(
-  agent: Agent,
-  stamp: RevisionStamp | null,
-  steps: Step[],
-  intent = "point",
-  newDraft = false,
-) {
-  const reply = await agent.call("session_act", { stamp, steps, intent, newDraft }, true);
+async function act(agent: Agent, stamp: RevisionStamp | null, steps: Step[], intent = "point") {
+  const reply = await agent.call("session_act", { stamp, steps, intent }, true);
   const response = payload(reply);
   const { next: _next, ...result } = response;
   const decoded = decodeWith(ActResult, result);
@@ -121,6 +109,15 @@ async function act(
 function completed(result: Awaited<ReturnType<typeof act>>) {
   assert.equal(result.status, "completed", JSON.stringify(result));
   assert.ok(isJsonObject(result.result) && result.result["ok"] === true, JSON.stringify(result));
+  return result;
+}
+
+function committed(result: Awaited<ReturnType<typeof act>>) {
+  completed(result);
+  assert.ok(result.requests.length > 0, JSON.stringify(result));
+  assert.equal(result.applied.length, result.requests.length, JSON.stringify(result));
+  for (const applied of result.applied)
+    assert.equal(applied.kind, "committed", JSON.stringify(applied));
   return result;
 }
 
@@ -166,7 +163,7 @@ run: try {
     await page.locator('[data-stage="draft"]').waitFor();
     await camera(page, "Three-quarter");
     await section(page, "Wings");
-    const credential = await pair("draft-qa", "Quill", "codex");
+    const credential = await pair("edit-qa", "Quill", "codex");
     const agent = openMcp(credential, env, "codex", mcpPath);
     try {
       await agent.start();
@@ -178,8 +175,9 @@ run: try {
       await press(page, "Send to Quill");
       await page.getByText(line, { exact: true }).waitFor();
       await press(page, "Close chat");
-      const before = await quiet(agent);
-      const draft = completed(
+      const before = await ready(agent);
+      assert.ok(before.state.stamp);
+      committed(
         await act(
           agent,
           before.state.stamp,
@@ -187,16 +185,11 @@ run: try {
             { ref: "Wing length", action: "setValue", args: [1.8] },
             { ref: "Apply wing details", action: "press" },
           ],
-          "draft",
+          "edit",
         ),
       );
-      assert.ok(draft.draftId);
-      await page.locator(draftSelector).waitFor();
-      completed(
-        await act(agent, before.state.stamp, [
-          { ref: "Viewport", action: "showDraft", args: [draft.draftId] },
-        ]),
-      );
+      const after = await read(agent);
+      assert.equal(after.state.stamp?.revision, before.state.stamp.revision + 1);
       if (!(await page.locator("#steering").isVisible()))
         await page.locator("#viewport").press("/");
       await page.getByText(line, { exact: true }).waitFor();
@@ -225,6 +218,19 @@ run: try {
     assert.ok(isJson(item) && isJsonObject(item));
     return item;
   };
+  const revisionOf = async (id = documentId) => Number((await inspect(id))["revision"]);
+  const latest = async (id = documentId) => {
+    const history = (await inspect(id))["history"];
+    assert.ok(isJsonArray(history));
+    const item = history.at(-1);
+    assert.ok(isJsonObject(item) && isJsonObject(item["actor"]), JSON.stringify(item));
+    return { actor: item["actor"], undoes: item["undoes"] };
+  };
+  const earNow = async () => {
+    const decoded = decodeWith(CharacterDocument, (await inspect())["document"]);
+    assert.ok(decoded.ok);
+    return decoded.value.parts.find(({ id }) => id === ear);
+  };
   const character = decodeWith(CharacterDocument, (await inspect())["document"]);
   assert.ok(character.ok);
   const leftEar = character.value.parts.find(({ id }) => id === ear);
@@ -240,45 +246,20 @@ run: try {
       join(shots, `${label}.png`),
       await running.capture({ x: 0, y: 0, width: 1440, height: 900 }),
     );
-  const draftOption = async (label: string) => {
-    await press(page, "Draft options");
-    await press(page, label);
-    if (await page.getByRole("button", { name: label, exact: true }).isVisible())
-      await page.keyboard.press("Escape");
-  };
-  const show = async (agent: Agent, stamp: RevisionStamp | null, id: string | null) =>
-    completed(await act(agent, stamp, [{ ref: "Viewport", action: "showDraft", args: [id] }]));
-  async function draftOutcome(
-    agent: Agent,
-    after: string,
-    proposalId: string,
-    outcome: string,
-    version: number,
-  ) {
-    const event = await until(
-      async () => {
-        const reply = payload(await agent.call("session_wait", { after, timeoutMs: 250 }));
-        if (typeof reply["cursor"] === "string") after = reply["cursor"];
-        return reply["event"];
-      },
-      (value) =>
-        isJsonObject(value) &&
-        value["kind"] === "draft" &&
-        value["proposalId"] === proposalId &&
-        value["outcome"] === outcome,
-      outcome,
+  const undo = async (at: number, id = documentId) => {
+    await page.locator("#viewport").focus();
+    await page.keyboard.press("Control+z");
+    await until(
+      () => revisionOf(id),
+      (value) => value === at + 1,
+      `undo after revision ${at}`,
     );
-    assert.deepEqual(event, { kind: "draft", proposalId, version, outcome });
-    console.log("draft event", event);
-  }
-  const pending = page.locator(draftSelector);
-  const values = page.getByRole("region", { name: "Draft changes" });
+    const item = await latest(id);
+    assert.equal(item.undoes, at, JSON.stringify(item));
+  };
   const channel = page.locator("#steering");
   const chat = async () => {
-    if (!(await channel.isVisible())) {
-      if (await pending.isVisible()) await press(page, "Adjust draft");
-      else await page.getByRole("button", { name: /^(Ask |Open agent chat)/ }).click();
-    }
+    if (!(await channel.isVisible())) await page.locator("#chat").click();
   };
   const send = async (text: string, name: string) => {
     await chat();
@@ -296,6 +277,8 @@ run: try {
     const close = page.getByRole("button", { name: "Close chat" });
     if (await close.isVisible()) await close.click();
   };
+  const handsOff = (on: boolean) =>
+    page.getByRole("switch", { name: "Hands off", exact: true, checked: on });
   const gpu = await page.evaluate(() => {
     const gl = document.querySelector<HTMLCanvasElement>("#viewport canvas")?.getContext("webgl2");
     const extension = gl?.getExtension("WEBGL_debug_renderer_info");
@@ -313,7 +296,7 @@ run: try {
       const agent = openMcp(credential, env, identity, mcpPath);
       try {
         await agent.start();
-        const before = await quiet(agent);
+        const before = await ready(agent);
         const text = "make this floppier";
         let woke = 0;
         const wait = agent
@@ -331,18 +314,16 @@ run: try {
         assert.equal(woke, 0);
         const sent = await send(text, name);
         const wake = await wait;
-        const messageId = await channel
-          .locator("[data-message]")
-          .first()
-          .getAttribute("data-message");
+        const message = channel.locator("[data-message]").first();
+        const messageId = await message.getAttribute("data-message");
         assert.ok(
           messageId &&
             JSON.stringify(wake).includes(messageId) &&
             JSON.stringify(wake).includes(text),
         );
         const live = await read(agent, true);
-        const current = await inspect();
-        assert.deepEqual(live.state.stamp, { documentId, revision: current["revision"] });
+        const at = await revisionOf();
+        assert.deepEqual(live.state.stamp, { documentId, revision: at });
         assert.ok(isJsonObject(live.state.selection));
         assert.equal(live.state.selection["partId"], ear);
         assert.equal(live.state.tool, "select");
@@ -352,29 +333,23 @@ run: try {
         assert.ok(live.state.camera && live.png);
         assert.deepEqual(live.value["steering"], { messageId, text });
         await agent.call("ack_steering", { messageId });
-        await quiet(agent);
-        const result = completed(await act(agent, live.state.stamp, nudge(13), "draft"));
-        assert.ok(result.draftId && result.requests[0]);
-        await pending.waitFor();
-        await show(agent, live.state.stamp, result.draftId);
-        await agent.call("report_applied", {
-          messageId,
-          documentId,
-          requestId: result.requests[0].requestId,
-        });
-        await channel
-          .locator("[data-author=agent]")
-          .getByText(/drafted:/)
-          .waitFor();
+        await ready(agent);
+        const result = committed(await act(agent, live.state.stamp, nudge(13), "edit"));
+        const request = result.requests[0];
+        assert.ok(request);
+        assert.equal(await revisionOf(), at + 1, "the agent's edit commits directly");
+        assert.equal((await latest()).actor["id"], id, "the edit commits as the agent");
+        await agent.call("report_applied", { messageId, documentId, requestId: request.requestId });
+        await message.getByText(`Applied in revision ${at + 1}`, { exact: true }).waitFor();
         await closeChat();
-        await press(page, "Discard draft");
-        await pending.waitFor({ state: "hidden" });
+        await undo(at + 1);
+        assert.deepEqual(await earNow(), leftEar, "Undo reverts the agent's edit");
         console.log("point-ask", identity, {
           wakeMs: Math.round(woke - sent),
           capturedBytes: live.png.length,
           stamp: live.state.stamp,
           selection: ear,
-          result: result.draftId,
+          applied: at + 1,
         });
       } finally {
         await agent.close();
@@ -382,8 +357,8 @@ run: try {
     }
   }
 
-  draftCheck: if (["all", "draft-in-view", "guardrails", "highlight"].includes(phase)) {
-    const credential = await pair("draft-qa", phase === "highlight" ? "Quill" : "Draft QA");
+  editCheck: if (["all", "edit-in-view", "guardrails", "highlight"].includes(phase)) {
+    const credential = await pair("edit-qa", phase === "highlight" ? "Quill" : "Edit QA");
     const agent = openMcp(credential, env, "codex", mcpPath);
     try {
       const info = await agent.start();
@@ -394,19 +369,19 @@ run: try {
         toolBytes: Buffer.byteLength(JSON.stringify(tools)),
         instructionBytes: Buffer.byteLength(instructions),
       });
-      const before = await quiet(agent);
-      const startedDraft = performance.now();
-      const first = completed(await act(agent, before.state.stamp, nudge(moreDroop), "draft"));
-      assert.ok(first.draftId);
-      await pending.waitFor();
-      await show(agent, before.state.stamp, first.draftId);
-      const arrivalMs = Math.round(performance.now() - startedDraft);
+      const before = await ready(agent);
+      assert.ok(before.state.stamp);
+      const startedEdit = performance.now();
+      committed(await act(agent, before.state.stamp, nudge(moreDroop), "edit"));
+      const arrivalMs = Math.round(performance.now() - startedEdit);
+      const edited = before.state.stamp.revision + 1;
       const agentView = await read(agent, "scene");
-      assert.equal(agentView.state.preview?.owner.id, "draft-qa");
-      assert.equal(agentView.state.preview?.proposalId, first.draftId);
+      assert.deepEqual(agentView.state.stamp, { documentId, revision: edited });
+      assert.ok(agentView.png);
+      const author = await latest();
+      assert.equal(author.actor["id"], "edit-qa", "the edit commits as the agent");
+      assert.notDeepEqual(await earNow(), leftEar, "the ear changed in the live character");
       assert.equal(await page.getByRole("toolbar", { name: "Action deck" }).count(), 0);
-      assert.match(await values.innerText(), /left ear.*Turn Z/i);
-      assert.match(await values.innerText(), /→/);
       if (phase === "highlight") {
         await press(page, "Precise placement");
         await page.locator(".shell-inspector").evaluate((element) => {
@@ -414,9 +389,9 @@ run: try {
         });
         await shot("desktop-workshop");
       }
-      await shot("agent-draft-in-view");
+      await shot("agent-edit-in-view");
       await page.evaluate(axe.source);
-      const draftAudit = await page.evaluate(async () => {
+      const editAudit = await page.evaluate(async () => {
         const audit = await window.axe.run({ runOnly: ["color-contrast"] });
         return {
           violations: audit.violations.flatMap(({ nodes }) => nodes.map(({ target }) => target)),
@@ -424,115 +399,14 @@ run: try {
           animations: document.getAnimations().length,
         };
       });
-      console.log("Draft contrast audit", JSON.stringify(draftAudit));
-      assert.deepEqual(draftAudit.violations, []);
-      assert.equal(draftAudit.animations, 0);
+      console.log("Edit contrast audit", JSON.stringify(editAudit));
+      assert.deepEqual(editAudit.violations, []);
+      assert.equal(editAudit.animations, 0);
       if (phase === "highlight") {
         assert.deepEqual(await security(), { requests: [], violations: [] });
         assert.deepEqual(problems, []);
-        break draftCheck;
+        break editCheck;
       }
-      await shot("plain-language-inspector");
-      await draftOutcome(agent, before.state.cursor, first.draftId, "shown", 1);
-      await draftOption("Preview draft");
-      const person = await read(agent, "scene");
-      await pending.getByText(/Your preview/).waitFor();
-      await shot("your-preview");
-      assert.equal(person.state.preview?.owner.kind, "human");
-      assert.equal(person.state.preview?.proposalId, first.draftId);
-      assert.ok(agentView.png && person.png);
-      const difference = (before: Buffer, after: Buffer) =>
-        page.evaluate(
-          async ([a, b]) => {
-            const decode = async (data: string) => {
-              const png = await createImageBitmap(
-                new Blob([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], {
-                  type: "image/png",
-                }),
-              );
-              const canvas = new OffscreenCanvas(png.width, png.height);
-              const ctx = canvas.getContext("2d");
-              if (!ctx) throw new Error("No canvas for comparison.");
-              ctx.drawImage(png, 0, 0);
-              return ctx.getImageData(0, 0, png.width, png.height).data;
-            };
-            const [left, right] = await Promise.all([decode(a), decode(b)]);
-            if (left.length !== right.length) return 1;
-            return (
-              left.reduce(
-                (sum, value, i) => sum + Number(Math.abs(value - (right[i] ?? 0)) > 4),
-                0,
-              ) / left.length
-            );
-          },
-          [before.toString("base64"), after.toString("base64")] as const,
-        );
-      const compare = await difference(agentView.png, person.png);
-      assert.ok(compare <= 0.01, `Draft source changed ${compare * 100}% of channels.`);
-      console.log("person preview matches agent", compare);
-      await quiet(agent);
-      const replacement = completed(await act(agent, before.state.stamp, nudge(21), "draft", true));
-      assert.equal(replacement.replaced, true);
-      assert.equal(replacement.draftId, first.draftId);
-      const queuedResult = await show(agent, before.state.stamp, first.draftId);
-      assert.equal(queuedResult.preview, "waiting");
-      assert.match(JSON.stringify(queuedResult.result), /Draft waiting for the person/);
-      await draftOutcome(agent, person.state.cursor, first.draftId, "replaced", 2);
-      await draftOutcome(agent, person.state.cursor, first.draftId, "waiting", 2);
-      const waiting = await read(agent, "scene");
-      assert.equal(waiting.state.preview?.version, 1);
-      assert.equal(waiting.state.preview?.waiting?.version, 2);
-      assert.equal(waiting.state.preview?.owner.kind, "human");
-      assert.ok(waiting.png);
-      const retained = await difference(waiting.png, person.png);
-      assert.ok(retained <= 0.01, `Person preview changed ${retained * 100}% of channels.`);
-      await pending.getByText(/draft is waiting/).waitFor();
-      assert.ok(await pending.getByRole("button", { name: "Accept draft" }).isDisabled());
-      assert.ok(await pending.getByRole("button", { name: "Discard draft" }).isDisabled());
-      const waitingControls = await countControls(page);
-      console.log("controls waiting", waitingControls.total);
-      await shot("agent-draft-waiting");
-      await pending.getByRole("button", { name: /Show .* draft/ }).click();
-      await pending.getByText(/revised its draft/).waitFor();
-      await shot("agent-draft-replacement");
-      const replaced = await read(agent, "scene");
-      assert.equal(replaced.state.preview?.version, 2);
-      assert.equal(replaced.state.preview?.waiting, undefined);
-      assert.ok(
-        replaced.png && !replaced.png.equals(waiting.png),
-        "Replacement changes the rendered ghost",
-      );
-      assert.equal(await pending.count(), 1);
-      const ahead = await quiet(agent);
-      completed(
-        await act(agent, ahead.state.stamp, [
-          { ref: "Draft options", action: "setOpen", args: [true] },
-          { ref: "Compare side by side", action: "press" },
-        ]),
-      );
-      const comparison = page.getByRole("dialog", { name: "Compare draft" });
-      await comparison.waitFor();
-      const investigating = await read(agent, "scene");
-      assert.equal(investigating.state.preview?.owner.id, "draft-qa");
-      assert.match(JSON.stringify(investigating.value["image"]), /side by side/i);
-      assert.equal((await show(agent, ahead.state.stamp, first.draftId)).preview, "shown");
-      await comparison.waitFor({ state: "hidden" });
-      await page.getByRole("button", { name: "Adjust draft" }).focus();
-      await page.keyboard.down("b");
-      await pending.getByText("Showing current").waitFor();
-      const held = await read(agent, "scene");
-      assert.ok(held.png && !held.png.equals(replaced.png), "Hold B shows the committed character");
-      await page.keyboard.up("b");
-      await pending.getByText("Showing current").waitFor({ state: "hidden" });
-      for (const [width, height] of [
-        [1440, 900],
-        [1024, 700],
-      ] as const) {
-        await running.sizeWindow(width, height);
-        const controls = await countControls(page);
-        console.log("controls pending", width, controls.total);
-      }
-      await running.sizeWindow(1440, 900);
       const linked: unknown = JSON.parse(
         execFileSync(
           process.execPath,
@@ -542,7 +416,7 @@ run: try {
             "read",
             "--capture",
             "--capture-file",
-            join(root, "agent-draft-cli.png"),
+            join(root, "agent-edit-cli.png"),
             "--credential",
             credential,
           ],
@@ -552,102 +426,49 @@ run: try {
       assert.ok(isJson(linked) && isJsonObject(linked) && isJsonObject(linked["state"]));
       const linkedState = decodeWith(SessionState, linked["state"]);
       assert.ok(linkedState.ok);
-      assert.equal(linkedState.value.preview?.version, 2);
-      const beforeAccept = (await read(agent)).state.cursor;
-      await press(page, "Accept draft");
-      await draftOutcome(agent, beforeAccept, first.draftId, "accepted", 2);
-      await pending.waitFor({ state: "hidden" });
-      const afterAccept = await inspect();
-      assert.ok(before.state.stamp);
-      assert.equal(afterAccept["revision"], before.state.stamp.revision + 1);
-      const history = afterAccept["history"];
-      assert.ok(isJsonArray(history) && isJsonObject(history.at(-1)));
-      const accepted = history.at(-1);
-      assert.ok(
-        isJsonObject(accepted) &&
-          isJsonObject(accepted["actor"]) &&
-          isJsonObject(accepted["author"]),
-      );
-      assert.equal(accepted["actor"]["kind"], "human");
-      assert.equal(accepted["author"]["id"], "draft-qa");
-      assert.deepEqual(accepted["proposal"], { id: first.draftId, version: 2 });
-      const after = await quiet(agent);
-      const discarded = completed(await act(agent, after.state.stamp, nudge(8), "draft"));
-      assert.ok(discarded.draftId);
-      await pending.waitFor();
-      const beforeDiscard = (await read(agent)).state.cursor;
-      await press(page, "Discard draft");
-      await draftOutcome(agent, beforeDiscard, discarded.draftId, "discarded", 1);
-      await pending.waitFor({ state: "hidden" });
-      assert.equal((await inspect())["revision"], afterAccept["revision"]);
+      assert.deepEqual(linkedState.value.stamp, agentView.state.stamp);
+      for (const [width, height] of [
+        [1440, 900],
+        [1024, 700],
+      ] as const) {
+        await running.sizeWindow(width, height);
+        const controls = await countControls(page);
+        console.log("controls after an agent edit", width, controls.total);
+      }
+      await running.sizeWindow(1440, 900);
+      await undo(edited);
+      assert.deepEqual(await earNow(), leftEar, "Undo reverts the agent's edit");
+      const undone = await read(agent, "scene");
+      assert.ok(undone.png && !undone.png.equals(agentView.png), "Undo redraws the ear");
+      await shot("agent-edit-undone");
 
-      assert.ok(after.state.stamp);
-      const personId = "prop-person-ear-preview";
-      const personDraft = await callEditor(page, "apply", {
-        request: {
-          format: commandFormat,
-          version: commandVersion,
-          requestId: "person-ear-preview-qa",
-          documentId,
-          expectedRevision: after.state.stamp.revision,
-          command: {
-            type: "proposal.create",
-            proposal: personId,
-            summary: "Tilt the ear inward",
-            content: {
-              kind: "ops",
-              ops: [
-                {
-                  op: "part.transform",
-                  part: ear,
-                  rotate: quatFromAxisAngle([0, 0, 1], -Math.PI / 12),
-                },
-              ],
-            },
-          },
-        },
-      });
-      assert.ok(
-        isJson(personDraft) && isJsonObject(personDraft) && personDraft["kind"] === "committed",
+      await handsOff(false).click();
+      await handsOff(true).waitFor();
+      const off = await read(agent);
+      assert.equal(off.state.handsOff, true);
+      const head = await revisionOf();
+      const refused = await agent.call(
+        "session_act",
+        { stamp: off.state.stamp, steps: nudge(8), intent: "edit" },
+        true,
       );
-      await pending.waitFor();
-      await draftOption("Preview draft");
-      await quiet(agent);
-      const queued = completed(await act(agent, after.state.stamp, nudge(8), "draft"));
-      assert.ok(queued.draftId);
-      await show(agent, after.state.stamp, queued.draftId);
-      const protectedPreview = (await read(agent)).state.preview;
-      assert.equal(protectedPreview?.owner.kind, "human");
-      assert.equal(protectedPreview?.proposalId, personId);
-      assert.equal(protectedPreview?.waiting?.proposalId, queued.draftId);
-      await pending.getByText(/draft is waiting/).waitFor();
-      await shot("person-preview-waiting");
-      await draftOption("Close preview");
-      assert.equal((await read(agent)).state.preview?.proposalId, queued.draftId);
-      await press(page, "Discard draft");
-      await page.locator(`[data-proposal-id=${JSON.stringify(personId)}]`).waitFor();
-      await press(page, "Discard draft");
-      await pending.waitFor({ state: "hidden" });
-      assert.equal((await inspect())["revision"], afterAccept["revision"]);
-      console.log("draft-in-view", {
+      assert.equal(refused["isError"], true, JSON.stringify(refused));
+      assert.match(JSON.stringify(refused), /Hands off/);
+      assert.equal(await revisionOf(), head, "Hands off commits nothing");
+      await shot("hands-off");
+      await handsOff(true).click();
+      await handsOff(false).waitFor();
+      await ready(agent);
+      console.log("edit-in-view", {
         arrivalMs,
         baselineDroopDegrees: droop,
         addedDegrees: moreDroop,
-        fractionChanged: compare,
-        previewRetained: retained,
-        acceptedRevision: afterAccept["revision"],
-        replaced: true,
+        editedRevision: edited,
+        handsOffRevision: head,
       });
 
       if (phase === "all" || phase === "guardrails") {
-        await quiet(agent);
         const original = await inspect();
-        assert.ok(
-          isJsonObject(original["policy"]) && original["policy"]["agentDirectEdit"] === false,
-        );
-        const open = completed(await act(agent, after.state.stamp, nudge(5), "draft"));
-        assert.ok(open.draftId);
-        await pending.waitFor();
         const checked = new Set<string>();
         async function everyControlInView() {
           const controls = await page.evaluate(() => {
@@ -680,7 +501,7 @@ run: try {
             isJsonObject(entry) &&
             (entry["label"] === label ||
               (isJsonArray(entry["buttons"]) && entry["buttons"].includes(label)));
-          const view = (await quiet(agent)).value["snapshot"];
+          const view = (await ready(agent)).value["snapshot"];
           assert.ok(isJsonArray(view));
           for (const names of controls) {
             const [label = ""] = names;
@@ -697,32 +518,32 @@ run: try {
           }
         }
         await everyControlInView();
-        for (const menu of [/Workshop presence and access/, /^Workshop menu$/]) {
+        for (const menu of [/^Agent access$/, /^Workshop menu$/]) {
           await page.getByRole("button", { name: menu }).click();
           await everyControlInView();
           await page.keyboard.press("Escape");
         }
         assert.ok(checked.size > 0, "The window has labelled controls to reach.");
-        await quiet(agent);
-        const duplicate = completed(
+        const branchView = await ready(agent);
+        const duplicate = committed(
           await act(
             agent,
-            after.state.stamp,
+            branchView.state.stamp,
             [
               { ref: "Selected part actions", action: "setOpen", args: [true] },
               { ref: "Duplicate branch", action: "press" },
             ],
-            "draft",
-            true,
+            "edit",
           ),
         );
         assert.equal(duplicate.requests.length, 1);
-        assert.equal(duplicate.draftId, open.draftId);
         await page.keyboard.press("Escape");
+        const duplicated = await revisionOf();
+        assert.equal(duplicated, Number(original["revision"]) + 1);
         await press(page, "Selected part actions");
         await page.getByRole("menuitem", { name: "Choose a graft source" }).click();
-        const graftView = await quiet(agent);
-        const graft = completed(
+        const graftView = await ready(agent);
+        const graft = committed(
           await act(
             agent,
             graftView.state.stamp,
@@ -730,19 +551,20 @@ run: try {
               { ref: "Source character", action: "setValue", args: ["shelf-reed-head"] },
               { ref: "Graft branch", action: "press" },
             ],
-            "draft",
-            true,
+            "edit",
           ),
         );
         assert.equal(graft.requests.length, 1);
-        assert.equal(graft.draftId, open.draftId);
-        await page.locator("#viewport").focus();
-        await page.keyboard.press("Control+z");
-        const unchanged = await inspect();
-        for (const field of ["revision", "history", "policy", "documentDigest"])
-          assert.deepEqual(unchanged[field], original[field], field);
-        await press(page, "Discard draft");
-        await pending.waitFor({ state: "hidden" });
+        assert.equal(await revisionOf(), duplicated + 1);
+        assert.equal((await latest()).actor["id"], "edit-qa");
+        await page.keyboard.press("Escape");
+        await undo(duplicated + 1);
+        await undo(duplicated + 2);
+        assert.deepEqual(
+          (await inspect())["document"],
+          original["document"],
+          "Undo reverts the graft and the duplicate",
+        );
         await tab(page, "Export");
         await everyControlInView();
 
@@ -753,7 +575,7 @@ run: try {
         await section(page, "Posture");
         await page.getByRole("slider", { name: "Weight on right or left leg" }).waitFor();
         const adult = await inspect(adultId);
-        const adultView = await quiet(agent);
+        const adultView = await ready(agent);
         const adultDocument = adult["document"];
         const index = adultView.state.parts;
         assert.ok(isJsonObject(adultDocument) && isJsonArray(adultDocument["parts"]));
@@ -762,26 +584,24 @@ run: try {
           index.map(({ id }) => id),
           adultDocument["parts"].map((part) => (isJsonObject(part) ? part["id"] : null)),
         );
-        const slider = completed(
+        const slider = committed(
           await act(
             agent,
             adultView.state.stamp,
             [{ ref: "Weight on right or left leg", action: "setValue", args: [0.2] }],
-            "draft",
+            "edit",
           ),
         );
         assert.equal(slider.requests.length, 1);
-        assert.ok(slider.draftId);
-        const adultAfter = await inspect(adultId);
-        for (const field of ["revision", "history", "policy", "documentDigest"])
-          assert.deepEqual(adultAfter[field], adult[field], field);
+        assert.equal(await revisionOf(adultId), Number(adult["revision"]) + 1);
+        assert.equal((await latest(adultId)).actor["id"], "edit-qa");
         console.log("guardrails", {
           reachableLabels: checked.size,
           duplicateRequests: duplicate.requests.length,
           graftRequests: graft.requests.length,
           sliderRequests: slider.requests.length,
           partsIndexed: index.length,
-          head: unchanged["revision"],
+          head: duplicated + 3,
         });
       }
     } finally {
@@ -813,6 +633,7 @@ run: try {
         },
       }),
     );
+    const before = await revisionOf();
     const client = spawn(
       "claude",
       [
@@ -932,26 +753,27 @@ run: try {
               items.slice(index + 1).some((call) => call.resultsSeen > report && waiting(call))
             );
           }),
-        "Claude waiting again after linking a draft to the steering message",
+        "Claude waiting again after linking its edit to the steering message",
         90_000,
       );
-      await pending.waitFor();
-      const proposalId = await page.locator("#pending-draft").getAttribute("data-proposal-id");
-      assert.ok(proposalId);
-      await expect(
-        message.locator(".steer-track").getByText("Awaiting review", { exact: true }),
-      ).toBeVisible();
-      await expect(message.locator("details p")).toHaveText(
-        `${messageId} · ${documentId} · ${proposalId}`,
+      const after = await revisionOf();
+      assert.ok(after > before, "Claude's edit commits directly");
+      const history = (await inspect())["history"];
+      assert.ok(isJsonArray(history));
+      assert.ok(
+        history.some(
+          (item) =>
+            isJsonObject(item) &&
+            isJsonObject(item["actor"]) &&
+            item["actor"]["id"] === "claude-real",
+        ),
+        "the edit commits as Claude",
       );
-      await message
-        .locator("[data-author=agent]")
-        .getByText(/drafted:/)
-        .waitFor();
+      await expect(
+        message.locator(".steer-track").getByText(/^Applied in revision \d+$/),
+      ).toBeVisible();
+      await expect(message.locator("details p")).toHaveText(`${messageId} · ${documentId}`);
       await closeChat();
-      await expect(pending.getByRole("button", { name: "Accept draft" })).toBeEnabled();
-      await press(page, "Discard draft");
-      await pending.waitFor({ state: "hidden" });
       console.log(
         "Claude client",
         calls.map(({ name }) => name),
@@ -974,5 +796,5 @@ run: try {
   } finally {
     rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   }
-  console.log("agent drafts elapsed", Math.round(performance.now() - started), "ms");
+  console.log("agent edits elapsed", Math.round(performance.now() - started), "ms");
 }

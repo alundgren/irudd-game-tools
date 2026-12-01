@@ -1,5 +1,5 @@
 import { Schema } from "effect";
-import { DocumentId, GeneratorId, JsonValue, Label, ProposalId } from "./schema.js";
+import { DocumentId, GeneratorId, JsonValue, Label } from "./schema.js";
 import { Operations } from "./ops.js";
 
 export const commandFormat = "irudd.command";
@@ -26,12 +26,6 @@ const Revision = Schema.Int.check(
 );
 const Summary = Schema.String.check(Schema.isMaxLength(500));
 
-export const ProposalContent = Schema.Union([
-  Schema.Struct({ kind: Schema.Literal("ops"), ops: Operations }),
-  Schema.Struct({ kind: Schema.Literal("replace"), document: JsonValue }),
-]);
-export type ProposalContent = typeof ProposalContent.Type;
-
 const command = <Tag extends string, F extends Schema.Struct.Fields>(type: Tag, fields: F) =>
   Schema.Struct({ type: Schema.Literal(type), ...fields });
 
@@ -47,23 +41,6 @@ export const Command = Schema.Union([
   command("document.upgrade", {}),
   command("undo", { target: Revision }),
   command("restore", { revision: Revision }),
-  command("proposal.create", { proposal: ProposalId, summary: Summary, content: ProposalContent }),
-  command("proposal.refine", {
-    proposal: ProposalId,
-    version: Revision,
-    summary: Summary,
-    content: Schema.Union([
-      ProposalContent,
-      Schema.Struct({
-        kind: Schema.Literal("draft-ops"),
-        ops: Schema.Union([Operations, Schema.Tuple([])]),
-      }),
-    ]),
-    accumulate: Schema.optionalKey(Schema.Literal(true)),
-  }),
-  command("proposal.discard", { proposal: ProposalId, version: Schema.optionalKey(Revision) }),
-  command("proposal.accept", { proposal: ProposalId, version: Revision }),
-  command("policy.set", { agentDirectEdit: Schema.Boolean }),
 ]);
 export type Command = typeof Command.Type;
 

@@ -13,7 +13,6 @@ import { MenuButton, useDisabledReason, type DisabledProps } from "../ui/control
 import { NumberInput, NumberInputControl, NumberInputGroup } from "@ui-sdk/react/number-input";
 export function NumberField({
   label,
-  draft,
   disabled,
   reason,
   reasonTarget,
@@ -21,11 +20,10 @@ export function NumberField({
 }: Omit<ComponentProps<typeof NumberInput>, "children" | "disabled"> &
   DisabledProps & {
     label: string;
-    draft?: "draft" | undefined;
   }) {
   const unavailable = useDisabledReason(disabled, { reason, reasonTarget });
   return (
-    <Field data-state={draft}>
+    <Field>
       <FieldLabel>{label}</FieldLabel>
       <NumberInput {...props} disabled={disabled ?? false}>
         <NumberInputGroup>
@@ -44,22 +42,14 @@ export function NumberField({
 export function ColorField({
   label,
   value,
-  draft,
   onChange,
 }: {
   label: string;
   value: string;
-  draft?: "draft" | undefined;
   onChange: NonNullable<ComponentProps<typeof ColorPicker>["onValueChange"]>;
 }) {
   return (
-    <ColorPicker
-      aria-label={label}
-      value={value}
-      onValueChange={onChange}
-      className="core-colour"
-      data-state={draft}
-    >
+    <ColorPicker aria-label={label} value={value} onValueChange={onChange} className="core-colour">
       <span>{label}</span>
       <MenuButton
         label={`Choose ${label.toLowerCase()}`}

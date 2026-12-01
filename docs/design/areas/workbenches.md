@@ -25,7 +25,7 @@ Opened from Start › Trace from artwork, and from Refs › Tracing › Trace an
 - **Region shape**: Rounded loft, Solid hull, Thin membrane or Curved centreline from matched points. Empty outlines use the whole silhouette.
 - **Head**: mark five facial landmarks, or match a feature in both views for a depth point.
 - **Part map**: fit a whole biped, and build, import or save a part map.
-- **Fit with agent**: sends the traced views and optional steering text to the paired agent. The reply fills the part map in the draft colour with hatching, and nothing is built until the person builds it.
+- **Fit with agent**: sends the traced views and optional steering text to the paired agent. The reply fills the part map with hatching in the caution colour, and nothing is built until the person builds it.
 - **Reuse turnaround**: reuse a turnaround with chosen regions, sheet, matching edges and direction. Also in Refs › Tracing.
 
 ## Rig comparison window

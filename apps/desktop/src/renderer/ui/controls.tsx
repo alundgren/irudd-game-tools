@@ -366,7 +366,6 @@ export function ChoiceField<T extends string>({
   value,
   onChange,
   disabled,
-  draft,
   placeholder,
   compact,
   id,
@@ -381,7 +380,6 @@ export function ChoiceField<T extends string>({
     value: T,
     details: Parameters<NonNullable<ComponentProps<typeof Select<T>>["onValueChange"]>>[1],
   ) => void;
-  draft?: "draft" | undefined;
   placeholder?: string;
   compact?: boolean;
   id?: string;
@@ -417,7 +415,6 @@ export function ChoiceField<T extends string>({
           id={id}
           aria-label={compact ? label : undefined}
           aria-describedby={unavailable.describe()}
-          data-state={draft}
           data-workshop-choice-trigger
         >
           <SelectValue {...(emptyLabel ? { placeholder: emptyLabel } : {})} />
@@ -683,7 +680,6 @@ type SplitVariant = SplitChoice & DisabledProps & { onSelect: () => void };
 type SplitChoiceGroup = {
   label: string;
   value: string;
-  draft?: boolean;
   items: readonly SplitChoice[];
   onChange: NonNullable<ComponentProps<typeof MenuRadioGroup>["onValueChange"]>;
 };
@@ -780,17 +776,9 @@ function SplitRadioOptions({ group, separated }: { group: SplitChoiceGroup; sepa
         value={group.value}
         onValueChange={group.onChange}
       >
-        <MenuGroupLabel>
-          {group.label}
-          {group.draft && <span data-workshop-split-draft>Draft</span>}
-        </MenuGroupLabel>
+        <MenuGroupLabel>{group.label}</MenuGroupLabel>
         {group.items.map(({ value, label }) => (
-          <MenuRadioItem
-            key={value}
-            value={value}
-            closeOnSelect
-            data-state={group.draft && value === group.value ? "draft" : undefined}
-          >
+          <MenuRadioItem key={value} value={value} closeOnSelect>
             <MenuItemIndicator />
             {label}
           </MenuRadioItem>

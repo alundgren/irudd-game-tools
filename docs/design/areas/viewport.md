@@ -8,7 +8,7 @@ The top of the viewport holds a caption and the view controls:
 
 - **Caption**: the character name and the stage, such as **Slatewing › Draft**, in mono.
 - **Camera**: Front, Side, Back, Three-quarter and Portrait on keys 1–5, plus help for orbit, pan and zoom. Portrait is a head-and-shoulders view.
-- **Focus** (F) frames the selection, or the whole character with nothing selected. While a draft is pending, Focus moves into the Camera menu to leave room for the draft bar.
+- **Focus** (F) frames the selection, or the whole character with nothing selected.
 
 Shading, Handles and Joints are in the [context bar](header.md#context-bar).
 
@@ -22,15 +22,14 @@ The selection has one identity everywhere: the name and kind, such as **body · 
 - **The selection chip** sits beside the part's screen bounds and moves away from the agent's pins. It shows the name, kind and count with the corner-bracket mark. When the agent picked the part, its diamond and "‹agent› selected" appear beside that identity. In Refine the chip has quick buttons for **Nudge** and **Keep shape** (L).
 - **The part menu** opens from the chip's ⋯ button or Shift+F10. It holds Add a part, Remove branch (Delete), Seat or Release, Shuffle selected region, Graft and Pin selection. The [outliner](tool-rail.md#outliner) opens the same actions with Shift+F10 or a context click.
 
-Hovering over a part in Refine or focusing its outliner row with the keyboard shows a dashed preview alongside the selection. Whole-body operations show a tooltip instead of outlining every part. A successful edit briefly marks the affected parts and the new timeline step.
+Hovering over a part in Refine or focusing its outliner row with the keyboard shows a dashed preview alongside the selection. Whole-body operations show a tooltip instead of outlining every part. A successful edit, the person's or the agent's, briefly marks the affected parts and the new timeline step.
 
 ## Bottom of the viewport
 
-One of three bars sits at the bottom centre, never more than one:
+One of two bars sits at the bottom centre, never both:
 
 | Bar | When |
 | --- | --- |
-| [Draft bar](agent.md#draft-bar) | While a draft is pending. It replaces the deck and can't be collapsed by accident |
 | Transport bar | In Test: Play or pause (Space), clip, scrub, loop, speed and step a frame (`,` and `.`) |
 | Action deck | Otherwise: the stage's moves, at most three with one primary |
 
@@ -63,13 +62,12 @@ In Refine, Add part previews the chosen shape on the selected surface. A contact
 The viewport shows one short hint at a time, at its edge:
 
 - In Refine with nothing selected: choose a part in the viewport or outliner.
-- In Refine after an edit: "Hold B to see before".
-- While the agent holds the camera: "Move or press any key to take it back".
+- In Refine after **Generate coat** or **Try new look**: "Hold B to see before".
 
 ## Camera and the agent
 
-The agent can turn the camera, select, highlight and point. The person's input always wins. A pointer down, wheel or key in the viewport stops an agent camera move on the same frame, and the person's selection replaces the agent's. A toast says "You have the camera", and the agent waits until the person has been idle for at least 1.5 seconds before it points again. Camera moves use the camera timing, and reduced motion turns them into a short crossfade.
+The agent can turn the camera, select, highlight, point and edit while the person works. The person's input never interrupts the agent, so both can work at once. To stop the agent changing the character, the person turns on [Hands off](agent.md#hands-off). Camera moves use the camera timing, and reduced motion turns them into a short crossfade.
 
 ## Capture
 
-A viewport capture shows what the person sees: the scene, any draft ghost and the overlays such as the selection chip, agent pointer and pins. A dialog, menu or backdrop over the viewport gives a labelled scene-only capture. Captures keep the viewport's aspect ratio and cap the long edge at 1568 pixels.
+A viewport capture shows what the person sees: the scene and the overlays such as the selection chip, agent pointer and pins. A dialog, menu or backdrop over the viewport gives a labelled scene-only capture. Captures keep the viewport's aspect ratio and cap the long edge at 1568 pixels.

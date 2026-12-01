@@ -25,7 +25,6 @@ import {
   type Actor,
   type Part,
 } from "@irudd/document";
-import { inspectProposalExport } from "@irudd/character/proposal-export";
 import { domRaster } from "@irudd/character";
 import { humanAdultGenerator, humanAdultId, loadHumanPacks } from "@irudd/character/human";
 import {
@@ -44,7 +43,7 @@ import { createCoreChoices } from "./panels/core-choices.js";
 import { creatureSelection } from "./panels/creature-selection.js";
 import { EditorViewport, type Tool, type Transform } from "./viewport.js";
 
-import { createProposalReview } from "./panels/proposals.js";
+import { saveAlternate } from "./panels/alternate-shelf.js";
 import { personHistory } from "./panels/person-history.js";
 import { createVariation } from "./panels/variation.js";
 import { mountShape } from "./panels/shape.js";
@@ -59,15 +58,7 @@ import {
 import { exportGlb } from "./panels/export-files.js";
 import { describe, failure, type PanelContext } from "./panels/context.js";
 import type { WindowSession } from "./window-session.js";
-import {
-  draftPreviewVersion,
-  latestDraft,
-  personActor,
-  personPreviewOpen,
-  type CharacterLoadingState,
-  type DraftChoice,
-  type WindowStore,
-} from "./window-state.js";
+import { type CharacterLoadingState, type WindowStore } from "./window-state.js";
 import { minimumBusyTime } from "./ui/controls.js";
 
 export function mountEditor(
@@ -103,8 +94,6 @@ export function mountEditor(
   const host = workshop(api);
   const viewportPaint = new ViewportPaint((digest) => api.bundledImage(digest));
   let displaySequence = 0;
-  let ghostSequence = 0;
-  let renderedGhost: { key: string; promise: Promise<void> } | undefined;
   let headRequest = 0;
   let listRequest = 0;
   let pendingSelection: string | null | undefined;
@@ -288,14 +277,6 @@ export function mountEditor(
       await loadDocument();
       throw new Error(`${what} was not applied: the character changed while you worked.`);
     }
-    if (
-      proposals.active &&
-      command["type"] !== "proposal.accept" &&
-      command["type"] !== "proposal.refine" &&
-      command["type"] !== "proposal.discard"
-    ) {
-      throw new Error("Leave the proposal preview before editing.");
-    }
     const previous = doc;
     const id = requestId();
     busy = true;
@@ -306,11 +287,7 @@ export function mountEditor(
         version: commandVersion,
         requestId: id,
         documentId: base?.documentId ?? documentId,
-        expectedRevision:
-          command["type"] === "proposal.refine"
-            ? (view.proposals.find((p) => p.id === command["proposal"])?.baseRevision ??
-              view.revision)
-            : (base?.revision ?? view.revision),
+        expectedRevision: base?.revision ?? view.revision,
         command,
       };
       if (operation && previous && currentCreature(previous) && command["type"] === "edit")
@@ -332,33 +309,13 @@ export function mountEditor(
         }
         const stale = result.diagnostics.some((d) => d.code === "stale-revision");
         if (stale) await loadDocument();
-        if (
-          command["type"] === "proposal.accept" &&
-          (stale || result.diagnostics.some((d) => d.code === "conflict"))
-        )
-          throw new Error(
-            "This draft no longer matches the current character. Adjust or discard the draft.",
-          );
         throw new Error(
           stale
             ? `${what} was not applied: the document changed while you worked. It now shows the latest revision.`
             : `${what} was refused: ${describe(result.diagnostics)}`,
         );
       }
-      const proposal =
-        result.receipt.proposal &&
-        view?.proposals.find(({ id }) => id === result.receipt.proposal?.id);
-      const decision =
-        command["type"] === "proposal.accept"
-          ? "accepted"
-          : command["type"] === "proposal.discard"
-            ? "discarded"
-            : null;
-      say(
-        decision && proposal
-          ? `You ${decision} ${proposal.author.kind === "human" ? "your" : `${proposal.author.name ?? proposal.author.id}’s`} draft`
-          : what,
-      );
+      say(what);
       const compare = previous && /^(Generate creature coat|Try new look)$/.test(what);
       viewport.rememberComparison(compare ? previous : undefined);
       store.set({ editComparison: !!compare });
@@ -448,40 +405,6 @@ export function mountEditor(
   const variation = createVariation(panels, () =>
     store.set({ artVersion: store.read().artVersion + 1 }),
   );
-  const proposals = createProposalReview(panels, {
-    protectedParts: (id: string): readonly string[] => [
-      ...(variation.current()?.protected ?? []),
-      ...art.protectedParts(id),
-    ],
-    thumbnail: () => viewport.comparisonImage(),
-    guide: () => viewport.proposalGuide(),
-    reference: (rear) => viewport.measuredView(null, rear),
-    createCopy: (source, label) => createCopy(source, label, true),
-    enrich: variation.enrich,
-    originalBrief: (id) => art.originalBrief(id),
-    selectedAgent: () => art.selectedAgent(),
-    async inspect(doc, revision, previous) {
-      const { textures } = await viewportPaint.prepare(host, doc);
-      const human = viewport.human;
-      const humanPaint = await adultPaint;
-      return inspectProposalExport(
-        doc,
-        {
-          preset: "game",
-          revision,
-          build: "desktop",
-          textures,
-          ...(human ? { human } : {}),
-          ...(humanPaint ? { humanPaint } : {}),
-        },
-        previous,
-      );
-    },
-    registry: () => registry,
-    displayDocument,
-    showHead,
-    onPreview: (draftBuildOwner: Actor | null) => store.set({ draftBuildOwner }),
-  });
   async function createCopy(source: CharacterDocument, label: string, resumeOriginal = false) {
     const original = documentId;
     const id = "doc-" + crypto.randomUUID().slice(0, 12),
@@ -501,12 +424,35 @@ export function mountEditor(
     });
     if (result.kind === "rejected") throw new Error(describe(result.diagnostics));
     if (project !== projectAtStart) return undefined;
-    proposals.reset();
     hideBanner();
     viewport.select(null);
     await loadDocuments(resumeOriginal ? original : id);
     viewport.frame();
     return id;
+  }
+  let savingAlternate = false;
+  async function keepAlternate(name: string) {
+    const source = doc;
+    const directory = project?.directory;
+    if (!source || !directory || savingAlternate) return false;
+    savingAlternate = true;
+    try {
+      const title = (name.trim() || `${source.label} variation`).slice(0, 120);
+      const thumbnail = viewport.comparisonImage();
+      const id = await createCopy(source, title, true);
+      if (!id) return false;
+      await saveAlternate({
+        id,
+        project: directory,
+        title,
+        thumbnail,
+        savedAt: Date.now(),
+        document: source,
+      });
+      return true;
+    } finally {
+      savingAlternate = false;
+    }
   }
   const editHistory = personHistory(panels);
   const shape = mountShape(
@@ -689,7 +635,7 @@ export function mountEditor(
     locks: () => variation.current()?.protected ?? new Set(),
     onRequests: () => store.set({ artVersion: store.read().artVersion + 1 }),
     measured: async (target, rear, nudge) => {
-      if (busy || proposals.active || viewport.dragging || !doc || !viewport.shows(doc))
+      if (busy || viewport.dragging || !doc || !viewport.shows(doc))
         throw new Error("Finish the edit before capturing the character.");
       if (!nudge) return viewport.measuredView(target, rear);
       const original = doc;
@@ -703,17 +649,8 @@ export function mountEditor(
       }
     },
     capture: async (side, frameHead) => {
-      if (
-        busy ||
-        proposals.active ||
-        store.read().draftGhost ||
-        viewport.dragging ||
-        !doc ||
-        !viewport.shows(doc)
-      )
-        throw new Error(
-          "Finish the edit or leave the proposal preview before capturing the committed character.",
-        );
+      if (busy || viewport.dragging || !doc || !viewport.shows(doc))
+        throw new Error("Finish the edit before capturing the character.");
       return side === "current" && !frameHead
         ? viewport.captureLive(Number.MAX_SAFE_INTEGER)
         : viewport.capture(side, frameHead);
@@ -808,68 +745,6 @@ export function mountEditor(
     return { document: character, studio, humanPaint };
   }
 
-  async function showDraftGhost(
-    proposalId?: string | null,
-    version?: number,
-    signal?: AbortSignal,
-    owner = personActor(store.read()),
-  ) {
-    signal?.throwIfAborted();
-    if (signal && proposalId !== null) {
-      let request: number;
-      do {
-        request = headRequest + 1;
-        await loadDocument();
-        signal.throwIfAborted();
-      } while (request !== headRequest);
-    }
-    const id = signal && proposalId === undefined ? latestDraft(store.read())?.id : proposalId;
-    const proposal = view?.proposals.find((item) => item.id === id && item.status === "draft");
-    if ((id || (signal && proposalId !== null)) && !proposal) {
-      const pending =
-        view?.proposals.filter(({ status }) => status === "draft").map(({ id }) => id) ?? [];
-      throw new Error(
-        `There is no matching draft to show. Pending draft IDs: ${pending.join(", ") || "none"}. Use a proposalId from propose_change or a draftId returned by an edit.`,
-      );
-    }
-    const shown = store.showDraft(
-      proposal
-        ? { proposalId: proposal.id, version: draftPreviewVersion(proposal.version, version) }
-        : null,
-      owner,
-    );
-    if (shown) await refreshDraftGhost();
-    signal?.throwIfAborted();
-    return shown;
-  }
-
-  function refreshDraftGhost(): Promise<void> {
-    const choice = store.read().draftGhost;
-    const id = documentId;
-    const original = doc;
-    const key = JSON.stringify([id, view?.revision, choice]);
-    if (key === renderedGhost?.key) return renderedGhost.promise;
-    const sequence = ++ghostSequence;
-    const promise = (async () => {
-      if (!choice || !id || !original) {
-        viewport.setDraftGhost();
-        return;
-      }
-      const result = await host.call("draft", { documentId: id, ...choice });
-      if (!result.ok) throw new Error(describe(result.diagnostics));
-      const next = readDocument(result.preview, { registry });
-      if (!next.ok) throw new Error(describe(next.diagnostics));
-      const prepared = await prepareView(next.value);
-      if (disposed || sequence !== ghostSequence || documentId !== id || doc !== original) return;
-      viewport.setDraftGhost({ ...prepared, original });
-    })().catch((error: unknown) => {
-      if (sequence === ghostSequence) renderedGhost = undefined;
-      throw error;
-    });
-    renderedGhost = { key, promise };
-    return promise;
-  }
-
   let displayInFlight:
     | {
         readonly character: CharacterDocument | undefined;
@@ -928,7 +803,6 @@ export function mountEditor(
         return false;
       }
       viewport.show(character, registry, prepared?.studio, prepared?.humanPaint, built);
-      viewport.showDraftGhost(character === doc);
       refreshHandles();
       syncMotion(character);
       return true;
@@ -970,11 +844,7 @@ export function mountEditor(
         changes.deltas.every(({ kind }) => kind === "edit")
       ) {
         const history = changes.deltas.map(({ changes: _changes, ...item }) => item);
-        return {
-          ...current,
-          history: [...previous.history, ...history],
-          proposals: previous.proposals,
-        };
+        return { ...current, history: [...previous.history, ...history] };
       }
     }
     return host.call("inspect", { documentId: id });
@@ -984,9 +854,6 @@ export function mountEditor(
     if (store.read().characterLoading && !replacement) return;
     const seq = ++headRequest;
     if (!replacement && (store.read().documentId !== documentId || restoreStageOnLoad)) {
-      ghostSequence++;
-      renderedGhost = undefined;
-      viewport.setDraftGhost();
       store.restoreStage(documentId);
       store.set({ documentId, inspect: undefined, document: undefined, selection: null });
       restoreStageOnLoad = false;
@@ -1029,7 +896,7 @@ export function mountEditor(
         throw new Error("The character could not be rendered.");
       return;
     }
-    if (!proposals.active && (!doc || !viewport.shows(doc))) await showHead();
+    if (!doc || !viewport.shows(doc)) await showHead();
     renderAll();
   }
 
@@ -1110,10 +977,7 @@ export function mountEditor(
     listRequest++;
     pendingSelection = undefined;
     displaySequence++;
-    ghostSequence++;
-    renderedGhost = undefined;
     restoreStageOnLoad = false;
-    proposals.reset();
     documentId = undefined;
     doc = undefined;
     view = undefined;
@@ -1179,38 +1043,13 @@ export function mountEditor(
     renderAll(true);
     if (outcome !== true) {
       const state = previous.state;
-      const draft = state.draftGhost;
-      const restoredDraft =
-        draft &&
-        personPreviewOpen(state) &&
-        view?.proposals.find(
-          (item) =>
-            item.id === draft.proposalId &&
-            item.status === "draft" &&
-            item.version >= draft.version,
-        );
       store.set({
         tab: state.tab,
         inspectorSection: state.inspectorSection,
         inspectorOpen: state.inspectorOpen,
         outlinerOpen: state.outlinerOpen,
         selectionAuthor: viewport.selection ? state.selectionAuthor : null,
-        draftAcceptErrors: state.draftAcceptErrors,
-        ...(restoredDraft
-          ? {
-              draftGhost: draft,
-              draftPreviewOwner: state.draftPreviewOwner,
-              proposalReviewOwner: state.proposalReviewOwner,
-              draftComparison:
-                restoredDraft.version === draft.version ? state.draftComparison : null,
-              draftComparisonOwner:
-                restoredDraft.version === draft.version ? state.draftComparisonOwner : null,
-              comparingCurrent: state.comparingCurrent,
-              waitingDraft: waitingDraftFor(draft),
-            }
-          : {}),
       });
-      if (restoredDraft && state.comparingCurrent) viewport.peekBeforeDraft(true);
       if (outcome) showBanner("error", outcome.message, ...outcome.details);
     }
     if (refreshAfterLoad) {
@@ -1218,19 +1057,11 @@ export function mountEditor(
       const notices = commitsDuringLoad.splice(0);
       await loadDocuments().catch((error: unknown) => say(failure(error)));
       for (const notice of notices.filter((entry) => entry.documentId === documentId)) {
-        announceAgentCommit(notice);
+        announceCreation(notice);
         showAgentEditFeedback(notice);
       }
     }
     return outcome === true;
-  }
-
-  function waitingDraftFor(shown: DraftChoice) {
-    const latest = latestDraft(store.read());
-    return latest?.author.kind === "agent" &&
-      (latest.id !== shown.proposalId || latest.version !== shown.version)
-      ? { proposalId: latest.id, version: latest.version }
-      : null;
   }
 
   async function chooseCharacter(id: string) {
@@ -1253,6 +1084,32 @@ export function mountEditor(
     if (opened && project) await art.refresh();
   }
 
+  async function openForAgent(id: string, signal: AbortSignal) {
+    if (id === documentId && doc) {
+      if (store.read().stage === "start") store.restoreStage(id);
+      return;
+    }
+    const list = await host.call("documents", {});
+    signal.throwIfAborted();
+    store.set({ characters: list });
+    const entry = list.find(({ documentId }) => documentId === id);
+    if (!entry) throw new Error(`${id} is not in this project.`);
+    const opened = await replaceCharacter(
+      "Opening",
+      entry.label ?? "character",
+      async () => {
+        documentId = id;
+        await loadDocument(false, true);
+        return true;
+      },
+      { savedId: id },
+    );
+    if (!opened || documentId !== id)
+      throw new Error(`The workshop window could not open ${entry.label ?? id}.`);
+    if (project) await art.refresh();
+  }
+  session.setOpener(openForAgent);
+
   async function adopt(state: ProjectState): Promise<void> {
     if (disposed) return;
     store.set({ recentProjects: state.recent });
@@ -1260,7 +1117,6 @@ export function mountEditor(
     listRequest++;
     pendingSelection = undefined;
     displaySequence++;
-    proposals.reset();
     viewportPaint.reset();
     variation.reset();
     if (project?.directory !== state.project?.directory) {
@@ -1385,24 +1241,15 @@ export function mountEditor(
     }
   }
 
-  function announceAgentCommit(notice: CommitNotice) {
-    if (notice.actor.kind !== "agent") return;
-    const created = notice.command.startsWith("document.") && notice.revision === 1;
-    if (notice.documentId !== documentId) {
-      if (created) say(`${notice.actor.name ?? notice.actor.id} created a character`);
+  function announceCreation(notice: CommitNotice) {
+    if (
+      notice.actor.kind !== "agent" ||
+      !notice.command.startsWith("document.") ||
+      notice.revision !== 1
+    )
       return;
-    }
-    const action =
-      notice.command === "proposal.create"
-        ? "drafted a change"
-        : notice.command === "proposal.refine"
-          ? "revised its draft"
-          : notice.command === "proposal.discard"
-            ? "withdrew its draft"
-            : created
-              ? "created the character"
-              : "edited the character";
-    say(`${notice.actor.name ?? notice.actor.id} ${action}`);
+    const who = notice.actor.name ?? notice.actor.id;
+    say(`${who} created ${notice.documentId === documentId ? "the" : "a"} character`);
   }
 
   function showAgentEditFeedback(notice: CommitNotice) {
@@ -1424,6 +1271,7 @@ export function mountEditor(
       if (notice.actor.kind === "agent") commitsDuringLoad.push(notice);
       return;
     }
+    announceCreation(notice);
     if (dragBase && notice.documentId === dragBase.documentId && viewport.cancelDrag()) {
       dragBase = undefined;
       const who =
@@ -1433,7 +1281,6 @@ export function mountEditor(
         `Move cancelled: ${who} changed this character (revision ${notice.revision}) while you were dragging. It now shows that revision.`,
       );
     }
-    announceAgentCommit(notice);
     if (notice.documentId === documentId) {
       if (!busy)
         void loadDocument(notice.command === "edit").then(() => showAgentEditFeedback(notice));
@@ -1484,42 +1331,8 @@ export function mountEditor(
     document.body.dataset["ready"] = "true";
   }
 
-  async function compareDraft(
-    id: string,
-    version: number,
-    owner = personActor(store.read()),
-  ): Promise<readonly [Uint8Array, Uint8Array] | undefined> {
-    const original = doc;
-    if (!original || !documentId || busy) return;
-    try {
-      if (!viewport.shows(original)) return;
-      peekDraft("comparison", true);
-      let before: Uint8Array;
-      try {
-        before = await viewport.capture("current", false);
-      } finally {
-        peekDraft("comparison", false);
-      }
-      const draft = await proposals.read(id, version);
-      if (doc !== original) return;
-      return await proposals.withPreview(
-        draft.preview,
-        async () => [before, await viewport.capture("current", false)] as const,
-        owner,
-      );
-    } catch (error) {
-      proposals.showError(error);
-      return undefined;
-    }
-  }
-
-  const draftHolders = new Set<"keyboard" | "comparison">();
-  function peekDraft(holder: "keyboard" | "comparison", held: boolean) {
-    if (held) draftHolders.add(holder);
-    else draftHolders.delete(holder);
-    const peeking = draftHolders.size > 0;
-    viewport.peekBeforeDraft(peeking);
-    viewport.peekBeforeEdit(peeking && !store.read().draftGhost && store.read().editComparison);
+  function peekBefore(held: boolean) {
+    viewport.peekBeforeEdit(held && store.read().editComparison);
   }
 
   const editor = {
@@ -1536,6 +1349,7 @@ export function mountEditor(
       session.setPersonCommit(undefined);
       session.setCapture(undefined);
       session.setCamera(undefined);
+      session.setOpener(undefined);
       stopHandles();
       start.stop();
       stopAgentList();
@@ -1545,12 +1359,11 @@ export function mountEditor(
       viewportElement.replaceChildren();
     },
     ready: initialize(),
-    proposals,
     artwork: art,
     variationBrief,
     host,
-    compareDraft,
-    peekDraft,
+    peekBefore,
+    keepAlternate,
     variation,
     predictEdit,
     exportGlb: (operation?: Operation) => exportGlb({ api, store, host, operation }),
@@ -1558,8 +1371,6 @@ export function mountEditor(
     openCharacter,
     upgrade: (event: Event) => commit({ type: "document.upgrade" }, "Upgrade", undefined, event),
     documentRegistry: () => registry,
-    setAgentPolicy: (agentDirectEdit: boolean, event: Event) =>
-      commit({ type: "policy.set", agentDirectEdit }, "Agent policy", undefined, event),
     async disconnectAgent(id: string) {
       try {
         await host.call("pair.revoke", { agent: id });
@@ -1577,8 +1388,6 @@ export function mountEditor(
     viewport,
     toggleHandles,
     handlesVisible: () => showHandles,
-    showDraftGhost,
-    refreshDraftGhost,
     setTool,
     setShapeMode: shape.setMode,
     session,
@@ -1606,7 +1415,6 @@ export function mountEditor(
     selectPart,
     closePreview: () => {
       if (viewport.cancelDrag()) say("Drag cancelled.");
-      else if (proposals.active) proposals.endPreview();
       else {
         selectPart(null);
         viewport.focusSelection();

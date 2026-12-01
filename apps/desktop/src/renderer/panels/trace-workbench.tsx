@@ -110,25 +110,22 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
   const [assetId, setAssetId] = useState<string>(
     mode === "reuse" ? "" : (part?.paint?.atlas ?? ""),
   );
-  const [name, setName, nameDraft] = useActInput(
-    session,
-    mode === "add" ? "Traced region" : "Traced figure",
-  );
-  const [destination, setDestination, destinationDraft] = useActInput<"new" | "add">(
+  const [name, setName] = useActInput(session, mode === "add" ? "Traced region" : "Traced figure");
+  const [destination, setDestination] = useActInput<"new" | "add">(
     session,
     mode === "add" ? "add" : "new",
   );
   const [technique, setTechnique] = useState<Technique>("loft");
-  const [height, setHeight, heightDraft] = useActInput(
+  const [height, setHeight] = useActInput(
     session,
     paint?.height ?? (part && figureHull.read(part.features)?.height) ?? 1.75,
   );
-  const [radius, setRadius, radiusDraft] = useActInput(session, 4);
-  const [influence, setInfluence, influenceDraft] = useActInput(session, 15);
-  const [edges, setEdges, edgesDraft] = useActInput<"same" | "opposite">(session, "same");
+  const [radius, setRadius] = useActInput(session, 4);
+  const [influence, setInfluence] = useActInput(session, 15);
+  const [edges, setEdges] = useActInput<"same" | "opposite">(session, "same");
   const [agents, setAgents] = useState<{ value: string; label: string }[]>([]);
   const [agent, setAgent] = useState("");
-  const [brief, setBrief, briefDraft] = useActInput(session, "");
+  const [brief, setBrief] = useActInput(session, "");
   const [partMap, setPartMap] = useState<Recipe>();
   const [targets, setTargets] = useState<PartId[]>(firstPainted ? [firstPainted.id] : []);
   const [upload, setUpload] = useState<{ name: string; bytes: Uint8Array }>();
@@ -265,7 +262,6 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
     const title = name.trim() || "Traced region";
     const summary = mode === "reuse" ? "Reuse turnaround" : `Trace ${title}`;
     void edit(event, async (commit, agentStep) => {
-      if (agentStep && !doc) throw new Error("Create a character before drafting a trace.");
       setBuilding(true);
       try {
         if (mode === "reuse" && doc) {
@@ -344,19 +340,7 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
             !agentStep
           )
             close();
-        } else if (agentStep) {
-          if (!doc || doc.generation)
-            throw new Error("Choose Add to current character to draft a trace on this character.");
-          await commit(
-            {
-              type: "proposal.create",
-              proposal: "prop-trace-" + crypto.randomUUID(),
-              summary,
-              content: { kind: "replace", document: { ...traced, id: doc.id } },
-            },
-            summary,
-          );
-        } else if (await editor.createTracedCharacter(traced, title)) close();
+        } else if ((await editor.createTracedCharacter(traced, title)) && !agentStep) close();
       } finally {
         setBuilding(false);
       }
@@ -443,16 +427,9 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
         </>
       ) : (
         <>
-          <TextField
-            label="Region name"
-            value={name}
-            data-state={nameDraft}
-            maxLength={48}
-            onValueChange={setName}
-          />
+          <TextField label="Region name" value={name} maxLength={48} onValueChange={setName} />
           <NumberField
             label="Subject height (m)"
-            draft={heightDraft}
             min={0.15}
             max={6}
             step={0.01}
@@ -474,7 +451,6 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
           {!active && !["face", "depth"].includes(technique) && doc && (
             <ChoiceField
               label="Destination"
-              draft={destinationDraft}
               items={[
                 { value: "new", label: "New character" },
                 { value: "add", label: "Add to current character" },
@@ -486,7 +462,6 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
           {technique === "path" && (
             <NumberField
               label="Root radius as % of height"
-              draft={radiusDraft}
               min={0.3}
               max={35}
               step={0.1}
@@ -497,7 +472,6 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
           {technique === "depth" && (
             <NumberField
               label="Depth influence as % of height"
-              draft={influenceDraft}
               min={3.5}
               max={35}
               step={0.5}
@@ -508,7 +482,6 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
           {technique === "membrane" && (
             <ChoiceField
               label="Matching edges"
-              draft={edgesDraft}
               items={[
                 { value: "same", label: "Same direction" },
                 { value: "opposite", label: "Opposite direction" },
@@ -546,7 +519,6 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
               />
               <TextField
                 label="Agent steering"
-                data-state={briefDraft}
                 value={brief}
                 maxLength={4000}
                 onValueChange={setBrief}

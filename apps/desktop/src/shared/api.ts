@@ -15,7 +15,6 @@ export const windowMethods = [
   "inspect",
   "changes",
   "diff",
-  "draft",
   "apply",
   "start",
   "pair.agent",

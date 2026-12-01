@@ -39,7 +39,7 @@ export function useMarkingPicture(maximum: number, blank = false, initial?: HTML
   const { session } = useWorkshopWindow();
   const { report } = useCoreEdit();
   const [source, setSource] = useState<HTMLCanvasElement | undefined>(initial);
-  const [marks, setMarks, draft] = useActInput<readonly Mark[]>(session, []);
+  const [marks, setMarks] = useActInput<readonly Mark[]>(session, []);
   const pending = useRef(0);
   const width = source?.width ?? 360;
   const height = source?.height ?? 420;
@@ -76,7 +76,6 @@ export function useMarkingPicture(maximum: number, blank = false, initial?: HTML
     width,
     height,
     marks,
-    draft,
     set,
     load,
     maximum,
@@ -152,12 +151,7 @@ export function MarkingPicture({
         <strong>{label}</strong>
       )}
       {(source || blank) && (
-        <MarkArea
-          aria-label={label + " marks"}
-          mark={picture.mark}
-          available={picture.available}
-          data-state={picture.draft}
-        >
+        <MarkArea aria-label={label + " marks"} mark={picture.mark} available={picture.available}>
           <canvas
             ref={canvas}
             className="mark-picture"

@@ -25,7 +25,6 @@ import {
 } from "@irudd/document";
 import { useActField, useActInput } from "../act-field.js";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { activeDraft } from "../window-state.js";
 import { ChoiceField } from "../ui/controls.js";
 import { useCoreEdit } from "./core-edit.js";
 import { useCoreForm } from "./core-form.js";
@@ -58,19 +57,11 @@ export function BaseOutfit() {
   const value = doc ? wornOutfit(doc) : outfits[0];
   const field = useActField(session, value);
   if (!doc) return null;
-  const change = activeDraft(state)?.changes.find(
-    ({ path }) => path[0] === "features" && path[1] === outfitWardrobe.id,
-  );
-  const pending =
-    change?.after === undefined
-      ? undefined
-      : outfitWardrobe.read({ [outfitWardrobe.id]: change.after })?.outfit;
   return (
     <ChoiceField
       label="Base outfit"
       items={outfits}
-      value={field.drafting ? field.value : (pending ?? field.value)}
-      draft={field.drafting || pending ? "draft" : undefined}
+      value={field.value}
       onChange={(next, source) => {
         const summary = "Wear " + next;
         if (field.preview(next, source) || session.isTrusted(source.event)) {
@@ -154,7 +145,7 @@ export function GarmentLayers() {
   const { state, session } = useWorkshopWindow();
   const doc = state.document;
   const garments = doc ? fittedGarments(doc) : [];
-  const [layerId, setLayer, draft] = useActInput(session, "");
+  const [layerId, setLayer] = useActInput(session, "");
   const garment =
     garments.find(({ id }) => id === layerId) ??
     garments.find(({ id }) => id === state.selection) ??
@@ -195,7 +186,6 @@ export function GarmentLayers() {
           .sort((a, b) => (layers?.[a.id]?.order ?? 0) - (layers?.[b.id]?.order ?? 0))
           .map(({ id, label }) => ({ value: id, label }))}
         value={garment.id}
-        draft={draft}
         onChange={setLayer}
       />
       {f.rows}
