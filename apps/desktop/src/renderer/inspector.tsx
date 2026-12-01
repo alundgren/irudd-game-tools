@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, type ReactNode } from "react";
 import { Collapsible, CollapsiblePanel } from "@ui-sdk/react/collapsible";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { NameEdit } from "./name-edit.js";
@@ -150,13 +150,12 @@ export function Inspector({
   const label = scope === "part" ? part?.label : (state.document?.label ?? "Character");
   const area = `${state.stage}:${tab}`;
   const request = state.inspectorSection;
-  const [fold, setFold] = useState<{ area: string; request: typeof request; id: string | null }>({
-    area,
-    request,
-    id: request?.id ?? null,
-  });
-  if (fold.area !== area || fold.request !== request)
-    setFold({ area, request, id: request?.id ?? null });
+  const foldId =
+    state.inspectorFold &&
+    state.inspectorFold.area === area &&
+    state.inspectorFold.request === request
+      ? state.inspectorFold.id
+      : (request?.id ?? null);
   const scroller = useRef<HTMLElement>(null);
   useLayoutEffect(() => {
     if (scroller.current) scroller.current.scrollTop = 0;
@@ -257,13 +256,15 @@ export function Inspector({
       const initial = sections.find(
         (entry) => entry.tab === item.tab && entry.defaultOpen?.includes(state.stage),
       );
-      const open = (fold.id ?? initial?.id) === item.id;
+      const open = (foldId ?? initial?.id) === item.id;
       return (
         <InspectorSection
           key={item.id}
           item={item}
           open={open}
-          onOpenChange={(next) => setFold({ area, request, id: next ? item.id : "" })}
+          onOpenChange={(next) =>
+            store.set({ inspectorFold: { area, request, id: next ? item.id : "" } })
+          }
         />
       );
     });

@@ -700,3 +700,43 @@ test("redo clears after a new person edit and undo forwards the keyboard event",
     f.session.dispose();
   }
 });
+
+test("paired agent cards and chat reflect live session connection instead of waiting to connect", async () => {
+  const f = await fixture();
+  const currentSession = f.store.read().session;
+  if (!currentSession) throw new Error("Missing session state");
+  f.store.set({
+    session: {
+      ...currentSession,
+      participants: [
+        {
+          actor: agent,
+          status: "idle",
+          focusPartId: null,
+          lastActiveAt: 1,
+        },
+      ],
+    },
+  });
+  try {
+    render(
+      <main>
+        <Agents />
+        <SteeringChat />
+      </main>,
+    );
+    const agentsSection = document.getElementById("agents");
+    if (!agentsSection) throw new Error("Missing agents section");
+    const atlasCard = within(agentsSection).getByText("Atlas").closest("article");
+    expect(atlasCard?.getAttribute("data-state")).toBe("ready");
+    expect(atlasCard?.textContent).toContain("Connected · ready");
+    expect(atlasCard?.textContent).not.toContain("Waiting for Atlas to connect.");
+    const emberCard = within(agentsSection).getByText("Ember").closest("article");
+    expect(emberCard?.getAttribute("data-state")).toBe("unbound");
+    expect(emberCard?.textContent).toContain("Waiting for Ember to connect.");
+    expect(screen.getByText(/Atlas is connected\./)).toBeTruthy();
+  } finally {
+    cleanup();
+    f.session.dispose();
+  }
+});

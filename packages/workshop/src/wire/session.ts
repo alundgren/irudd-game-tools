@@ -176,7 +176,6 @@ export const ActResult = Schema.Struct({
   actId: Id,
   status: Schema.Literals(["completed", "waiting-for-person", "canceled", "declined", "failed"]),
   result: JsonValue,
-  requests: Schema.Array(DocumentRequest),
   applied: Schema.Array(Applied),
   image: Schema.optionalKey(Image),
   confirmId: Schema.optionalKey(Id),

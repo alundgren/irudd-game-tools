@@ -99,6 +99,7 @@ export function Timeline() {
             key={activityKey(item)}
             data-author="agent"
             data-session-activity-actor={item.actor.id}
+            data-agent-hidden
             aria-label={activitySentence(item)}
             title={activitySentence(item)}
             onClick={(event) =>

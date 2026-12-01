@@ -152,6 +152,12 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
   );
 
   const canSend = !!recipient?.recipient && recipient.availability.state !== "offline";
+  const connected =
+    !!recipient &&
+    state.session?.participants.some(
+      ({ actor, status }) =>
+        actor.kind === "agent" && actor.id === recipient.agent && status !== "offline",
+    );
   return (
     <section
       id="steering"
@@ -174,7 +180,9 @@ function ChatMessages({ controller }: { controller: ArtworkController }) {
             <p className="muted">
               {canSend
                 ? `Messages go to ${recipient.name ?? recipient.agent}.`
-                : `Waiting for ${recipient.name ?? recipient.agent} to connect.`}
+                : connected
+                  ? `${recipient.name ?? recipient.agent} is connected. Choose a conversation in Workshop access to send chat messages.`
+                  : `Waiting for ${recipient.name ?? recipient.agent} to connect.`}
             </p>
           )}
           <div className="steer-compose collab-fields">

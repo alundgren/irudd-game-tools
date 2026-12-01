@@ -538,7 +538,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         steps: [{ ref: "Chat with Shell QA", action: "press" }],
       });
       assert.equal(opened.completedSteps, 1, JSON.stringify(opened));
-      assert.deepEqual(opened.requests, []);
+      assert.deepEqual(opened.applied, []);
       const closeChat = page.getByRole("button", { name: "Close chat", exact: true });
       await closeChat.click();
       await handsOn(agent);
@@ -547,7 +547,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         steps: [{ ref: "Draw variation", action: "press" }],
       });
       assert.equal(variation.completedSteps, 1, JSON.stringify(variation));
-      assert.deepEqual(variation.requests, []);
+      assert.deepEqual(variation.applied, []);
       const unapplied = await agent.call("inspect", {
         documentId: collaboration.state.stamp.documentId,
       });
@@ -738,7 +738,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       ],
     });
     assert.equal(camera.completedSteps, 2, JSON.stringify(camera));
-    assert.deepEqual(camera.requests, []);
+    assert.deepEqual(camera.applied, []);
 
     if (mode === "host") {
       await selectPart(page, "p-body");
@@ -773,7 +773,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       assert.equal(act.status, "completed", JSON.stringify(act));
       assert.equal(act.completedSteps, 2, JSON.stringify(act));
       await page.keyboard.press("Escape");
-      assert.equal(act.requests.length, 1, JSON.stringify(act));
+      assert.equal(act.applied.length, 1, JSON.stringify(act));
       assert.equal(act.applied[0]?.kind, "committed", JSON.stringify(act));
       await sampleViewport(running, "Agent edit arrival");
       const current = await agent.call("current", { documentId });
@@ -1053,7 +1053,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         intent: "edit",
         steps: [{ ref: "Base outfit", action: "setValue", args: ["Pressure suit"] }],
       });
-      assert.equal(wardrobe.requests.length, 1, JSON.stringify(wardrobe));
+      assert.equal(wardrobe.applied.length, 1, JSON.stringify(wardrobe));
       assert.equal(wardrobe.applied[0]?.kind, "committed", JSON.stringify(wardrobe));
       const baseOutfit = page.getByRole("combobox", { name: "Base outfit", exact: true });
       await expect(baseOutfit).toHaveText(/Pressure suit/);

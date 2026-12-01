@@ -26,12 +26,22 @@ import type {
 } from "@irudd/workshop/wire";
 import type { DesktopApi } from "../shared/api.js";
 import { captureCaption } from "./capture-caption.js";
+import {
+  captureUiPosition,
+  compactAppeared,
+  compactValues,
+  matchVisibleEntry,
+  prepareStep,
+  recoverSnappedStep,
+  type AgentStep,
+  type AgentStepResult,
+} from "./session-steps.js";
 import type { SessionViewportFrame, ViewportFrame } from "./viewport-capture.js";
 import { personActor, type WindowStore } from "./window-state.js";
 
 type Agent = ReturnType<typeof createAgent>;
-type Step = Parameters<Agent["act"]>[0]["steps"][number];
-type StepResult = Awaited<ReturnType<Agent["act"]>>;
+type Step = AgentStep;
+type StepResult = AgentStepResult;
 
 export type DocumentCommit = (
   command: Record<string, unknown>,
@@ -520,6 +530,7 @@ export function createWindowSession(
     const errors = act.errors.slice();
     const lastError =
       errors[0] ?? (failedStep >= 0 ? act.steps[failedStep]?.error?.message : undefined);
+    const liveEntries = visible(agent.snapshot(), act.job.actor);
     return {
       kind: "act" as const,
       status,
@@ -533,8 +544,8 @@ export function createWindowSession(
             ...(act.unchangedSteps.has(step) ? { result: { unchanged: true } } : {}),
           })),
         ),
-        values: Object.fromEntries(act.steps.flatMap(({ values }) => Object.entries(values))),
-        appeared: act.steps.flatMap((result) => result.appeared),
+        values: compactValues(act.steps, liveEntries),
+        appeared: compactAppeared(act.steps, liveEntries),
         ...(lastError
           ? {
               error: {
@@ -582,18 +593,22 @@ export function createWindowSession(
       agentStage: store.read().stage,
       agentCue: hasViewportStep ? { actor: job.actor, text: "is using the viewport" } : null,
     });
+    let stepUi: ReturnType<typeof captureUiPosition> | undefined;
     try {
       for (const step of steps) {
         signal.throwIfAborted();
-        if (agent.snapshot().some((entry) => entry.offPage && entry.ref === step.ref))
+        const rawSnapshot = agent.snapshot();
+        if (rawSnapshot.some((entry) => entry.offPage && entry.ref === step.ref))
           throw new Error("That control is outside the visible workshop view.");
+        stepUi = captureUiPosition(store.read());
+        const prepared = prepareStep(step, visible(rawSnapshot, job.actor));
         acting = act;
         delete act.viewportActivity;
         delete act.viewportStepLabel;
         const previousConfirm = act.confirm;
         const runStep = () =>
           untilAborted(
-            withAgentFrames(() => agent.act({ steps: [step] }, { signal })),
+            withAgentFrames(() => agent.act({ steps: [prepared.step] }, { signal })),
             signal,
           );
         let result = await runStep();
@@ -605,11 +620,45 @@ export function createWindowSession(
         }
         while (act.work.size) await untilAborted(Promise.allSettled(act.work), signal);
         acting = undefined;
+        if (!result.ok && !act.errors.length) {
+          const recovered = recoverSnappedStep(
+            prepared.step,
+            result,
+            visible(agent.snapshot(), job.actor),
+          );
+          if (recovered) {
+            result = recovered.result;
+            if (recovered.unchanged) act.unchangedSteps.add(act.completedSteps);
+          }
+        }
+        if (!result.ok) store.set(stepUi);
+        stepUi = undefined;
+        let stepOutput: unknown = act.viewportStepLabel;
+        if (stepOutput === undefined && result.ok && prepared.snapped)
+          stepOutput = prepared.snapped;
+        if (stepOutput === undefined && result.ok && prepared.step.action === "setQuery") {
+          const targetRef = result.steps[0]?.ref ?? prepared.step.ref;
+          const queryText =
+            typeof prepared.step.args?.[0] === "string" ? prepared.step.args[0] : "";
+          const matched = await untilAborted(
+            agent.query({
+              within: targetRef,
+              ...(queryText ? { text: queryText } : {}),
+            }),
+            signal,
+          );
+          const first = Array.isArray(matched) ? matched[0] : undefined;
+          if (first && Array.isArray(first.items))
+            stepOutput = {
+              items: first.items,
+              ...(typeof first.more === "number" ? { more: first.more } : {}),
+            };
+        }
         act.steps.push(
-          act.viewportStepLabel
+          stepOutput !== undefined
             ? {
                 ...result,
-                steps: result.steps.map((item) => ({ ...item, result: act.viewportStepLabel })),
+                steps: result.steps.map((item) => ({ ...item, result: stepOutput })),
               }
             : result,
         );
@@ -630,6 +679,7 @@ export function createWindowSession(
       if (!act.confirm) await reply(job, outcome(act, "completed"));
       else if (act.readyToSettle) await settle(act, act.answered === true && !act.errors.length);
     } catch (error) {
+      if (stepUi) store.set(stepUi);
       if (act.work.size) act.errors.push("Unfinished character edits were dropped.");
       if (!act.confirm)
         throw act.errors.length ? new Error(`${message(error)} ${act.errors.join(" ")}`) : error;
@@ -756,18 +806,49 @@ export function createWindowSession(
           const input = job.query.query;
           if (!isJsonObject(input)) throw new Error("A workshop query needs an object.");
           const { text, within, kind, from } = input;
+          const resolvedWithin =
+            typeof within === "string"
+              ? (matchVisibleEntry(within, "setValue", visible(agent.snapshot(), job.actor))?.ref ??
+                within)
+              : undefined;
           const result = await untilAborted(
             agent.query({
               ...(typeof text === "string" ? { text } : {}),
-              ...(typeof within === "string" ? { within } : {}),
+              ...(resolvedWithin !== undefined ? { within: resolvedWithin } : {}),
               ...(typeof kind === "string" ? { kind } : {}),
               ...(typeof from === "number" ? { from } : {}),
             }),
             controller.signal,
           );
+          const shown = Array.isArray(result) ? visible(result, job.actor) : undefined;
+          let payload: unknown = shown ?? result;
+          if (
+            shown &&
+            resolvedWithin === undefined &&
+            typeof text === "string" &&
+            shown.length <= 10
+          ) {
+            const expanded = [];
+            for (const entry of shown) {
+              if (
+                typeof entry.more === "number" &&
+                !entry.items?.length &&
+                entry.component !== "more"
+              ) {
+                const listed = await untilAborted(
+                  agent.query({ within: entry.ref }),
+                  controller.signal,
+                );
+                expanded.push(Array.isArray(listed) && listed[0] ? listed[0] : entry);
+              } else {
+                expanded.push(entry);
+              }
+            }
+            payload = expanded;
+          }
           await reply(job, {
             kind: "query",
-            result: json(Array.isArray(result) ? visible(result, job.actor) : result),
+            result: json(payload),
           });
           break;
         }

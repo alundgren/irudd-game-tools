@@ -27,7 +27,6 @@ export const resultGuards: { readonly [M in MethodName]: Guard<MethodResults[M]>
     "actId",
     "status",
     "result",
-    "requests",
     "applied",
     "completedSteps",
     "submitted",
