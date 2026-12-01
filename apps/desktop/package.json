@@ -57,6 +57,7 @@
     "@vitejs/plugin-react": "catalog:",
     "axe-core": "catalog:",
     "jsdom": "catalog:",
+    "resedit": "catalog:",
     "vite-plus": "catalog:"
   }
 }

@@ -4,6 +4,7 @@ import {
   buildDirectory,
   prune,
   readState,
+  refreshShellIcons,
   rollback,
   validateBuild,
   type Installation,
@@ -264,6 +265,7 @@ export class Updater {
     if (this.pending) throw new Error("Cancel the running build first.");
     try {
       await rollback(installation.root);
+      refreshShellIcons(installation.root);
     } catch (error) {
       this.change({
         phase: "error",

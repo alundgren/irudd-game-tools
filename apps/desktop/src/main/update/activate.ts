@@ -1,7 +1,15 @@
 import { existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { activate, prepare, prune, repair, rollback, type Observe } from "./installation.js";
+import {
+  activate,
+  prepare,
+  prune,
+  refreshShellIcons,
+  repair,
+  rollback,
+  type Observe,
+} from "./installation.js";
 
 function pauses(root: string): Observe | undefined {
   const steps = new Set(
@@ -28,9 +36,14 @@ try {
   else if (mode === "activate" && build) {
     await activate(root, build, { ...options, expectedCurrent });
     await prune(root, [], options);
-  } else if (mode === "rollback") process.stdout.write(`${await rollback(root, options)}\n`);
-  else if (mode === "repair") await repair(root, options);
-  else
+    refreshShellIcons(root);
+  } else if (mode === "rollback") {
+    process.stdout.write(`${await rollback(root, options)}\n`);
+    refreshShellIcons(root);
+  } else if (mode === "repair") {
+    await repair(root, options);
+    refreshShellIcons(root);
+  } else
     throw new Error("Usage: activate.mjs prepare|activate <root> <build> | rollback|repair <root>");
 } catch (error) {
   const causes: unknown[] = error instanceof AggregateError ? error.errors : [];
