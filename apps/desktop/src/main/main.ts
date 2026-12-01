@@ -1026,7 +1026,7 @@ function createWindow(): BrowserWindow {
     },
   });
   const icon = path.join(path.dirname(dist), "icon.ico");
-  if (fs.existsSync(icon)) win.setIcon(icon);
+  if (process.platform === "win32" && fs.existsSync(icon)) win.setIcon(icon);
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (win.webContents.getURL().split("#")[0] === rendererUrl) {
       if (studySources().has(url)) void shell.openExternal(url);
@@ -1188,7 +1188,14 @@ async function start(): Promise<void> {
   });
 }
 
-app.whenReady().then(start, (error: unknown) => {
-  console.error(error);
-  app.exit(1);
-});
+app
+  .whenReady()
+  .then(start)
+  .catch((error: unknown) => {
+    console.error(error);
+    dialog.showErrorBox(
+      "Irudd Workshop could not start",
+      error instanceof Error ? (error.stack ?? error.message) : String(error),
+    );
+    app.exit(1);
+  });

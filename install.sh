@@ -7,15 +7,18 @@ install_workshop() (
   local root="${IRUDD_INSTALL_ROOT:-$HOME/Library/Application Support/Irudd Workshop Installer}"
   local applications="${IRUDD_APPLICATIONS_DIR:-$HOME/Applications}" bin="${IRUDD_BIN_DIR:-$HOME/.local/bin}"
   local origin="${IRUDD_REPOSITORY:-https://github.com/alundgren/irudd-game-tools.git}" branch="${IRUDD_BRANCH:-main}"
-  local source="$root/source" link="$applications/Irudd Workshop.app" build vp version commit stage=""
+  local source="$root/source" link="$applications/Irudd Workshop.app" build vp version commit stage="" placing="" aside=""
   for path in "$root" "$applications" "$bin"; do
     [[ "$path" == /* && "$path" != / ]] || { echo "Install paths must be absolute directories." >&2; return 1; }
   done
   mkdir -p "$root/builds" "$applications" "$bin"
   mkdir "$root/.install-lock" || { echo "Another install owns $root/.install-lock. If interrupted, remove the empty lock directory and retry." >&2; return 1; }
-  trap 'rmdir "$root/.install-lock"; if [[ -n "$stage" ]]; then rm -rf "$stage"; fi' EXIT
-  if [[ -e "$link" || -L "$link" ]]; then
-    [[ -L "$link" && "$(readlink "$link")" == "$root/builds/"*"/Irudd Workshop.app" ]] || { echo "Another application owns $link." >&2; return 1; }
+  trap 'rmdir "$root/.install-lock"; for path in "$stage" "$placing" "$aside"; do if [[ -n "$path" ]]; then rm -rf "$path"; fi; done' EXIT
+  if [[ -L "$link" ]]; then
+    [[ "$(readlink "$link")" == "$root/builds/"*"/Irudd Workshop.app" ]] || { echo "Another application owns $link." >&2; return 1; }
+  elif [[ -e "$link" ]]; then
+    [[ "$(plutil -extract CFBundleIdentifier raw -o - "$link/Contents/Info.plist" 2>/dev/null)" == com.irudd.workshop ]] || { echo "Another application owns $link." >&2; return 1; }
+    if ps -axww -o command= | IRUDD_APP_EXE="$link/Contents/MacOS/Irudd Workshop" awk 'index($0, ENVIRON["IRUDD_APP_EXE"]) == 1 { found = 1 } END { exit !found }'; then echo "Quit Irudd Workshop, then run the installer again." >&2; return 1; fi
   fi
   local command="$bin/irudd" target="$link/Contents/Resources/irudd"
   if [[ -e "$command" || -L "$command" ]]; then
@@ -45,9 +48,14 @@ install_workshop() (
     "$vp" node --import ./packages/document/test/support/register.ts apps/desktop/scripts/package.ts --out "$stage/package"
     mv "$stage/package" "$build"
   fi
-  local temp_link="$applications/.irudd-workshop-$$"
-  ln -s "$build/Irudd Workshop.app" "$temp_link"
-  mv -fh "$temp_link" "$link"
+  placing="$applications/.irudd-workshop-$$.app"
+  cp -Rc "$build/Irudd Workshop.app" "$placing" 2>/dev/null || { rm -rf "$placing"; cp -R "$build/Irudd Workshop.app" "$placing"; }
+  if [[ -e "$link" || -L "$link" ]]; then
+    aside="$applications/.irudd-workshop-$$.old"
+    mv "$link" "$aside"
+  fi
+  mv "$placing" "$link"
+  placing=""
   local temp_command="$bin/.irudd-$$"
   ln -s "$target" "$temp_command"
   mv -fh "$temp_command" "$command"

@@ -173,7 +173,7 @@ time("assemble", () => {
   copyFileSync(playerPage, join(resources, "player", "player.html"));
   if (!mac) copyFileSync(join(repository, "install.ps1"), join(resources, "install.ps1"));
   copyFileSync(join(repository, "LICENSE"), join(resources, "LICENSE"));
-  copyFileSync(join(appDir, "installer", "icon.ico"), join(resources, "icon.ico"));
+  if (!mac) copyFileSync(join(appDir, "installer", "icon.ico"), join(resources, "icon.ico"));
   writeFileSync(
     join(resources, "package.json"),
     JSON.stringify(
