@@ -664,9 +664,9 @@ export function PartTransform() {
 function TransformFields({ part }: { part: Part }) {
   const { editor, state, session } = useWorkshopWindow();
   const { preview } = useCoreEdit();
-  const [size, setSize, sizeDraft] = useActInput<Vec3>(session, part.size);
-  const [position, setPosition, positionDraft] = useActInput<Vec3>(session, part.position);
-  const [turn, setTurn, turnDraft] = useActInput<Vec3>(session, [0, 0, 0]);
+  const [size, setSize] = useActInput<Vec3>(session, part.size);
+  const [position, setPosition] = useActInput<Vec3>(session, part.position);
+  const [turn, setTurn] = useActInput<Vec3>(session, [0, 0, 0]);
   const dirty =
     turn.some((value) => value !== 0) ||
     position.some((value, axis) => value !== part.position[axis]) ||
@@ -685,11 +685,11 @@ function TransformFields({ part }: { part: Part }) {
     <div className="core-fields">
       {(
         [
-          ["Position", position, setPosition, -100, 100, positionDraft],
-          ["Turn", turn, setTurn, -360, 360, turnDraft],
-          ["Size", size, setSize, 0.0005, 100, sizeDraft],
+          ["Position", position, setPosition, -100, 100],
+          ["Turn", turn, setTurn, -360, 360],
+          ["Size", size, setSize, 0.0005, 100],
         ] as const
-      ).map(([name, values, setValue, min, max, draft]) => (
+      ).map(([name, values, setValue, min, max]) => (
         <fieldset key={name} className="core-axis-fields">
           <legend>
             {name} ({name === "Turn" ? "degrees" : "m"})
@@ -698,7 +698,6 @@ function TransformFields({ part }: { part: Part }) {
             <NumberField
               key={axis}
               label={`${name} ${axis}`}
-              draft={draft}
               value={values[index] ?? min}
               min={min}
               max={max}
@@ -734,32 +733,24 @@ export function PartNudge() {
 
 function NudgeFields({ part }: { part: Part }) {
   const { session } = useWorkshopWindow();
-  const [mode, setMode, modeDraft] = useActInput<"Size (%)" | "Move (cm)" | "Turn (degrees)">(
+  const [mode, setMode] = useActInput<"Size (%)" | "Move (cm)" | "Turn (degrees)">(
     session,
     "Size (%)",
   );
-  const [axis, setAxis, axisDraft] = useActInput<(typeof axes)[number]>(session, "X");
-  const [amount, setAmount, amountDraft] = useActInput(session, 10);
+  const [axis, setAxis] = useActInput<(typeof axes)[number]>(session, "X");
+  const [amount, setAmount] = useActInput(session, 10);
   const { ops } = useCoreEdit();
   return (
     <div className="core-fields">
       <ChoiceField
         label="Nudge operation"
-        draft={modeDraft}
         items={["Size (%)", "Move (cm)", "Turn (degrees)"]}
         value={mode}
         onChange={setMode}
       />
-      <ChoiceField
-        label="Nudge axis"
-        draft={axisDraft}
-        items={axes}
-        value={axis}
-        onChange={setAxis}
-      />
+      <ChoiceField label="Nudge axis" items={axes} value={axis} onChange={setAxis} />
       <NumberField
         label="Nudge amount"
-        draft={amountDraft}
         value={amount}
         min={mode === "Size (%)" ? -99.9 : -360}
         max={360}
@@ -825,7 +816,7 @@ function NudgeFields({ part }: { part: Part }) {
 export function PartBuild({ empty = false }: { empty?: boolean } = {}) {
   const { editor, state, session, store } = useWorkshopWindow();
   const { ops, report } = useCoreEdit();
-  const [shape, setShape, draft] = useActInput<(typeof detailShapes)[number]>(session, "ellipsoid");
+  const [shape, setShape] = useActInput<(typeof detailShapes)[number]>(session, "ellipsoid");
   const [pickerOpen, setPickerOpen] = useState(false);
   const viewport = editor?.viewport;
   const placing = state.detailPlacement;
@@ -838,13 +829,7 @@ export function PartBuild({ empty = false }: { empty?: boolean } = {}) {
   );
   const fields = (
     <>
-      <ChoiceField
-        label="New part shape"
-        draft={draft}
-        items={detailShapes}
-        value={shape}
-        onChange={setShape}
-      />
+      <ChoiceField label="New part shape" items={detailShapes} value={shape} onChange={setShape} />
       <ActionButton
         tier={1}
         tone="primary"

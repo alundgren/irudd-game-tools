@@ -99,11 +99,6 @@
       color-mix(in srgb, var(--ink) 26%, transparent) 0 1px,
       transparent 1px 5px
     );
-    --draft-hatch: repeating-linear-gradient(
-      -45deg,
-      color-mix(in srgb, var(--draft) 16%, transparent) 0 1px,
-      transparent 1px 5px
-    );
 
     :focus-visible,
     [data-slot="slider-thumb"]:has(:focus-visible) {
@@ -485,12 +480,6 @@
       font-variant-numeric: tabular-nums;
     }
 
-    [data-state="draft"] [data-workshop-value],
-    [data-slot="slider"][data-state="draft"] [data-slot="slider-value"] {
-      border: 1px dashed var(--draft);
-      color: var(--draft);
-    }
-
     [data-slot="slider"] {
       min-width: 0;
       gap: 0;
@@ -559,23 +548,6 @@
 
       &[data-disabled]::before {
         background: var(--text-hint);
-      }
-    }
-
-    [data-slot="slider"][data-state="draft"] {
-      --ui-primary: var(--draft);
-
-      [data-slot="slider-track"] {
-        background-image: var(--draft-hatch);
-      }
-
-      [data-slot="slider-thumb"]::after {
-        content: "";
-        position: absolute;
-        inset: -1px;
-        border: 2px dashed var(--draft);
-        border-radius: var(--radius-control);
-        pointer-events: none;
       }
     }
 
@@ -805,17 +777,8 @@
       margin-block-start: var(--space-2);
     }
 
-    [data-workshop-choice-trigger] {
-      &[data-state="draft"]:not([data-disabled]) {
-        border-color: var(--draft);
-        border-style: dashed;
-        background-image: var(--draft-hatch);
-        color: var(--draft);
-      }
-
-      &::after {
-        content: none;
-      }
+    [data-workshop-choice-trigger]::after {
+      content: none;
     }
 
     [data-workshop-chevron] {
@@ -913,16 +876,6 @@
         letter-spacing: 0.06em;
         text-transform: uppercase;
       }
-
-      [data-workshop-split-draft] {
-        margin-inline-start: var(--space-2);
-        color: var(--draft);
-      }
-
-      [data-slot="menu-radio-item"][data-state="draft"] {
-        border: 1px dashed var(--draft);
-        color: var(--draft);
-      }
     }
 
     [data-workshop-chip] {
@@ -1006,12 +959,6 @@
     [data-slot][data-pending] {
       cursor: progress;
       box-shadow: inset 2px 2px 0 var(--ink);
-    }
-
-    :is([data-slot="input"], [data-slot="textarea"])[data-state="draft"]:not([data-disabled]) {
-      border: 2px dashed var(--draft);
-      background-image: var(--draft-hatch);
-      color: var(--draft);
     }
 
     [data-workshop-message-bar] {

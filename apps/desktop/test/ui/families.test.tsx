@@ -643,6 +643,36 @@ test("tailored-piece fields, ordering and removal are available to the agent", a
   }
 }, 65000);
 
+test("the agent's tailored layer choice stays selected for its next act", async () => {
+  const body = await adultBody();
+  const params = seededHumanAdult(body, 491, "neutral", "Natural");
+  const doc = generatedCharacter(character("human-42").id, humanAdultGenerator(body), params);
+  const core = await coreFixture(doc);
+  try {
+    core.render(
+      <TailoredPieces
+        params={{
+          ...params,
+          style: {
+            ...params.style,
+            tailor: { layers: [tailorLayer("trousers"), tailorLayer("top")] },
+          },
+        }}
+      />,
+    );
+    await core.driveAct([field(["Tailored layer", "1"]), open("Layer details")], 0);
+    expect(screen.getByRole("combobox", { name: "Tailored layer" }).textContent).toBe(
+      "2. Top or jacket",
+    );
+    const [request] = await core.driveAct([field(["Neckline", "v"])], 1);
+    expect(JSON.stringify(request)).toContain('"piece":"top"');
+    expect(JSON.stringify(request)).toContain('"neck":"v"');
+  } finally {
+    core.session.dispose();
+    cleanup();
+  }
+}, 20000);
+
 test("hybrid references, variation settings and file choices are reachable for the agent", async () => {
   const core = await coreFixture(character("lantern-grazer"));
   core.registry.register(collaborationCommands);
@@ -802,10 +832,9 @@ test("portrait depth strength is a document request and the file chooser is reac
         .map(({ label }) => label),
     ).toContain("Choose grayscale depth map…");
     const mix = screen.getByLabelText<HTMLInputElement>("Depth strength");
-    const previous = mix.value;
     const requests = await edit(core, [["Depth strength", 0.4]], "Adjust portrait depth");
     expect(JSON.stringify(requests)).toContain('"mix":0.4');
-    expect(mix.value).toBe(previous);
+    expect(mix.value).toBe("0.4");
   } finally {
     core.session.dispose();
     cleanup();
@@ -882,7 +911,7 @@ test("an agent can place facial landmarks and trace a side photo the person load
   }
 });
 
-test("an agent can trace a skirt outline without changing the person's marks", async () => {
+test("an agent can trace a skirt outline and its marks stay on the pattern", async () => {
   const core = await coreFixture(character("festival-wardrobe"));
   const skirt = core.store.read().document?.parts.find(({ label }) => label === "skirt");
   if (!skirt) throw new Error("The fixture needs a fitted skirt.");
@@ -921,7 +950,7 @@ test("an agent can trace a skirt outline without changing the person's marks", a
       ],
       1,
     );
-    expect(screen.getByText("0 marks")).toBeDefined();
+    expect(screen.getByText("4 marks")).toBeDefined();
   } finally {
     canvas.mockRestore();
     core.session.dispose();
@@ -998,7 +1027,7 @@ test("native portrait paint and removal return agent edits", async () => {
     expect(JSON.stringify(paint)).toContain(figureNativePortrait.id);
     const removal = await core.drive("Remove portrait paint", "press", undefined, 1);
     expect(JSON.stringify(removal)).toContain('"value":null');
-    expect(screen.getByText("0 marks")).toBeDefined();
+    expect(screen.getByText("3 marks")).toBeDefined();
   } finally {
     Object.defineProperty(HTMLCanvasElement.prototype, "getContext", canvas);
     blob.mockRestore();

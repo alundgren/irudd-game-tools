@@ -113,28 +113,20 @@ export function Launchpad() {
   const { editor, state, store, session, registry } = useWorkshopWindow();
   const { report } = useCoreEdit();
   const [card, setCard] = useState<(typeof forms)[number]["id"]>();
-  const [family, setFamily, familyDraft] = useActInput<(typeof creatureFamilies)[number] | "Any">(
+  const [family, setFamily] = useActInput<(typeof creatureFamilies)[number] | "Any">(
     session,
     "Any",
   );
-  const [biome, setBiome, biomeDraft] = useActInput(session, "Any");
-  const [colour, setColour, colourDraft] = useActInput<(typeof colourRanges)[number]>(
+  const [biome, setBiome] = useActInput(session, "Any");
+  const [colour, setColour] = useActInput<(typeof colourRanges)[number]>(session, "Mixed");
+  const [adultColour, setAdultColour] = useActInput<(typeof adultColourRanges)[number]>(
     session,
     "Mixed",
   );
-  const [adultColour, setAdultColour, adultColourDraft] = useActInput<
-    (typeof adultColourRanges)[number]
-  >(session, "Mixed");
-  const [frame, setFrame, frameDraft] = useActInput<"any" | "male" | "female" | "neutral">(
-    session,
-    "any",
-  );
-  const [form, setForm, formDraft] = useActInput<(typeof otherForms)[number]>(session, "Figure");
-  const [archetype, setArchetype, archetypeDraft] = useActInput<(typeof formArchetypes)[number]>(
-    session,
-    "any",
-  );
-  const [seed, setSeed, seedDraft] = useActInput<number | null>(session, null);
+  const [frame, setFrame] = useActInput<"any" | "male" | "female" | "neutral">(session, "any");
+  const [form, setForm] = useActInput<(typeof otherForms)[number]>(session, "Figure");
+  const [archetype, setArchetype] = useActInput<(typeof formArchetypes)[number]>(session, "any");
+  const [seed, setSeed] = useActInput<number | null>(session, null);
   const selected = forms.find(({ id }) => id === card);
   const humanBody = editor?.humanBody();
   const unavailable = !card
@@ -306,14 +298,12 @@ export function Launchpad() {
                       { value: "neutral", label: "Androgynous" },
                     ]}
                     value={frame}
-                    draft={frameDraft}
                     onChange={setFrame}
                   />
                   <ChoiceField
                     label="Adult colour range"
                     items={adultColourRanges}
                     value={adultColour}
-                    draft={adultColourDraft}
                     onChange={setAdultColour}
                   />
                 </>
@@ -325,14 +315,12 @@ export function Launchpad() {
                         label="Figure form"
                         items={otherForms}
                         value={form}
-                        draft={formDraft}
                         onChange={setForm}
                       />
                       <ChoiceField
                         label="Figure archetype"
                         items={formArchetypes}
                         value={archetype}
-                        draft={archetypeDraft}
                         onChange={setArchetype}
                       />
                     </>
@@ -343,7 +331,6 @@ export function Launchpad() {
                         label="Creature family"
                         items={familyChoices}
                         value={family}
-                        draft={familyDraft}
                         onChange={setFamily}
                       />
                       <small>{descriptions[family]}</small>
@@ -354,7 +341,6 @@ export function Launchpad() {
                       label="Biome"
                       items={["Any", ...creatureBiomes]}
                       value={biome}
-                      draft={biomeDraft}
                       onChange={setBiome}
                     />
                   )}
@@ -362,7 +348,6 @@ export function Launchpad() {
                     label="Colour range"
                     items={colourRanges}
                     value={colour}
-                    draft={colourDraft}
                     onChange={setColour}
                   />
                 </>
@@ -370,7 +355,6 @@ export function Launchpad() {
               <NumberField
                 label="Starting seed"
                 value={seed}
-                draft={seedDraft}
                 min={0}
                 max={4294967295}
                 step={1}

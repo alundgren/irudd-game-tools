@@ -73,7 +73,6 @@ export function LookDirection() {
         label="New looks lean"
         items={lookDirections}
         value={settings.get().lean}
-        draft={settings.isDraft("lean") ? "draft" : undefined}
         onChange={(lean, source) => settings.set({ lean }, source, session)}
       />
     </div>

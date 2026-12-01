@@ -120,7 +120,6 @@ function AdultChoice({
       items={items}
       disabled={disabled}
       reason="Switch this character to an editable adult body first."
-      draft={field.drafting ? "draft" : undefined}
       onChange={(next, source) => {
         if (field.preview(next, source) || session.isTrusted(source.event)) change(next, source);
         else source.cancel();
@@ -144,7 +143,6 @@ function AdultColour({
     <ColorField
       label={label}
       value={field.value}
-      draft={field.drafting ? "draft" : undefined}
       onChange={(next, source) => {
         if (
           /^#[0-9a-f]{6}$/i.test(next) &&
@@ -179,7 +177,6 @@ function AdultSlider({
       min={min}
       max={max}
       step={0.01}
-      data-state={field.drafting ? "draft" : undefined}
       onValueChange={(next, source) => {
         if (field.preview(next, source)) change(next, source);
         else if (session.isTrusted(source.event)) setPersonValue(next);
@@ -197,8 +194,8 @@ function AdultSlider({
 
 export function AdultAnatomy() {
   const { params, body, state, editor, session, save } = useAdult();
-  const [region, setRegion, regionDraft] = useActInput<MeasurementRegion>(session, "Body");
-  const [axis, setAxis, axisDraft] = useActInput<string>(session, "height");
+  const [region, setRegion] = useActInput<MeasurementRegion>(session, "Body");
+  const [axis, setAxis] = useActInput<string>(session, "height");
   if (!params || !body) return null;
   const group = Object.entries(measurementGroups[region]).map(([value, label]) => ({
     value,
@@ -214,16 +211,9 @@ export function AdultAnatomy() {
         label="Region"
         items={keys(measurementGroups)}
         value={region}
-        draft={regionDraft}
         onChange={setRegion}
       />
-      <ChoiceField
-        label="Measurement"
-        items={group}
-        value={measurement}
-        draft={axisDraft}
-        onChange={setAxis}
-      />
+      <ChoiceField label="Measurement" items={group} value={measurement} onChange={setAxis} />
       <AdultSlider
         key={measurement + ":" + state.inspect?.revision}
         label={selected.label}
@@ -257,18 +247,12 @@ export function AdultAnatomy() {
 
 export function AdultArchetype() {
   const { params, body, session, save } = useAdult();
-  const [archetype, setArchetype, draft] = useActInput(session, "any");
+  const [archetype, setArchetype] = useActInput(session, "any");
   const choices = ["any", "male", "female", "neutral"] as const;
   if (!params || !body) return null;
   return (
     <div className="core-fields">
-      <ChoiceField
-        label="Archetype"
-        items={choices}
-        value={archetype}
-        draft={draft}
-        onChange={setArchetype}
-      />
+      <ChoiceField label="Archetype" items={choices} value={archetype} onChange={setArchetype} />
       <ActionButton
         onClick={(event) => {
           const next = seededHumanAdult(
@@ -504,7 +488,6 @@ export function AdultOutfit() {
       label="Show base shape"
       aria-label="Show base shape"
       checked={field.value}
-      data-state={field.drafting ? "draft" : undefined}
       onCheckedChange={(value, source) => {
         if (field.preview(value, source) || session.isTrusted(source.event))
           save(

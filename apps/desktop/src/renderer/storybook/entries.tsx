@@ -152,19 +152,18 @@ function SplitButtons() {
           variants={variants}
         />
       </Sample>
-      <Sample state="grouped-draft">
+      <Sample state="grouped">
         <SplitButton
           defaultOpen
           label="Shuffle scope and strength"
           action={{
             children: "Shuffle body",
-            "aria-description": "Head · Exploratory strength · Draft",
+            "aria-description": "Head · Exploratory strength",
           }}
           groups={[
             {
               label: "Scope",
               value: "head",
-              draft: true,
               items: [
                 { value: "whole", label: "Whole creature" },
                 { value: "head", label: "Head" },
@@ -195,7 +194,7 @@ const finishes = [
   { value: "glaze", label: "Glaze", disabled: true, reason: "Add a coat before glazing." },
 ];
 
-function Finish({ disabled, draft, open }: { disabled?: boolean; draft?: true; open?: boolean }) {
+function Finish({ disabled, open }: { disabled?: boolean; open?: boolean }) {
   const [value, setValue] = useState("Clay");
   return (
     <ChoiceField
@@ -204,7 +203,6 @@ function Finish({ disabled, draft, open }: { disabled?: boolean; draft?: true; o
       value={value}
       onChange={setValue}
       {...(open ? { defaultOpen: true } : {})}
-      {...(draft ? { draft: "draft" } : {})}
       {...availability(disabled)}
     />
   );
@@ -213,9 +211,6 @@ function Finish({ disabled, draft, open }: { disabled?: boolean; draft?: true; o
 function Dropdowns() {
   return (
     <ControlSamples render={(disabled) => <Finish disabled={disabled} />}>
-      <Sample state="draft">
-        <Finish draft />
-      </Sample>
       <Sample state="open" also={["highlighted-item", "selected-item", "disabled-item"]}>
         <Finish open />
       </Sample>
@@ -386,9 +381,6 @@ function Sliders() {
       <Sample state="dragging">
         <ValueSlider label="Wingspan" defaultValue={53} />
       </Sample>
-      <Sample state="draft">
-        <ValueSlider label="Wingspan" defaultValue={65} data-state="draft" />
-      </Sample>
     </ControlSamples>
   );
 }
@@ -405,9 +397,6 @@ function TextFields() {
       </Sample>
       <Sample state="invalid">
         <TextField label="Character name" error="Enter a name to continue." />
-      </Sample>
-      <Sample state="draft">
-        <TextField label="Character name" defaultValue="Thistlewing" data-state="draft" />
       </Sample>
     </ControlSamples>
   );

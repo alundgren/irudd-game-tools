@@ -61,6 +61,8 @@ Each message the person sends shows its status: delivered, acknowledged or appli
 
 An agent's edit lands like the person's own. The edited parts flash, a diamond in the agent colour appears in the timeline's Edits lane, and [revision history](console.md#revision-history) lists the edit with the agent as its author. Undo reverts the latest edit, whoever made it.
 
+Settings the agent changes in the window, such as the selected tailored layer, a form value or a workbench option, stay as it left them, just as the person's do. The next act, or the person, carries on from there.
+
 After **Generate coat** or **Try new look** in Refine, hold B to see the character before the change.
 
 ## Artwork requests

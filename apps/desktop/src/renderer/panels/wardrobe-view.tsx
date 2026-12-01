@@ -62,7 +62,6 @@ export function BaseOutfit() {
       label="Base outfit"
       items={outfits}
       value={field.value}
-      draft={field.drafting ? "draft" : undefined}
       onChange={(next, source) => {
         const summary = "Wear " + next;
         if (field.preview(next, source) || session.isTrusted(source.event)) {
@@ -146,7 +145,7 @@ export function GarmentLayers() {
   const { state, session } = useWorkshopWindow();
   const doc = state.document;
   const garments = doc ? fittedGarments(doc) : [];
-  const [layerId, setLayer, draft] = useActInput(session, "");
+  const [layerId, setLayer] = useActInput(session, "");
   const garment =
     garments.find(({ id }) => id === layerId) ??
     garments.find(({ id }) => id === state.selection) ??
@@ -187,7 +186,6 @@ export function GarmentLayers() {
           .sort((a, b) => (layers?.[a.id]?.order ?? 0) - (layers?.[b.id]?.order ?? 0))
           .map(({ id, label }) => ({ value: id, label }))}
         value={garment.id}
-        draft={draft}
         onChange={setLayer}
       />
       {f.rows}

@@ -79,7 +79,6 @@ export function PostureFields() {
           ...(current && !current.style ? ["Custom"] : []),
         ]}
         value={style.value}
-        draft={style.drafting ? "draft" : undefined}
         onChange={(value, details) => {
           style.preview(value, details);
           const name = postureStyleNames.find((style) => style === value);
@@ -99,7 +98,6 @@ export function PostureFields() {
         max={max}
         step={0.01}
         value={setting.value}
-        data-state={setting.drafting ? "draft" : undefined}
         onValueChange={(value, details) => {
           if (setting.preview(value, details)) apply({ ...current, [axis]: value }, details);
         }}

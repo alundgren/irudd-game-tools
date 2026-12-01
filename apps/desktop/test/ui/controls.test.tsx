@@ -363,19 +363,18 @@ test("an empty disabled reason is a programming error", () => {
   expect(() => disabledWith(" ")).toThrow("A disabled reason cannot be empty.");
 });
 
-test("a split button announces checked choices in each group and marks draft values", () => {
+test("a split button announces checked choices in each group", () => {
   const scopeChanged = vi.fn();
   const strengthChanged = vi.fn();
   render(
     <SplitButton
       defaultOpen
-      action={{ children: "Shuffle body", "aria-description": "Head · Subtle strength · Draft" }}
+      action={{ children: "Shuffle body", "aria-description": "Head · Subtle strength" }}
       label="Shuffle scope and strength"
       groups={[
         {
           label: "Scope",
           value: "head",
-          draft: true,
           items: [
             { value: "body", label: "Whole creature" },
             { value: "head", label: "Head" },
@@ -394,9 +393,7 @@ test("a split button announces checked choices in each group and marks draft val
       ]}
     />,
   );
-  const head = screen.getByRole("menuitemradio", { name: "Head", checked: true });
-  expect(head.dataset["state"]).toBe("draft");
-  expect(screen.getByText("Draft").hidden).toBe(false);
+  expect(screen.getByRole("menuitemradio", { name: "Head", checked: true })).toBeTruthy();
   expect(screen.getByRole("menuitemradio", { name: "Subtle", checked: true })).toBeTruthy();
   fireEvent.click(screen.getByRole("menuitemradio", { name: "Radical", checked: false }));
   expect(strengthChanged).toHaveBeenCalledWith("radical", expect.any(Object));

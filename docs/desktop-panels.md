@@ -82,7 +82,7 @@ The Viewport owns the canvas, view HUD, selection chip, anchor layer, camera ban
 
 ## Local verification
 
-Run `vp test run --project desktop-ui` for edit attribution, Hands off, concurrent acts, confirmation timing and agent field isolation. Package and run the visible Electron gate after changing shell layout, startup or the session bridge.
+Run `vp test run --project desktop-ui` for edit attribution, Hands off, concurrent acts, confirmation timing and agent field values. Package and run the visible Electron gate after changing shell layout, startup or the session bridge.
 
 ```powershell
 vp run @irudd/desktop#package --out $packageDirectory
@@ -168,6 +168,8 @@ Register `collaborationCommands` and `collaborationPanels` once in the renderer 
 
 An agent's edit commits directly as the agent. The window flashes the edited parts and adds an agent mark to the timeline's Edits lane, and Undo reverts it like any other edit. The person's input never interrupts an agent act, so both can work at once.
 
+A value the agent sets in a window-only control, such as a choice, number, text field or workbench option, stays set after the act like the person's. A control bound to the character shows the agent's value while its act runs and the committed character after.
+
 The window publishes the person's **Hands off** switch with every session view. While it is on, the host refuses agent acts, edits, new characters and art submissions, and cancels an act in flight. Receipts the act already committed stay. Agents can still read, capture, steer and read art briefs. The switch is not in the agent's view.
 
 When an agent creates a character, the host sends the window an `open` job and the editor opens the character through the character replacement flow.
@@ -210,7 +212,7 @@ The timings used Windows x64 with an RTX 5070 Ti and hardware rendering. Packagi
 
 ## Family panel verification
 
-Run the desktop UI suite after changing a family form, its Inspector registration, or its session binding. It uses generated creature and adult documents, an imported hybrid, a fitted garment, and portraits with front, profile and depth pictures. Group staged field changes and Apply in one agent act to check the captured document request, transient field values and field reset. The fixture requires zero person commits. Portrait pictures and local reference files use a native file chooser that the person answers.
+Run the desktop UI suite after changing a family form, its Inspector registration, or its session binding. It uses generated creature and adult documents, an imported hybrid, a fitted garment, and portraits with front, profile and depth pictures. Group field changes and Apply in one agent act to check the captured document request and that the agent's field values stay in the window after the act. The fixture requires zero person commits. Portrait pictures and local reference files use a native file chooser that the person answers.
 
 Use a fresh project and visible packaged window for geometry, reference and export checks.
 

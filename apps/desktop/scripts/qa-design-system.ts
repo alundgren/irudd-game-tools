@@ -293,18 +293,6 @@ async function checkPairedSignals(page: Page) {
   await page.getByRole("button", { name: "Save variation" }).click();
   await expect(page.locator("[data-workshop-done]")).toBeVisible();
 
-  for (const [entry, part] of [
-    ["dropdown", "select-trigger"],
-    ["text-field", "input"],
-    ["slider", "slider-track"],
-  ] as const) {
-    await openStory(page, entry);
-    await expect(page.locator(sample("draft")).locator(`[data-slot="${part}"]`)).toHaveCSS(
-      "background-image",
-      /repeating-linear-gradient/,
-    );
-  }
-
   await openStory(page, "presence");
   const person = page.locator('[data-workshop-presence][data-author="person"]');
   await expect(person).toContainText("You");

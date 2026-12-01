@@ -49,7 +49,7 @@ export function NameEdit({
     );
   };
   return (
-    <div className="shell-name-edit" data-state={field.drafting ? "draft" : undefined}>
+    <div className="shell-name-edit">
       <TextField
         label={partId ? "Selected part name" : "Character name"}
         value={field.value}
