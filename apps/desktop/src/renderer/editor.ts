@@ -336,6 +336,7 @@ export function mountEditor(
   }
 
   session.setPersonCommit(commitPerson, (command) => unchanged(command, "agent-preview", true));
+  session.setProtectedCheck((part) => variation.current()?.protected.has(part) ?? false);
   session.setCapture((longEdge, signal, requestId, sceneOnly) =>
     viewport.captureWindow(longEdge, signal, {
       captureViewport: (cap, bounds) => api.captureViewport(requestId, cap, bounds),
@@ -1347,6 +1348,7 @@ export function mountEditor(
       listeners.clear();
       session.disconnect();
       session.setPersonCommit(undefined);
+      session.setProtectedCheck(undefined);
       session.setCapture(undefined);
       session.setCamera(undefined);
       session.setOpener(undefined);

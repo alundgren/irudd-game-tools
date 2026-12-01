@@ -189,9 +189,9 @@ try {
   });
   await step("pair an agent and connect it", async () => {
     await page.getByRole("button", { name: "Agent access", exact: true }).click();
-    await press(page, "Other agents (advanced)");
+    await press(page, "Other agents");
     await page.getByRole("textbox", { name: "Agent ID" }).fill("qa-agent");
-    await press(page, "Pair");
+    await press(page, "Pair an agent");
     await page.getByRole("status").filter({ hasText: "Paired qa-agent" }).waitFor();
     const hosts = join(stateDir, "hosts");
     const credential = readdirSync(hosts)

@@ -171,7 +171,7 @@ export function AgentAccess({
           if (session.allows(event.nativeEvent)) void run("connect");
         }}
       >
-        Connect Claude Code / Codex
+        Set up Claude Code and Codex
       </ActionButton>
       {canRemove && (
         <ActionButton
@@ -185,7 +185,7 @@ export function AgentAccess({
             if (session.allows(event.nativeEvent)) void run("disconnect");
           }}
         >
-          Remove from Claude Code / Codex
+          Remove setup
         </ActionButton>
       )}
       {status?.launcher?.kind === "checkout" && status.installed && (

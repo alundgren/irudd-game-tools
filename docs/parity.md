@@ -353,7 +353,7 @@ command was measured once in this review.
 ### Together
 
 Open the installed Irudd Workshop and create a fresh starter. In the console,
-open **Agent access** and choose **Connect Claude Code / Codex**.
+open **Agent access** and choose **Set up Claude Code and Codex**.
 Check the registration status, start a new session in a connected client and ask
 it to use Irudd Workshop. Have the agent read the window and wait for a message.
 Start a 15-minute timer.
@@ -387,7 +387,7 @@ workshop. Give only this task sentence. “Make a winged creature, give it longe
 wings, watch it fly and export a GLB.” Watch quietly and record any hesitation.
 Record whether Export shows the file name, path and size, and whether the person
 finds **Check file**. Then ask them to connect Claude Code or Codex. Observe
-whether they find **Connect Claude Code / Codex** in **Agent
+whether they find **Set up Claude Code and Codex** in **Agent
 access** and can start a fresh client session and ask it to use Irudd Workshop.
 Afterwards ask what the big buttons did, where they would change wing membrane
 colour and what their first impression of the look was.

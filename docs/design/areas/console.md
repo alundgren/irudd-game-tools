@@ -8,14 +8,14 @@ The timeline shows the last twelve items in two lanes.
 
 | Lane | Marks |
 | --- | --- |
-| Edits | Revisions: circles in the person colour for the person's, and diamonds in the agent colour for the agent's |
+| Edits | Revisions on the character, in order |
 | Agent | The agent's actions that don't change the character, such as camera moves, selections and refusals, as hollow diamonds in the agent colour |
 
-Hovering a mark shows its sentence. Selecting an activity or revision opens [revision history](#revision-history). Activities with a saved camera offer **Replay view**. A new edit's mark pulses briefly, whoever made it.
+Hovering a mark shows its sentence. Selecting an activity or revision opens [revision history](#revision-history). Activities with a saved camera offer **Replay view**. A new edit's mark pulses briefly.
 
 ## Revision history
 
-Revision history is a drawer opened from the brand menu or a timeline mark. It lists every revision with its author, filters by Everyone, You or Agents, and offers restore and undo. It is where the person reviews what an agent changed.
+Revision history is a drawer opened from the brand menu or a timeline mark. It lists every revision by what changed, and offers restore and undo. Undo reverts the latest edit regardless of who made it.
 
 ## Prompt row
 

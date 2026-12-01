@@ -434,7 +434,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           await page.keyboard.press("Escape");
           const presence = page.getByRole("button", { name: "Agent access", exact: true });
           await presence.click();
-          await page.getByRole("button", { name: "Connect Claude Code / Codex" }).waitFor();
+          await page.getByRole("button", { name: "Set up Claude Code and Codex" }).waitFor();
           const access = page.getByRole("dialog", { name: "Workshop access", exact: true });
           const bounds = await access.evaluate((panel) => {
             const rect = panel.getBoundingClientRect();
@@ -635,7 +635,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     const accessView = (await agent.call("session.read", {})).snapshot;
     assert.ok(Array.isArray(accessView));
     const accessLabels = accessView.filter(isJsonObject).map(({ label }) => label);
-    for (const name of ["Disconnect Shell QA", "Other agents (advanced)"])
+    for (const name of ["Disconnect Shell QA", "Other agents"])
       assert.ok(accessLabels.includes(name), `The agent sees ${name}`);
     assert.ok(!accessLabels.includes("Hands off"), "Only the person can switch Hands off");
     await page.keyboard.press("Escape");

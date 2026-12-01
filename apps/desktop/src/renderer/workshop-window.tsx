@@ -644,7 +644,7 @@ export function WorkshopWindow({
                         store.set({ chatOpen: false, accessRequested: true });
                       }}
                     >
-                      Connect Claude Code / Codex
+                      Set up Claude Code and Codex
                     </ActionButton>
                   )}
                   {slot("chat")}

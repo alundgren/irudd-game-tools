@@ -3,7 +3,7 @@ import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
 import { isJsonObject } from "@irudd/document";
 import type { HistoryItem } from "@irudd/workshop/contract";
 import type { SessionState } from "@irudd/workshop/wire";
-import { ActionButton, ChoiceField } from "../ui/controls.js";
+import { ActionButton } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { displayModes, type CameraPose } from "../viewport.js";
 
@@ -15,8 +15,9 @@ const labelFor = (item: HistoryItem) =>
       ? `Restore revision ${item.restores}`
       : item.kind);
 
+const changeCountLabel = (count: number) => (count === 1 ? "1 change" : `${count} changes`);
+
 type Activity = SessionState["activity"][number];
-type Author = "all" | "human" | "agent";
 
 const activityKey = (item: Activity) =>
   JSON.stringify([item.at, item.actor.id, item.kind, item.label, item.targetPartId]);
@@ -65,7 +66,6 @@ export function Timeline() {
             <span
               className="timeline-mark"
               key={item.revision}
-              data-author={item.author.kind === "agent" ? "agent" : "person"}
               title={`Revision ${item.revision} · ${labelFor(item)}`}
             />
           ) : (
@@ -74,7 +74,6 @@ export function Timeline() {
               size="hud"
               className="timeline-mark"
               key={item.revision}
-              data-author={item.author.kind === "agent" ? "agent" : "person"}
               data-workshop-edit-pulse={item.revision === state.lastEdit?.revision ? "" : undefined}
               aria-label={`Show edit ${item.revision} for ${labelFor(item)}`}
               title={`Show edit ${item.revision} for ${labelFor(item)}`}
@@ -117,7 +116,6 @@ export function Timeline() {
 }
 
 export function RevisionHistory() {
-  const [author, setAuthor] = useState<Author>("all");
   const { state, editor, session } = useWorkshopWindow();
   const [selected, setSelected] = useState(state.historyFocus?.revision);
   const focused = useRef<HTMLLIElement>(null);
@@ -129,69 +127,55 @@ export function RevisionHistory() {
   }, []);
   return (
     <div className="collab-history">
-      <ChoiceField<Author>
-        label="Show revisions by"
-        compact
-        value={author}
-        onChange={setAuthor}
-        items={[
-          { value: "all", label: "Everyone" },
-          { value: "human", label: "You" },
-          { value: "agent", label: "Agents" },
-        ]}
-      />
       <h3>Edits</h3>
       <ol id="history" className="history">
-        {[...history]
-          .reverse()
-          .filter((item) => author === "all" || item.author.kind === author)
-          .map((item) => (
-            <li
-              key={item.revision}
-              className={item.undone ? "undone" : ""}
-              data-workshop-edit-pulse={item.revision === state.lastEdit?.revision ? "" : undefined}
-              tabIndex={-1}
-              ref={item.revision === state.historyFocus?.revision ? focused : undefined}
+        {[...history].reverse().map((item) => (
+          <li
+            key={item.revision}
+            className={item.undone ? "undone" : ""}
+            data-workshop-edit-pulse={item.revision === state.lastEdit?.revision ? "" : undefined}
+            tabIndex={-1}
+            ref={item.revision === state.historyFocus?.revision ? focused : undefined}
+          >
+            <ActionButton
+              tier={3}
+              aria-expanded={selected === item.revision}
+              onClick={() => setSelected(selected === item.revision ? undefined : item.revision)}
             >
-              <ActionButton
-                tier={3}
-                aria-expanded={selected === item.revision}
-                onClick={() => setSelected(selected === item.revision ? undefined : item.revision)}
-              >
-                Revision {item.revision} · {labelFor(item)}
-              </ActionButton>
-              <span data-author={item.author.kind === "agent" ? "agent" : "person"}>
-                {item.author.name ?? item.author.id} · {item.changeCount} changes
-                {item.undone ? " · undone" : ""}
-              </span>
-              {selected === item.revision && (
-                <div className="row-actions">
-                  {item.revision < (state.inspect?.revision ?? 0) && (
-                    <ActionButton
-                      onClick={(event) => {
-                        if (session.allows(event.nativeEvent))
-                          void editor?.restoreRevision(item.revision, event.nativeEvent);
-                      }}
-                    >
-                      Restore revision {item.revision}
-                    </ActionButton>
-                  )}
-                  {item.kind !== "create" && item.kind !== "upgrade" && !item.undone && (
-                    <ActionButton
-                      onClick={(event) => {
-                        if (session.allows(event.nativeEvent))
-                          void editor?.undoRevision(item.revision, event.nativeEvent);
-                      }}
-                    >
-                      Undo revision {item.revision}
-                    </ActionButton>
-                  )}
-                </div>
-              )}
-            </li>
-          ))}
+              Revision {item.revision} · {labelFor(item)}
+            </ActionButton>
+            <span>
+              {changeCountLabel(item.changeCount)}
+              {item.undone ? " · undone" : ""}
+            </span>
+            {selected === item.revision && (
+              <div className="row-actions">
+                {item.revision < (state.inspect?.revision ?? 0) && (
+                  <ActionButton
+                    onClick={(event) => {
+                      if (session.allows(event.nativeEvent))
+                        void editor?.restoreRevision(item.revision, event.nativeEvent);
+                    }}
+                  >
+                    Restore revision {item.revision}
+                  </ActionButton>
+                )}
+                {item.kind !== "create" && item.kind !== "upgrade" && !item.undone && (
+                  <ActionButton
+                    onClick={(event) => {
+                      if (session.allows(event.nativeEvent))
+                        void editor?.undoRevision(item.revision, event.nativeEvent);
+                    }}
+                  >
+                    Undo revision {item.revision}
+                  </ActionButton>
+                )}
+              </div>
+            )}
+          </li>
+        ))}
       </ol>
-      {author !== "human" && (
+      {activity.length > 0 && (
         <section aria-label="Agent activity">
           <h3>Agent</h3>
           <ol className="history">

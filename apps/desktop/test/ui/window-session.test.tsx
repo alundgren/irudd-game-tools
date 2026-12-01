@@ -1,4 +1,4 @@
-import { isJsonArray, isJsonObject } from "@irudd/document";
+import { decodeWith, isJsonArray, isJsonObject, PartId } from "@irudd/document";
 import assert from "node:assert/strict";
 import { useState, useSyncExternalStore } from "react";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
@@ -1253,6 +1253,106 @@ test("long option lists reveal their options through query and setQuery", async 
       const firstStep = result["steps"][0];
       assert.ok(isJsonObject(firstStep) && isJsonObject(firstStep["result"]));
       expect(firstStep["result"]["items"]).toEqual([{ value: "Blue vest", label: "Blue vest" }]);
+    });
+  } finally {
+    cleanup();
+    session.dispose();
+  }
+});
+
+test("protected parts refuse direct and cascading agent edits", async () => {
+  const { session, store, start, responses } = await sessionFixture();
+  const inspect = store.read().inspect;
+  assert.ok(inspect?.document);
+  const rootId = decodeWith(PartId, "p-root");
+  const childId = decodeWith(PartId, "p-protected-child");
+  assert.ok(rootId.ok && childId.ok);
+  const root = {
+    id: rootId.value,
+    label: "Body",
+    parent: null,
+    shape: "ellipsoid" as const,
+    position: [0, 0, 0] as const,
+    rotation: [0, 0, 0, 1] as const,
+    size: [1, 1, 1] as const,
+    color: "#808080",
+    sculpt: [] as const,
+    features: {},
+  };
+  const child = {
+    ...root,
+    id: childId.value,
+    label: "Left wing",
+    parent: root.id,
+  };
+  store.set({
+    document: { ...inspect.document, parts: [root, child] },
+  });
+  session.setProtectedCheck((id) => id === child.id);
+  try {
+    render(
+      <main>
+        <ActionButton
+          onClick={(event) => {
+            void session.runEdit(
+              (commit) =>
+                commit(
+                  {
+                    type: "edit",
+                    ops: [{ op: "part.rename", part: child.id, label: "Changed wing" }],
+                  },
+                  "Rename wing",
+                ),
+              { event: event.nativeEvent },
+            );
+          }}
+        >
+          Rename wing
+        </ActionButton>
+        <ActionButton
+          onClick={(event) => {
+            void session.runEdit(
+              (commit) =>
+                commit(
+                  {
+                    type: "edit",
+                    ops: [{ op: "part.remove", part: root.id, cascade: true }],
+                  },
+                  "Remove root",
+                ),
+              { event: event.nativeEvent },
+            );
+          }}
+        >
+          Remove root
+        </ActionButton>
+      </main>,
+    );
+    const rename = start([{ ref: "Rename wing", action: "press" }]);
+    await waitFor(() => {
+      const reply = responses.find(
+        (response) => "requestId" in response && response.requestId === rename.requestId,
+      );
+      assert.ok(
+        reply && "outcome" in reply && reply.outcome.ok && reply.outcome.value.kind === "act",
+      );
+      expect(reply.outcome.value.requests).toEqual([]);
+      expect(isJsonObject(reply.outcome.value.result) && reply.outcome.value.result["ok"]).toBe(
+        false,
+      );
+      expect(JSON.stringify(reply.outcome.value.result)).toContain("Left wing is protected");
+    });
+
+    const cascade = start([{ ref: "Remove root", action: "press" }]);
+    await waitFor(() => {
+      const reply = responses.find(
+        (response) => "requestId" in response && response.requestId === cascade.requestId,
+      );
+      assert.ok(
+        reply && "outcome" in reply && reply.outcome.ok && reply.outcome.value.kind === "act",
+      );
+      expect(reply.outcome.value.requests).toEqual([]);
+      expect(JSON.stringify(reply.outcome.value.result)).toContain("Left wing is protected");
     });
   } finally {
     cleanup();
