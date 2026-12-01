@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { Locator } from "@playwright/test";
@@ -251,4 +251,5 @@ try {
       assert.ok(longestGapMs < 950, action + " should split the mesh build across frames.");
 } finally {
   await app.close(baseline ? undefined : { discardUntitled: true });
+  rmSync(scratch, { recursive: true, force: true });
 }
