@@ -99,9 +99,9 @@ function describeSubmission(s: ArtSubmissionView): string {
             .join(", ")}`,
         ]
       : []),
-    ...(s.proposal
+    ...(s.edit
       ? [
-          `    proposal ${s.proposal.id} v${s.proposal.version} on revision ${s.proposal.baseRevision}: ${s.proposal.status}${s.proposal.acceptedRevision ? ` in revision ${s.proposal.acceptedRevision}` : ""}${s.source.stale ? ` (stale: the head was ${s.source.headAtSubmit})` : ""}`,
+          `    edit ${s.edit.requestId}: ${s.edit.status}${s.edit.revision === null ? "" : ` in revision ${s.edit.revision}`}${s.source.stale ? ` (the head had moved to ${s.source.headAtSubmit})` : ""}`,
         ]
       : []),
     ...s.diagnostics.map((d) => `    ${d.code} at ${d.path.join(".")}: ${d.message}`),
@@ -281,8 +281,8 @@ export const artVerbs: ReadonlyArray<Verb> = [
         "). The host makes no artwork: the paired agent answers with its own tools.",
       "art show <art-id> --out <dir> saves the brief, its pictures and every reply with their digests.",
       "art submit <art-id> answers a brief. With --credential it is the agent's reply; without, the person imports a file the agent could not make. Retrying with the same --submission-id is safe.",
-      "A valid reply becomes a proposal on the brief's revision: review it with proposals, preview, accept, reject and undo.",
-      "--author, --credit, --license and --source state who made the picture and its rights. Accepted, they are the character's credit for it and reach exports; submitting is not authorship, so state the maker when you know it.",
+      "A valid reply from the agent edits the character open in the workshop window as one revision. Review it in the history and reverse it with undo.",
+      "--author, --credit, --license and --source state who made the picture and its rights. Applied, they are the character's credit for it and reach exports; submitting is not authorship, so state the maker when you know it.",
     ].join("\n"),
     options: {
       agent: { type: "string", value: "id", help: "request: the paired agent." },
@@ -362,10 +362,10 @@ export const artVerbs: ReadonlyArray<Verb> = [
               [
                 `Artwork comes from the ${caps.producer}; this host makes none.`,
                 ...caps.kinds.flatMap((k) => [
-                  `  ${k.kind}: ${k.apply.available ? `proposed by ${k.apply.translator ?? ""}` : `recorded only. ${k.apply.reason ?? ""}`}`,
+                  `  ${k.kind}: ${k.apply.available ? `applied by ${k.apply.translator ?? ""}` : `recorded only. ${k.apply.reason ?? ""}`}`,
                   ...(k.intents ?? []).map(
                     (i) =>
-                      `    --intent ${i.intent}: ${i.apply.available ? `proposed by ${i.apply.translator ?? ""}` : `recorded only. ${i.apply.reason ?? ""}`}`,
+                      `    --intent ${i.intent}: ${i.apply.available ? `applied by ${i.apply.translator ?? ""}` : `recorded only. ${i.apply.reason ?? ""}`}`,
                   ),
                 ]),
               ].join("\n"),

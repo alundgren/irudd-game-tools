@@ -9,6 +9,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { connect, type WorkshopClient } from "@irudd/workshop/client";
+import { openWindow } from "../../../packages/workshop/test/support/window.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../..");
@@ -176,10 +178,13 @@ test(
     const host = await startHost();
     timings["host start"] = Date.now() - started;
     let client: Client | undefined;
+    let person: WorkshopClient | undefined;
     try {
       const claude = await cliJson("pair", "claude", "--name", "Claude");
       const credential = String(field(claude.value, "credentialFile"));
       assert.equal((await cliJson("new", doc, "--preset", "default")).code, 0);
+      person = await connect({ credential: { role: "human", project }, stateDir });
+      const window = await openWindow(person, doc);
       assert.equal((await cliJson("route", "claude", "--inbox", "claude-code")).code, 0);
       const shown = await cliJson("show", doc);
       const part = String(field(shown.value, "document", "parts", 1, "id"));
@@ -237,13 +242,14 @@ test(
       };
       const submitted = await tool(client, "art_submit", reply);
       assert.equal(submitted.isError, false, submitted.summary);
-      assert.equal(field(submitted.value, "submission", "state"), "proposed");
+      assert.equal(field(submitted.value, "submission", "state"), "applied");
+      assert.equal(field(submitted.value, "submission", "edit", "status"), "applied");
+      assert.equal(field(submitted.value, "submission", "edit", "revision"), 2);
       assert.deepEqual(field(submitted.value, "submission", "by"), {
         kind: "agent",
         id: "claude",
         name: "Claude",
       });
-      const proposal = String(field(submitted.value, "submission", "proposal", "id"));
       const replayed = await tool(client, "art_submit", reply);
       assert.equal(field(replayed.value, "outcome"), "replayed");
       const duplicate = await tool(client, "art_submit", {
@@ -252,12 +258,11 @@ test(
       });
       assert.equal(field(duplicate.value, "submission", "duplicateOf"), submissionId);
 
-      const proposals = await cliJson("proposals", doc);
-      assert.ok(JSON.stringify(proposals.value).includes(proposal));
-      assert.equal((await cli("preview", doc, proposal)).code, 0);
-      assert.equal((await cliJson("accept", doc, proposal, "--base", "head")).code, 0);
+      const heron = await cliJson("show", doc);
+      assert.equal(field(heron.value, "revision"), 2);
+      assert.equal(field(heron.value, "document", "parts", 1, "label"), "Heron head");
       const outbox = await cliJson("art", "show", variationId);
-      assert.equal(field(outbox.value, "submissions", 0, "proposal", "status"), "accepted");
+      assert.equal(field(outbox.value, "submissions", 0, "edit", "status"), "applied");
       assert.equal(field(outbox.value, "steering", "status"), "applied");
       assert.equal((await cliJson("undo", doc, "2", "--base", "head")).code, 0);
 
@@ -280,8 +285,8 @@ test(
       });
       assert.equal(field(stale.value, "submission", "source", "stale"), true);
       const head = await cliJson("show", doc);
-      assert.equal(field(head.value, "revision"), 4);
-      assert.equal(field(head.value, "document", "parts", 1, "label"), "Person's skull");
+      assert.equal(field(head.value, "revision"), 5);
+      assert.equal(field(head.value, "document", "parts", 1, "label"), "Neck");
 
       const invalid = await tool(client, "art_submit", {
         artId: staleId,
@@ -357,8 +362,7 @@ test(
         ],
       });
       assert.equal(credited.isError, false, credited.summary);
-      const creditProposal = String(field(credited.value, "submission", "proposal", "id"));
-      assert.equal((await cliJson("accept", doc, creditProposal, "--base", "head")).code, 0);
+      assert.equal(field(credited.value, "submission", "edit", "status"), "applied");
       const creditedDoc = await cliJson("show", doc);
       assert.deepEqual(
         field(creditedDoc.value, "document", "extensions", "irudd.asset-credits", "assets", 0),
@@ -393,6 +397,22 @@ test(
       );
       assert.ok(fs.existsSync(path.join(saveDir, "brief.json")));
 
+      const handsOffId = await request("--kind", "variation", "--direction", "Shorter tail.");
+      const held = {
+        artId: handsOffId,
+        submissionId: "gate-hands-off-0001",
+        summary: "Short tail",
+        operations: [{ op: "part.rename", part, label: "Short tail" }],
+      };
+      await window.handsOff(true);
+      const refused = await tool(client, "art_submit", held);
+      assert.equal(refused.isError, true);
+      assert.match(refused.summary, /^HandsOff: The person turned on Hands off\./);
+      await window.handsOff(false);
+      const resent = await tool(client, "art_submit", held);
+      assert.equal(resent.isError, false, resent.summary);
+      assert.equal(field(resent.value, "submission", "state"), "applied");
+
       const cancelId = await request("--kind", "variation", "--direction", "Never mind.");
       assert.equal((await cliJson("art", "cancel", cancelId)).code, 0);
       const late = await tool(client, "art_submit", {
@@ -403,7 +423,7 @@ test(
       assert.equal(late.isError, true);
       assert.match(late.summary, /ArtClosed/);
 
-      const agentRequest = await cli(
+      const agentRequest = await cliJson(
         "art",
         "request",
         doc,
@@ -416,11 +436,13 @@ test(
         "--credential",
         credential,
       );
-      assert.notEqual(agentRequest.code, 0);
+      assert.equal(agentRequest.code, 0, JSON.stringify(agentRequest.value));
+      assert.match(String(field(agentRequest.value, "artId")), /^art-[0-9a-f]{24}$/);
 
       timings["total"] = Date.now() - started;
       process.stdout.write(`art gate timings (ms): ${JSON.stringify(timings)}\n`);
     } finally {
+      person?.close();
       await client?.close();
       await killed(host);
       fs.rmSync(scratch, { recursive: true, force: true });

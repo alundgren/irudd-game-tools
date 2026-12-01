@@ -95,9 +95,7 @@ export function sessionTools(host: HostConnection) {
         ? "Read the failure before retrying."
         : result.status === "waiting-for-person"
           ? `Call ${nextWait(result.cursor)} for the confirmation event.`
-          : result.draftId
-            ? `Show ${result.draftId} with Viewport.showDraft.`
-            : undefined;
+          : undefined;
       return withImage(
         client,
         {
@@ -119,7 +117,7 @@ export function sessionTools(host: HostConnection) {
         event.kind === "steer" && "delivered" in event && event.delivered
           ? {
               ...result,
-              next: "Message delivered. Read the live view for selection and the document for its edit policy.",
+              next: "Message delivered. Read the live view for the open character and selection.",
             }
           : result,
       );

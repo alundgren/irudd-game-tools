@@ -8,6 +8,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { actions, mcpDescription } from "@irudd/workshop/actions";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { connect, type WorkshopClient } from "@irudd/workshop/client";
+import { openWindow, type TestWindow } from "../../../packages/workshop/test/support/window.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../..");
@@ -157,6 +159,13 @@ test(
       const created = await cliJson("new", doc, "--preset", "default");
       assert.equal(created.code, 0, JSON.stringify(created.value));
       assert.equal(field(created.value, "receipt", "revision"), 1);
+      const showWindow = async () => {
+        const person = await connect({ credential: { role: "human", project }, stateDir });
+        return { person, window: await openWindow(person, doc) };
+      };
+      let person: WorkshopClient;
+      let window: TestWindow;
+      ({ person, window } = await showWindow());
 
       t = Date.now();
       const transport = new StdioClientTransport({
@@ -173,10 +182,10 @@ test(
       const instructions = client.getInstructions() ?? "";
       const listBytes = Buffer.byteLength(JSON.stringify(discovery));
       const instructionBytes = Buffer.byteLength(instructions);
-      const discoveryBudget = 34_000;
+      const discoveryBudget = 29_000;
       assert.ok(
         listBytes <= discoveryBudget,
-        `tools/list is ${listBytes} bytes. The 34 kB discovery ceiling leaves about 10% above the compact catalog to bound client startup cost.`,
+        `tools/list is ${listBytes} bytes. The 29 kB discovery ceiling leaves about 10% above the compact catalog to bound client startup cost.`,
       );
       process.stdout.write(
         `# tools/list ${listBytes} bytes, instructions ${instructionBytes} bytes\n`,
@@ -213,16 +222,15 @@ test(
         "workshop_status",
         "read_document",
         "read_changes",
-        "propose_change",
-        "preview_proposal",
+        "create_document",
+        "edit_document",
+        "document_history",
         "check_request",
         "session_read",
         "session_query",
         "session_act",
         "session_wait",
-        "accept_proposal",
         "undo_revision",
-        "set_policy",
         "pair_agent",
         "list_pairs",
         "unpair_agent",
@@ -252,7 +260,6 @@ test(
         });
         assert.ok(!scoped.isError, scoped.summary);
         assert.equal(field(scoped.value, "revision"), 1);
-        assert.deepEqual(field(scoped.value, "policy"), field(first.value, "policy"));
         assert.deepEqual(field(scoped.value, "part"), field(full.value, "document", "parts", 1));
         assert.equal(field(scoped.value, "document"), undefined);
       }
@@ -277,27 +284,18 @@ test(
       assert.equal(field(delta.value, "deltas", "length"), 1);
       assert.equal(field(delta.value, "deltas", 0, "actor", "kind"), "human");
 
-      const direct = await tool(client, "edit_document", {
+      const edit = {
         documentId: doc,
         baseRevision: 2,
-        ops: [{ op: "part.rename", part, label: "Agent rename" }],
-        requestId: "gate-direct-0001",
-      });
-      assert.ok(direct.isError);
-      assert.equal(field(direct.value, "diagnostics", 0, "code"), "proposal-required");
-
-      const proposal = {
-        documentId: doc,
-        baseRevision: 2,
-        proposalId: "prop-tail",
         summary: "Longer tail for balance",
-        steer: { tail: { length: 1.3 } },
-        requestId: "gate-proposal-0001",
+        ops: [{ op: "generation.steer", params: { tail: { length: 1.3 } } }],
+        requestId: "gate-edit-0001",
       };
-      const proposed = await tool(client, "propose_change", proposal);
-      assert.ok(!proposed.isError, proposed.summary);
-      assert.equal(field(proposed.value, "kind"), "committed");
-      const duplicate = await tool(client, "propose_change", proposal);
+      const edited = await tool(client, "edit_document", edit);
+      assert.ok(!edited.isError, edited.summary);
+      assert.equal(field(edited.value, "kind"), "committed");
+      assert.equal(field(edited.value, "receipt", "revision"), 3);
+      const duplicate = await tool(client, "edit_document", edit);
       assert.equal(field(duplicate.value, "kind"), "replayed");
 
       const stale = await cliJson("rename", doc, part, "Stale", "--base", "1");
@@ -305,6 +303,7 @@ test(
       assert.equal(field(stale.value, "diagnostics", 0, "code"), "stale-revision");
 
       t = Date.now();
+      person.close();
       await killed(host.child);
       const down = await tool(client, "read_document", { documentId: doc });
       assert.ok(down.isError);
@@ -316,7 +315,9 @@ test(
       mark("kill and restart host", t);
       assert.notEqual(host.ready["instance"], undefined);
 
-      const replayAfterRestart = await tool(client, "propose_change", proposal);
+      ({ person, window } = await showWindow());
+
+      const replayAfterRestart = await tool(client, "edit_document", edit);
       assert.ok(!replayAfterRestart.isError, replayAfterRestart.summary);
       assert.equal(
         field(replayAfterRestart.value, "kind"),
@@ -325,45 +326,40 @@ test(
       );
       const receipt = await tool(client, "check_request", {
         documentId: doc,
-        requestId: "gate-proposal-0001",
+        requestId: "gate-edit-0001",
       });
-      assert.equal(field(receipt.value, "command"), "proposal.create");
-
-      const preview = await cliJson("preview", doc, "prop-tail");
-      assert.equal(preview.code, 0);
-      assert.equal(preview.value["stale"], false);
-      const accepted = await cliJson("accept", doc, "prop-tail", "--base", "2");
-      assert.equal(accepted.code, 0, JSON.stringify(accepted.value));
-      assert.equal(field(accepted.value, "receipt", "revision"), 3);
+      assert.equal(field(receipt.value, "command"), "edit");
       const head = await tool(client, "read_document", { documentId: doc });
       assert.equal(field(head.value, "revision"), 3);
       assert.equal(field(head.value, "document", "parts", 1, "label"), "Left foreleg");
       assert.equal(field(head.value, "document", "generation", "params", "tail", "length"), 1.3);
 
-      const second = await tool(client, "propose_change", {
+      await window.handsOff(true);
+      const refused = await tool(client, "edit_document", {
         documentId: doc,
         baseRevision: 3,
-        proposalId: "prop-legs",
-        summary: "Six legs",
-        steer: { legs: { pairs: 3 } },
-        requestId: "gate-proposal-0002",
+        ops: [{ op: "part.rename", part, label: "Hands off rename" }],
+        requestId: "gate-hands-off-0001",
       });
-      assert.equal(field(second.value, "kind"), "committed");
-      const rejected = await cliJson("reject", doc, "prop-legs");
-      assert.equal(rejected.code, 0);
-      const legs = await tool(client, "preview_proposal", {
-        documentId: doc,
-        proposalId: "prop-legs",
-      });
-      assert.equal(field(legs.value, "proposal", "status"), "discarded");
+      assert.ok(refused.isError);
+      assert.match(refused.summary, /^HandsOff: The person turned on Hands off\./);
+      await window.handsOff(false);
+      await window.show(null);
+      const hidden = await tool(client, "read_document", { documentId: doc });
+      assert.ok(hidden.isError);
+      assert.match(hidden.summary, /^NotVisible:/);
+      await window.show(doc);
 
-      const human = await cliJson("receipt", doc, String(field(accepted.value, "requestId")));
+      const undone = await cliJson("undo", doc, "3", "--base", "3");
+      assert.equal(undone.code, 0, JSON.stringify(undone.value));
+      assert.equal(field(undone.value, "receipt", "revision"), 4);
+      const human = await cliJson("receipt", doc, String(field(undone.value, "requestId")));
       assert.equal(human.code, 0);
-      assert.equal(human.value["command"], "proposal.accept");
+      assert.equal(human.value["command"], "undo");
 
-      const steered = await cliJson("steer", doc, "--base", "3", "--set", "tail.length=1.6");
+      const steered = await cliJson("steer", doc, "--base", "4", "--set", "tail.length=1.6");
       assert.equal(steered.code, 0, JSON.stringify(steered.value));
-      assert.equal(field(steered.value, "receipt", "revision"), 4);
+      assert.equal(field(steered.value, "receipt", "revision"), 5);
       const headAfterSteer = await tool(client, actions.document.name, { documentId: doc });
       assert.equal(field(headAfterSteer.value, "document", "parts", 1, "label"), "Left foreleg");
       assert.equal(
@@ -391,6 +387,17 @@ test(
         assert.equal(field(JSON.parse(viaLauncher.stdout), "you", "kind"), "human");
       }
 
+      const created2 = await tool(client, "create_document", {
+        documentId: "doc-gate02",
+        starter: "frame-creature",
+        requestId: "gate-create-0001",
+      });
+      assert.ok(!created2.isError, created2.summary);
+      assert.match(created2.summary, /doc-gate02 is open in the workshop window/);
+      assert.deepEqual(window.opened, ["doc-gate02"]);
+      assert.equal(field(window.view(), "stamp", "documentId"), "doc-gate02");
+
+      person.close();
       await client.close();
     } finally {
       await killed(host.child);

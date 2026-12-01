@@ -64,10 +64,7 @@ test("listed inputs reject nonfinite values and describe each parameter", () => 
   const art = byName.get(actions.artSubmit.name)?.inputSchema;
   assert.ok(art);
   assert.match(JSON.stringify(art.properties?.["height"]), /"minimum":0\.15,"maximum":6/);
-  for (const action of [actions.propose, actions.refine])
-    assert.match(
-      byName.get(action.name)?.description ?? "",
-      /exactly one of ops, document or steer/,
-    );
-  assert.match(byName.get(actions.edit.name)?.description ?? "", /Needs direct-edit permission/);
+  const edit = byName.get(actions.edit.name)?.description ?? "";
+  assert.match(edit, /character open in the workshop window/);
+  assert.match(edit, /Refused while the person has Hands off on/);
 });

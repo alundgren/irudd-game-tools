@@ -7,7 +7,8 @@
    Code / Codex**. The menu shows which installed clients are set up. You can
    also reach the connection menu from the empty chat.
 3. Start a new agent session and ask it to use Irudd Workshop. Open **Agent
-   chat** to talk to the agent and review any changes in the draft bar.
+   chat** to talk to the agent. Its edits appear on the open character and in
+   its history, where you can undo them.
 
 The installer sets up Claude Code and Codex when it finds them. Use the presence
 menu to repeat or remove setup, or open **Other agents (advanced)** to pair
@@ -57,10 +58,8 @@ irudd new doc-walker7 --seed 7
 irudd show doc-marsh01
 irudd rename doc-marsh01 p-head Skull --base 1
 irudd steer doc-marsh01 --base head --set tail.length=1.2
-irudd proposals doc-marsh01
-irudd preview doc-marsh01 prop-tail
-irudd accept doc-marsh01 prop-tail --base 2
-irudd reject doc-marsh01 prop-legs
+irudd history doc-marsh01
+irudd undo doc-marsh01 3 --base head
 irudd watch
 ```
 
@@ -119,25 +118,26 @@ irudd mcp --credential "<path printed by pair>"
 What an agent can do:
 
 - **Identity.** The host stamps the paired identity on everything the agent does.
-- **Tools.** The agent reads documents and their changes, including a person's manual edits (`read_changes` with `by: "human"`), creates documents and drafts proposals.
-- **Editing.** Its edits commit directly on documents where `irudd policy <doc> --agent-direct-edit on` was set, and arrive as drafts otherwise.
-- **Decisions.** It has the person's rights: `accept_proposal`, `withdraw_proposal`, `undo_revision`, `set_policy`, `pair_agent`, `list_pairs` and `unpair_agent`, and the same controls in the live window. Agents leave these decisions to the person unless asked. An unconfigured `irudd mcp` pairs its own agent with the person's local key, which any program running as you can read (see [Limits](#limits)).
+- **The open character.** The agent works on the character open in the workshop window. It reads that character and its changes, including a person's manual edits (`read_changes` with `by: "human"`). Creating a character opens it in the window. For any other character, the agent asks you to open it.
+- **Editing.** Its edits commit directly as revisions under its name. The history is the review: undo any revision you do not want.
+- **Hands off.** Turn on **Hands off** beside the agent's name to stop agents from acting or editing. They can still read, capture the view and talk to you. Turn it off to let them continue.
+- **Rights.** It has the person's rights, including `undo_revision`, `pair_agent`, `list_pairs` and `unpair_agent`, and the same controls in the live window. An unconfigured `irudd mcp` pairs its own agent with the person's local key, which any program running as you can read (see [Limits](#limits)).
 
 `irudd pairs` lists paired agents.
 
 ## Work in the live workshop
 
-The live session exposes the current selection, camera, preview and controls
+The live session exposes the open character, selection, camera and controls
 as soon as the agent connects. Open chat from the console to talk to the
-agent. Open the presence menu to view its status or change its access. Your
-input takes control back. Run `irudd guide` for the available Viewport actions
-and edit operations.
+agent. Open the presence menu to view its status or change its access. You
+can keep working while the agent acts. Run `irudd guide` for the available
+Viewport actions and edit operations.
 
 | MCP tool | What it does |
 | --- | --- |
-| `session_read` | Read the live state and controls. Use `state.parts` for part IDs. Pass `capture: true` for the viewport PNG with visible overlays and any draft. Minimized windows return the rendered scene. Use `capture: "scene"` to request that view explicitly. |
+| `session_read` | Read the live state and controls. Use `state.parts` for part IDs. Pass `capture: true` for the viewport PNG with visible overlays. Minimized windows return the rendered scene. Use `capture: "scene"` to request that view explicitly. |
 | `session_query` | Find controls by label or context. |
-| `session_act` | Run viewport and live form steps with `state.stamp`. Look for labels in the step results to see what happened. The Viewport entry lists positional arguments. A pin takes a part ID, a part-local point `[x,y,z]` in metres, and a note. |
+| `session_act` | Run viewport and live form steps with `state.stamp`. Use `intent: "edit"` for steps that change the character. Look for labels in the step results to see what happened. The Viewport entry lists positional arguments. A pin takes a part ID, a part-local point `[x,y,z]` in metres, and a note. |
 | `session_wait` | Wait for a steering message or another session event after the cursor from your latest result. |
 
 While the person checks a file, the session reports `state.stage: "export"`
@@ -146,26 +146,26 @@ GLB. The character viewport capture is unavailable while the player is open.
 
 Read the session first. After a step, wait with the latest cursor. A delivered
 steering event contains the message, so use its message ID to acknowledge it.
-Read again after an event and use the returned cursor on timeout. When the
-person takes control, wait for them to release it. When an act returns
-`waiting-for-person`, wait for the confirmation event. Use `newDraft: true`
-to replace your pending draft. The host checks the revision when submitting
-edits.
+Read again after an event and use the returned cursor on timeout. When
+`state.handsOff` is true, the person has turned on Hands off: acts and edits
+are refused with `HandsOff` until they turn it off, and turning it on or off
+wakes a wait. When an act returns `waiting-for-person`, wait for the
+confirmation event. The host checks the revision when submitting edits.
 
-Use `read_document` for the revision, edit policy, generator parameters and
-part summaries. For complete data on one part, pass
+Use `read_document` for the revision, generator parameters and part
+summaries. For complete data on one part, pass
 `{"documentId":"doc-marsh01","partId":"p-tail"}`. The result includes that
-`part` and its document revision and policy. Whole-document `detail: "full"`
+`part` and its document revision. Whole-document `detail: "full"`
 may exceed the client's output limit. Use `partId` for detailed reads in chat.
 
-Use `edit_document` for direct edits when allowed, or `propose_change` for
-review. The edit tools advertise operation names and keys. Use
-`ops_reference` with `{"op":"part.rename"}` for a single operation's schema,
-or `{"schema":"document"}` for the replacement document schema. Show a proposal with
-`Viewport.showDraft` using its proposal ID or the `draftId` returned by a live
-form edit. Capture the viewport to show that draft. `inspect_character` renders
-committed revisions. The person usually accepts, adjusts or discards drafts. Hold
-**B** in the workshop to compare with the current character.
+Use `edit_document` to commit operations to the open character. It
+advertises operation names and keys. Use `ops_reference` with
+`{"op":"part.rename"}` for a single operation's schema, or
+`{"schema":"document"}` for the document schema. Capture the viewport to
+check the result. `inspect_character` renders committed revisions. An agent's
+reads, edits, exports and inspections of a character the window does not show
+are refused with `NotVisible`, and with `WindowUnavailable` while the workshop
+is closed. Both messages name the character to open.
 
 Each MCP wait lasts up to 50 seconds. Codex wakes only while waiting inside a
 tool call. After a host restart, read the session again to get a fresh cursor.
@@ -191,8 +191,8 @@ Open that path with Claude Code's Read tool to see the image.
 Captures are available to connected agents whenever the character viewport is
 open. The image reference reports `overlays: "included"` or `"scene-only"`.
 A minimized or hidden window, an unavailable compositor, or a dialog, menu
-or backdrop over the viewport yields the rendered scene with its outlines and
-draft ghost. The image reference gives the reason. Pins and their notes
+or backdrop over the viewport yields the rendered scene with its outlines.
+The image reference gives the reason. Pins and their notes
 remain in session state. When no viewport can be captured, the read includes
 an `imageError`.
 When MCP omits a PNG above 3.75 MB, fetch the capture ID with `irudd session
@@ -210,12 +210,12 @@ Development gates and timing samples are in [the parity guide](parity.md#run-the
 Character edit receipts expose `affectedParts`, an array of stable part IDs.
 The list includes added and removed parts and parts whose geometry, placement,
 colour or surface changed. A metadata-only edit can return an empty list.
-Inspect `session_act.applied[].receipt.affectedParts` for the edit or draft
-you just submitted. In an open workshop, `session_read.state.affectedParts`
+Inspect `session_act.applied[].receipt.affectedParts` for the edit you just
+submitted. In an open workshop, `session_read.state.affectedParts`
 describes the last committed edit at the current revision when available.
 Older saved receipts can omit the field. Receipts are checked against the journal
 entry digest on load. Affected IDs describe the recorded edit for presentation
-and are outside replay and edit-policy decisions.
+and are outside replay decisions.
 
 A live read can include `state.operations`. Each entry carries the current
 `label` and whether it is `cancellable`. A no-op step can report
@@ -252,8 +252,8 @@ irudd send claude "Build on my jaw edit" --doc doc-marsh01
 
 For an agent paired by hand, bind its inbox first with `irudd route claude --inbox
 agent`. The agent acknowledges each message with its own credential and links the edit
-or proposal it made. A proposal counts as applied only when you accept it. Routes,
-delivery states and per-host limits are in [workshop-steering.md](workshop-steering.md).
+it made, which marks the message applied. Routes, delivery states and per-host limits
+are in [workshop-steering.md](workshop-steering.md).
 
 ## Ask for artwork
 
@@ -269,15 +269,15 @@ irudd art submit <art-id> --image sheet.png --summary "Oilskin repaint" --creden
 irudd art cancel <art-id>
 ```
 
-- **Kinds.** `variation` (document operations), `turnaround` (a square 2x2 sheet that repaints the named painted regions), `trace` (an `irudd.trace-map.v1`) and `depth` (a front depth picture). `irudd art capabilities` says which kinds this host turns into proposals. Both the desktop and the packaged headless host turn a returned sheet into a repaint proposal.
-- **Trace and depth fits.** A trace or depth brief names one painted part (`--part`) and attaches that part's sheet as its front and left-facing profile panels; the desktop's art panel adds them with **Add sheet views**. When the desktop owns the project, a depth picture becomes the portrait's fitted depth field, and a trace map's region for the part (named by its ID) calibrates its face from `faceLandmarks` and adds `depthPairs` as depth pins, at most 24. Depth needs a traced face with calibrated landmarks; trace needs a painted head made of cross sections. Other parts are refused when the brief is sent. The proposal's summary names the regions and outlines a fit did not build. The packaged headless host has no canvas to draw the pictures with, so it checks and stores trace and depth replies without proposing them.
-- **Build parts from a trace.** Choose **Build new parts from the map** under Trace in the art panel, or `irudd art request … --kind trace --intent build --part <painted part>`, to have the agent's trace map add parts instead of fitting one. The regions trace the chosen part's sheet: a `loft` becomes a painted swept part, a `volume` a painted solid, a `membrane` a thin painted sheet and a `path` a swept part along its spine. Each new part attaches to its parent region and lines up with the chosen part as they lie on the sheet. Name a region like an existing part to attach children to that part; it stays as it is. The proposal only adds parts. Its summary names what was built, what was kept and what could not be built and why; a map with nothing to build is refused. `irudd art capabilities` lists both trace intents. As with fits, only the desktop builds; the headless host records the map.
-- **Replies.** Over MCP the agent uses `art_requests`, `art_brief` (the attached views arrive as images) and `art_submit`. A valid reply becomes the agent's proposal on the brief's revision. Review it with `proposals`, `preview`, `accept`, `reject` and `undo`. A reply that arrives after you edited the character stays a proposal and leaves your edit in place.
+- **Kinds.** `variation` (document operations), `turnaround` (a square 2x2 sheet that repaints the named painted regions), `trace` (an `irudd.trace-map.v1`) and `depth` (a front depth picture). `irudd art capabilities` says which kinds this host applies. Both the desktop and the packaged headless host apply a returned sheet as a repaint.
+- **Trace and depth fits.** A trace or depth brief names one painted part (`--part`) and attaches that part's sheet as its front and left-facing profile panels; the desktop's art panel adds them with **Add sheet views**. When the desktop owns the project, a depth picture becomes the portrait's fitted depth field, and a trace map's region for the part (named by its ID) calibrates its face from `faceLandmarks` and adds `depthPairs` as depth pins, at most 24. Depth needs a traced face with calibrated landmarks; trace needs a painted head made of cross sections. Other parts are refused when the brief is sent. The edit's summary names the regions and outlines a fit did not build. The packaged headless host has no canvas to draw the pictures with, so it checks and stores trace and depth replies without applying them.
+- **Build parts from a trace.** Choose **Build new parts from the map** under Trace in the art panel, or `irudd art request … --kind trace --intent build --part <painted part>`, to have the agent's trace map add parts instead of fitting one. The regions trace the chosen part's sheet: a `loft` becomes a painted swept part, a `volume` a painted solid, a `membrane` a thin painted sheet and a `path` a swept part along its spine. Each new part attaches to its parent region and lines up with the chosen part as they lie on the sheet. Name a region like an existing part to attach children to that part; it stays as it is. The edit only adds parts. Its summary names what was built, what was kept and what could not be built and why; a map with nothing to build is refused. `irudd art capabilities` lists both trace intents. As with fits, only the desktop builds; the headless host records the map.
+- **Replies.** Over MCP the agent uses `art_requests`, `art_brief` (the attached views arrive as images) and `art_submit`. A valid reply edits the character as one revision under the agent's name. The character must be open in the workshop window with Hands off turned off; otherwise the submission is refused and can be sent again later. Review the edit in the history and reverse it with `undo`. A reply that arrives after you edited the character applies on top of your edit.
 - **Fitted turnarounds.** Read `brief.paintAction` in `art show`. For a whole character, replacement part, portrait or scalp, submit the four-view image with `--trace-map <map.json>`. For an isolated wearable, also supply `--coverage open` or `--coverage closed`. The MCP equivalents are `traceMap` and `coverage`. If the desktop asks for an outline repair, reuse the image and return a corrected map with a fresh submission ID.
 - **No image tool.** When the agent cannot make a picture, save the brief with `art show --out`, make the file elsewhere and import it with `irudd art submit <art-id> --image <file> --summary "…"` as yourself.
 - **Source sheet.** A turnaround's `source-sheet` attachment must be the sheet the chosen regions paint from at the brief's revision; any other picture is refused before the brief is sent.
-- **Credits.** Say who made a picture and its rights with `--author`, `--credit`, `--license` and `--source` on `art submit`, or `attribution` on MCP `art_submit`. Submitting a file is not authorship, so name the maker when you know it. When you accept the proposal, the character records how each new picture arrived, who submitted it and what was stated. Backups, restored projects and document archives keep that record, and exports add it to the GLB, with any stated credit or licence in its copyright. A picture already in the character, or one the build ships, keeps its original credit. Removing a picture removes its credit, and undoing the removal brings it back; adding the same bytes later records them as new. Two proposals that add different pictures keep both credits when one is rebased on the other. Pairings, messages, routes, credential paths and your art direction are never part of it.
-- **Interrupted replies.** If the host stops while a reply is being drafted, its next start finishes or discards that reply using the project journal. Retrying the same reply, even with a new submission ID, never drafts a second proposal. Retrying `art request` with the same request ID sends a brief whose message was never written, unless the agent already answered it; nothing is sent when the host starts. The desktop shows such a brief as saved but not sent, with a button that sends it as the same request. After restoring an older backup, retrying a reply whose proposal the backup lost drafts it again; a proposal that still exists, or that you discarded, is not drafted twice.
+- **Credits.** Say who made a picture and its rights with `--author`, `--credit`, `--license` and `--source` on `art submit`, or `attribution` on MCP `art_submit`. Submitting a file is not authorship, so name the maker when you know it. When the reply is applied, the character records how each new picture arrived, who submitted it and what was stated. Backups, restored projects and document archives keep that record, and exports add it to the GLB, with any stated credit or licence in its copyright. A picture already in the character, or one the build ships, keeps its original credit. Removing a picture removes its credit, and undoing the removal brings it back; adding the same bytes later records them as new. Edits that add different pictures keep both credits. Pairings, messages, routes, credential paths and your art direction are never part of it.
+- **Interrupted replies.** If the host stops while a reply is being applied, its next start finishes or drops that reply using the project journal. Retrying the same reply, even with a new submission ID, never applies it twice. Retrying `art request` with the same request ID sends a brief whose message was never written, unless the agent already answered it; nothing is sent when the host starts. The desktop shows such a brief as saved but not sent, with a button that sends it as the same request. After restoring an older backup, retrying a reply whose edit the backup lost applies it again; an edit that still exists is not applied twice.
 
 ## Limits
 
