@@ -17,7 +17,6 @@ const surfaces = [
   ".story-sample",
   "[data-workshop-choice-card]",
   "[data-inspector-section]",
-  "[data-workshop-draft-bar]",
   "[data-workshop-message-bar]",
   "[data-slot=toast]",
   "[data-slot=popover-content]",

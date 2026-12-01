@@ -21,7 +21,3 @@ Export shows its current step above the viewport and the elapsed seconds while i
 - The player has scene, camera, surface, look, expression and clip controls, and can save an inspection sheet.
 
 **Close Check file** or Escape returns focus to the export deck. Leaving Export closes Check file.
-
-## Proposal export review
-
-Proposal export review shows the export renders and metrics for a pending draft. It opens from the draft bar's ⋯ menu in any stage, because a draft is judged where it is made. It has a segmented control for **This proposal** and **Earlier export**, another for **At rest** and **In motion**, and a **Garment coverage** section in the inspector. The draft bar stays at the bottom, so the person can accept, adjust or discard from the review. Escape returns to the stage it came from.

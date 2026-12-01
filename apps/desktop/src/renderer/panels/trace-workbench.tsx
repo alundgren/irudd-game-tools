@@ -265,7 +265,6 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
     const title = name.trim() || "Traced region";
     const summary = mode === "reuse" ? "Reuse turnaround" : `Trace ${title}`;
     void edit(event, async (commit, agentStep) => {
-      if (agentStep && !doc) throw new Error("Create a character before drafting a trace.");
       setBuilding(true);
       try {
         if (mode === "reuse" && doc) {
@@ -344,19 +343,7 @@ function TraceForm({ mode, close }: { mode: Workflow; close: () => void }) {
             !agentStep
           )
             close();
-        } else if (agentStep) {
-          if (!doc || doc.generation)
-            throw new Error("Choose Add to current character to draft a trace on this character.");
-          await commit(
-            {
-              type: "proposal.create",
-              proposal: "prop-trace-" + crypto.randomUUID(),
-              summary,
-              content: { kind: "replace", document: { ...traced, id: doc.id } },
-            },
-            summary,
-          );
-        } else if (await editor.createTracedCharacter(traced, title)) close();
+        } else if ((await editor.createTracedCharacter(traced, title)) && !agentStep) close();
       } finally {
         setBuilding(false);
       }

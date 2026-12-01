@@ -38,10 +38,8 @@ export async function sessionFixture(document?: CharacterDocument) {
       },
       documentDigest: null,
       journal: null,
-      proposals: [],
       history: [],
       access: { mode: "writable", diagnostics: [] },
-      policy: { agentDirectEdit: false },
     },
   });
   const state: SessionState = {
@@ -52,17 +50,13 @@ export async function sessionFixture(document?: CharacterDocument) {
     camera: null,
     tool: null,
     tab: "part",
-    control: "idle",
+    handsOff: false,
     pendingConfirm: null,
-    preview: null,
     pins: [],
     highlight: null,
     activity: [],
     participants: [],
     cursor: "00000000000000000000000000000000:1",
-    driver: null,
-    controlSince: null,
-    quietUntil: null,
   };
   let request: (job: SessionRequest) => void = () => {};
   let event: (update: SessionEvent) => void = () => {};

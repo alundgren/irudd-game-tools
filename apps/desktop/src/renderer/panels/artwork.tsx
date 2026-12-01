@@ -87,8 +87,7 @@ function ArtPanel({ controller }: { controller: ArtworkController }) {
   const snapshot = useSyncExternalStore(controller.subscribe, controller.read);
   const requests = snapshot.requests.filter(
     (item) =>
-      (!item.brief.fromSteer || item.brief.refinement) &&
-      (!state.documentId || item.brief.documentId === state.documentId),
+      !item.brief.fromSteer && (!state.documentId || item.brief.documentId === state.documentId),
   );
 
   return (
@@ -421,7 +420,7 @@ function ArtComposer({
       {apply && (
         <p className="muted">
           {apply.available
-            ? "Replies become drafts you can review."
+            ? "Replies apply to the character. Undo reverts them."
             : "Replies are saved with this request."}
         </p>
       )}

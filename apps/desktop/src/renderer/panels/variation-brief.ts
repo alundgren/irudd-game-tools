@@ -6,7 +6,6 @@ export function fillVariationBrief(store: WindowStore) {
     chatOpen: true,
     artworkOpen: false,
     artworkKind: null,
-    refinement: null,
     variationChat: true,
   });
   fillSteering("Explore a variation using the current direction, references and protected parts.");

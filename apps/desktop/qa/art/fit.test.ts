@@ -31,6 +31,7 @@ import { traceBuildOperations } from "@irudd/character/trace-build";
 import { connect, uploadArt, type WorkshopClient } from "@irudd/workshop/client";
 import { ArtError, startHost, type RunningHost } from "@irudd/workshop/host";
 import type { MethodResults } from "@irudd/workshop/wire";
+import { openWindow } from "../../../../packages/workshop/test/support/window.js";
 import { desktopArtTranslators, shippedArtwork, type ArtRaster } from "../../src/main/art.js";
 
 const repository = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -174,6 +175,7 @@ async function withRig(body: (rig: Rig) => Promise<void>): Promise<void> {
       },
     });
     assert.equal(created.kind, "committed", JSON.stringify(created));
+    await openWindow(human, read.value.id);
     const pair = await human.call("pair.agent", { agent: "claude", name: "Claude" });
     await human.call("recipient.bind", {
       agent: "claude",
@@ -263,6 +265,20 @@ async function command(rig: Rig, client: WorkshopClient, requestId: string, comm
 
 type Submission = MethodResults["art.submit"]["submission"];
 
+async function applied(rig: Rig, s: Submission, revision: number) {
+  assert.equal(s.state, "applied", JSON.stringify(s.diagnostics));
+  assert.deepEqual(s.edit && { status: s.edit.status, revision: s.edit.revision }, {
+    status: "applied",
+    revision,
+  });
+  const journal = await rig.human.call("inspect", { documentId: rig.documentId });
+  assert.equal(journal.revision, revision);
+  const edit = journal.history.find((h) => h.revision === revision);
+  assert.equal(edit?.author.id, "claude", "the journal names the agent as the author");
+  assert.equal(edit?.requestId, s.edit?.requestId);
+  return edit?.summary ?? "";
+}
+
 async function submitDepth(rig: Rig, artId: string, picture: Uint8Array, submissionId: string) {
   const staged = await uploadArt(rig.agent, picture, "image/png");
   return rig.agent.call("art.submit", {
@@ -278,7 +294,7 @@ async function submitDepth(rig: Rig, artId: string, picture: Uint8Array, submiss
   });
 }
 
-test("a paired depth pass fits the portrait: refusal, retry, preview, accept, undo, stale and cancel", async () => {
+test("a paired depth pass fits the portrait: refusal, retry, edit, undo, stale and cancel", async () => {
   await withRig(async (rig) => {
     const capabilities = await rig.agent.call("art.capabilities", {});
     assert.deepEqual(
@@ -308,39 +324,27 @@ test("a paired depth pass fits the portrait: refusal, retry, preview, accept, un
       /raster is starting/,
     );
     assert.equal((await rig.human.call("art.get", { artId: sent.artId })).submissions.length, 0);
+    assert.equal((await current(rig)).revision, 1);
     rig.raster.ready = true;
     const s: Submission = (await submitDepth(rig, sent.artId, picture, "depth-reply-0001"))
       .submission;
-    assert.equal(s.state, "proposed", JSON.stringify(s.diagnostics));
     assert.equal(s.translator, "portrait-depth");
     assert.deepEqual(rig.raster.calls.at(-1), {
       mediaType: "image/png",
       size: depthCanvas,
       quadrant: null,
     });
+    await applied(rig, s, 2);
 
     const raster = new TestRaster();
-    const field = depthFromPixels(
-      await raster.pixels(picture, "image/png", depthCanvas),
-      depthCanvas,
-      depthCanvas,
-    );
-    const draft = await rig.human.call("draft", {
-      documentId: rig.documentId,
-      proposalId: s.proposal?.id ?? "",
-    });
-    assert.ok(draft.ok);
-    if (!draft.ok) return;
-    assert.deepEqual(figurePortraitDepth.read(head(draft.preview).features)?.field, field);
-    assert.equal((await current(rig)).revision, 1);
-    const accepted = await command(rig, rig.human, "accept-depth-0001", {
-      type: "proposal.accept",
-      proposal: s.proposal?.id,
-      version: 1,
-    });
-    assert.equal(accepted.kind, "committed", JSON.stringify(accepted));
+    const fieldOf = async (bytes: Uint8Array) =>
+      depthFromPixels(
+        await raster.pixels(bytes, "image/png", depthCanvas),
+        depthCanvas,
+        depthCanvas,
+      );
+    const field = await fieldOf(picture);
     const fitted = await current(rig);
-    assert.equal(fitted.revision, 2);
     assert.deepEqual(figurePortraitDepth.read(head(fitted.doc).features), {
       ...figurePortraitDepth.read(head(base.doc).features),
       field,
@@ -351,11 +355,12 @@ test("a paired depth pass fits the portrait: refusal, retry, preview, accept, un
     );
     assert.deepEqual(fitted.doc.extensions, base.doc.extensions, "a depth pass adds no picture");
     const view = await rig.human.call("art.get", { artId: sent.artId });
-    assert.equal(view.submissions[0]?.proposal?.status, "accepted");
-    assert.equal(view.submissions[0]?.proposal?.acceptedRevision, 2);
+    assert.equal(view.submissions[0]?.edit?.status, "applied");
+    assert.equal(view.submissions[0]?.edit?.revision, 2);
 
     const again = (await submitDepth(rig, sent.artId, picture, "depth-reply-0002")).submission;
     assert.equal(again.duplicateOf, "depth-reply-0001");
+    assert.equal((await current(rig)).revision, 2, "a duplicate applies nothing new");
     const undone = await command(rig, rig.human, "undo-depth-0001", { type: "undo", target: 2 });
     assert.equal(undone.kind, "committed", JSON.stringify(undone));
     assert.deepEqual(head((await current(rig)).doc), head(base.doc));
@@ -368,58 +373,21 @@ test("a paired depth pass fits the portrait: refusal, retry, preview, accept, un
       ops: [{ op: "part.transform", part: foot.id, translate: [0.02, 0, 0.01] }],
     });
     assert.equal(move.kind, "committed");
-    const stale = (await submitDepth(rig, later.artId, depthPass(18), "depth-reply-0003"))
-      .submission;
-    assert.equal(stale.state, "proposed");
-    assert.deepEqual(stale.source, { baseRevision: 3, headAtSubmit: 4, stale: true });
     const moved = await current(rig);
     assert.equal(moved.revision, 4);
-    assert.deepEqual(head(moved.doc), head(base.doc));
-    const staleDraft = await rig.human.call("draft", {
-      documentId: rig.documentId,
-      proposalId: stale.proposal?.id ?? "",
-    });
-    assert.ok(staleDraft.ok && staleDraft.stale && staleDraft.rebased.ok);
-    const drafted = figurePortraitDepth.read(head(staleDraft.preview).features);
-    assert.ok(drafted);
-    const refused = await command(rig, rig.human, "accept-stale-0001", {
-      type: "proposal.accept",
-      proposal: stale.proposal?.id,
-      version: 1,
-    });
-    assert.equal(refused.kind, "rejected");
-    const refined = await command(rig, rig.agent, "refine-stale-0001", {
-      type: "proposal.refine",
-      proposal: stale.proposal?.id,
-      version: 1,
-      summary: "Front depth pass, on the current revision",
-      content: {
-        kind: "ops",
-        ops: [
-          {
-            op: "feature.set",
-            feature: figurePortraitDepth.id,
-            part: headId,
-            value: figurePortraitDepth.json(drafted),
-          },
-        ],
-      },
-    });
-    assert.equal(refined.kind, "committed", JSON.stringify(refined));
-    const acceptRefined = await command(rig, rig.human, "accept-stale-0002", {
-      type: "proposal.accept",
-      proposal: stale.proposal?.id,
-      version: 2,
-    });
-    assert.equal(acceptRefined.kind, "committed", JSON.stringify(acceptRefined));
+    const shifted = depthPass(18);
+    const stale = (await submitDepth(rig, later.artId, shifted, "depth-reply-0003")).submission;
+    assert.deepEqual(stale.source, { baseRevision: 3, headAtSubmit: 4, stale: true });
+    await applied(rig, stale, 5);
     const both = await current(rig);
     assert.deepEqual(
       both.doc.parts.find((p) => p.id === foot.id),
       moved.doc.parts.find((p) => p.id === foot.id),
       "the person's move stays",
     );
-    assert.deepEqual(figurePortraitDepth.read(head(both.doc).features), drafted);
-    assert.notDeepEqual(drafted.field, figurePortraitDepth.read(head(base.doc).features)?.field);
+    const shiftedField = await fieldOf(shifted);
+    assert.deepEqual(figurePortraitDepth.read(head(both.doc).features)?.field, shiftedField);
+    assert.notDeepEqual(shiftedField, figurePortraitDepth.read(head(base.doc).features)?.field);
 
     const closed = await brief(rig, "depth", both.revision, headId, "depth-head-0003");
     await rig.human.call("art.cancel", { artId: closed.artId });
@@ -500,7 +468,6 @@ test("a paired trace map fits the head's face landmarks and depth pins and names
       },
     });
     const s = submitted.submission;
-    assert.equal(s.state, "proposed", JSON.stringify(s.diagnostics));
     assert.equal(s.translator, "trace-fit");
     assert.deepEqual(
       rig.raster.calls.map((c) => [c.mediaType, c.size, c.quadrant]),
@@ -509,16 +476,9 @@ test("a paired trace map fits the head's face landmarks and depth pins and names
         ["image/webp", panelCanvas, 1],
       ],
     );
-    const journal = await rig.human.call("inspect", { documentId: rig.documentId });
-    const proposal = journal.proposals.find((p) => p.id === s.proposal?.id);
-    assert.match(proposal?.summary ?? "", /Not built: hat/);
-    assert.match(proposal?.summary ?? "", /keeps its traced cross sections/);
-    const accepted = await command(rig, rig.human, "accept-trace-0001", {
-      type: "proposal.accept",
-      proposal: s.proposal?.id,
-      version: 1,
-    });
-    assert.equal(accepted.kind, "committed", JSON.stringify(accepted));
+    const summary = await applied(rig, s, 2);
+    assert.match(summary, /Not built: hat/);
+    assert.match(summary, /keeps its traced cross sections/);
     const fitted = await current(rig);
     const before = figurePaint.read(head(base.doc).features);
     const after = figurePaint.read(head(fitted.doc).features);
@@ -539,7 +499,7 @@ test("a paired trace map fits the head's face landmarks and depth pins and names
   });
 });
 
-test("a trace brief that builds adds the map's regions as parts on the anchor's sheet: refusal, preview, accept, undo and redo", async () => {
+test("a trace brief that builds adds the map's regions as parts on the anchor's sheet: refusal, edit, undo and redo", async () => {
   await withRig(async (rig) => {
     const trace = (await rig.agent.call("art.capabilities", {})).kinds.find(
       (k) => k.kind === "trace",
@@ -647,7 +607,6 @@ test("a trace brief that builds adds the map's regions as parts on the anchor's 
         reply,
       })
     ).submission;
-    assert.equal(s.state, "proposed", JSON.stringify(s.diagnostics));
     assert.equal(s.translator, "trace-build");
     assert.deepEqual(
       rig.raster.calls.map((c) => [c.mediaType, c.size, c.quadrant]),
@@ -675,38 +634,19 @@ test("a trace brief that builds adds the map's regions as parts on the anchor's 
         ["fin", "membrane", "p-fin", "p-body"],
       ],
     );
-    const journal = await rig.human.call("inspect", { documentId: rig.documentId });
-    const proposal = journal.proposals.find((p) => p.id === s.proposal?.id);
+    const summary = await applied(rig, s, 2);
     assert.match(
-      proposal?.summary ?? "",
+      summary,
       /Built 4: satchel \(volume\), strap \(loft\), tail \(path\), fin \(membrane\)\./,
     );
-    assert.match(proposal?.summary ?? "", /Kept as they are: body \(p-body\)\./);
-    assert.match(
-      proposal?.summary ?? "",
-      /Not built: cloud \(Select a larger overlapping region\)/,
-    );
-    const draft = await rig.human.call("draft", {
-      documentId: rig.documentId,
-      proposalId: s.proposal?.id ?? "",
-    });
-    assert.ok(draft.ok);
-    if (!draft.ok) return;
-    assert.deepEqual(
-      draft.preview.parts.filter((p) => !base.doc.parts.some((q) => q.id === p.id)),
-      expected.built.map((b) => b.part).sort((a, b) => (a.id < b.id ? -1 : 1)),
-      "the preview adds exactly the built parts (the document keeps parts in ID order)",
-    );
-    assert.equal((await current(rig)).revision, 1, "a preview commits nothing");
-    const accepted = await command(rig, rig.human, "accept-build-0001", {
-      type: "proposal.accept",
-      proposal: s.proposal?.id,
-      version: 1,
-    });
-    assert.equal(accepted.kind, "committed", JSON.stringify(accepted));
+    assert.match(summary, /Kept as they are: body \(p-body\)\./);
+    assert.match(summary, /Not built: cloud \(Select a larger overlapping region\)/);
     const built = await current(rig);
-    assert.equal(built.revision, 2);
-    assert.deepEqual(built.doc, draft.preview, "accepted as previewed");
+    assert.deepEqual(
+      built.doc.parts.filter((p) => !base.doc.parts.some((q) => q.id === p.id)),
+      expected.built.map((b) => b.part).sort((a, b) => (a.id < b.id ? -1 : 1)),
+      "the edit adds exactly the built parts (the document keeps parts in ID order)",
+    );
     assert.deepEqual(
       built.doc.parts.filter((p) => base.doc.parts.some((q) => q.id === p.id)),
       base.doc.parts,
@@ -739,6 +679,6 @@ test("a trace brief that builds adds the map's regions as parts on the anchor's 
     assert.equal(redone.kind, "committed", JSON.stringify(redone));
     assert.deepEqual((await current(rig)).doc.parts, built.doc.parts, "redo restores them");
     const view = await rig.human.call("art.get", { artId: sent.artId });
-    assert.equal(view.submissions[0]?.proposal?.status, "accepted");
+    assert.equal(view.submissions[0]?.edit?.status, "applied");
   });
 });

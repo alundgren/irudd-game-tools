@@ -24,7 +24,6 @@ import { partCommands } from "../../src/renderer/panels/core-parts.js";
 import { createMotionControls } from "../../src/renderer/panels/motion-controls.js";
 import { bridge as desktopBridge } from "../../src/renderer/bridge.js";
 import { createArtwork } from "../../src/renderer/art.js";
-import { createProposalReview } from "../../src/renderer/panels/proposals.js";
 import { createVariation } from "../../src/renderer/panels/variation.js";
 import type { PanelContext } from "../../src/renderer/panels/context.js";
 import { workshopCommands } from "../../src/renderer/workshop-commands.js";
@@ -152,20 +151,6 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
   const editor: Editor = {
     ready: Promise.resolve(),
     dispose: () => {},
-    proposals: createProposalReview(context, {
-      guide: unused,
-      reference: unused,
-      thumbnail: unused,
-      createCopy: unused,
-      protectedParts: () => [],
-      inspect: unused,
-      enrich: (brief) => brief,
-      selectedAgent: () => "",
-      originalBrief: () => undefined,
-      registry: documentRegistry,
-      displayDocument: unused,
-      showHead: unused,
-    }),
     artwork: createArtwork({
       enrich: (brief) => brief,
       onRequests: () => {},
@@ -180,7 +165,8 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
     variation: createVariation(context, () => {}),
     variationBrief: unused,
     host,
-    peekDraft: unused,
+    peekBefore: unused,
+    keepAlternate: unused,
     predictEdit: () => undefined,
     exportGlb: unused,
     saveCharacter: unused,
@@ -190,16 +176,12 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
     documentRegistry,
     undoRevision: unused,
     restoreRevision: unused,
-    compareDraft: unused,
-    setAgentPolicy: unused,
     disconnectAgent: unused,
     undo: unused,
     redo: unused,
     viewport,
     toggleHandles: unused,
     handlesVisible: () => store.read().stage === "draft",
-    showDraftGhost: unused,
-    refreshDraftGhost: unused,
     setTool: unused,
     setShapeMode: unused,
     shape: {
@@ -285,7 +267,7 @@ export async function coreFixture(doc: CharacterDocument, viewport = viewportFix
       },
       { interval: 10, timeout },
     );
-    await waitFor(() => expect(store.read().control).toBe("idle"), { interval: 10 });
+    await waitFor(() => expect(session.isAgentExecuting()).toBe(false), { interval: 10 });
     expect(harness.humanCommit).not.toHaveBeenCalled();
     return captured;
   }

@@ -91,7 +91,7 @@ function useAdult() {
       commit({ type: "edit", summary, ops: [{ op: "generation.steer", params: next }] }, summary);
     void (
       source.source === "agent"
-        ? session.runDraftValue(apply, source)
+        ? session.runAgentValue(apply, source)
         : session.runEdit(apply, source)
     ).catch(report);
   };

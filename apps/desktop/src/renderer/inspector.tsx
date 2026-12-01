@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "@ui-sdk/react/collapsible";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
-import { VisibleDraftChanges, NameEdit } from "./draft-fields.js";
+import { NameEdit } from "./name-edit.js";
 import { type PanelRegistration, visibleInspectorPanels } from "./panel-registry.js";
 import { useWorkshopWindow } from "./workshop-context.js";
 import {
@@ -148,7 +148,6 @@ export function Inspector({
   const part = scope === "part" ? selection : undefined;
   const author = state.selectionAuthor;
   const label = scope === "part" ? part?.label : (state.document?.label ?? "Character");
-  const draft = state.inspect?.proposals.find((proposal) => proposal.status === "draft");
   const area = `${state.stage}:${tab}`;
   const request = state.inspectorSection;
   const [fold, setFold] = useState<{ area: string; request: typeof request; id: string | null }>({
@@ -226,7 +225,6 @@ export function Inspector({
                       session={session}
                       store={store}
                       disabled={state.inspect?.access.mode !== "writable"}
-                      pending={!!draft}
                     />
                   </MenuButton>
                 ) : (
@@ -244,7 +242,6 @@ export function Inspector({
           </TabsList>
           {tools}
         </div>
-        {draft && <VisibleDraftChanges />}
         {tabs.map((entry) => (
           <TabsPanel key={entry} value={entry}>
             {tab === entry && renderSections(entry)}

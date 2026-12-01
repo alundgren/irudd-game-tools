@@ -423,7 +423,7 @@ export function PoseArms() {
         onCheckedChange={(value, details) => {
           if (hold.preview(value, details))
             void session
-              .runDraftValue(
+              .runAgentValue(
                 (commit) => commit({ type: "edit", ops: carry(value) }, "Set arm carry pose"),
                 details,
               )

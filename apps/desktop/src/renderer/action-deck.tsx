@@ -1,4 +1,4 @@
-import { useId, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { useId, useSyncExternalStore, type ReactNode } from "react";
 import { creatureScopes, generatedCreature } from "@irudd/character/creature";
 import { humanAdultId } from "@irudd/character/human";
 import { runCommand, type CommandContext, type WindowCommand } from "./commands.js";
@@ -21,15 +21,11 @@ export function ActionDeck({
   runtime,
   session,
   commands,
-  draftBar,
-  draft,
   slot,
 }: {
   runtime: CommandContext;
   session: WindowSession;
   commands: readonly WindowCommand[];
-  draftBar: Ref<HTMLDivElement>;
-  draft: boolean;
   slot: (name: WorkshopSlot) => ReactNode;
 }) {
   const { state } = runtime;
@@ -56,9 +52,7 @@ export function ActionDeck({
 
   return (
     <div className="shell-deck">
-      {draft && slot("draft") ? (
-        <div ref={draftBar}>{slot("draft")}</div>
-      ) : playing && slot("transport") ? (
+      {playing && slot("transport") ? (
         slot("transport")
       ) : (
         <div

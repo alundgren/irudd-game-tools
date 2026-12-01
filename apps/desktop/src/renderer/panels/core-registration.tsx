@@ -370,7 +370,7 @@ export const corePanelCommands: readonly SelectionCommand[] = [
     home: "Refine › Part › Spine plates",
     group: "selection",
     tier: 2,
-    exposure: "draft",
+    exposure: "edit",
     chip: "menu",
     applies: (state) => !!figurePlateSite.read(selectedPart(state)?.features ?? {}),
     unavailable: ({ state }) => {

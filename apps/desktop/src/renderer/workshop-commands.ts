@@ -269,7 +269,7 @@ const builtIn: WindowCommand[] = [
     home: "Draft › Body plan › Shuffle scope",
     stage: "draft",
     tier: 1,
-    exposure: "draft",
+    exposure: "edit",
     shortcut: "Mod+R",
     deck: { order: 1, primary: true },
     unavailable: ({ state }) =>
@@ -329,7 +329,7 @@ const builtIn: WindowCommand[] = [
     home: "Refine › Surface › Coat",
     stage: "refine",
     tier: 1,
-    exposure: "draft",
+    exposure: "edit",
     shortcut: "Mod+G",
     deck: { order: 1, primary: true },
     unavailable: ({ state }) =>
@@ -516,7 +516,7 @@ const catalog = featureHomes.map(
             context.store.switchStage("export");
             return reveal(context, "export", "export-settings");
           case "58":
-            return document.querySelector<HTMLElement>('[aria-label="Draft options"]')?.click();
+            return context.store.set({ historyFocus: {} });
           case "65":
             context.store.switchStage("start");
             requestAnimationFrame(() => {

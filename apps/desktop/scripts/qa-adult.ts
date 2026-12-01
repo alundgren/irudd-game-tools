@@ -66,7 +66,7 @@ async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
     console.log(`FAIL ${name}: ${error instanceof Error ? error.message : String(error)}`);
     const page = app?.page;
     if (page)
-      for (const id of ["status", "banner", "proposals", "history"])
+      for (const id of ["status", "banner", "history"])
         console.log(
           `  #${id}: ${((await page.textContent(`#${id}`).catch(() => "")) ?? "").slice(0, 400)}`,
         );
@@ -188,7 +188,7 @@ try {
     );
   });
   await step("pair an agent and connect it", async () => {
-    await page.getByRole("button", { name: /Workshop presence and access/ }).click();
+    await page.getByRole("button", { name: "Agent access", exact: true }).click();
     await press(page, "Other agents (advanced)");
     await page.getByRole("textbox", { name: "Agent ID" }).fill("qa-agent");
     await press(page, "Pair");
@@ -238,7 +238,7 @@ try {
   });
   const edited = await head();
 
-  await step("accept the agent's steer to more muscle after a preview", async () => {
+  await step("the agent steers to more muscle and it commits as the agent", async () => {
     assert.ok(agent);
     const { params, human } = await head();
     const created = await agent.call("apply", {
@@ -249,25 +249,18 @@ try {
         documentId,
         expectedRevision: 2,
         command: {
-          type: "proposal.create",
-          proposal: "prop-qa-muscle",
-          summary: "More muscle",
-          content: {
-            kind: "ops",
-            ops: [
-              { op: "generation.steer", params: { ...params, human: { ...human, muscle: 0.1 } } },
-            ],
-          },
+          type: "edit",
+          ops: [
+            { op: "generation.steer", params: { ...params, human: { ...human, muscle: 0.1 } } },
+          ],
         },
       },
     });
     assert.equal(created.kind, "committed", JSON.stringify(created));
-    await page
-      .locator("[data-workshop-draft-bar]")
-      .getByText("More muscle", { exact: true })
-      .waitFor();
-    await press(page, "Accept draft");
     await waitRevision(page, 3);
+    const view = await agent.call("inspect", { documentId });
+    const latest = view.history.at(-1);
+    assert.equal(latest?.actor.id, "qa-agent", "the edit commits as the agent");
   });
 
   await step("export revision 3 fresh at full: the steer and the hand edit both hold", async () => {

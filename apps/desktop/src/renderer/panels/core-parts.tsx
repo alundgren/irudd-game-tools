@@ -119,7 +119,7 @@ export const partCommands: readonly SelectionCommand[] = [
       description: mirror
         ? "Copy the selected branch on the opposite side."
         : "Copy the selected branch.",
-      exposure: "draft",
+      exposure: "edit",
       chip: "menu",
       applies: editableBranch,
       shortcut: mirror ? "Mod+M" : "Shift+D",
@@ -151,7 +151,7 @@ export const partCommands: readonly SelectionCommand[] = [
     id: "part-remove",
     description: "Delete the selected part and its descendants.",
     label: "Remove branch",
-    exposure: "draft",
+    exposure: "edit",
     chip: "menu",
     shortcut: "Delete",
     applies: editableBranch,
@@ -194,7 +194,7 @@ export const partCommands: readonly SelectionCommand[] = [
     id: "part-release",
     description: "Free the selected surface from its parent fit.",
     label: "Release seated surface",
-    exposure: "draft",
+    exposure: "edit",
     chip: "menu",
     applies: (state) => !!selection(state)?.parent,
     unavailable: ({ state }) => {
@@ -215,7 +215,7 @@ export const partCommands: readonly SelectionCommand[] = [
     id: "part-shuffle-region",
     description: "Explore another shape for the selected region.",
     label: "Shuffle selected region",
-    exposure: "draft",
+    exposure: "edit",
     chip: "menu",
     applies: (state) => !!state.document && generatedCreature(state.document),
     unavailable: ({ state }) =>

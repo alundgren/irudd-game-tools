@@ -40,7 +40,6 @@ import {
 } from "@irudd/character";
 import { currentCreature, creatureEdits } from "@irudd/character/creature";
 import type { HumanBody } from "@irudd/character/human";
-import { buildDraftGhost, draftLayer } from "./viewport-ghost.js";
 import { ViewportOutline } from "./viewport-outline.js";
 import { JointHighlight, jointHoverDelay } from "./viewport-joints.js";
 import { jointNames } from "./joint-names.js";
@@ -203,9 +202,6 @@ export class EditorViewport {
   private comparisonDocument: CharacterDocument | undefined;
   private comparingEdit = false;
   private comparison: ReturnType<typeof buildCharacter> | undefined;
-  private draftGhost: ReturnType<typeof buildDraftGhost> | undefined;
-  private draftGhostVisible = true;
-  private comparingDraft = false;
   private readonly frameListeners = new Set<() => void>();
   private readonly lifetime = new AbortController();
   private readonly hudListeners = new Set<() => void>();
@@ -324,8 +320,6 @@ export class EditorViewport {
         this.workshopColor("--divider"),
       ),
     );
-    for (const object of this.scene.children)
-      if (object instanceof T.Light) object.layers.enable(draftLayer);
 
     this.orbit = new OrbitControls(this.camera, canvas);
     this.syncDamping();
@@ -926,7 +920,6 @@ export class EditorViewport {
 
   clearCharacter(registry: Registry): void {
     this.rememberComparison();
-    this.setDraftGhost();
     this.show(undefined, registry);
   }
 
@@ -999,39 +992,6 @@ export class EditorViewport {
       humanPaint,
       finish: studio.finish,
     };
-  }
-
-  setDraftGhost(next?: {
-    original: CharacterDocument;
-    document: CharacterDocument;
-    studio: Parameters<EditorViewport["characterOptions"]>[0];
-    humanPaint?: BuildOptions["humanPaint"];
-  }) {
-    const replacement =
-      next &&
-      buildDraftGhost(
-        next.original,
-        next.document,
-        this.characterOptions(next.studio, next.humanPaint),
-        new T.Color(this.workshopColor("--draft")),
-      );
-    this.draftGhost?.dispose();
-    this.draftGhost = replacement;
-    if (replacement) {
-      this.scene.add(replacement.group);
-      this.frameDraftInVisibleArea();
-    }
-    this.request();
-  }
-
-  showDraftGhost(visible: boolean) {
-    this.draftGhostVisible = visible;
-    this.request();
-  }
-
-  peekBeforeDraft(peeking: boolean) {
-    this.comparingDraft = peeking;
-    this.request();
   }
 
   setTool(tool: Tool): void {
@@ -1297,10 +1257,9 @@ export class EditorViewport {
       prior.bottom !== area.bottom ||
       prior.top !== area.top
     ) {
-      this.frameDraftInVisibleArea();
-      const framed = !this.draftGhost && !this.motion && this.reframeUnmoved();
+      const framed = !this.motion && this.reframeUnmoved();
       if (this.motion) this.keepJointInView();
-      else if (!framed && !this.draftGhost && this.selection) {
+      else if (!framed && this.selection) {
         const part = this.built?.parts.get(this.selection);
         const bounds = part && partBounds(part.object);
         if (bounds) {
@@ -1314,16 +1273,6 @@ export class EditorViewport {
     }
     this.projectionRevision++;
     this.request();
-  }
-
-  private frameDraftInVisibleArea() {
-    const area = this.visibleArea;
-    if (!this.draftGhost || !area || area.right >= this.host.clientWidth - 40) return;
-    const bounds = new T.Box3().setFromObject(this.draftGhost.group);
-    if (!bounds.isEmpty()) {
-      const direction = this.camera.position.clone().sub(this.orbit.target).normalize();
-      this.applyCameraPose(this.framePose(bounds, direction));
-    }
   }
 
   private framePose(bounds: T.Box3 | undefined, along: T.Vector3): CameraPose {
@@ -1963,55 +1912,6 @@ export class EditorViewport {
     };
   }
 
-  proposalGuide() {
-    const built = this.built;
-    if (!built) throw new Error("Open the proposal before requesting a refinement.");
-    type Point = [number, number, number];
-    const regions: { id: string; pivot: Point; bounds: [Point, Point] | null }[] = [];
-    const surfaceMarks: { name: string; region: string; world: Point }[] = [];
-    const roots = new Map([...built.parts].map(([id, p]) => [p.object, id]));
-    built.group.updateWorldMatrix(true, true);
-    for (const [id, part] of built.parts) {
-      const box = new T.Box3(),
-        round = (v: T.Vector3): Point => [
-          Number(v.x.toFixed(3)),
-          Number(v.y.toFixed(3)),
-          Number(v.z.toFixed(3)),
-        ];
-      function visit(node: T.Object3D) {
-        if (!node.visible || (node !== part.object && roots.has(node))) return;
-        if (isMesh(node)) {
-          if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
-          if (node.geometry.boundingBox)
-            box.union(node.geometry.boundingBox.clone().applyMatrix4(node.matrixWorld));
-        }
-        for (const child of node.children) visit(child);
-      }
-      visit(part.object);
-      regions.push({
-        id,
-        pivot: round(part.object.getWorldPosition(new T.Vector3())),
-        bounds: box.isEmpty() ? null : [round(box.min), round(box.max)],
-      });
-      const original = this.doc?.parts.find((p) => p.id === id);
-      if (original)
-        for (const mark of figureLocations.read(original.features)?.marks ?? [])
-          surfaceMarks.push({
-            name: mark.name,
-            region: id,
-            world: round(part.object.localToWorld(new T.Vector3(...mark.at))),
-          });
-    }
-    return {
-      spatialGuide: {
-        units:
-          "Metres in standing world space, +X character left, +Y up, +Z front. Bounds exclude child parts.",
-        regions,
-      },
-      surfaceMarks,
-    };
-  }
-
   async measuredView(target: string | null, rear = false) {
     const built = this.built;
     const subject = target ? built?.parts.get(target)?.object : built?.group;
@@ -2136,10 +2036,8 @@ export class EditorViewport {
         () => obstruction?.check() ?? false,
         api.sceneOnly,
       );
-      const draftParts = this.visibleDraftParts();
       return {
         ...frame,
-        ...(draftParts ? { draftParts } : {}),
         cameraPreset: this.cameraChoice() ?? "custom",
       };
     } finally {
@@ -2386,7 +2284,6 @@ export class EditorViewport {
     this.reducedMotion.removeEventListener("change", this.syncDamping);
     if (this.pending !== null) cancelAnimationFrame(this.pending);
     if (this.registry) this.show(undefined, this.registry);
-    this.draftGhost?.dispose();
     this.frameListeners.clear();
     this.hudListeners.clear();
     this.outline.dispose();
@@ -2444,7 +2341,6 @@ export class EditorViewport {
   private renderScene(camera: T.Camera, includeOverlays: boolean) {
     this.renderer.render(this.scene, camera);
     if (!includeOverlays) return;
-    this.renderGhost(camera);
     if (this.placement?.ghost.group.visible) {
       this.outline.render(
         this.renderer,
@@ -2466,34 +2362,5 @@ export class EditorViewport {
           flash: this.flashedParts.size > 0,
         },
       );
-  }
-
-  private renderGhost(camera: T.Camera) {
-    const renderer = this.renderer;
-    if (!this.draftGhost || !this.draftGhostVisible || this.comparingDraft || this.planPreview)
-      return;
-    const { background } = this.scene;
-    const { autoClear } = renderer;
-    const shadowUpdate = renderer.shadowMap.autoUpdate;
-    const layers = camera.layers.mask;
-    try {
-      camera.layers.set(draftLayer);
-      this.scene.background = null;
-      renderer.autoClear = false;
-      renderer.shadowMap.autoUpdate = false;
-      renderer.clearDepth();
-      renderer.render(this.scene, camera);
-    } finally {
-      camera.layers.mask = layers;
-      this.scene.background = background;
-      renderer.autoClear = autoClear;
-      renderer.shadowMap.autoUpdate = shadowUpdate;
-    }
-  }
-
-  private visibleDraftParts() {
-    return this.draftGhostVisible && !this.comparingDraft && !this.planPreview
-      ? this.draftGhost?.parts
-      : undefined;
   }
 }

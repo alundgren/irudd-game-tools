@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Toolbar, ToolbarButton } from "@ui-sdk/react/toolbar";
-import { isJsonObject, type Proposal } from "@irudd/document";
+import { isJsonObject } from "@irudd/document";
 import type { HistoryItem } from "@irudd/workshop/contract";
 import type { SessionState } from "@irudd/workshop/wire";
 import { ActionButton, ChoiceField } from "../ui/controls.js";
@@ -19,14 +19,7 @@ type Activity = SessionState["activity"][number];
 type Author = "all" | "human" | "agent";
 
 const activityKey = (item: Activity) =>
-  JSON.stringify([
-    item.at,
-    item.actor.id,
-    item.kind,
-    item.label,
-    item.targetPartId,
-    item.proposalId,
-  ]);
+  JSON.stringify([item.at, item.actor.id, item.kind, item.label, item.targetPartId]);
 
 function activityEntries(activity: readonly Activity[] = []) {
   const unique = new Map<string, Activity>();
@@ -35,7 +28,6 @@ function activityEntries(activity: readonly Activity[] = []) {
       item.actor.id,
       item.kind,
       item.label,
-      item.proposalId,
       item.targetPartId,
       item.camera,
     ]);
@@ -45,21 +37,10 @@ function activityEntries(activity: readonly Activity[] = []) {
   return [...unique.values()];
 }
 
-export function activitySentence(item: Activity, proposals: readonly Proposal[] = []) {
+export function activitySentence(item: Activity) {
   const name = item.actor.name ?? item.actor.id;
-  const proposal = proposals.find(({ id }) => id === item.proposalId);
-  const rename = proposal?.changes.find(
-    ({ path, after }) => path.length === 1 && path[0] === "label" && typeof after === "string",
-  );
-  const label =
-    typeof rename?.after === "string"
-      ? `Rename → ${rename.after}`
-      : (proposal?.summary ?? item.label);
-  if (proposal?.status === "discarded") return `${name}’s draft was discarded: ${label}`;
-  if (proposal?.status === "accepted") return `${name}’s draft was accepted: ${label}`;
-  if (item.kind === "draft") return `${name} drafted: ${label}`;
-  if (item.kind === "edit") return `${name} edited: ${label}`;
-  return `${name} ${label.charAt(0).toLowerCase() + label.slice(1)}`;
+  if (item.kind === "edit") return `${name} edited: ${item.label}`;
+  return `${name} ${item.label.charAt(0).toLowerCase() + item.label.slice(1)}`;
 }
 
 function cameraOf(camera: Activity["camera"]): CameraPose | undefined {
@@ -75,7 +56,6 @@ export function Timeline() {
   const { state, store, session } = useWorkshopWindow();
   const history = state.inspect?.history.slice(-12) ?? [];
   const activity = activityEntries(state.session?.activity).slice(-12);
-  const draft = state.inspect?.proposals.find(({ status }) => status === "draft");
   return (
     <Toolbar className="shell-timeline" aria-label="Workshop timeline" data-panel-interior>
       <div className="shell-lane">
@@ -108,7 +88,6 @@ export function Timeline() {
             />
           ),
         )}
-        {draft && <span data-state="draft" title={draft.summary} />}
       </div>
       <div className="shell-lane">
         <span className="shell-lane-name">Agent</span>
@@ -120,8 +99,8 @@ export function Timeline() {
             key={activityKey(item)}
             data-author="agent"
             data-session-activity-actor={item.actor.id}
-            aria-label={activitySentence(item, state.inspect?.proposals)}
-            title={activitySentence(item, state.inspect?.proposals)}
+            aria-label={activitySentence(item)}
+            title={activitySentence(item)}
             onClick={(event) =>
               void session.runEdit(
                 () => store.set({ historyFocus: { activity: activityKey(item) } }),
@@ -183,9 +162,6 @@ export function RevisionHistory() {
               <span data-author={item.author.kind === "agent" ? "agent" : "person"}>
                 {item.author.name ?? item.author.id} · {item.changeCount} changes
                 {item.undone ? " · undone" : ""}
-                {item.author.id !== item.actor.id
-                  ? ` · accepted by ${item.actor.name ?? item.actor.id}`
-                  : ""}
               </span>
               {selected === item.revision && (
                 <div className="row-actions">
@@ -235,7 +211,7 @@ export function RevisionHistory() {
                   tabIndex={-1}
                   ref={activityKey(item) === state.historyFocus?.activity ? focused : undefined}
                 >
-                  <span>{activitySentence(item, state.inspect?.proposals)}</span>
+                  <span>{activitySentence(item)}</span>
                   {camera && (
                     <ActionButton
                       tier={3}

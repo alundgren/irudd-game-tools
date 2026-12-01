@@ -35,7 +35,7 @@ export type WindowCommand = {
   synonyms?: readonly string[];
   home: string;
   tab?: InspectorTab;
-  exposure: "look" | "draft";
+  exposure: "look" | "edit";
   featureHome?: boolean;
   group?: "selection" | "files";
   shortcut?: string;
@@ -140,7 +140,7 @@ export function runCommand(
       });
     },
     { ...source, ...(command.busyLabel ? { busyLabel: command.busyLabel } : {}) },
-    command.exposure === "draft",
+    command.exposure === "edit",
   );
   return action.catch((error: unknown) => {
     context.store.set({ status: error instanceof Error ? error.message : String(error) });

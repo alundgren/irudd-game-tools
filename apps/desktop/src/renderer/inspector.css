@@ -37,43 +37,6 @@
   background: var(--surface-panel);
 }
 
-.shell-draft-changes {
-  margin-block: 10px;
-  padding: 8px;
-  border: 1px solid var(--draft);
-  border-radius: var(--radius-control);
-  background: var(--surface-control);
-}
-
-.shell-draft-changes h3 {
-  margin: 0;
-  color: var(--draft);
-  font: 700 14px var(--font-label);
-}
-
-.shell-draft-changes dl {
-  margin: 4px 0 0;
-  max-height: 170px;
-  overflow: auto;
-}
-
-.shell-draft-changes dl > div {
-  padding: 4px;
-  border-top: 1px solid var(--divider);
-}
-
-.shell-draft-changes dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-  font: 500 11px var(--font-mono);
-  color: var(--text-secondary);
-}
-
-.shell-draft-changes output {
-  color: var(--draft);
-  font-weight: 700;
-}
-
 .shell-inspector header {
   margin-bottom: 10px;
   border-inline-start: 4px solid transparent;

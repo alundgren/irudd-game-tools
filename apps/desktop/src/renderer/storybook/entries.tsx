@@ -22,7 +22,6 @@ import {
   ValueSlider,
 } from "../ui/controls.js";
 import {
-  DraftBar,
   MessageBar,
   Pin,
   PresenceChip,
@@ -533,7 +532,7 @@ function Presence() {
       <Sample state="agent-working">
         <Popover>
           <PopoverTrigger data-workshop-presence-trigger>
-            <PresenceChip name="Atlas" author="agent" state="drafting" />
+            <PresenceChip name="Atlas" author="agent" state="editing" />
           </PopoverTrigger>
           <PopoverContent>Agent connection</PopoverContent>
         </Popover>
@@ -641,19 +640,6 @@ const entries: Record<StoryId, ComponentType> = {
     </Sample>
   ),
   presence: Presence,
-  "draft-bar": () => (
-    <Sample state="draft">
-      <DraftBar
-        title="Draft ready"
-        author="Atlas"
-        summary="Wider wings"
-        conflict="One locked part"
-        onAccept={noop}
-        onAdjust={noop}
-        onDiscard={noop}
-      />
-    </Sample>
-  ),
   pin: Pins,
   "selection-identity": () => (
     <Sample state="selected">

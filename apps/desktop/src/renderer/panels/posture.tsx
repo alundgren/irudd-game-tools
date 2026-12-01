@@ -66,7 +66,7 @@ export function PostureFields() {
       )
         editor?.motion.changeClip("Rest");
     };
-    if (details.source === "agent") void session.runDraftValue(action, details).catch(report);
+    if (details.source === "agent") void session.runAgentValue(action, details).catch(report);
     else void session.runEdit(action, details).catch(report);
   }
   return (

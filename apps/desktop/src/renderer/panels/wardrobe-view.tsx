@@ -25,7 +25,6 @@ import {
 } from "@irudd/document";
 import { useActField, useActInput } from "../act-field.js";
 import { useWorkshopWindow } from "../workshop-context.js";
-import { activeDraft } from "../window-state.js";
 import { ChoiceField } from "../ui/controls.js";
 import { useCoreEdit } from "./core-edit.js";
 import { useCoreForm } from "./core-form.js";
@@ -58,19 +57,12 @@ export function BaseOutfit() {
   const value = doc ? wornOutfit(doc) : outfits[0];
   const field = useActField(session, value);
   if (!doc) return null;
-  const change = activeDraft(state)?.changes.find(
-    ({ path }) => path[0] === "features" && path[1] === outfitWardrobe.id,
-  );
-  const pending =
-    change?.after === undefined
-      ? undefined
-      : outfitWardrobe.read({ [outfitWardrobe.id]: change.after })?.outfit;
   return (
     <ChoiceField
       label="Base outfit"
       items={outfits}
-      value={field.drafting ? field.value : (pending ?? field.value)}
-      draft={field.drafting || pending ? "draft" : undefined}
+      value={field.value}
+      draft={field.drafting ? "draft" : undefined}
       onChange={(next, source) => {
         const summary = "Wear " + next;
         if (field.preview(next, source) || session.isTrusted(source.event)) {

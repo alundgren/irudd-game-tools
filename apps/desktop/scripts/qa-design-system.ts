@@ -65,7 +65,7 @@ async function checkKeyboard(page: Page) {
   );
 
   await openStory(page, "presence");
-  const presence = page.getByRole("button", { name: "Atlas drafting" });
+  const presence = page.getByRole("button", { name: "Atlas editing" });
   await presence.press("Enter");
   await expect(page.getByText("Agent connection")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -293,10 +293,6 @@ async function checkPairedSignals(page: Page) {
   await page.getByRole("button", { name: "Save variation" }).click();
   await expect(page.locator("[data-workshop-done]")).toBeVisible();
 
-  await openStory(page, "draft-bar");
-  await expect(page.locator('[data-workshop-draft-bar][data-state="draft"]')).toContainText(
-    "Draft ready",
-  );
   for (const [entry, part] of [
     ["dropdown", "select-trigger"],
     ["text-field", "input"],

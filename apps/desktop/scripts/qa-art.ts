@@ -5,6 +5,7 @@ import {
   camera,
   openExample,
   press,
+  section,
   selectPart,
   tab,
 } from "./core-controls.js";
@@ -41,7 +42,6 @@ import {
   AssetEntry,
   PartId,
   applyOperations,
-  readDocument,
   assetCredits,
   createRegistry,
   decodeOperations,
@@ -119,7 +119,7 @@ async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
     console.log(`FAIL ${name}: ${error instanceof Error ? error.message : String(error)}`);
     const page = app?.page;
     if (page)
-      for (const id of ["status", "banner", "art", "pending-draft"])
+      for (const id of ["status", "banner", "art"])
         console.log(
           `  #${id}: ${((await page.textContent(`#${id}`).catch(() => "")) ?? "").slice(0, 600)}`,
         );
@@ -423,22 +423,6 @@ async function openArt(page: Page) {
   await page.locator("#art .art-compose").waitFor();
 }
 
-async function publishedDraft(page: Page, summary: string) {
-  const bar = page.locator("#pending-draft").filter({ hasText: summary });
-  await bar.waitFor({ timeout: 20_000 });
-  return bar;
-}
-
-async function peekPixels(page: Page) {
-  await page.locator("#viewport").focus();
-  await page.keyboard.down("b");
-  try {
-    return await editorPixels(page);
-  } finally {
-    await page.keyboard.up("b");
-  }
-}
-
 async function undoRevision(page: Page, revision: number) {
   await page.getByRole("button", { name: "Workshop menu", exact: true }).click();
   await page.getByRole("button", { name: "Revision history", exact: true }).click();
@@ -447,7 +431,7 @@ async function undoRevision(page: Page, revision: number) {
   await page.getByRole("button", { name: "Close history", exact: true }).click();
 }
 
-async function changedDraftPixels(page: Page, before: number[], min: number) {
+async function settledChange(page: Page, before: number[], min: number) {
   let changed = 0;
   const deadline = Date.now() + 8_000;
   do {
@@ -511,7 +495,7 @@ try {
   const documentId = await currentCharacter(page);
 
   await step("pair the agent and bind its inbox", async () => {
-    await page.getByRole("button", { name: "Workshop presence and access" }).click();
+    await page.getByRole("button", { name: "Agent access", exact: true }).click();
     await page.getByRole("button", { name: "Other agents (advanced)", exact: true }).click();
     await page.getByRole("textbox", { name: "Agent ID" }).fill("claude");
     await page.getByRole("button", { name: "Pair", exact: true }).click();
@@ -610,197 +594,199 @@ try {
   const source = await readArtFile(paired, turnaround.artId, bodyAtlas);
   const jacket = await paintJacket(page, source.bytes);
   const jacketDigest = sha256Digest(jacket);
-  await step("the agent's sheet is proposed, previewed, accepted and undone", async () => {
-    await focusPart(page, "p-body");
-    await press(page, "Focus view");
-    await capture("57-painted-edit-before");
-    const before = await editorPixels(page);
-    const atlas = await paired.call("project.image", { digest: bodyAtlas, offset: 0 });
-    assert.equal(atlas.digest, bodyAtlas);
-    const staged = await uploadArt(paired, jacket, "image/webp");
-    const submitted = await paired.call("art.submit", {
-      artId: turnaround.artId,
-      submissionId: "qa-courier-0001",
-      reply: {
+  await step(
+    "the agent's sheet applies as its edit and the person's later edit undoes alone",
+    async () => {
+      await focusPart(page, "p-body");
+      await press(page, "Focus view");
+      await capture("57-painted-edit-before");
+      const before = await editorPixels(page);
+      const atlas = await paired.call("project.image", { digest: bodyAtlas, offset: 0 });
+      assert.equal(atlas.digest, bodyAtlas);
+      const staged = await uploadArt(paired, jacket, "image/webp");
+      const submitted = await paired.call("art.submit", {
+        artId: turnaround.artId,
+        submissionId: "qa-courier-0001",
+        reply: {
+          format: "irudd.art-reply",
+          version: 1,
+          kind: "turnaround",
+          summary: "Teal work jacket",
+          image: staged.digest,
+        },
+      });
+      assert.equal(submitted.submission.state, "applied");
+      assert.equal(submitted.submission.edit?.revision, 2);
+      await page.waitForSelector("#art .art-reply.art-applied img[src^='blob:']", {
+        timeout: 20_000,
+      });
+      await waitRevision(page, 2);
+      const pixelsChanged = await settledChange(page, before, 40);
+      assert.ok(
+        pixelsChanged > 40,
+        `The applied paint changes the model (${pixelsChanged} pixels).`,
+      );
+      const history = (await paired.call("inspect", { documentId })).history;
+      assert.equal(history.at(-1)?.author.id, "claude", "the edit commits as the agent");
+      await capture("57-painted-edit-after");
+      await keepFile("Painted edit", documentId);
+      const applied = (await paired.call("current", { documentId })).document;
+      assert.ok(applied);
+      assert.equal(applied.parts.find((p) => p.id === "p-body")?.paint?.atlas, jacketDigest);
+      const own = ownRepaint(baseDoc, jacketDigest, jacket.byteLength);
+      assert.equal(
+        assetCredits(applied).has(jacketDigest),
+        true,
+        "the returned recolour records its author",
+      );
+      assert.equal(
+        documentDigest({ ...applied, extensions: own.extensions }),
+        documentDigest(own),
+        "the person's own repaint",
+      );
+      await page.waitForSelector("#art .art-reply:has-text('applied in revision 2')");
+      const composer = page.locator("#art .art-compose");
+      const requests = page.locator("#art .art-request");
+      const count = await requests.count();
+      await requests.first().getByRole("button", { name: "Prepare updated brief" }).click();
+      assert.equal(await requests.count(), count);
+      assert.equal(await composer.getByLabel("Direction").inputValue(), turnaround.brief.direction);
+      assert.equal(await composer.locator(".art-figure").count(), 0);
+      const send = composer.getByRole("button", { name: "Send brief" });
+      assert.ok(await send.isDisabled());
+      await choose(page, "Attachment role", "front");
+      await composer.getByRole("button", { name: "Add editor view" }).click();
+      await composer.locator(".art-figure").waitFor();
+      await send.evaluate((button) => {
+        if (!(button instanceof HTMLButtonElement))
+          throw new Error("Expected the Send brief button.");
+        button.click();
+        button.click();
+      });
+      assert.equal(await requests.count(), count, "Synthetic send is rejected.");
+      await send.click();
+      await requests.nth(count).waitFor();
+      const updated = await latest(paired, documentId);
+      await composer.getByText(`Sent ${updated.artId}`, { exact: false }).waitFor();
+      assert.equal(updated.brief.revision, 2);
+      assert.deepEqual(
+        updated.attachments.map((a) => a.role),
+        ["front", "source-sheet"],
+      );
+      assert.equal(updated.attachments[1]?.digest, jacketDigest);
+      assert.notEqual(updated.attachments[0]?.digest, turnaround.attachments[0]?.digest);
+      assert.equal(
+        (await paired.call("art.list", { documentId, all: true })).requests.length,
+        count + 1,
+      );
+      const rename = await windowCall(page, "apply", {
+        request: envelope(
+          documentId,
+          2,
+          {
+            type: "edit",
+            ops: [{ op: "part.rename", part: other, label: "QA manual edit" }],
+          },
+          "qa-person-undo",
+        ),
+      });
+      assert.ok(Reflect.get(Object(rename), "ok"));
+      await waitRevision(page, 3);
+      const direction = composer.getByRole("textbox", { name: "Direction", exact: true });
+      await direction.fill("");
+      await direction.pressSequentially("Use the committed body.");
+      await composer.getByRole("button", { name: "Add editor view" }).click();
+      await composer.locator(".art-figure").waitFor();
+      assert.equal(
+        await direction.inputValue(),
+        "Use the committed body.",
+        "the direction is set before undo",
+      );
+      await page.locator("#viewport").focus();
+      assert.equal(await page.evaluate(() => document.activeElement?.id), "viewport");
+      await page.keyboard.press("Control+z");
+      await waitRevision(page, 4);
+      await composer.locator(".art-figure").waitFor({ state: "detached" });
+      assert.equal(await composer.getByLabel("Direction").inputValue(), "Use the committed body.");
+      assert.ok(await send.isDisabled());
+      results.push({
+        step: "painted editor pixels",
+        ms: 0,
+        detail: { width: 192, height: 192, pixelsChanged },
+      });
+      const undone = (await paired.call("current", { documentId })).document;
+      assert.equal(undone?.parts.find((p) => p.id === "p-body")?.paint?.atlas, jacketDigest);
+      assert.equal(
+        undone?.parts.find((p) => p.id === other)?.label,
+        baseDoc.parts.find((p) => p.id === other)?.label,
+      );
+      await panelEvidence(page, "art-panel-applied");
+    },
+  );
+
+  await step(
+    "a reply after the person's edit applies on the head and keeps that edit",
+    async () => {
+      await sendBrief(page, {
+        kind: "turnaround",
+        direction: "Try the teal jacket again on the current character.",
+        part: "p-body",
+        views: ["whole"],
+      });
+      const r = await latest(paired, documentId);
+      assert.equal(r.brief.revision, 4);
+      const renamed = await windowCall(page, "apply", {
+        request: {
+          format: "irudd.command",
+          version: 1,
+          requestId: `qa-rename-${crypto.randomUUID()}`,
+          documentId,
+          expectedRevision: 4,
+          command: { type: "edit", ops: [{ op: "part.rename", part: other, label: "crown" }] },
+        },
+      });
+      assert.equal(
+        Reflect.get(Object(Reflect.get(Object(renamed), "value")), "kind"),
+        "committed",
+        JSON.stringify(renamed),
+      );
+      await waitRevision(page, 5);
+      const reply = {
         format: "irudd.art-reply",
         version: 1,
         kind: "turnaround",
-        summary: "Teal work jacket",
-        image: staged.digest,
-      },
-    });
-    assert.equal(submitted.submission.state, "proposed");
-    await page.waitForSelector("#art .art-reply.art-proposed img[src^='blob:']", {
-      timeout: 20_000,
-    });
-    const bar = await publishedDraft(page, "Teal work jacket");
-    await page.getByRole("button", { name: "Preview Teal work jacket", exact: true }).click();
-    const pixelsChanged = await changedDraftPixels(page, before, 40);
-    assert.ok(
-      pixelsChanged > 40,
-      `The proposed paint must change the model before acceptance (${pixelsChanged} pixels).`,
-    );
-    assert.equal(await revision(page), 1);
-    await page.locator("#art button:has-text('Add editor view')").click();
-    await page.waitForSelector("#art p:has-text('leave the proposal preview')");
-    assert.equal(await page.locator("#art .art-compose .art-figure").count(), 0);
-    await bar.getByRole("button", { name: "Accept draft" }).click();
-    await waitRevision(page, 2);
-    assert.ok(changedPixels(before, await editorPixels(page)) > 40, "Accepted paint is visible.");
-    await capture("57-painted-edit-after");
-    await keepFile("Painted edit", documentId);
-    const accepted = (await paired.call("current", { documentId })).document;
-    assert.ok(accepted);
-    assert.equal(accepted.parts.find((p) => p.id === "p-body")?.paint?.atlas, jacketDigest);
-    const own = ownRepaint(baseDoc, jacketDigest, jacket.byteLength);
-    assert.equal(
-      assetCredits(accepted).has(jacketDigest),
-      true,
-      "the returned recolour records its author",
-    );
-    assert.equal(
-      documentDigest({ ...accepted, extensions: own.extensions }),
-      documentDigest(own),
-      "the person's own repaint",
-    );
-    await page.waitForSelector("#art .art-reply:has-text('accepted in revision 2')");
-    const composer = page.locator("#art .art-compose");
-    const requests = page.locator("#art .art-request");
-    const count = await requests.count();
-    await requests.first().getByRole("button", { name: "Prepare updated brief" }).click();
-    assert.equal(await requests.count(), count);
-    assert.equal(await composer.getByLabel("Direction").inputValue(), turnaround.brief.direction);
-    assert.equal(await composer.locator(".art-figure").count(), 0);
-    const send = composer.getByRole("button", { name: "Send brief" });
-    assert.ok(await send.isDisabled());
-    await choose(page, "Attachment role", "front");
-    await composer.getByRole("button", { name: "Add editor view" }).click();
-    await composer.locator(".art-figure").waitFor();
-    await send.evaluate((button) => {
-      if (!(button instanceof HTMLButtonElement))
-        throw new Error("Expected the Send brief button.");
-      button.click();
-      button.click();
-    });
-    assert.equal(await requests.count(), count, "Synthetic send is rejected.");
-    await send.click();
-    await requests.nth(count).waitFor();
-    const updated = await latest(paired, documentId);
-    await composer.getByText(`Sent ${updated.artId}`, { exact: false }).waitFor();
-    assert.equal(updated.brief.revision, 2);
-    assert.deepEqual(
-      updated.attachments.map((a) => a.role),
-      ["front", "source-sheet"],
-    );
-    assert.equal(updated.attachments[1]?.digest, jacketDigest);
-    assert.notEqual(updated.attachments[0]?.digest, turnaround.attachments[0]?.digest);
-    assert.equal(
-      (await paired.call("art.list", { documentId, all: true })).requests.length,
-      count + 1,
-    );
-    const rename = await windowCall(page, "apply", {
-      request: envelope(
-        documentId,
-        2,
-        {
-          type: "edit",
-          ops: [{ op: "part.rename", part: other, label: "QA manual edit" }],
-        },
-        "qa-person-undo",
-      ),
-    });
-    assert.ok(Reflect.get(Object(rename), "ok"));
-    await waitRevision(page, 3);
-    const direction = composer.getByRole("textbox", { name: "Direction", exact: true });
-    await direction.fill("");
-    await direction.pressSequentially("Use the committed body.");
-    await composer.getByRole("button", { name: "Add editor view" }).click();
-    await composer.locator(".art-figure").waitFor();
-    assert.equal(
-      await direction.inputValue(),
-      "Use the committed body.",
-      "the direction is set before undo",
-    );
-    await page.locator("#viewport").focus();
-    assert.equal(await page.evaluate(() => document.activeElement?.id), "viewport");
-    await page.keyboard.press("Control+z");
-    await waitRevision(page, 4);
-    await composer.locator(".art-figure").waitFor({ state: "detached" });
-    assert.equal(await composer.getByLabel("Direction").inputValue(), "Use the committed body.");
-    assert.ok(await send.isDisabled());
-    results.push({
-      step: "painted editor pixels",
-      ms: 0,
-      detail: { width: 192, height: 192, pixelsChanged },
-    });
-    const undone = (await paired.call("current", { documentId })).document;
-    assert.equal(undone?.parts.find((p) => p.id === "p-body")?.paint?.atlas, jacketDigest);
-    assert.equal(
-      undone?.parts.find((p) => p.id === other)?.label,
-      baseDoc.parts.find((p) => p.id === other)?.label,
-    );
-    await panelEvidence(page, "art-panel-accepted");
-  });
-
-  await step("a reply after the person's edit is stale and keeps the head", async () => {
-    await sendBrief(page, {
-      kind: "turnaround",
-      direction: "Try the teal jacket again on the current character.",
-      part: "p-body",
-      views: ["whole"],
-    });
-    const r = await latest(paired, documentId);
-    assert.equal(r.brief.revision, 4);
-    const renamed = await windowCall(page, "apply", {
-      request: {
-        format: "irudd.command",
-        version: 1,
-        requestId: `qa-rename-${crypto.randomUUID()}`,
-        documentId,
-        expectedRevision: 4,
-        command: { type: "edit", ops: [{ op: "part.rename", part: other, label: "crown" }] },
-      },
-    });
-    assert.equal(
-      Reflect.get(Object(Reflect.get(Object(renamed), "value")), "kind"),
-      "committed",
-      JSON.stringify(renamed),
-    );
-    await waitRevision(page, 5);
-    const reply = {
-      format: "irudd.art-reply",
-      version: 1,
-      kind: "turnaround",
-      summary: "Teal jacket again",
-      image: bodyAtlas,
-    } as const;
-    const first = await paired.call("art.submit", {
-      artId: r.artId,
-      submissionId: "qa-stale-0001",
-      reply,
-    });
-    assert.deepEqual(first.submission.source, { baseRevision: 4, headAtSubmit: 5, stale: true });
-    const repeat = await paired.call("art.submit", {
-      artId: r.artId,
-      submissionId: "qa-stale-0002",
-      reply,
-    });
-    assert.equal(repeat.submission.duplicateOf, "qa-stale-0001");
-    assert.equal(await revision(page), 5, "the head stays the person's");
-    await page.waitForSelector("#art .art-reply:has-text('the head was 5')");
-    await page.getByText("same artwork as an earlier reply", { exact: false }).waitFor();
-    await page.waitForSelector("#art button:has-text('Prepare updated brief')");
-    await publishedDraft(page, "Teal jacket again");
-    await page
-      .getByText(/document has moved on|draft conflicts with the current revision/)
-      .waitFor();
-    await page.getByRole("button", { name: "Discard draft", exact: true }).click();
-    assert.equal(await revision(page), 5);
-    const head = (await paired.call("current", { documentId })).document;
-    assert.equal(head?.parts.find((p) => p.id === other)?.label, "crown");
-    assert.equal(head?.parts.find((p) => p.id === "p-body")?.paint?.atlas, jacketDigest);
-    await panelEvidence(page, "art-panel-stale");
-  });
+        summary: "Teal jacket again",
+        image: bodyAtlas,
+      } as const;
+      const first = await paired.call("art.submit", {
+        artId: r.artId,
+        submissionId: "qa-stale-0001",
+        reply,
+      });
+      assert.deepEqual(first.submission.source, { baseRevision: 4, headAtSubmit: 5, stale: true });
+      assert.equal(first.submission.state, "applied");
+      assert.equal(first.submission.edit?.revision, 6);
+      await waitRevision(page, 6);
+      const repeat = await paired.call("art.submit", {
+        artId: r.artId,
+        submissionId: "qa-stale-0002",
+        reply,
+      });
+      assert.equal(repeat.submission.duplicateOf, "qa-stale-0001");
+      assert.equal(await revision(page), 6, "a duplicate applies nothing new");
+      await page.waitForSelector("#art .art-reply:has-text('the head was 5')");
+      await page.getByText("same artwork as an earlier reply", { exact: false }).waitFor();
+      await page.waitForSelector("#art button:has-text('Prepare updated brief')");
+      const head = (await paired.call("current", { documentId })).document;
+      assert.equal(
+        head?.parts.find((p) => p.id === other)?.label,
+        "crown",
+        "the person's edit stays",
+      );
+      assert.equal(head?.parts.find((p) => p.id === "p-body")?.paint?.atlas, bodyAtlas);
+      await panelEvidence(page, "art-panel-stale");
+    },
+  );
 
   const portraitHead = "p-head-and-neck";
   const portraitId = await step("start coastal-biologist and select its traced head", async () => {
@@ -860,21 +846,14 @@ try {
     return preselected;
   }
 
-  async function previewAndAccept(summary: string, at: number) {
-    const bar = await publishedDraft(page, summary);
-    const before = await peekPixels(page);
-    const changed = await changedDraftPixels(page, before, 0);
-    assert.ok(changed > 0, `the ghost changes the drawn face (${changed} pixels)`);
-    assert.equal(await revision(page), at, "a preview commits nothing");
-    const draftId = await bar.getAttribute("data-proposal-id");
-    assert.ok(draftId);
-    const expected = await paired.call("draft", { documentId: portraitId, proposalId: draftId });
-    assert.ok(expected.ok);
-    await bar.getByRole("button", { name: "Accept draft" }).click();
+  async function appliedEdit(before: number[], at: number) {
     await waitRevision(page, at + 1);
-    const accepted = await paired.call("current", { documentId: portraitId });
-    assert.deepEqual(accepted.document?.parts, expected.preview.parts);
-    return { before, changed };
+    const changed = await settledChange(page, before, 0);
+    assert.ok(changed > 0, `the edit changes the drawn face (${changed} pixels)`);
+    const item = (await paired.call("inspect", { documentId: portraitId })).history.at(-1);
+    assert.equal(item?.revision, at + 1);
+    assert.equal(item.author.id, "claude", "the edit commits as the agent");
+    return { before, changed, summary: item.summary ?? "" };
   }
 
   async function clayPositions(at: number): Promise<Map<string, number[]>> {
@@ -1002,13 +981,14 @@ try {
   );
 
   const depthRevision = await step(
-    "the agent's CLI depth pass is previewed, accepted, exported, deduplicated and undone",
+    "the agent's CLI depth pass applies, exports, deduplicates and undoes",
     async () => {
       const pass = await depthReply(page, depthBrief.front);
       const file = join(evidence, "depth-pass.png");
       writeFileSync(file, Buffer.from(pass, "base64"));
       const reply = ["--image", file, "--summary", "Portrait depth pass"];
       const artId = depthBrief.r.artId;
+      const drawnBefore = await editorPixels(page);
       const submitted = agentCli(
         "art",
         "submit",
@@ -1017,12 +997,12 @@ try {
         "--submission-id",
         "qa-depth-0001",
       );
-      assert.equal(replied(submitted, "state"), "proposed", JSON.stringify(submitted));
+      assert.equal(replied(submitted, "state"), "applied", JSON.stringify(submitted));
       assert.equal(replied(submitted, "translator"), "portrait-depth");
-      const { before, changed } = await previewAndAccept("Portrait depth pass", baseRevision);
-      const accepted = (await paired.call("current", { documentId: portraitId })).document;
-      assert.ok(accepted);
-      const depth = figurePortraitDepth.read(headOf(accepted).features);
+      const { before, changed } = await appliedEdit(drawnBefore, baseRevision);
+      const fitted = (await paired.call("current", { documentId: portraitId })).document;
+      assert.ok(fitted);
+      const depth = figurePortraitDepth.read(headOf(fitted).features);
       assert.equal(depth?.field?.mix, 0.88, "the head carries the fitted depth field");
       assert.deepEqual(
         depth?.pins,
@@ -1030,7 +1010,7 @@ try {
         "its depth pins stay",
       );
       assert.deepEqual(
-        accepted.parts.filter((p) => p.id !== portraitHead),
+        fitted.parts.filter((p) => p.id !== portraitHead),
         portraitDoc.parts.filter((p) => p.id !== portraitHead),
         "every other part stays",
       );
@@ -1042,9 +1022,6 @@ try {
       assert.equal(await revision(page), baseRevision + 1, "a duplicate commits nothing");
       await page.locator("#viewport").focus();
       await page.keyboard.press("Control+z");
-      await page.locator("#status").getByText("No edits to undo.", { exact: true }).waitFor();
-      assert.equal(await revision(page), baseRevision + 1);
-      await undoRevision(page, baseRevision + 1);
       await waitRevision(page, baseRevision + 2);
       const undone = (await paired.call("current", { documentId: portraitId })).document;
       assert.deepEqual(headOf(undone), baseHead, "undo restores the head");
@@ -1151,6 +1128,7 @@ try {
       };
       const file = join(evidence, "trace-map.json");
       writeFileSync(file, JSON.stringify(traceMap, null, 2));
+      const traceBefore = await editorPixels(page);
       const submitted = agentCli(
         "art",
         "submit",
@@ -1162,11 +1140,9 @@ try {
         "--submission-id",
         "qa-trace-0001",
       );
-      assert.equal(replied(submitted, "state"), "proposed", JSON.stringify(submitted));
-      await page.waitForSelector("#pending-draft:has-text('Not built: collar')", {
-        timeout: 20_000,
-      });
-      const { changed } = await previewAndAccept("Face marks and depth pairs", depthRevision);
+      assert.equal(replied(submitted, "state"), "applied", JSON.stringify(submitted));
+      const { changed, summary } = await appliedEdit(traceBefore, depthRevision);
+      assert.match(summary, /Not built: collar/);
       const fitted = (await paired.call("current", { documentId: portraitId })).document;
       assert.ok(fitted);
       const after = figurePaint.read(headOf(fitted).features);
@@ -1217,12 +1193,13 @@ try {
   );
 
   await step(
-    "a person's depth import becomes their own proposal; cancel refuses later replies",
+    "a person's depth import applies as their own edit; cancel refuses later replies",
     async () => {
       await sendFitBrief("depth", "A front depth map for the portrait.");
       const r = await latest(paired, portraitId);
       const front = r.attachments[0];
       assert.ok(front);
+      const prior = await paired.call("current", { documentId: portraitId });
       const card = page.locator("#art .art-request", { hasText: "A front depth map" });
       const [chooser] = await Promise.all([
         page.waitForEvent("filechooser"),
@@ -1235,7 +1212,8 @@ try {
       await dialog.getByLabel("Credit").fill("QA artist");
       await dialog.getByLabel("License").fill("CC0-1.0");
       await dialog.getByRole("button", { name: "Import artwork" }).click();
-      await card.locator(".art-reply.art-proposed").waitFor({ timeout: 20_000 });
+      await card.locator(".art-reply.art-applied").waitFor({ timeout: 20_000 });
+      await waitRevision(page, prior.revision + 1);
       const view = await paired.call("art.get", { artId: r.artId });
       assert.equal(view.submissions[0]?.via, "person-import");
       assert.deepEqual(view.submissions[0]?.reply.attribution, {
@@ -1244,7 +1222,10 @@ try {
         credit: "QA artist",
         license: "CC0-1.0",
       });
-      assert.equal(view.submissions[0]?.state, "proposed");
+      assert.equal(view.submissions[0]?.state, "applied");
+      assert.equal(view.submissions[0]?.edit?.revision, prior.revision + 1);
+      const imported = (await paired.call("inspect", { documentId: portraitId })).history.at(-1);
+      assert.equal(imported?.actor.kind, "human", "the import is the person's own edit");
       await card.locator("button:has-text('Cancel request')").click();
       await card.locator("text=cancelled").first().waitFor({ timeout: 20_000 });
       await assert.rejects(
@@ -1261,9 +1242,14 @@ try {
         }),
         /ArtClosed|closed|cancel/i,
       );
-      await publishedDraft(page, "Imported depth-pass.png");
-      await page.getByRole("button", { name: "Discard draft", exact: true }).click();
-      await page.locator("#pending-draft").waitFor({ state: "hidden" });
+      await page.locator("#viewport").focus();
+      await page.keyboard.press("Control+z");
+      await waitRevision(page, prior.revision + 2);
+      assert.deepEqual(
+        headOf((await paired.call("current", { documentId: portraitId })).document),
+        headOf(prior.document),
+        "Undo reverts the import",
+      );
     },
   );
 
@@ -1423,6 +1409,7 @@ try {
       const file = join(evidence, "trace-build-map.json");
       writeFileSync(file, JSON.stringify(traceMap, null, 2));
       const summary = "Satchel, hood, cape and strap";
+      const drawnBuild = await editorPixels(page);
       const submitted = agentCli(
         "art",
         "submit",
@@ -1434,26 +1421,24 @@ try {
         "--submission-id",
         "qa-build-0001",
       );
-      assert.equal(replied(submitted, "state"), "proposed", JSON.stringify(submitted));
+      assert.equal(replied(submitted, "state"), "applied", JSON.stringify(submitted));
       assert.equal(replied(submitted, "translator"), "trace-build");
-      await page.waitForSelector("#pending-draft:has-text('Not built: ghost')", {
-        timeout: 20_000,
-      });
+      const { before: drawn, changed, summary: built } = await appliedEdit(drawnBuild, at);
+      appMemory("after the build is applied");
+      assert.match(built, /Not built: ghost/);
       const expected = traceBuildOperations(before, "p-body", regions, panels, 1.77);
-      const proposalId = String(Reflect.get(Object(replied(submitted, "proposal")), "id"));
-      const draft = await paired.call("draft", { documentId: portraitId, proposalId });
-      assert.ok(draft.ok);
-      const proposed = draft.ok ? draft.preview : before;
+      const applied = (await paired.call("current", { documentId: portraitId })).document;
+      assert.ok(applied);
       const added = (doc: CharacterDocument) =>
         doc.parts.filter((p) => !before.parts.some((q) => q.id === p.id));
       const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : 1);
       const stored: unknown = JSON.parse(JSON.stringify(expected.built.map((b) => b.part)));
       assert.deepEqual(
-        added(proposed),
+        added(applied),
         Array.isArray(stored) ? stored.sort(byId) : stored,
-        "the proposal is exactly the build of the measured sheet",
+        "the edit is exactly the build of the measured sheet",
       );
-      const placements = partPlacements(proposed, registry);
+      const placements = partPlacements(applied, registry);
       for (const b of expected.built) assert.ok(placements.get(b.part.id), `${b.region} is placed`);
       assert.deepEqual(
         expected.built.map((b) => [b.region, b.part.parent]),
@@ -1464,14 +1449,8 @@ try {
           ["strap", "p-satchel"],
         ],
       );
-      appMemory("before the build is accepted");
-      const { before: drawn, changed } = await previewAndAccept(summary, at);
-      appMemory("after the build is accepted");
-      const accepted = (await paired.call("current", { documentId: portraitId })).document;
-      assert.ok(accepted);
-      assert.deepEqual(accepted, proposed, "accepted exactly as proposed");
       assert.deepEqual(
-        accepted.parts.filter((p) => before.parts.some((q) => q.id === p.id)),
+        applied.parts.filter((p) => before.parts.some((q) => q.id === p.id)),
         before.parts,
         "every existing part stays",
       );
@@ -1547,7 +1526,7 @@ try {
       await waitRevision(page, at + 3);
       assert.deepEqual(
         (await paired.call("current", { documentId: portraitId })).document?.parts,
-        accepted.parts,
+        applied.parts,
         "redo brings them back",
       );
       results.push({
@@ -1573,7 +1552,7 @@ try {
     },
   );
 
-  await step("compare a proposal, request refinement and reopen its alternate", async () => {
+  await step("keep an agent's edit as an alternate, undo it and reopen the alternate", async () => {
     await pickCharacter(page, documentId);
     const original = await paired.call("current", { documentId });
     assert.ok(original.document);
@@ -1582,91 +1561,68 @@ try {
     await camera(page, "Three-quarter");
     await page.locator("#viewport").focus();
     await page.keyboard.press("f");
-    const proposal = "prop-painted-alternate";
-    const character = original.document;
-    const propose = async (refine: boolean) =>
-      paired.call("apply", {
-        request: envelope(
-          documentId,
-          original.revision,
-          {
-            type: refine ? "proposal.refine" : "proposal.create",
-            proposal,
-            ...(refine ? { version: 1 } : {}),
-            summary: refine ? "Teal work jacket" : "Teal work jacket study",
-            content: {
-              kind: "ops",
-              ops: refine
-                ? [
-                    { op: "part.set", part: "p-body", set: { color: "#427e83" } },
-                    ...jsonOperations(
-                      repaintOperations(
-                        character,
-                        [decodePart("p-body")],
-                        decodeEntry({
-                          digest: jacketDigest,
-                          mediaType: "image/webp",
-                          byteLength: jacket.byteLength,
-                          role: "paint-atlas",
-                        }),
-                      ),
-                    ),
-                  ]
-                : [{ op: "part.set", part: "p-body", set: { color: "#408084" } }],
-            },
-          },
-          refine ? "qa-refine-alt" : "qa-create-alt",
-        ),
-      });
-    assert.notEqual((await propose(false)).kind, "rejected");
-    const study = await publishedDraft(page, "Teal work jacket study");
-    await study.getByRole("button", { name: "Adjust draft" }).click();
-    await page
-      .getByLabel("Refinement notes")
-      .fill("Keep the red shirt and apply the teal dye to the existing jacket.");
-    await page.getByRole("button", { name: "Request refinement" }).click();
-    await page.waitForFunction(() =>
-      document.querySelector("#status")?.textContent?.includes("Requested refinement"),
-    );
-    assert.match(JSON.stringify(await paired.call("inbox.read", { all: true })), /teal dye/);
-    const refinement = page.locator(".art-request").filter({ hasText: /apply the teal dye/ });
-    await refinement
-      .getByText("Keep the red shirt and apply the teal dye to the existing jacket.", {
-        exact: true,
-      })
-      .waitFor();
-    await refinement.locator("img").first().waitFor();
-    assert.doesNotMatch(await refinement.innerText(), /sha256:|use art_brief|doc-/);
-    assert.notEqual((await propose(true)).kind, "rejected");
-    const refined = await publishedDraft(page, "Teal work jacket");
-    await refined.getByText("Teal work jacket", { exact: true }).waitFor();
-    await page.locator("#viewport").focus();
-    await page.keyboard.down("b");
     await capture("58-alternate-before");
-    await page.keyboard.up("b");
-    await refined.getByRole("button", { name: "Draft options" }).click();
-    await page.getByRole("button", { name: "Keep as alternate", exact: true }).waitFor();
-    const previewParts = await paired.call("draft", { documentId, proposalId: proposal });
-    assert.ok(previewParts.ok);
-    await page.getByRole("button", { name: "Keep as alternate", exact: true }).click();
-    await waitRevision(page, Number((await paired.call("current", { documentId })).revision));
-    const choices = await characterChoices(page);
-    assert.equal(await currentCharacter(page), documentId);
-    const alternate = choices.find(({ label }) => label.includes("Teal work jacket alternate"))?.id;
+    const character = original.document;
+    const dyed = await paired.call("apply", {
+      request: envelope(
+        documentId,
+        original.revision,
+        {
+          type: "edit",
+          ops: [
+            { op: "part.set", part: "p-body", set: { color: "#427e83" } },
+            ...jsonOperations(
+              repaintOperations(
+                character,
+                [decodePart("p-body")],
+                decodeEntry({
+                  digest: jacketDigest,
+                  mediaType: "image/webp",
+                  byteLength: jacket.byteLength,
+                  role: "paint-atlas",
+                }),
+              ),
+            ),
+          ],
+        },
+        "qa-agent-dye",
+      ),
+    });
+    assert.equal(dyed.kind, "committed", JSON.stringify(dyed));
+    await waitRevision(page, original.revision + 1);
+    const edited = await paired.call("current", { documentId });
+    assert.ok(edited.document);
+    await tab(page, "Draft");
+    await tab(page, "Variation");
+    await section(page, "Variation archive");
+    await page.getByRole("textbox", { name: "Variation name" }).fill("Teal work jacket alternate");
+    await press(page, "Keep current variation");
+    let alternate: string | undefined;
+    await expect
+      .poll(async () => {
+        alternate = (await characterChoices(page)).find(({ label }) =>
+          label.includes("Teal work jacket alternate"),
+        )?.id;
+        return alternate;
+      })
+      .toBeTruthy();
     assert.ok(alternate);
+    assert.equal(await currentCharacter(page), documentId);
+    await page.locator("#viewport").focus();
+    await page.keyboard.press("Control+z");
+    await waitRevision(page, original.revision + 2);
+    assert.deepEqual(
+      (await paired.call("current", { documentId })).document?.parts,
+      character.parts,
+      "Undo reverts the agent's dye",
+    );
     await pickCharacter(page, alternate);
     await waitRevision(page, 1);
     await capture("58-alternate-after");
     await keepFile("Refined alternate", alternate);
     const target = await paired.call("current", { documentId: alternate });
-    const checkedPreview = readDocument(previewParts.preview, { registry });
-    assert.ok(checkedPreview.ok);
-    assert.deepEqual(target.document?.parts, checkedPreview.value.parts);
+    assert.deepEqual(target.document?.parts, edited.document.parts);
     assert.equal(target.document?.label, "Teal work jacket alternate");
-    assert.equal(
-      (await paired.call("current", { documentId })).documentDigest,
-      original.documentDigest,
-    );
     await page.reload();
     await page.locator("body[data-ready=true]").waitFor();
     await pickCharacter(page, alternate);

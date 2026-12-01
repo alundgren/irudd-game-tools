@@ -118,17 +118,14 @@ function Fields({ variation }: { variation: ReturnType<typeof createVariation> }
       <CoreSection title="Variation archive">
         <TextField label="Variation name" maxLength={120} value={name} onValueChange={setName} />
         <ActionButton
-          disabled={!state.document || !!state.draftGhost}
-          reason={
-            state.draftGhost
-              ? "Close the draft preview first."
-              : "Open or create a character first."
-          }
+          disabled={!state.document}
+          reason="Open or create a character first."
           busyLabel="Saving variation…"
           onClick={async (event) => {
             if (!editor || !session.allows(event.nativeEvent) || saving) return;
             setSaving(true);
-            await Promise.resolve(editor.proposals.saveCurrent(name))
+            await editor
+              .keepAlternate(name)
               .then(() => setName(""))
               .catch(report)
               .finally(() => setSaving(false));

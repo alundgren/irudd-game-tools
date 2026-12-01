@@ -273,17 +273,6 @@
     border-color: var(--control-edge);
     background: var(--surface-control);
   }
-  .steer-track .step.review {
-    color: inherit;
-    border-color: var(--draft);
-  }
-  .badge.status-proposed,
-  .badge.status-proposal-superseded {
-    background: var(--surface-hover);
-  }
-  .badge.status-proposal-discarded {
-    background: var(--surface-control);
-  }
   .art-compose {
     display: grid;
     gap: 4px;
@@ -997,12 +986,6 @@
   background: transparent;
   border: 1px solid var(--agent);
   border-radius: 50%;
-}
-
-.shell-lane span[data-state="draft"] {
-  width: 16px;
-  background: repeating-linear-gradient(45deg, transparent 0 3px, var(--draft) 3px 5px);
-  border: 1px solid var(--draft);
 }
 
 .shell-prompt-symbol {

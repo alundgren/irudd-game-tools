@@ -57,7 +57,6 @@ export function WorkshopViewport({
   const anchors = useRef<HTMLDivElement>(null);
   const availableArea = useRef<ViewportArea | undefined>(undefined);
   const showing = state.stage !== "start" && !state.checkFileOpen;
-  const pending = state.inspect?.proposals.find(({ status }) => status === "draft");
   const part = state.document?.parts.find(({ id }) => state.selection === id);
   const pins = state.viewportPins;
   const viewport = editor?.viewport;
@@ -95,19 +94,6 @@ export function WorkshopViewport({
     };
   }, [api, onEditor, session, store]);
 
-  const ghost = state.draftGhost;
-  const revision = state.inspect?.revision;
-  useEffect(() => {
-    if (!editor) return;
-    let current = true;
-    void editor.refreshDraftGhost().catch((error: unknown) => {
-      if (current) store.set({ status: String(error) });
-    });
-    return () => {
-      current = false;
-    };
-  }, [ghost, revision, editor, state.document, store]);
-
   useLayoutEffect(() => {
     viewport?.highlightPart(state.viewportHighlight?.partId ?? null);
   }, [viewport, state.viewportHighlight]);
@@ -124,7 +110,6 @@ export function WorkshopViewport({
     state.selection,
     state.shapeMode,
     state.detailPlacement,
-    pending?.id,
     hoverPreview,
   ]);
   useLayoutEffect(() => {
@@ -158,7 +143,6 @@ export function WorkshopViewport({
     state.outlinerOpen,
     state.inspectorOpen,
     jointRow,
-    pending?.id,
   ]);
 
   useLayoutEffect(() => {
@@ -235,7 +219,6 @@ export function WorkshopViewport({
             state.stage !== "refine" ||
             state.shapeMode !== "Select" ||
             state.detailPlacement ||
-            pending ||
             !(event.target instanceof HTMLCanvasElement)
           )
             return;
@@ -258,7 +241,6 @@ export function WorkshopViewport({
         stageName={stageName}
         showing={showing}
         hud={hud}
-        pending={!!pending}
         playback={playback}
         toolbar={toolbar}
         commandButton={commandButton}

@@ -45,7 +45,6 @@ const required: Record<StoryId, readonly string[]> = {
   toast: ["success", "info", "warning", "error", "loading", "default", "close"],
   "reason-slot": ["visible"],
   presence: ["person", "agent-working", "offline"],
-  "draft-bar": ["draft"],
   pin: control,
   "selection-identity": ["selected"],
   "selection-mark": ["default"],

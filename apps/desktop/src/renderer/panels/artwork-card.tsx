@@ -45,9 +45,8 @@ export function ArtCard({
     });
   }
 
-  const label = request.brief.refinement
-    ? "Refinement"
-    : (artKindsShown.find(({ kind }) => kind === request.brief.kind)?.label ?? request.brief.kind);
+  const label =
+    artKindsShown.find(({ kind }) => kind === request.brief.kind)?.label ?? request.brief.kind;
   return (
     <article className={`art-request art-${request.state}`} data-art-id={request.artId}>
       <strong>
@@ -63,14 +62,7 @@ export function ArtCard({
       <details className="muted">
         <summary>Brief details</summary>
         <p>
-          {[
-            request.artId,
-            request.messageId,
-            request.brief.documentId,
-            request.brief.refinement?.proposal,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          {[request.artId, request.messageId, request.brief.documentId].filter(Boolean).join(" · ")}
         </p>
         {request.attachments.map(({ digest, role }) => (
           <p key={role + digest}>{digest}</p>
@@ -200,8 +192,8 @@ function Reply({
   controller: ArtworkController;
   artId: string;
 }) {
-  const { editor, session } = useWorkshopWindow();
-  const proposal = item.proposal;
+  const { session } = useWorkshopWindow();
+  const edit = item.edit;
   const map =
     item.reply.kind === "trace" || item.reply.kind === "turnaround"
       ? item.reply.traceMap
@@ -213,15 +205,14 @@ function Reply({
         {item.via === "agent" ? "" : "Imported by "}
         {item.by.name ?? item.by.id} · {item.state}
         {item.duplicateOf && " · same artwork as an earlier reply"}
-        {proposal &&
-          ` · ${proposal.status}${proposal.acceptedRevision ? ` in revision ${proposal.acceptedRevision}` : ""}`}
+        {edit?.revision != null && ` · applied in revision ${edit.revision}`}
         {item.source.stale &&
-          ` · drafted on revision ${item.source.baseRevision}; the head was ${item.source.headAtSubmit}`}
+          ` · made for revision ${item.source.baseRevision}; the head was ${item.source.headAtSubmit}`}
       </span>
       <details className="muted">
         <summary>Reply details</summary>
         <p>
-          {[item.submissionId, item.translator, item.duplicateOf, proposal?.id]
+          {[item.submissionId, item.translator, item.duplicateOf, edit?.requestId]
             .filter(Boolean)
             .join(" · ")}
         </p>
@@ -256,26 +247,6 @@ function Reply({
           }}
         >
           Save trace map
-        </ActionButton>
-      )}
-      {proposal?.status === "draft" && (
-        <ActionButton
-          tier={3}
-          onClick={(event) =>
-            void session.runEdit(
-              () =>
-                editor?.showDraftGhost(
-                  proposal.id,
-                  proposal.version,
-                  undefined,
-                  session.actionActor(event.nativeEvent),
-                ),
-              { event: event.nativeEvent },
-              false,
-            )
-          }
-        >
-          Preview {item.reply.summary}
         </ActionButton>
       )}
     </li>

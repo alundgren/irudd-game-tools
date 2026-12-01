@@ -37,8 +37,6 @@ vi.mock("../../src/renderer/viewport.js", async (load) => {
         this.show(undefined);
       }
       async afterFrame() {}
-      setDraftGhost() {}
-      showDraftGhost() {}
       setLocations() {}
       height() {
         return 1;
@@ -282,25 +280,8 @@ test.each([
     const started = new Promise<CallOutcome>((resolve) => {
       finishStart = resolve;
     });
-    const initialInspect = core.store.read().inspect;
-    if (!initialInspect) throw new Error("The fixture needs an inspected character.");
-    const author = { kind: "agent", id: "agent" } as const;
-    const draft = { proposalId: "prop-longer-crest", version: 2 };
-    const inspect = {
-      ...initialInspect,
-      proposals: [
-        {
-          id: draft.proposalId,
-          version: draft.version,
-          baseRevision: initialInspect.revision,
-          summary: "Lengthen the crest",
-          status: "draft",
-          author,
-          lastEditor: author,
-          changes: [],
-        },
-      ],
-    };
+    const inspect = core.store.read().inspect;
+    if (!inspect) throw new Error("The fixture needs an inspected character.");
     const pickCharacterFile = vi.fn(async () => null);
     const importCharacterFile = vi.fn<DesktopApi["importCharacterFile"]>();
     const commitListeners = new Set<(notice: CommitNotice) => void>();
@@ -351,7 +332,6 @@ test.each([
       editor.selectPart(previous.parts[0]?.id ?? null);
       core.store.switchStage("start");
       core.store.set({ tab: "surface", inspectorSection: { id: "part-surface" } });
-      core.store.showDraft(draft, { kind: "human", id: "tester" });
       core.render(<View />);
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
       vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) =>
@@ -392,7 +372,6 @@ test.each([
         documentId: undefined,
         document: undefined,
         selection: null,
-        draftGhost: null,
         revisionStatus: "",
         characterLoading: { verb: "Creating" },
       });
@@ -450,8 +429,6 @@ test.each([
         characterLoading: null,
         selection: previous.parts[0]?.id ?? null,
         tab: "surface",
-        draftGhost: draft,
-        draftPreviewOwner: { kind: "human", id: "tester" },
         inspectorSection: { id: "part-surface" },
       });
       const restored = core.store.read().document;
@@ -665,9 +642,10 @@ test("Escape returns from Start to the character's saved stage", async () => {
   }
 });
 
-test("Start form choices and Create return draft requests", async () => {
+test("the agent creates a new character from Start like the person", async () => {
   const doc = character("arched-glider");
   const core = await coreFixture(doc);
+  const start = vi.spyOn(core.editor.start, "start").mockResolvedValue("doc-created");
   try {
     const body = await adultBody();
     vi.spyOn(core.editor, "humanBody").mockReturnValue(body);
@@ -681,7 +659,7 @@ test("Start form choices and Create return draft requests", async () => {
         { ref: "Starting seed", action: "setValue", args: [27] },
         { ref: "Create figure", action: "press" },
       ],
-      1,
+      0,
     );
     await core.driveAct(
       [
@@ -690,7 +668,7 @@ test("Start form choices and Create return draft requests", async () => {
         { ref: "Adult colour range", action: "setValue", args: ["Natural"] },
         { ref: "Create human", action: "press" },
       ],
-      1,
+      0,
     );
     await core.driveAct(
       [
@@ -700,8 +678,13 @@ test("Start form choices and Create return draft requests", async () => {
         { ref: "Colour range", action: "setValue", args: ["Natural"] },
         { ref: "Create creature", action: "press" },
       ],
-      1,
+      0,
     );
+    expect(start.mock.calls.map(([starter]) => starter)).toEqual([
+      "workshop-form",
+      "human-adult",
+      "creature-plan",
+    ]);
     launch.unmount();
   } finally {
     core.session.dispose();
