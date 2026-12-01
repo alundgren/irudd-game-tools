@@ -31,6 +31,11 @@ internal static class IruddLauncher
 #if IRUDD_CLI
             root = Path.GetDirectoryName(root);
 #else
+            if (args.Length == 1 && args[0] == "--refresh-icons")
+            {
+                SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
+                return 0;
+            }
             if (args.Length >= 3 && args[0] == "--create-shortcut")
             {
                 string[] rest = new string[args.Length - 3];
@@ -99,7 +104,7 @@ internal static class IruddLauncher
 #if IRUDD_CLI
             Console.Error.WriteLine("irudd: " + error.Message);
 #else
-            if (Environment.GetEnvironmentVariable("IRUDD_LAUNCHER_QUIET") == "1" || (args.Length > 0 && args[0] == "--create-shortcut"))
+            if (Environment.GetEnvironmentVariable("IRUDD_LAUNCHER_QUIET") == "1" || (args.Length > 0 && (args[0] == "--create-shortcut" || args[0] == "--refresh-icons")))
                 Console.Error.WriteLine(error.Message);
             else
                 MessageBox(IntPtr.Zero, error.Message, "Irudd Workshop", 0x10);
@@ -195,11 +200,14 @@ internal static class IruddLauncher
         link.SetDescription(description);
         link.SetWorkingDirectory(Path.GetDirectoryName(executable));
         link.SetIconLocation(executable, 0);
-        IPropertyStore properties = (IPropertyStore)link;
-        PropertyKey key = new PropertyKey { Format = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Id = 5 };
-        PropVariant value = new PropVariant { Type = 31, Pointer = Marshal.StringToCoTaskMemUni(AppId) };
-        try { properties.SetValue(ref key, ref value); properties.Commit(); }
-        finally { Marshal.FreeCoTaskMem(value.Pointer); }
+        if (arguments.Length == 0)
+        {
+            IPropertyStore properties = (IPropertyStore)link;
+            PropertyKey key = new PropertyKey { Format = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), Id = 5 };
+            PropVariant value = new PropVariant { Type = 31, Pointer = Marshal.StringToCoTaskMemUni(AppId) };
+            try { properties.SetValue(ref key, ref value); properties.Commit(); }
+            finally { Marshal.FreeCoTaskMem(value.Pointer); }
+        }
         ((System.Runtime.InteropServices.ComTypes.IPersistFile)link).Save(destination, true);
         Marshal.FinalReleaseComObject(link);
     }
@@ -243,6 +251,8 @@ internal static class IruddLauncher
         void Commit();
     }
 
+    [DllImport("shell32.dll")]
+    private static extern void SHChangeNotify(int eventId, uint flags, IntPtr item1, IntPtr item2);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int MessageBox(IntPtr window, string text, string title, uint type);
 #endif
