@@ -1,6 +1,6 @@
 import { builtinModules } from "node:module";
 import { join } from "node:path";
-import { build } from "vite-plus";
+import { build } from "../../../tools/build/warnings.js";
 import { bundleReport } from "../../../tools/build/bundle-report.js";
 import { appDir as root } from "./electron.js";
 

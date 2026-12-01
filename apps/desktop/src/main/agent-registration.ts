@@ -1,4 +1,4 @@
-﻿import { app } from "electron";
+import { app } from "electron";
 import { execFile } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -25,7 +25,7 @@ function installedLauncher(dist: string): string | undefined {
   }
   if (process.platform === "darwin") {
     const application = path.join(app.getPath("home"), "Applications", "Irudd Workshop.app");
-    const launcher = path.join(application, "Contents", "MacOS", "irudd");
+    const launcher = path.join(application, "Contents", "Resources", "irudd");
     if (
       fs.lstatSync(application, { throwIfNoEntry: false })?.isSymbolicLink() &&
       fs.existsSync(launcher)

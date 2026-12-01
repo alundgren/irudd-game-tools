@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url)),
   requireDesktop = createRequire(join(root, "apps/desktop/package.json"));
-import { build } from "vite-plus";
+import { build } from "../tools/build/warnings.ts";
 const { chromium } = requireDesktop("@playwright/test");
 const dir = mkdtempSync(join(tmpdir(), "irudd-headwear-"));
 try {

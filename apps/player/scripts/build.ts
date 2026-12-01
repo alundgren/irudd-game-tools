@@ -1,7 +1,8 @@
 import { readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { build, type Plugin } from "vite-plus";
+import type { Plugin } from "vite-plus";
+import { build } from "../../../tools/build/warnings.js";
 import { bundleReport, repository } from "../../../tools/build/bundle-report.js";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
