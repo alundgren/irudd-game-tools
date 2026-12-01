@@ -562,12 +562,6 @@ export function WorkshopWindow({
                 >
                   {slot("outliner")}
                 </div>
-                {activeStage === "refine" && state.document && !state.selection && (
-                  <p className="shell-refine-hint">
-                    Click a part of the character to shape, colour or dress it. You can also choose
-                    a part in the outliner.
-                  </p>
-                )}
                 <WorkshopBanner banner={state.banner} dismiss={() => store.set({ banner: null })} />
                 {state.checkFileOpen && slot("checkFile")}
                 {showingCharacter && (

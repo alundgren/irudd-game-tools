@@ -956,21 +956,6 @@
   white-space: pre-line;
 }
 
-.shell-refine-hint {
-  position: absolute;
-  inset: 76px 16px auto;
-  z-index: 1;
-  justify-self: center;
-  max-width: 34ch;
-  padding: 8px 12px;
-  background: var(--surface-panel);
-  color: var(--text-secondary);
-  border: 1px solid var(--divider);
-  border-radius: var(--radius-control);
-  text-align: center;
-  pointer-events: none;
-}
-
 .shell-console > #status {
   font: 500 11px/1.35 var(--font-mono);
   color: var(--text-hint);
