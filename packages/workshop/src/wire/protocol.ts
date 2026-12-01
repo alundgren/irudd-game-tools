@@ -4,7 +4,6 @@ import {
   Digest,
   DocumentId,
   JsonValue,
-  ProposalId,
   RequestId,
   decodeWith,
   type Checked,
@@ -17,7 +16,6 @@ import type {
   CurrentView,
   DiffView,
   DocumentSummary,
-  DraftView,
   ImportReport,
   InspectView,
   ProjectInfo,
@@ -197,11 +195,6 @@ export const methodParams = {
     by: Schema.optionalKey(Schema.Literals(["human", "agent"])),
   }),
   diff: Schema.Struct({ documentId: DocumentId, from: Revision, to: Revision }),
-  draft: Schema.Struct({
-    documentId: DocumentId,
-    proposalId: ProposalId,
-    version: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
-  }),
   receipt: Schema.Struct({ documentId: DocumentId, requestId: RequestId }),
   apply: Schema.Struct({ request: JsonValue }),
   start: Schema.Struct({
@@ -292,6 +285,8 @@ export interface StartResult {
   readonly seed: number | null;
   readonly params: unknown;
   readonly result: ApplyResult;
+  readonly opened?: boolean;
+  readonly openError?: string;
   readonly artwork?: ReadonlyArray<{
     readonly digest: string;
     readonly stored: "new" | "existing";
@@ -328,7 +323,6 @@ export interface MethodResults extends ReviewMethodResults, ArtMethodResults, Se
   readonly inspect: InspectView;
   readonly changes: ChangesView;
   readonly diff: DiffView;
-  readonly draft: DraftView;
   readonly receipt: Receipt | null;
   readonly apply: ApplyResult;
   readonly start: StartResult;

@@ -6,18 +6,7 @@ export type ProjectName = "A" | "B";
 
 export type ModelCommand =
   | { readonly type: "edit"; readonly field: Field; readonly value: number }
-  | { readonly type: "undo"; readonly target: number }
-  | { readonly type: "policy"; readonly direct: boolean }
-  | { readonly type: "propose"; readonly id: string; readonly field: Field; readonly value: number }
-  | {
-      readonly type: "refine";
-      readonly id: string;
-      readonly version: number;
-      readonly field: Field;
-      readonly value: number;
-    }
-  | { readonly type: "accept"; readonly id: string; readonly version: number }
-  | { readonly type: "discard"; readonly id: string };
+  | { readonly type: "undo"; readonly target: number };
 
 export interface ModelEnvelope {
   readonly to: ProjectName;
@@ -36,21 +25,12 @@ export interface FieldChange {
 
 export interface ModelRevision {
   readonly n: number;
-  readonly kind: "create" | "edit" | "undo" | "proposal";
+  readonly kind: "create" | "edit" | "undo";
   readonly actor: ActorName | "init";
   readonly author: ActorName | "init";
   readonly req: string;
   readonly changes: ReadonlyArray<FieldChange>;
   readonly undoes?: number;
-}
-
-export interface ModelProposal {
-  readonly author: ActorName;
-  readonly lastEditor: ActorName;
-  readonly base: number;
-  readonly version: number;
-  readonly change: FieldChange;
-  readonly status: "draft" | "discarded" | "accepted";
 }
 
 export interface ModelReceipt {
@@ -63,9 +43,6 @@ export interface ProjectState {
   readonly doc: Doc;
   readonly history: ReadonlyArray<ModelRevision>;
   readonly receipts: ReadonlyMap<string, ModelReceipt>;
-  readonly direct: boolean;
-  readonly proposals: ReadonlyMap<string, ModelProposal>;
-  readonly quiet: ReadonlyArray<string>;
 }
 
 export type WorldState = Readonly<Record<ProjectName, ProjectState>>;
@@ -77,20 +54,17 @@ export type ModelOutcome =
 
 export const initialDoc: Doc = { x: 0, y: 0 };
 
-export function initialProject(direct = true): ProjectState {
+export function initialProject(): ProjectState {
   return {
     head: 1,
     doc: initialDoc,
     history: [{ n: 1, kind: "create", actor: "init", author: "init", req: "init", changes: [] }],
     receipts: new Map(),
-    direct,
-    proposals: new Map(),
-    quiet: [],
   };
 }
 
-export function initialWorld(direct = true): WorldState {
-  return { A: initialProject(direct), B: initialProject(direct) };
+export function initialWorld(): WorldState {
+  return { A: initialProject(), B: initialProject() };
 }
 
 function commandKey(c: ModelCommand): string {
@@ -99,16 +73,6 @@ function commandKey(c: ModelCommand): string {
       return `edit:${c.field}=${c.value}`;
     case "undo":
       return `undo:${c.target}`;
-    case "policy":
-      return `policy:${c.direct}`;
-    case "propose":
-      return `propose:${c.id}:${c.field}=${c.value}`;
-    case "refine":
-      return `refine:${c.id}@${c.version}:${c.field}=${c.value}`;
-    case "accept":
-      return `accept:${c.id}@${c.version}`;
-    case "discard":
-      return `discard:${c.id}`;
   }
 }
 
@@ -126,12 +90,8 @@ export const mutations = [
   ["global-receipts", "I7-projects-isolated"],
   ["unrecorded-undo", "I8-document-equals-history"],
   ["accept-stale", "I9-no-stale-commit"],
-  ["accept-stale-draft", "I9-no-stale-commit"],
   ["undo-twice", "I10-single-undo-in-force"],
   ["undo-of-undo-unchecked", "I10-single-undo-in-force"],
-  ["refine-ignores-version", "I11-draft-versions-linear"],
-  ["agent-bypass", "I12-agent-policy"],
-  ["credit-acceptor", "I13-draft-editor-credited"],
 ] as const satisfies ReadonlyArray<readonly [string, InvariantId]>;
 export type Mutation = "none" | (typeof mutations)[number][0];
 
@@ -156,9 +116,6 @@ export function docAt(history: ReadonlyArray<ModelRevision>, n: number): Doc {
   return replayDoc(history.filter((r) => r.n <= n));
 }
 
-const documentWrites = new Set<ModelCommand["type"]>(["edit", "undo", "accept"]);
-const directEdits = new Set<ModelCommand["type"]>(["edit"]);
-
 export function step(
   world: WorldState,
   e: ModelEnvelope,
@@ -176,14 +133,7 @@ export function step(
     return refuse("request-reused");
   }
   const c = e.command;
-  const agent = e.actor === "agent";
-  if (agent && directEdits.has(c.type) && !p.direct && mutation !== "agent-bypass")
-    return refuse("proposal-required");
-
-  const drafting = c.type === "propose" || c.type === "refine";
-  if (drafting) {
-    if (e.expected < 1 || e.expected > p.head) return refuse("unknown-revision");
-  } else if (e.expected !== p.head && mutation !== "accept-stale") {
+  if (e.expected !== p.head && mutation !== "accept-stale") {
     if (mutation !== "reject-leaks") return refuse("stale-revision");
     const receipts = new Map(p.receipts);
     receipts.set(e.req, { payload: key, revision: p.head });
@@ -193,80 +143,16 @@ export function step(
     };
   }
 
-  const quiet = (next: Partial<ProjectState>) => {
-    const receipts = new Map(p.receipts);
-    receipts.set(e.req, { payload: key, revision: p.head });
-    const project: ProjectState = { ...p, ...next, receipts, quiet: [...p.quiet, e.req] };
-    return {
-      world: { ...world, [e.to]: project },
-      outcome: { kind: "committed", revision: p.head } as const,
-    };
-  };
-  const withProposal = (id: string, proposal: ModelProposal) => {
-    const proposals = new Map(p.proposals);
-    proposals.set(id, proposal);
-    return proposals;
-  };
-
-  if (c.type === "policy") {
-    if (p.direct === c.direct) return refuse("no-change");
-    return quiet({ direct: c.direct });
-  }
-  if (c.type === "propose" || c.type === "refine") {
-    const existing = p.proposals.get(c.id);
-    if (c.type === "propose" && existing) return refuse("duplicate-id");
-    if (c.type === "refine") {
-      if (!existing) return refuse("unknown-proposal");
-      if (existing.status !== "draft") return refuse("proposal-closed");
-      if (existing.version !== c.version && mutation !== "refine-ignores-version")
-        return refuse("proposal-version");
-    }
-    const base = docAt(p.history, e.expected);
-    if (base[c.field] === c.value) return refuse("no-change");
-    return quiet({
-      proposals: withProposal(c.id, {
-        author: existing?.author ?? e.actor,
-        lastEditor: e.actor,
-        base: e.expected,
-        version: (existing?.version ?? 0) + 1,
-        change: { field: c.field, before: base[c.field], after: c.value },
-        status: "draft",
-      }),
-    });
-  }
-  if (c.type === "discard") {
-    const existing = p.proposals.get(c.id);
-    if (!existing) return refuse("unknown-proposal");
-    if (existing.status !== "draft") return refuse("proposal-closed");
-    return quiet({ proposals: withProposal(c.id, { ...existing, status: "discarded" }) });
-  }
-
   let changes: FieldChange[];
   let doc: Doc;
   let undoes: number | undefined;
   let kind: ModelRevision["kind"];
-  let author: ActorName = e.actor;
-  let proposals = p.proposals;
   if (c.type === "edit") {
     const { field, value } = c;
     if (p.doc[field] === value) return refuse("no-change");
     changes = [{ field, before: p.doc[field], after: value }];
     doc = { ...p.doc, [field]: value };
     kind = "edit";
-  } else if (c.type === "accept") {
-    const existing = p.proposals.get(c.id);
-    if (!existing) return refuse("unknown-proposal");
-    if (existing.status !== "draft") return refuse("proposal-closed");
-    if (existing.version !== c.version) return refuse("proposal-version");
-    if (existing.base !== p.head && mutation !== "accept-stale-draft")
-      return refuse("stale-revision");
-    const { field, before, after } = existing.change;
-    if (p.doc[field] !== before) return refuse("conflict");
-    changes = [{ field, before, after }];
-    doc = { ...p.doc, [field]: after };
-    kind = "proposal";
-    if (mutation !== "credit-acceptor") author = existing.lastEditor;
-    proposals = withProposal(c.id, { ...existing, status: "accepted" });
   } else {
     const wanted = c.target;
     const target = p.history.find((r) => r.n === wanted);
@@ -318,7 +204,7 @@ export function step(
     n,
     kind,
     actor: e.actor,
-    author,
+    author: e.actor,
     req: e.req,
     changes: mutation === "unrecorded-undo" && kind === "undo" ? [] : changes,
     ...(undoes === undefined ? {} : { undoes }),
@@ -335,7 +221,6 @@ export function step(
     doc,
     history,
     receipts,
-    proposals,
   };
   let out: WorldState = { ...world, [e.to]: next };
   if (mutation === "global-receipts") {
@@ -361,15 +246,7 @@ const sorted = <T>(m: ReadonlyMap<string, T>): Array<[string, T]> =>
 export function projectKey(p: ProjectState): string {
   let key = keys.get(p);
   if (key === undefined) {
-    key = JSON.stringify([
-      p.head,
-      p.doc,
-      p.history,
-      sorted(p.receipts),
-      p.direct,
-      sorted(p.proposals),
-      [...p.quiet].sort(),
-    ]);
+    key = JSON.stringify([p.head, p.doc, p.history, sorted(p.receipts)]);
     keys.set(p, key);
   }
   return key;
@@ -393,10 +270,7 @@ export type InvariantId =
   | "I7-projects-isolated"
   | "I8-document-equals-history"
   | "I9-no-stale-commit"
-  | "I10-single-undo-in-force"
-  | "I11-draft-versions-linear"
-  | "I12-agent-policy"
-  | "I13-draft-editor-credited";
+  | "I10-single-undo-in-force";
 
 export interface Violation {
   readonly invariant: InvariantId;
@@ -417,10 +291,7 @@ export function checkState(w: WorldState): Violation | undefined {
         invariant: "I8-document-equals-history",
         message: `${name}: document differs from its history`,
       };
-    const committedRequests = [
-      ...p.history.filter((r) => r.kind !== "create").map((r) => r.req),
-      ...p.quiet,
-    ];
+    const committedRequests = p.history.filter((r) => r.kind !== "create").map((r) => r.req);
     if (
       new Set(committedRequests).size !== committedRequests.length ||
       committedRequests.length !== p.receipts.size
@@ -477,46 +348,13 @@ export function checkTransition(
     return undefined;
   }
   const c = e.command;
-  const drafting = c.type === "propose" || c.type === "refine";
-  if (!drafting && e.expected !== p.head)
+  if (e.expected !== p.head)
     return {
       invariant: "I9-no-stale-commit",
       message: `a request for ${e.expected} committed at head ${p.head}`,
     };
-  const draft = "id" in c ? p.proposals.get(c.id) : undefined;
-  if (c.type === "accept" && draft?.base !== p.head)
-    return {
-      invariant: "I9-no-stale-commit",
-      message: `a draft based on ${draft?.base} was accepted at head ${p.head}`,
-    };
-  if (
-    (c.type === "refine" || c.type === "accept") &&
-    (draft?.version !== c.version || draft.status !== "draft")
-  )
-    return {
-      invariant: "I11-draft-versions-linear",
-      message: `${c.type} of ${c.id} named version ${c.version}, not the open version ${draft?.version}`,
-    };
-  if (c.type === "refine" && q.proposals.get(c.id)?.version !== c.version + 1)
-    return { invariant: "I11-draft-versions-linear", message: `refine skipped a version` };
-  if (e.actor === "agent" && directEdits.has(c.type) && !p.direct)
-    return {
-      invariant: "I12-agent-policy",
-      message: `an agent's ${c.type} committed with direct editing off`,
-    };
-  const appends = documentWrites.has(c.type);
-  if (appends && (q.history.length !== p.history.length + 1 || outcome.revision !== q.head))
+  if (q.history.length !== p.history.length + 1 || outcome.revision !== q.head)
     return { invariant: "I1-one-effect", message: "a commit did not append exactly one revision" };
-  if (!appends && (q.history.length !== p.history.length || outcome.revision !== p.head))
-    return { invariant: "I1-one-effect", message: `a ${c.type} appended a revision` };
-  if (c.type === "accept") {
-    const added = q.history[q.history.length - 1];
-    if (added?.author !== draft?.lastEditor || added?.actor !== e.actor)
-      return {
-        invariant: "I13-draft-editor-credited",
-        message: `accepting ${c.id} credited ${added?.author}, not its editor ${draft?.lastEditor}`,
-      };
-  }
   if (c.type === "undo") {
     const t = c.target;
     const target = p.history.find((r) => r.n === t);
@@ -546,9 +384,6 @@ export interface Bounds {
   readonly requestIds: ReadonlyArray<string>;
   readonly values: ReadonlyArray<number>;
   readonly maxRevision: number;
-  readonly direct?: boolean;
-  readonly policy?: boolean;
-  readonly drafts?: { readonly ids: ReadonlyArray<string>; readonly maxVersion: number };
   readonly orderedIds?: boolean;
 }
 
@@ -563,17 +398,6 @@ export function universe(b: Bounds): ModelEnvelope[] {
   for (const field of fields)
     for (const value of b.values) commands.push({ type: "edit", field, value });
   for (let target = 1; target <= b.maxRevision; target++) commands.push({ type: "undo", target });
-  if (b.policy) for (const direct of [false, true]) commands.push({ type: "policy", direct });
-  for (const id of b.drafts?.ids ?? []) {
-    commands.push({ type: "discard", id });
-    for (const field of fields)
-      for (const value of b.values) commands.push({ type: "propose", id, field, value });
-    for (let version = 1; version <= (b.drafts?.maxVersion ?? 0); version++) {
-      commands.push({ type: "accept", id, version });
-      for (const field of fields)
-        for (const value of b.values) commands.push({ type: "refine", id, version, field, value });
-    }
-  }
   const out: ModelEnvelope[] = [];
   for (const to of b.receivers)
     for (const doc of b.documents)
@@ -606,7 +430,7 @@ interface Node {
 
 export function explore(b: Bounds, mutation: Mutation = "none"): ExplorationResult {
   const envelopes = universe(b);
-  const start = initialWorld(b.direct ?? true);
+  const start = initialWorld();
   const startKey = worldKey(start);
   const parents = new Map<string, { readonly from: string; readonly via: ModelEnvelope } | null>([
     [startKey, null],

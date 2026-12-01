@@ -18,6 +18,7 @@ import {
 } from "@irudd/workshop/host";
 import type { HostEvent, RenderJob, RendererInfo } from "@irudd/workshop/wire";
 import { docId, generate, rename, request, requestId, tempDir } from "./support/fixtures.js";
+import { openWindow } from "./support/window.js";
 
 const person = { kind: "human", id: "tester", name: "Tester" } as const;
 const repository = path.resolve(fileURLToPath(new URL("../../../", import.meta.url)));
@@ -279,7 +280,18 @@ test("without a renderer review says why and what to do; nothing falls back", as
       credential: { role: "agent", file: agentPair.credentialFile },
       stateDir,
     });
+    const viewer = await connect({ credential: { role: "human", project }, stateDir });
     try {
+      await failsWith(
+        agent.call("review.export", { documentId: docId, preset: "clay" }),
+        "WindowUnavailable",
+      );
+      const window = await openWindow(viewer, null);
+      await failsWith(
+        agent.call("review.inspect", { documentId: docId, preset: "clay" }),
+        "NotVisible",
+      );
+      await window.show(docId);
       const error = await failsWith(
         agent.call("review.export", { documentId: docId, preset: "clay" }),
         "RendererUnavailable",
@@ -288,13 +300,13 @@ test("without a renderer review says why and what to do; nothing falls back", as
       await failsWith(agent.call("review.serve", { renderer: info }), "Forbidden");
     } finally {
       agent.close();
+      viewer.close();
     }
-    void project;
   });
 });
 
 test("a job is pinned to its revision while the head moves, and only issued artifacts are readable", async () => {
-  await withHost("pinned", async (host, { stateDir }) => {
+  await withHost("pinned", async (host, { project, stateDir }) => {
     const created = await host.call("apply", { request: generate() });
     assert.equal(created.kind, "committed");
     let release: () => void = () => undefined;
@@ -355,6 +367,8 @@ test("a job is pinned to its revision while the head moves, and only issued arti
       credential: { role: "agent", file: pairing.credentialFile },
       stateDir,
     });
+    const viewer = await connect({ credential: { role: "human", project }, stateDir });
+    await openWindow(viewer, docId);
     try {
       const chunk = await agent.call("review.read", { sha256: exported.glb.sha256 });
       assert.equal(chunk.done, true);
@@ -365,6 +379,7 @@ test("a job is pinned to its revision while the head moves, and only issued arti
       );
     } finally {
       agent.close();
+      viewer.close();
     }
     unregister();
   });
@@ -521,6 +536,8 @@ test("an attached desktop serves the renderer over its connection; a disconnect 
       credential: { role: "agent", file: pairing.credentialFile },
       stateDir,
     });
+    const viewer = await connect({ credential: { role: "human", project }, stateDir });
+    await openWindow(viewer, docId);
     try {
       const desktop = await connect({ credential: { role: "human", project }, stateDir });
       serve(desktop);
@@ -566,6 +583,7 @@ test("an attached desktop serves the renderer over its connection; a disconnect 
       again.close();
     } finally {
       agent.close();
+      viewer.close();
     }
   });
 });

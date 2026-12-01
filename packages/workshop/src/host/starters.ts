@@ -169,7 +169,7 @@ export const workshopStarters: ReadonlyArray<StarterDefinition> = [
     generator: frameCreature,
     reference: true,
     description:
-      "The protocol's reference generator: a small articulated body (trunk, neck, head, legs, tail) from a few plan values. It exercises editing, proposals and undo against a real deterministic generator. It is not a character family and does not match the workshop's creature builder.",
+      "The protocol's reference generator: a small articulated body (trunk, neck, head, legs, tail) from a few plan values. It exercises editing and undo against a real deterministic generator. It is not a character family and does not match the workshop's creature builder.",
     presets: frameCreaturePresets,
     seed: frameCreatureSeed,
   },

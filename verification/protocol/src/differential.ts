@@ -40,16 +40,14 @@ const documentIds: Readonly<Record<ProjectName, string>> = {
   B: "doc-protocol-b",
 };
 const partFor: Readonly<Record<Field, string>> = { x: "p-x", y: "p-y" };
-const fieldFor: Readonly<Record<string, Field>> = { "p-x": "x", "p-y": "y" };
 const actors = {
   human: { kind: "human", id: "person" },
   agent: { kind: "agent", id: "assistant" },
 } as const;
-const setupRequests = new Set(["setup-create", "setup-policy"]);
+const setupRequests = new Set(["setup-create"]);
 
 const label = (value: number): string => `value ${value}`;
 const requestId = (req: string): string => `${req}-request`;
-const proposalId = (id: string): string => `prop-${id}`;
 
 function part(id: string, parent: string | null, y: number): Record<string, unknown> {
   return {
@@ -84,40 +82,16 @@ function envelope(
   };
 }
 
-function renameContent(field: Field, value: number) {
-  return {
-    kind: "ops" as const,
-    ops: [{ op: "part.rename" as const, part: partFor[field], label: label(value) }],
-  };
+function renameOps(field: Field, value: number) {
+  return [{ op: "part.rename" as const, part: partFor[field], label: label(value) }];
 }
 
 export function toRealCommand(c: ModelEnvelope["command"]): CommandEnvelopeInput["command"] {
   switch (c.type) {
     case "edit":
-      return { type: "edit", ops: renameContent(c.field, c.value).ops };
+      return { type: "edit", ops: renameOps(c.field, c.value) };
     case "undo":
       return { type: "undo", target: c.target };
-    case "policy":
-      return { type: "policy.set", agentDirectEdit: c.direct };
-    case "propose":
-      return {
-        type: "proposal.create",
-        proposal: proposalId(c.id),
-        summary: "draft",
-        content: renameContent(c.field, c.value),
-      };
-    case "refine":
-      return {
-        type: "proposal.refine",
-        proposal: proposalId(c.id),
-        version: c.version,
-        summary: "draft",
-        content: renameContent(c.field, c.value),
-      };
-    case "accept":
-      return { type: "proposal.accept", proposal: proposalId(c.id), version: c.version };
-    case "discard":
-      return { type: "proposal.discard", proposal: proposalId(c.id) };
   }
 }
 
@@ -127,7 +101,7 @@ export function toReal(e: ModelEnvelope): CommandEnvelopeInput {
 
 export type RealWorld = Readonly<Record<ProjectName, DocumentState>>;
 
-export function initialRealWorld(direct = true): RealWorld {
+export function initialRealWorld(): RealWorld {
   const create = (project: ProjectName): DocumentState => {
     const id = documentIds[project];
     const decoded = decodeWith(DocumentId, id);
@@ -151,13 +125,6 @@ export function initialRealWorld(direct = true): RealWorld {
         },
       }),
     ];
-    if (direct)
-      setup.push(
-        envelope(project, "human", "setup-policy", 1, {
-          type: "policy.set",
-          agentDirectEdit: true,
-        }),
-      );
     for (const e of setup) {
       const next = reduce(s, e, environment);
       if (next.outcome.kind !== "committed")
@@ -202,32 +169,7 @@ export function abstractReal(state: DocumentState): string {
     .filter((r) => !setupRequests.has(r.requestId))
     .map((r) => [r.requestId, r.revision])
     .sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1));
-  const proposals = [...state.proposals.values()]
-    .map((p) => {
-      const c = p.changes.length === 1 ? p.changes[0] : undefined;
-      return [
-        p.id,
-        p.author.kind,
-        p.lastEditor.kind,
-        p.baseRevision,
-        p.version,
-        c?.path[0] === "parts" && c.path[2] === "label"
-          ? (fieldFor[c.path[1] ?? ""] ?? null)
-          : null,
-        valueOf(c?.before) ?? null,
-        valueOf(c?.after) ?? null,
-        p.status,
-      ];
-    })
-    .sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1));
-  return JSON.stringify([
-    state.head,
-    doc,
-    history,
-    receipts,
-    state.policy.agentDirectEdit,
-    proposals,
-  ]);
+  return JSON.stringify([state.head, doc, history, receipts]);
 }
 
 export function abstractModel(p: ProjectState): string {
@@ -243,20 +185,7 @@ export function abstractModel(p: ProjectState): string {
   const receipts = [...p.receipts]
     .map(([req, r]) => [requestId(req), r.revision])
     .sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1));
-  const proposals = [...p.proposals]
-    .map(([id, d]) => [
-      proposalId(id),
-      d.author,
-      d.lastEditor,
-      d.base,
-      d.version,
-      d.change.field,
-      d.change.before,
-      d.change.after,
-      d.status,
-    ])
-    .sort((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1));
-  return JSON.stringify([p.head, p.doc, history, receipts, p.direct, proposals]);
+  return JSON.stringify([p.head, p.doc, history, receipts]);
 }
 
 export interface Mismatch {
@@ -315,10 +244,10 @@ function compareStep(
 export function exhaustive(b: Bounds, impl: Reduce = reduce): DifferentialResult {
   const envelopes = universe(b);
   type Node = { model: WorldState; real: RealWorld; trace: ReadonlyArray<ModelEnvelope> };
-  const start = initialWorld(b.direct ?? true);
+  const start = initialWorld();
   const seen = new Set<string>([worldKey(start)]);
   const outcomes: Record<string, number> = {};
-  let frontier: Node[] = [{ model: start, real: initialRealWorld(b.direct ?? true), trace: [] }];
+  let frontier: Node[] = [{ model: start, real: initialRealWorld(), trace: [] }];
   let steps = 0;
   while (frontier.length > 0) {
     const next: Node[] = [];
@@ -361,8 +290,8 @@ export function randomTraces(
   const outcomes: Record<string, number> = {};
   let steps = 0;
   for (let t = 0; t < traces; t++) {
-    let model = initialWorld(b.direct ?? true);
-    let real = initialRealWorld(b.direct ?? true);
+    let model = initialWorld();
+    let real = initialRealWorld();
     const trace: ModelEnvelope[] = [];
     for (let i = 0; i < length; i++) {
       const roll = random();
@@ -407,7 +336,6 @@ export function missingOutcomes(
 
 export interface NamedTrace {
   readonly name: string;
-  readonly direct: boolean;
   readonly steps: ReadonlyArray<readonly [ModelEnvelope, string]>;
 }
 
@@ -421,7 +349,6 @@ const on = (
 export const namedTraces: ReadonlyArray<NamedTrace> = [
   {
     name: "branched undo and undo of undo",
-    direct: true,
     steps: [
       [on("human", "u1", 1, { type: "edit", field: "x", value: 1 }), "committed 2"],
       [on("human", "u2", 2, { type: "undo", target: 2 }), "committed 3"],
@@ -443,45 +370,16 @@ export const namedTraces: ReadonlyArray<NamedTrace> = [
     ],
   },
   {
-    name: "concurrent refinement of one draft",
-    direct: false,
+    name: "person and agent edit the same character",
     steps: [
-      [on("agent", "d1", 1, { type: "propose", id: "q", field: "x", value: 1 }), "committed 1"],
-      [on("human", "d2", 1, { type: "edit", field: "y", value: 2 }), "committed 2"],
-      [
-        on("human", "d3", 2, { type: "refine", id: "q", version: 1, field: "x", value: 2 }),
-        "committed 2",
-      ],
-      [
-        on("agent", "d4", 1, { type: "refine", id: "q", version: 1, field: "x", value: 3 }),
-        "rejected:proposal-version",
-      ],
-      [on("human", "d4", 2, { type: "accept", id: "q", version: 1 }), "rejected:proposal-version"],
-      [on("agent", "d4", 2, { type: "accept", id: "q", version: 2 }), "committed 3"],
-      [on("agent", "d5", 3, { type: "discard", id: "q" }), "rejected:proposal-closed"],
-      [
-        on("agent", "d5", 3, { type: "refine", id: "q", version: 2, field: "x", value: 3 }),
-        "rejected:proposal-closed",
-      ],
-      [on("human", "d5", 3, { type: "propose", id: "w", field: "y", value: 1 }), "committed 3"],
-      [on("agent", "d6", 3, { type: "discard", id: "w" }), "committed 3"],
-      [on("agent", "d7", 3, { type: "policy", direct: true }), "committed 3"],
-      [on("human", "d8", 3, { type: "policy", direct: true }), "rejected:no-change"],
-      [on("agent", "d9", 3, { type: "undo", target: 3 }), "committed 4"],
-    ],
-  },
-  {
-    name: "stale draft base",
-    direct: true,
-    steps: [
-      [on("agent", "s1", 1, { type: "propose", id: "q", field: "x", value: 1 }), "committed 1"],
-      [on("human", "s2", 1, { type: "edit", field: "y", value: 1 }), "committed 2"],
-      [on("human", "s3", 2, { type: "accept", id: "q", version: 1 }), "rejected:stale-revision"],
-      [
-        on("agent", "s3", 2, { type: "refine", id: "q", version: 1, field: "x", value: 1 }),
-        "committed 2",
-      ],
-      [on("human", "s4", 2, { type: "accept", id: "q", version: 2 }), "committed 3"],
+      [on("agent", "a1", 1, { type: "edit", field: "x", value: 1 }), "committed 2"],
+      [on("human", "a2", 1, { type: "edit", field: "y", value: 1 }), "rejected:stale-revision"],
+      [on("human", "a2", 2, { type: "edit", field: "y", value: 1 }), "committed 3"],
+      [on("agent", "a3", 3, { type: "undo", target: 3 }), "committed 4"],
+      [on("human", "a4", 4, { type: "undo", target: 2 }), "committed 5"],
+      [on("agent", "a4", 5, { type: "edit", field: "x", value: 2 }), "rejected:request-reused"],
+      [on("agent", "a5", 5, { type: "edit", field: "x", value: 0 }), "rejected:no-change"],
+      [on("agent", "a5", 5, { type: "undo", target: 4 }), "committed 6"],
     ],
   },
 ];
@@ -491,8 +389,8 @@ export function runNamedTrace(
   impl: Reduce = reduce,
 ): { readonly problem?: string; readonly outcomes: Readonly<Record<string, number>> } {
   const outcomes: Record<string, number> = {};
-  let model = initialWorld(t.direct);
-  let real = initialRealWorld(t.direct);
+  let model = initialWorld();
+  let real = initialRealWorld();
   for (const [i, [e, want]] of t.steps.entries()) {
     const s = compareStep(model, real, e, impl, outcomes);
     const got =
@@ -523,22 +421,4 @@ export const forgetfulReduce: Reduce = (state, input, env) => {
 export const staleReduce: Reduce = (state, input, env) => {
   if (typeof input !== "object" || input === null) return reduce(state, input, env);
   return reduce(state, { ...input, expectedRevision: state.head }, env);
-};
-
-export const staleVersionReduce: Reduce = (state, input, env) => {
-  if (typeof input !== "object" || input === null || !("command" in input))
-    return reduce(state, input, env);
-  const command: unknown = input.command;
-  if (
-    typeof command !== "object" ||
-    command === null ||
-    !("type" in command) ||
-    (command.type !== "proposal.refine" && command.type !== "proposal.accept") ||
-    !("proposal" in command) ||
-    typeof command.proposal !== "string"
-  )
-    return reduce(state, input, env);
-  const current = state.proposals.get(command.proposal);
-  if (!current) return reduce(state, input, env);
-  return reduce(state, { ...input, command: { ...command, version: current.version } }, env);
 };

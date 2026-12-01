@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { chains, draftDiff, draftTraces, fast, fastDeep, traces } from "../src/bounds.js";
+import { chains, fast, fastDeep, traces } from "../src/bounds.js";
 import {
   exhaustive,
   forgetfulReduce,
@@ -10,7 +10,6 @@ import {
   randomTraces,
   runNamedTrace,
   staleReduce,
-  staleVersionReduce,
 } from "../src/differential.js";
 import { explore, mutations } from "../src/model.js";
 
@@ -22,8 +21,8 @@ test("the model is independent of the implementation", () => {
   assert.deepEqual(imports, []);
 });
 
-test("the model satisfies I1-I13 at the fast bounds", () => {
-  for (const b of [fast, fastDeep, draftDiff, chains]) {
+test("the model satisfies I1-I10 at the fast bounds", () => {
+  for (const b of [fast, fastDeep, chains]) {
     const r = explore(b);
     assert.equal(r.counterexample, undefined, JSON.stringify(r.counterexample));
     assert.ok(r.states > 100, `${b.name} explored only ${r.states} states`);
@@ -33,7 +32,7 @@ test("the model satisfies I1-I13 at the fast bounds", () => {
 test("every broken rule is caught by the invariant it breaks", () => {
   for (const [mutation, invariant] of mutations) {
     let found;
-    for (const b of [chains, draftDiff, fast, fastDeep]) {
+    for (const b of [chains, fast, fastDeep]) {
       found = explore(b, mutation).counterexample;
       if (found) break;
     }
@@ -55,23 +54,15 @@ test("the real reducer matches the model on every request from every state", () 
 });
 
 test("the real reducer matches the model on seeded random traces", () => {
-  for (const [b, count] of [
-    [traces, 20],
-    [draftTraces, 60],
-  ] as const) {
-    const r = randomTraces(b, 11, count, 20);
-    assert.equal(r.mismatch, undefined, JSON.stringify(r.mismatch));
-  }
+  const r = randomTraces(traces, 11, 40, 20);
+  assert.equal(r.mismatch, undefined, JSON.stringify(r.mismatch));
 });
 
 test("named scenarios give the specified outcomes in the model and the reducer", () => {
   for (const t of namedTraces) assert.equal(runNamedTrace(t).problem, undefined, t.name);
 });
 
-test("the comparison catches a reducer that forgets requests, revisions or draft versions", () => {
+test("the comparison catches a reducer that forgets requests or revisions", () => {
   assert.notEqual(randomTraces(traces, 1, 20, 30, forgetfulReduce).mismatch, undefined);
   assert.notEqual(randomTraces(traces, 1, 20, 30, staleReduce).mismatch, undefined);
-  assert.notEqual(randomTraces(draftTraces, 1, 60, 20, staleVersionReduce).mismatch, undefined);
-  for (const t of namedTraces.filter((n) => n.name.includes("concurrent")))
-    assert.notEqual(runNamedTrace(t, staleVersionReduce).problem, undefined);
 });

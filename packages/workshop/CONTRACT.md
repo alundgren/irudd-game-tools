@@ -79,10 +79,9 @@ session.apply(request: unknown): Effect<ApplyResult, StorageFailed | JournalDama
 
 - **One commit, one transaction.** The journal row and the header move from
   the previous `{sequence, digest}` to the new one in a single transaction.
-  This holds for every committed entry, including `policy.set` and the draft
-  commands, which advance the journal without moving the head. When a document
-  is reopened, its header is passed to `openJournal` as `last`, so a journal
-  cut short at its end fails recovery.
+  This holds for every committed entry. When a document is reopened, its
+  header is passed to `openJournal` as `last`, so a journal cut short at its
+  end fails recovery.
 - **Write order.** One permit serialises writes, cache fills, verification
   and backups within the project. Reads use the immutable published state and
   do not wait. The append and publish steps cannot be interrupted.
@@ -99,17 +98,16 @@ session.apply(request: unknown): Effect<ApplyResult, StorageFailed | JournalDama
 
 ## Reads
 
-| Method                              | Returns                                                                                                                             |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `documents`                         | `DocumentSummary[]` from the header table: label, revision, document digest, `{sequence, digest}`, `updatedAt`. Loads no journal    |
-| `current(id)`                       | head revision, document, digest, access (`writable`, `upgrade-required` or `read-only`, with diagnostics), policy, journal position |
-| `inspect(id)`                       | `current` plus history items (actor, author, kind, undo state, change count) and every proposal                                     |
-| `changes(id, {since, by?})`         | `RevisionDelta[]` with field changes after `since`. `by: "human"` gives a person's manual edits                                     |
-| `diff(id, from, to)`                | net field changes, or diagnostics                                                                                                   |
-| `draft(id, proposalId)`             | the proposal, its preview on its own base, `stale`, and the rebased changes                                                         |
-| `receipt(id, requestId)`            | the receipt of an earlier request, so a client that lost a reply can check it without resending                                     |
-| `journal(id, after?)`               | stored `JournalEntry` values, in order                                                                                              |
-| `blob(digest)` / `blobInfo(digest)` | bytes, re-hashed on every read, or their metadata                                                                                   |
+| Method                              | Returns                                                                                                                          |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `documents`                         | `DocumentSummary[]` from the header table: label, revision, document digest, `{sequence, digest}`, `updatedAt`. Loads no journal |
+| `current(id)`                       | head revision, document, digest, access (`writable`, `upgrade-required` or `read-only`, with diagnostics), journal position      |
+| `inspect(id)`                       | `current` plus history items (actor, author, kind, undo state, change count)                                                     |
+| `changes(id, {since, by?})`         | `RevisionDelta[]` with field changes after `since`. `by: "human"` gives a person's manual edits                                  |
+| `diff(id, from, to)`                | net field changes, or diagnostics                                                                                                |
+| `receipt(id, requestId)`            | the receipt of an earlier request, so a client that lost a reply can check it without resending                                  |
+| `journal(id, after?)`               | stored `JournalEntry` values, in order                                                                                           |
+| `blob(digest)` / `blobInfo(digest)` | bytes, re-hashed on every read, or their metadata                                                                                |
 
 A read of a document that was never committed fails with `DocumentMissing`. A
 malformed ID fails with `InvalidArgument`. Every result is plain JSON data
@@ -185,8 +183,7 @@ before anything is written:
   in the project
 
 The document and its new blobs are then written in one transaction. It comes
-back with the same digests, receipts, drafts, policy, metadata and undo
-state, and later commits continue its sequence. Failures:
+back with the same digests, receipts, metadata and undo state, and later commits continue its sequence. Failures:
 
 - `DocumentExists` when the project already holds the document
 - `ArchiveRejected{path, diagnostics}` for everything else, with a message
@@ -274,15 +271,29 @@ if (opened.mode === "host") {
     `review.serve`, `review.put`, `review.complete`) answer `Forbidden` to an
     agent, because they register a window or renderer rather than act on the
     project.
-  - `agentDirectEdit` sets how an agent's content edits arrive. While it is
-    off, the reducer answers an agent's `edit`, `document.generate`,
-    `document.upgrade` or replacing `document.create` with
-    `proposal-required`. Any actor may change the policy, and accept, discard,
-    undo and restore whatever it is set to.
+  - People and agents write directly. Edit history and undo are the review.
+  - An agent works only on the character open in the registered workshop
+    window (its view's `stamp.documentId`). Its `apply` to an existing
+    document, and its `current`, `inspect`, `changes`, `diff`,
+    `review.export` and `review.inspect` calls, are refused with
+    `WindowUnavailable` when no window is registered and `NotVisible` when
+    the window shows another character or none. Each message names the
+    character to open.
+  - An agent creates a character with `start`, or with `apply` of
+    `document.create` or `document.generate` for a document that does not
+    exist yet. Both need a registered window. After the commit the host sends
+    the window an `open` job, and the character becomes the window's
+    document. An agent's `start` result reports `opened`, with `openError`
+    when the window did not open it.
+  - While the window reports Hands off, an agent's `apply`, `start`,
+    `session.act` and art submissions are refused with `HandsOff` ("The
+    person turned on Hands off."). Reads, captures, steering and art briefs
+    keep working.
+  - A person is never restricted by the window.
 - **Methods.** `wire/protocol.ts` lists them, with params schemas and
   `MethodResults`:
   - reads: `project.info`, `whoami`, `starters`, `documents`, `current`,
-    `inspect`, `changes`, `diff`, `draft`, `receipt`
+    `inspect`, `changes`, `diff`, `receipt`
   - writes: `apply`, plus `start`, which creates a document from a starter
   - `subscribe`, which sends `commit` events on this connection
   - pairing and checks: `pair.agent`, `pair.list`, `pair.revoke`, `verify`
@@ -319,10 +330,8 @@ binds the paired agent to an inbox or a connected Claude channel. Sending a new 
 
 States are kept apart: host-accepted (the conversation's host took it),
 acknowledged (`inbox.ack` on a connection authenticated with that pairing),
-reported (`inbox.applied` links a request the agent committed after the
-message) and applied (a revision changed the character: the agent's direct
-revision, or the acceptance of exactly the linked proposal version).
-A linked proposal stays `proposed` until someone accepts or discards it. Every change
+and applied (`inbox.applied` links a revision the agent committed after the
+message). Every change
 emits a `steer` event to human subscribers and `onSteer` listeners, and a
 session event to the addressed agent. Routes, evidence and gaps are in
 [docs/workshop-steering.md](../../docs/workshop-steering.md).
@@ -344,34 +353,38 @@ work. A host restart invalidates all session cursors.
   snapshot and a hint to open the workshop.
 - **Act.** `session.act` takes a stamp and at most 64 KiB of JSON steps.
   The live document ID is checked before acting. Use `look` for the camera
-  and view, `point` for pins and pointing, or `draft` to submit character edits.
-  The host checks the revision only when it applies returned document
-  requests as the original agent. Edit requests accumulate in that agent's pending draft for the
-  character unless direct editing is enabled. Accepting or discarding a draft, undo, restore and
-  `policy.set` apply as they are. `newDraft: true` explicitly
-  drafts the edits and replaces any pending content in the same proposal.
-  Replacement is atomic and produces a new draft version. Results
-  include the act ID, cursor, current stamp, apply receipts, draft ID and
-  replacement flag.
-- **Control and confirmation.** The person has priority during input and for
-  1.5 seconds afterwards. Their input cancels an in-flight act. The window
-  sets `takeover: true` on input and publishes idle control when the
-  interaction ends. For confirmation, the window replies with
-  `waiting-for-person` and a label, then uses
-  `session.respond` with `kind: "act-settled"` and the original act ID when the
-  person decides. Confirming uses the original actor and stamp. Declining
-  submits no requests. Only the asking agent receives the act event. The window
-  may send `act-progress` to report steps completed before cancellation.
+  and view, `point` for pins and pointing, or `edit` when the steps change
+  the character. The host applies returned document requests as the original
+  agent, in order, and checks the revision when it applies them. Edits commit
+  directly. Results include the act ID, cursor, current stamp and apply
+  receipts.
+- **Working together.** The person's input never interrupts an agent. They
+  edit, move the camera and select while an act runs.
+- **Hands off.** The window reports the person's Hands off switch as
+  `view.handsOff` with every publish and read. Session state carries
+  `handsOff`. While it is on, `session.act` is refused with `HandsOff`, an
+  act in flight is canceled with that reason (receipts already committed
+  stay), and agent writes are refused. Turning it on or off wakes default
+  waits.
+- **Opening.** An `open` job (`{kind: "open", documentId}`) asks the window
+  to show a character an agent created. The window opens it and replies
+  `{kind: "open", view}` with the new stamp.
+- **Confirmation.** For confirmation, the window replies with
+  `waiting-for-person` and a label, then uses `session.respond` with
+  `kind: "act-settled"` and the original act ID when the person decides.
+  Confirming uses the original actor and stamp. Declining submits no
+  requests. Only the asking agent receives the act event. The window may send
+  `act-progress` to report completed steps.
 - **Wait.** `session.wait` takes an opaque cursor and waits up to 50 seconds.
   Use the cursor from the latest result. The default wakes on steering,
-  takeover, confirmation, acts from another connection of the same agent,
-  window registration changes or when the person releases control. An
-  explicit `for: ["state"]` receives ordinary view and presence changes too.
-  State updates coalesce and leave the separate 64-entry steering history
-  intact. A timeout or a replacement wait on the same connection resolves the
-  old wait with the current cursor and no event. A caller can supply a
-  `waitId` and cancel only that wait with `session.cancelWait`. Subscribers
-  receive session events separately through `subscribe`.
+  confirmation, acts from another connection of the same agent, window
+  registration changes and Hands off changes. An explicit `for: ["state"]`
+  receives ordinary view and presence changes too. State updates coalesce and
+  leave the separate 64-entry steering history intact. A timeout or a
+  replacement wait on the same connection resolves the old wait with the
+  current cursor and no event. A caller can supply a `waitId` and cancel only
+  that wait with `session.cancelWait`. Subscribers receive session events
+  separately through `subscribe`.
 - **Images.** `session.image` reads a capture by ID and byte offset, up to
   1 MiB per call. Read and act jobs carry `captureLongEdge: 1568` so
   the window can cap the PNG's longest edge at 1568 pixels. Capture references
@@ -383,17 +396,16 @@ work. A host restart invalidates all session cursors.
   The image reference reports `overlays: "included" | "scene-only"`, an
   optional `reason`, and a short `caption` when the window supplies one.
   A minimized, hidden or unavailable compositor, or a dialog, menu or
-  backdrop over the viewport, yields the scene with its outlines and draft
-  ghost. Use `capture: "scene"` for this view on demand. A requested capture
+  backdrop over the viewport, yields the scene with its outlines. Use `capture: "scene"` for this view on demand. A requested capture
   without a viewport returns `imageError`. Recent successful agent capture
   reads appear in activity as “Looked at your view.”
 
 Window jobs have a 45-second deadline. Canceled act results report the
-reason (`PersonTookControl`, `WindowLost`, or `SessionTimeout`), completed steps
-known to the host, and any apply receipts already committed. Typical call
-errors are `WindowUnavailable`, `WindowAlreadyRegistered`, `PersonDriving`,
-`SessionBusy`, `SessionDraftConflict`, `SessionStale` (with current stamp), `SessionCursorExpired`
-(read again), and `SessionImageMissing` (capture again).
+reason (`HandsOff`, `WindowLost` or `SessionTimeout`), completed steps known
+to the host, and any apply receipts already committed. Typical call errors are
+`WindowUnavailable`, `WindowAlreadyRegistered`, `HandsOff`, `SessionBusy`,
+`SessionStale` (with current stamp), `SessionCursorExpired` (read again) and
+`SessionImageMissing` (capture again).
 
 ## Review
 
@@ -480,28 +492,36 @@ answers in the same conversation (`src/wire/art.ts`, `src/art/`).
   parents present, no cycles); or a depth picture framed like the front view.
   The reply is kept exactly as submitted with the SHA-256 of its canonical
   JSON, and its files with their measured sizes.
-- **Proposal.** A translator turns a valid reply into operations, and the host
-  creates `prop-<art id>-<n>` on the brief's revision through the submitter's
-  session, so the journal names the agent as author. The agent's submission
-  acknowledges and links the steering message, which then follows the
-  proposal: `proposed`, `applied` on acceptance, `proposal-discarded`.
-  Variation replies are their own operations. Other kinds need a translator
-  registered with `artTranslators` or `registerArtTranslator`; without one a
-  valid reply is `recorded`, and `art.capabilities` says why and what to do.
-  A translator may be asynchronous and reads any project blob's verified
-  bytes (the reply's picture, the brief's attachments, the document's
-  sheets). Its `check` refuses a brief whose target cannot take the reply
-  when the person sends it, its `guidance` lines join the steering prompt,
-  and the notes it returns (what the reply carried that its operations leave
-  out) end the proposal's summary. A translator that cannot run now throws
-  an `ArtError`: the call fails, nothing is recorded, and retrying the same
-  submission translates it again. A trace translator names the intent it
-  answers (absent: fit); the brief's intent picks the translator that checks
-  the brief, guides the agent and translates the reply, and
-  `art.capabilities` lists trace's `intents` with their own availability. The
-  desktop's depth and trace fits and its trace build draw pictures with its
-  review worker's canvas, so the packaged headless host records those
-  replies.
+- **Edit.** A translator turns a valid reply into operations, and the host
+  commits them as one `edit` on the character's current head through the
+  submitter's session, so the journal names the submitter as author and the
+  person can undo it like any other edit. The submission records the edit's
+  request ID (`state: "applied"`); views report the edit's revision and
+  `status: "applied"`, or `"missing"` when the journal no longer holds it.
+  The agent's submission acknowledges and links the steering message, which
+  is then `applied`. Variation replies are their own operations. Other kinds
+  need a translator registered with `artTranslators` or
+  `registerArtTranslator`; without one a valid reply is `recorded`, and
+  `art.capabilities` says why and what to do. A translator may be
+  asynchronous and reads any project blob's verified bytes (the reply's
+  picture, the brief's attachments, the document's sheets). Its `check`
+  refuses a brief whose target cannot take the reply when the person sends
+  it, its `guidance` lines join the steering prompt, and the notes it returns
+  (what the reply carried that its operations leave out) end the edit's
+  summary. A translator that cannot run now throws an `ArtError`: the call
+  fails, nothing is recorded, and retrying the same submission translates it
+  again. A trace translator names the intent it answers (absent: fit); the
+  brief's intent picks the translator that checks the brief, guides the agent
+  and translates the reply, and `art.capabilities` lists trace's `intents`
+  with their own availability. The desktop's depth and trace fits and its
+  trace build draw pictures with its review worker's canvas, so the packaged
+  headless host records those replies.
+- **The open character.** An agent's reply edits the character, so it follows
+  the session's rules for agent edits: the brief's document must be open in
+  the workshop window and the person must not have Hands off on. Otherwise
+  `art.submit` fails with `NotVisible`, `WindowUnavailable` or `HandsOff`,
+  nothing is recorded, and the same submission can be sent again once the
+  person opens the character. A person's import is not restricted.
 - **Trace build.** The brief names one painted part, the anchor; the regions
   trace its sheet (all four views) at its standing height. A loft is a painted sweep, a volume a painted hull, a
   membrane a hull with its edge correspondence and a path a sweep along its
@@ -512,78 +532,65 @@ answers in the same conversation (`src/wire/art.ts`, `src/art/`).
   its children attach to it. A region that cannot be traced, placed or held
   by the document is left out and its children attach to its nearest built
   ancestor; the summary names what was built, kept and left out, and a map
-  with nothing to build is rejected with every reason. The proposal only adds
+  with nothing to build is rejected with every reason. The edit only adds
   parts.
 - **Retries and duplicates.** The same submission ID with the same reply
   replays; with a different reply it is `RequestConflict`. A new submission ID
-  carrying an earlier reply records `duplicateOf` and drafts nothing new. The
-  proposal's journal request ID is `art.` and 40 hex digits of SHA-256 over
-  the art ID, route, submitter and reply digest, so the same reply always
-  makes the same commit, whatever submission ID carried it. Proposal numbers
-  skip `prop-<art id>-<n>` IDs the journal already holds.
-- **Restored backups.** A submission whose proposal is missing from the
-  journal (no proposal with its ID and no receipt for its request ID) was lost
-  when an older backup was restored. A new submission ID carrying that reply
-  drafts it afresh instead of recording a duplicate; the same submission ID
-  from the same submitter drafts it again under its recorded proposal and
-  request IDs, unless another submission of that reply already has a live
-  proposal. A discarded or accepted proposal is still in the journal, so a
-  discarded reply is not proposed again.
-- **Earlier hosts' proposals.** Art log version 1 hosts derived the journal
-  request ID from the submission ID (`art.` and 40 hex digits of SHA-256 over
-  the art ID and submission ID). Before drafting, the host looks that receipt
-  up for the submission ID it was given and adopts its proposal when it is a
-  `proposal.create` of `prop-<art id>-<n>` on the brief's revision, authored
-  by the same caller, and no recorded or pending submission claims it. A
-  retry under a different submission ID cannot be matched to such a proposal.
+  carrying an earlier reply records `duplicateOf` and applies nothing new. The
+  edit's journal request ID is `art.` and 40 hex digits of SHA-256 over the
+  art ID, route, submitter and reply digest, so the same reply always makes
+  the same commit, whatever submission ID carried it.
+- **Restored backups.** A submission whose edit has no receipt in the journal
+  was lost when an older backup was restored. A new submission ID carrying
+  that reply applies it afresh instead of recording a duplicate; the same
+  submission ID from the same submitter applies it again under its recorded
+  request ID, unless another submission of that reply already has an applied
+  edit.
 - **Recovery.** `art.sqlite`, the steering outbox and the project are
-  separate files. A reply that becomes a proposal is first stored as pending
-  with its request ID and proposal ID, then committed, then moved into the
-  submissions in one transaction, then linked to the steering message. The
-  next host start, or the next submission to the request, settles a pending
-  reply from the journal receipt: committed, it becomes the proposed
-  submission and is linked; otherwise it is dropped and the retry runs again.
-  On start the host also links each open request's latest proposal that a
-  stopped host left unlinked, and a replayed submission makes a missing link.
+  separate files. A reply that becomes an edit is first stored as pending
+  with its request ID, then committed, then moved into the submissions in one
+  transaction, then linked to the steering message. The next host start, or
+  the next submission to the request, settles a pending reply from the
+  journal receipt: committed, it becomes the applied submission and is
+  linked; otherwise it is dropped and the retry runs again. On start the host
+  also links each open request's latest edit that a stopped host left
+  unlinked, and a replayed submission makes a missing link.
   `HostOptions.artCut` (tests only) stops a call at `request-stored`,
-  `submission-pending`, `proposal-committed` or `submission-recorded`.
+  `submission-pending`, `edit-committed` or `submission-recorded`.
 - **Credits.** A reply may carry `attribution` (`author`, `credit`,
   `license`, `source`: what the submitter states about who made the picture
-  and its rights). An art proposal ends with `extension.set` of the
+  and its rights). An art edit ends with `extension.set` of the
   document's `irudd.asset-credits` (`src/credits.ts` in `@irudd/document`):
   for each new picture its operations add, how it arrived (`paired-agent` or
   `person-import`), `submittedBy` (the submitting actor, not necessarily the
   maker), the art ID and kind, the summary and the stated attribution. A
-  picture the brief's revision already declares, or one the build ships (form
+  picture the head already declares, or one the build ships (form
   artwork and `HostOptions.shippedArtwork`), keeps its first credit. A
-  credit lives as long as its asset: `asset.remove`, by hand or in a
-  proposal, retires it in the reducer, and undoing the removal restores it.
+  credit lives as long as its asset: `asset.remove`, by hand or in an art
+  edit, retires it in the reducer, and undoing the removal restores it.
   Entries an earlier build left for removed pictures never pass to bytes added
-  again; an art proposal that writes the record compacts them. A record that
+  again; an art edit that writes the record compacts them. A record that
   cannot be read is never overwritten: a reply adding a picture is rejected
-  with a diagnostic, while replies that add no picture still propose. A
+  with a diagnostic, while replies that add no picture still apply. A
   record holds at most 64 credits when written; readers accept more. Change
   paths address one credit as `["extensions", "irudd.asset-credits",
   digest]` when the record is in its written form (sorted by digest, valid
-  entries, no other fields), so concurrent proposals that credit different
-  pictures rebase cleanly, two that leave a credit in the same state agree,
-  and two that credit one picture differently conflict at that credit.
-  Whole-record changes stored by earlier builds still replay as written and
-  apply credit by credit when the record moved on. A reply that writes the
-  extension itself is rejected. Credits reach the head only when the person
-  accepts, and then travel with the journal through `backup`,
-  `restoreProject` and `exportArchive`. Pairing IDs, message IDs, routes,
-  credential paths and the art direction stay in host state. An export puts
-  a project picture's credit in `asset.extras.irudd.artwork` and a stated
-  credit or licence in `asset.copyright`; bundled files keep their shipped
-  origin.
-- **Stale replies.** A reply that arrives after the head moved is still drafted
-  on the brief's revision (`source.stale`). It is reviewable with `draft` and
-  never replaces the head; accepting it is refused as `stale-revision` until it
-  is refined against the head.
+  entries, no other fields), so edits that credit different pictures merge
+  their credits. A reply that writes the extension itself is rejected.
+  Credits travel with the journal through `backup`, `restoreProject` and
+  `exportArchive`. Pairing IDs, message IDs, routes, credential paths and the
+  art direction stay in host state. An export puts a project picture's credit
+  in `asset.extras.irudd.artwork` and a stated credit or licence in
+  `asset.copyright`; bundled files keep their shipped origin.
+- **Later replies.** A reply that arrives after the head moved is translated
+  against the current head and applied there (`source.stale` records it). If
+  the head moves while the reply is being translated, the host translates it
+  again on the new head, up to three times. A turnaround with a paint action
+  and an offline brief's import still need the brief's revision; after the
+  head moves they are rejected with `stale-revision`.
 - **Invalid replies.** A reply of the wrong kind, a missing or misshapen picture,
   a translator failure or operations the reducer rejects are recorded as
-  `rejected` with diagnostics, and nothing is proposed. A reply that fails the
+  `rejected` with diagnostics, and nothing is applied. A reply that fails the
   wire schema never reaches the service.
 - **Cancellation.** `art.cancel` closes the request and withdraws an
   undelivered message; later replies fail with `ArtClosed`.

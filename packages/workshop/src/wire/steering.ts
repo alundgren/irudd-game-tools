@@ -162,9 +162,6 @@ export type SteeringStatus =
   | "delivery-unknown"
   | "failed"
   | "acknowledged"
-  | "proposed"
-  | "proposal-discarded"
-  | "proposal-superseded"
   | "applied"
   | "revoked"
   | "cancelled";
@@ -177,9 +174,6 @@ export const steeringStatuses: ReadonlyArray<SteeringStatus> = [
   "delivery-unknown",
   "failed",
   "acknowledged",
-  "proposed",
-  "proposal-discarded",
-  "proposal-superseded",
   "applied",
   "revoked",
   "cancelled",
@@ -190,20 +184,7 @@ export interface SteeringReport {
   readonly documentId: string;
   readonly requestId: string;
   readonly command: string;
-  readonly kind: "revision" | "proposal";
   readonly revision: number;
-  readonly proposal: { readonly id: string; readonly version: number } | null;
-}
-
-export interface ProposalReview {
-  readonly proposalId: string;
-  readonly version: number;
-  readonly state: "pending" | "accepted" | "discarded" | "superseded";
-  readonly latestVersion: number;
-  readonly decidedAt: number | null;
-  readonly decidedBy: Actor | null;
-  readonly decisionRequestId: string | null;
-  readonly acceptedRevision: number | null;
 }
 
 export interface SteeringApplied {
@@ -211,9 +192,6 @@ export interface SteeringApplied {
   readonly documentId: string;
   readonly requestId: string;
   readonly revision: number;
-  readonly via: "direct" | "proposal-accepted";
-  readonly proposal: { readonly id: string; readonly version: number } | null;
-  readonly acceptedBy: Actor | null;
 }
 
 export interface HostReceipt {
@@ -252,7 +230,6 @@ export interface SteeringMessage {
     readonly pairingId: string;
   } | null;
   readonly report: SteeringReport | null;
-  readonly review: ProposalReview | null;
   readonly applied: SteeringApplied | null;
   readonly closed: {
     readonly at: number;
@@ -324,23 +301,11 @@ export interface SteeringTransport {
 export function steeringStatus(message: {
   readonly delivery: { readonly state: DeliveryState };
   readonly acknowledged: unknown;
-  readonly review: { readonly state: ProposalReview["state"] } | null;
   readonly applied: unknown;
   readonly closed: { readonly reason: "revoked" | "cancelled" } | null;
 }): SteeringStatus {
   if (message.applied) return "applied";
   if (message.closed) return message.closed.reason;
-  switch (message.review?.state) {
-    case "pending":
-    case "accepted":
-      return "proposed";
-    case "discarded":
-      return "proposal-discarded";
-    case "superseded":
-      return "proposal-superseded";
-    case undefined:
-      break;
-  }
   if (message.acknowledged) return "acknowledged";
   switch (message.delivery.state) {
     case "pending":

@@ -83,20 +83,37 @@ const File = Schema.Struct({
 export type StoredFile = typeof File.Type;
 const Files = Schema.Array(File);
 const Closed = Schema.Struct({ at: Schema.Number, detail: Schema.String });
-const Proposal = Schema.Struct({
-  id: Schema.String,
-  version: Schema.Int,
+const Edit = Schema.Struct({
   requestId: Schema.String,
-  baseRevision: Schema.Int,
+  id: Schema.optionalKey(Schema.String),
+  version: Schema.optionalKey(Schema.Int),
+  baseRevision: Schema.optionalKey(Schema.Int),
 });
+export interface StoredEdit {
+  readonly requestId: string;
+}
+const editOf = (value: SQLOutputValue): StoredEdit => ({
+  requestId: decoded(Edit, value, "An edit link").requestId,
+});
+const briefOf = (value: SQLOutputValue): ArtBrief => {
+  if (typeof value !== "string") throw new ArtStoreFailed("read", "A brief is not stored as text.");
+  const raw: unknown = JSON.parse(value);
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw))
+    throw new ArtStoreFailed("read", `A brief in ${artFileName} does not match this build.`);
+  const { refinement: _refinement, ...brief } = Object.fromEntries(Object.entries(raw));
+  return decoded(ArtBrief, JSON.stringify(brief), "A brief");
+};
+const appliedState = "proposed";
 const Source = Schema.Struct({
   baseRevision: Schema.Int,
   headAtSubmit: Schema.Int,
   stale: Schema.Boolean,
 });
+const knownCode = (code: string): code is Diagnostic["code"] =>
+  diagnosticCodes.some((known) => known === code);
 const Diagnostics = Schema.Array(
   Schema.Struct({
-    code: Schema.Literals(diagnosticCodes),
+    code: Schema.String,
     path: Schema.Array(Schema.Union([Schema.String, Schema.Number])),
     message: Schema.String,
     detail: Schema.optionalKey(JsonValue),
@@ -132,7 +149,7 @@ export interface StoredSubmission {
   readonly diagnostics: ReadonlyArray<Diagnostic>;
   readonly duplicateOf: string | null;
   readonly translator: string | null;
-  readonly proposal: typeof Proposal.Type | null;
+  readonly edit: StoredEdit | null;
   readonly source: typeof Source.Type;
 }
 
@@ -294,11 +311,11 @@ export class ArtStore {
         JSON.stringify(s.reply),
         s.replyDigest,
         JSON.stringify(s.files),
-        s.state,
+        s.state === "applied" ? appliedState : s.state,
         JSON.stringify(s.diagnostics),
         s.duplicateOf,
         s.translator,
-        s.proposal ? JSON.stringify(s.proposal) : null,
+        s.edit ? JSON.stringify({ requestId: s.edit.requestId }) : null,
         JSON.stringify(s.source),
       );
     const stored = this.submission(s.artId, s.submissionId);
@@ -323,7 +340,7 @@ export class ArtStore {
         p.replyDigest,
         JSON.stringify(p.files),
         p.translator,
-        JSON.stringify(p.proposal),
+        JSON.stringify({ requestId: p.edit.requestId }),
         JSON.stringify(p.source),
       );
     const stored = this.pendingOne(p.artId, p.submissionId);
@@ -365,10 +382,10 @@ export class ArtStore {
       this.db
         .prepare(
           `INSERT INTO submissions (art_id, submission_id, at, by, via, pairing_id, reply, reply_digest, files, state, diagnostics, duplicate_of, translator, proposal, source)
-           SELECT art_id, submission_id, at, by, via, pairing_id, reply, reply_digest, files, 'proposed', '[]', NULL, translator, proposal, source
+           SELECT art_id, submission_id, at, by, via, pairing_id, reply, reply_digest, files, ?, '[]', NULL, translator, proposal, source
            FROM pending WHERE art_id = ? AND submission_id = ?`,
         )
-        .run(artId, submissionId);
+        .run(appliedState, artId, submissionId);
       this.dropPending(artId, submissionId);
       this.db.exec("COMMIT");
     } catch (error) {
@@ -406,7 +423,7 @@ export interface StoredPending {
   readonly replyDigest: string;
   readonly files: ReadonlyArray<StoredFile>;
   readonly translator: string;
-  readonly proposal: typeof Proposal.Type;
+  readonly edit: StoredEdit;
   readonly source: typeof Source.Type;
 }
 
@@ -423,7 +440,7 @@ function pendingOf(row: Record<string, SQLOutputValue>): StoredPending {
     replyDigest: str(row["reply_digest"] ?? null),
     files: decoded(Files, row["files"] ?? null, "Reply files"),
     translator: str(row["translator"] ?? null),
-    proposal: decoded(Proposal, row["proposal"] ?? null, "A proposal link"),
+    edit: editOf(row["proposal"] ?? null),
     source: decoded(Source, row["source"] ?? null, "A submission source"),
   };
 }
@@ -451,7 +468,7 @@ function requestOf(row: Record<string, SQLOutputValue>): StoredRequest {
     pairingId: str(row["pairing_id"] ?? null),
     requestId: str(row["request_id"] ?? null),
     messageId: str(row["message_id"] ?? null),
-    brief: decoded(ArtBrief, row["brief"] ?? null, "A brief"),
+    brief: briefOf(row["brief"] ?? null),
     files: decoded(Files, row["files"] ?? null, "Attachment sizes"),
     createdAt: num(row["created_at"] ?? null),
     createdBy: decoded(Actor, row["created_by"] ?? null, "A request's sender"),
@@ -460,7 +477,7 @@ function requestOf(row: Record<string, SQLOutputValue>): StoredRequest {
 }
 
 function submissionOf(row: Record<string, SQLOutputValue>): StoredSubmission {
-  const proposal = row["proposal"];
+  const link = row["proposal"];
   const duplicate = row["duplicate_of"];
   const translator = row["translator"];
   const pairing = row["pairing_id"];
@@ -477,14 +494,18 @@ function submissionOf(row: Record<string, SQLOutputValue>): StoredSubmission {
     reply: decoded(ArtReply, row["reply"] ?? null, "A reply"),
     replyDigest: str(row["reply_digest"] ?? null),
     files: decoded(Files, row["files"] ?? null, "Reply files"),
-    state: state === "proposed" || state === "recorded" ? state : "rejected",
-    diagnostics: decoded(Diagnostics, row["diagnostics"] ?? null, "Diagnostics"),
+    state: state === appliedState ? "applied" : state === "recorded" ? state : "rejected",
+    diagnostics: decoded(Diagnostics, row["diagnostics"] ?? null, "Diagnostics").map(
+      (d): Diagnostic => ({
+        code: knownCode(d.code) ? d.code : "conflict",
+        path: d.path,
+        message: d.message,
+        ...(d.detail === undefined ? {} : { detail: d.detail }),
+      }),
+    ),
     duplicateOf: typeof duplicate === "string" ? duplicate : null,
     translator: typeof translator === "string" ? translator : null,
-    proposal:
-      proposal === null || proposal === undefined
-        ? null
-        : decoded(Proposal, proposal, "A proposal link"),
+    edit: link === null || link === undefined ? null : editOf(link),
     source: decoded(Source, row["source"] ?? null, "A submission source"),
   };
 }

@@ -52,6 +52,7 @@ import {
 import { imageSize } from "./images.js";
 import type {
   ArtStore,
+  StoredEdit,
   StoredFile,
   StoredPending,
   StoredRequest,
@@ -110,7 +111,7 @@ export interface ArtCaller {
 export type ArtCut =
   | "request-stored"
   | "submission-pending"
-  | "proposal-committed"
+  | "edit-committed"
   | "submission-recorded";
 
 interface Pairing {
@@ -146,7 +147,7 @@ const unavailable: Record<Exclude<ArtRoute, "variation">, ArtApply> = {
     available: false,
     translator: null,
     reason:
-      "This host has no repaint translator. Use the packaged host or the desktop to propose a repaint.",
+      "This host has no repaint translator. Use the packaged host or the desktop to apply a repaint.",
     actions: ["Open the project in the desktop app so it owns the project, then submit again."],
   },
   trace: {
@@ -204,15 +205,11 @@ export function artCommandId(
 
 const sameActor = (a: Actor, b: Actor): boolean => a.kind === b.kind && a.id === b.id;
 
-export function legacyArtCommandId(artId: string, submissionId: string): string {
-  return `art.${hex(`${artId}\u0000${submissionId}`).slice(0, 40)}`;
-}
-
-function proposalCommand(
+function editCommand(
   request: StoredRequest,
   reply: ArtReply,
-  proposal: string,
   requestId: string,
+  revision: number,
   ops: ReadonlyArray<Json>,
   notes: ReadonlyArray<string> = [],
 ) {
@@ -223,14 +220,11 @@ function proposalCommand(
     version: 1,
     requestId,
     documentId: brief.documentId,
-    expectedRevision: brief.revision,
+    expectedRevision: revision,
     command: {
-      ...(brief.refinement
-        ? { type: "proposal.refine", version: brief.refinement.version }
-        : { type: "proposal.create" }),
-      proposal,
+      type: "edit",
+      ops,
       summary: (notes.length ? `${summary} (${notes.join(" ")})` : summary).slice(0, 500),
-      content: { kind: brief.refinement ? "draft-ops" : "ops", ops },
     },
   } as const;
 }
@@ -797,7 +791,7 @@ export class Art {
       ...kindInstructions[at],
       ...(this.translators.get(at)?.guidance ?? []),
       ...commands,
-      "The host checks the reply and drafts it as a proposal on the brief's revision; the person reviews, accepts, discards or undoes it. You need no propose or applied step for it.",
+      "The host checks the reply and applies it to the open character as one edit the person can undo. You need no edit or applied step for it.",
       "If you cannot make this kind of artwork in this session, say so here. The person can import a file.",
     ];
   }
@@ -889,22 +883,22 @@ export class Art {
           );
         const via = caller.role === "agent" ? "agent" : "person-import";
         if (
-          seen.proposal &&
+          seen.edit &&
           seen.via === via &&
           sameActor(seen.by, caller.actor) &&
-          (await this.lost(request, seen.proposal)) &&
+          (await this.lost(request, seen.edit)) &&
           !(await this.recovered(request, seen))
         ) {
-          const problems = await this.redraft(caller, request, seen, seen.proposal);
+          const problems = await this.reapply(caller, request, seen, seen.edit);
           if (problems.length)
             throw new ArtError(
               "ArtRejected",
-              `Proposal ${seen.proposal.id} is missing from this project's journal and cannot be drafted again: ${problems.map((d) => d.message).join(" ")}`,
+              `Edit ${seen.edit.requestId} is missing from this project's journal and cannot be applied again: ${problems.map((d) => d.message).join(" ")}`,
               { artId: request.artId, diagnostics: problems },
             );
         }
-        if (seen.proposal && seen.via === "agent" && caller.role === "agent")
-          await this.linkSteering(this.link(caller), request, seen.proposal.requestId);
+        if (seen.edit && seen.via === "agent" && caller.role === "agent")
+          await this.linkSteering(this.link(caller), request, seen.edit.requestId);
         return this.result("replayed", seen, request);
       }
       if (request.closed)
@@ -944,7 +938,7 @@ export class Art {
             diagnostics,
             duplicateOf: null,
             translator: null,
-            proposal: null,
+            edit: null,
           }),
           request,
         );
@@ -956,10 +950,7 @@ export class Art {
             `The brief asks for a ${brief.kind} reply, not ${p.reply.kind}.`,
           ),
         ]);
-      if (
-        source.stale &&
-        (brief.paintAction || brief.refinement || request.pairingId === "file:offline")
-      )
+      if (source.stale && (brief.paintAction || request.pairingId === "file:offline"))
         return reject([
           diagnostic(
             "stale-revision",
@@ -970,7 +961,7 @@ export class Art {
       let earlier: StoredSubmission | undefined;
       for (const s of store.submissions(request.artId)) {
         if (s.replyDigest !== digest || s.state === "rejected") continue;
-        if (s.proposal && (await this.lost(request, s.proposal))) continue;
+        if (s.edit && (await this.lost(request, s.edit))) continue;
         earlier = s;
         break;
       }
@@ -984,7 +975,7 @@ export class Art {
             diagnostics: [],
             duplicateOf: earlier.submissionId,
             translator: earlier.translator,
-            proposal: earlier.proposal,
+            edit: earlier.edit,
           }),
           request,
         );
@@ -1011,55 +1002,53 @@ export class Art {
             diagnostics: [],
             duplicateOf: null,
             translator: null,
-            proposal: null,
+            edit: null,
           }),
           request,
         );
-      const legacy = await this.legacyProposal(caller, request, p.submissionId);
-      if (legacy) {
-        const submission = store.insertSubmission({
-          ...base,
-          files,
-          state: "proposed",
-          diagnostics: [],
-          duplicateOf: null,
-          translator: translator.id,
-          proposal: legacy,
-        });
-        if (link) await this.linkSteering(link, request, legacy.requestId);
-        return this.result("new", submission, request);
-      }
-      const prepared = await this.prepare(caller, request, translator, p.reply, files);
+      let prepared = await this.prepare(caller, request, translator, p.reply, files);
       if (!prepared.ok) return reject(prepared.diagnostics, files);
-      const credited = prepared.ops;
       const requestId = artCommandId(request.artId, via, caller.actor.id, digest);
       const prior = await Effect.runPromise(project.receipt(brief.documentId, requestId));
-      const proposalId =
-        brief.refinement?.proposal ?? prior?.proposal?.id ?? (await this.nextProposal(request));
       const pending = store.insertPending({
         ...base,
         files,
         translator: translator.id,
-        proposal: {
-          id: proposalId,
-          version: (brief.refinement?.version ?? 0) + 1,
-          requestId,
-          baseRevision: brief.revision,
-        },
+        edit: { requestId },
       });
       this.options.cut?.("submission-pending");
-      let outcome: ApplyResult;
-      try {
-        outcome = await this.options.apply(
-          caller,
-          proposalCommand(request, p.reply, proposalId, requestId, credited, prepared.notes),
-        );
-      } catch (error) {
-        await this.settle([pending]);
-        throw error;
-      }
-      this.options.cut?.("proposal-committed");
-      if (outcome.kind === "rejected") {
+      let outcome: ApplyResult | undefined;
+      if (!prior)
+        try {
+          for (let attempt = 1; ; attempt++) {
+            outcome = await this.options.apply(
+              caller,
+              editCommand(
+                request,
+                p.reply,
+                requestId,
+                prepared.revision,
+                prepared.ops,
+                prepared.notes,
+              ),
+            );
+            const moved =
+              outcome.kind === "rejected" &&
+              outcome.diagnostics.every(({ code }) => code === "stale-revision");
+            if (!moved || attempt === 3) break;
+            const again = await this.prepare(caller, request, translator, p.reply, files);
+            if (!again.ok) {
+              outcome = { kind: "rejected", diagnostics: again.diagnostics };
+              break;
+            }
+            prepared = again;
+          }
+        } catch (error) {
+          await this.settle([pending]);
+          throw error;
+        }
+      this.options.cut?.("edit-committed");
+      if (outcome?.kind === "rejected") {
         store.dropPending(request.artId, p.submissionId);
         return reject(outcome.diagnostics, files);
       }
@@ -1077,7 +1066,7 @@ export class Art {
       const request = store.request(p.artId);
       if (!request) continue;
       const receipt = await Effect.runPromise(
-        project.receipt(request.brief.documentId, p.proposal.requestId),
+        project.receipt(request.brief.documentId, p.edit.requestId),
       );
       if (!receipt) {
         store.dropPending(p.artId, p.submissionId);
@@ -1089,7 +1078,7 @@ export class Art {
         await this.linkSteering(
           { agent: request.agent, pairingId: request.pairingId },
           request,
-          p.proposal.requestId,
+          p.edit.requestId,
         );
     }
     return settled;
@@ -1104,9 +1093,9 @@ export class Art {
         if (request.closed || pairings.pairingId(request.agent) !== request.pairingId) continue;
         const latest = store
           .submissions(request.artId)
-          .filter((s) => s.proposal !== null && s.via === "agent" && s.duplicateOf === null)
+          .filter((s) => s.edit !== null && s.via === "agent" && s.duplicateOf === null)
           .at(-1);
-        if (!latest?.proposal) continue;
+        if (!latest?.edit) continue;
         let message: SteeringMessage;
         try {
           message = steering.get(request.messageId);
@@ -1117,27 +1106,12 @@ export class Art {
         await this.linkSteering(
           { agent: request.agent, pairingId: request.pairingId },
           request,
-          latest.proposal.requestId,
+          latest.edit.requestId,
         );
         linked++;
       }
       return { settled, linked };
     });
-  }
-
-  private async nextProposal(request: StoredRequest): Promise<string> {
-    const { store, project } = this.options;
-    const prefix = `prop-${request.artId}-`;
-    const journal = await Effect.runPromise(project.inspect(request.brief.documentId));
-    const used = [
-      ...store.submissions(request.artId).flatMap((s) => (s.proposal ? [s.proposal.id] : [])),
-      ...store.pending(request.artId).map((s) => s.proposal.id),
-      ...journal.proposals.map((q) => q.id),
-    ];
-    let n = 0;
-    for (const id of used)
-      if (id.startsWith(prefix)) n = Math.max(n, Number(id.slice(prefix.length)) || 0);
-    return prefix + String(n + 1);
   }
 
   private async prepare(
@@ -1151,44 +1125,20 @@ export class Art {
         readonly ok: true;
         readonly ops: ReadonlyArray<Json>;
         readonly notes: ReadonlyArray<string>;
+        readonly revision: number;
       }
     | { readonly ok: false; readonly diagnostics: ReadonlyArray<Diagnostic> }
   > {
     const brief = request.brief;
-    const at = await Effect.runPromise(
-      this.options.project.revision(brief.documentId, brief.revision),
-    );
-    if (!at)
+    const head = await Effect.runPromise(this.options.project.current(brief.documentId));
+    const document = head.document;
+    if (!document)
       return {
         ok: false,
         diagnostics: [
-          diagnostic("unknown-revision", ["brief", "revision"], "The brief's revision is gone."),
+          diagnostic("unknown-revision", ["brief", "documentId"], "The character is gone."),
         ],
       };
-    const prior =
-      brief.refinement &&
-      (await Effect.runPromise(
-        this.options.project.draft(brief.documentId, brief.refinement.proposal),
-      ));
-    if (
-      prior &&
-      (!prior.ok ||
-        prior.proposal.status !== "draft" ||
-        prior.proposal.version !== brief.refinement?.version ||
-        prior.proposal.baseRevision !== brief.revision ||
-        prior.stale)
-    )
-      return {
-        ok: false,
-        diagnostics: [
-          diagnostic(
-            "proposal-version",
-            ["brief", "refinement"],
-            "The character or proposal changed. Request a fresh refinement.",
-          ),
-        ],
-      };
-    const document = prior?.ok ? prior.preview : at.document;
     let ops: ReadonlyArray<Json>;
     let notes: ReadonlyArray<string> = [];
     const read = async (digest: string): Promise<Uint8Array> =>
@@ -1260,7 +1210,7 @@ export class Art {
         ],
       };
     }
-    if (ops.length === 0 && !brief.refinement)
+    if (ops.length === 0)
       return {
         ok: false,
         diagnostics: [diagnostic("no-change", ["reply"], "The reply changes nothing.")],
@@ -1274,18 +1224,14 @@ export class Art {
       shipped: (digest) => this.options.shipped?.(digest) ?? false,
     });
     if (!Array.isArray(credited)) return { ok: false, diagnostics: [credited] };
-    return { ok: true, ops: credited, notes };
+    return { ok: true, ops: credited, notes, revision: head.revision };
   }
 
-  private async lost(
-    request: StoredRequest,
-    proposal: { readonly id: string; readonly requestId: string },
-  ): Promise<boolean> {
-    const { project } = this.options;
-    const documentId = request.brief.documentId;
-    const journal = await Effect.runPromise(project.inspect(documentId));
-    if (journal.proposals.some((q) => q.id === proposal.id)) return false;
-    return (await Effect.runPromise(project.receipt(documentId, proposal.requestId))) === undefined;
+  private async lost(request: StoredRequest, edit: StoredEdit): Promise<boolean> {
+    const receipt = await Effect.runPromise(
+      this.options.project.receipt(request.brief.documentId, edit.requestId),
+    );
+    return receipt === undefined;
   }
 
   private async recovered(request: StoredRequest, seen: StoredSubmission): Promise<boolean> {
@@ -1293,18 +1239,18 @@ export class Art {
       if (
         s.submissionId !== seen.submissionId &&
         s.replyDigest === seen.replyDigest &&
-        s.proposal &&
-        !(await this.lost(request, s.proposal))
+        s.edit &&
+        !(await this.lost(request, s.edit))
       )
         return true;
     return false;
   }
 
-  private async redraft(
+  private async reapply(
     caller: ArtCaller,
     request: StoredRequest,
     seen: StoredSubmission,
-    proposal: { readonly id: string; readonly requestId: string },
+    edit: StoredEdit,
   ): Promise<ReadonlyArray<Diagnostic>> {
     const translator = this.translators.get(briefRoute(request.brief));
     if (!translator)
@@ -1319,52 +1265,16 @@ export class Art {
     if (!prepared.ok) return prepared.diagnostics;
     const outcome = await this.options.apply(
       caller,
-      proposalCommand(
+      editCommand(
         request,
         seen.reply,
-        proposal.id,
-        proposal.requestId,
+        edit.requestId,
+        prepared.revision,
         prepared.ops,
         prepared.notes,
       ),
     );
     return outcome.kind === "rejected" ? outcome.diagnostics : [];
-  }
-
-  private async legacyProposal(
-    caller: ArtCaller,
-    request: StoredRequest,
-    submissionId: string,
-  ): Promise<
-    | {
-        readonly id: string;
-        readonly version: number;
-        readonly requestId: string;
-        readonly baseRevision: number;
-      }
-    | undefined
-  > {
-    const { project, store } = this.options;
-    const documentId = request.brief.documentId;
-    const requestId = legacyArtCommandId(request.artId, submissionId);
-    const receipt = await Effect.runPromise(project.receipt(documentId, requestId));
-    const id = receipt?.proposal?.id;
-    if (receipt?.command !== "proposal.create" || !id?.startsWith(`prop-${request.artId}-`))
-      return undefined;
-    const claimed = [...store.submissions(request.artId), ...store.pending(request.artId)].some(
-      (s) => s.proposal?.id === id,
-    );
-    if (claimed) return undefined;
-    const proposal = (await Effect.runPromise(project.inspect(documentId))).proposals.find(
-      (q) => q.id === id,
-    );
-    if (
-      !proposal ||
-      !sameActor(proposal.author, caller.actor) ||
-      proposal.baseRevision !== request.brief.revision
-    )
-      return undefined;
-    return { id, version: 1, requestId, baseRevision: proposal.baseRevision };
   }
 
   private shape(
@@ -1462,18 +1372,22 @@ export class Art {
   private async view(request: StoredRequest): Promise<ArtRequestView> {
     const { project, steering, store } = this.options;
     const current = await Effect.runPromise(project.current(request.brief.documentId));
-    const proposals = (await Effect.runPromise(project.inspect(request.brief.documentId)))
-      .proposals;
     let delivery: ArtRequestView["steering"] = null;
     try {
-      const message = steering.get(request.messageId);
-      const proposalId = message.report?.proposal?.id;
-      delivery = { status: message.status, ...(proposalId ? { proposalId } : {}) };
+      delivery = { status: steering.get(request.messageId).status };
     } catch {
       delivery = null;
     }
-    const submissions: ArtSubmissionView[] = store.submissions(request.artId).map((s) => {
-      const live = s.proposal ? proposals.find((q) => q.id === s.proposal?.id) : undefined;
+    const stored = store.submissions(request.artId);
+    const receipts = await Promise.all(
+      stored.map((s) =>
+        s.edit
+          ? Effect.runPromise(project.receipt(request.brief.documentId, s.edit.requestId))
+          : Promise.resolve(undefined),
+      ),
+    );
+    const submissions: ArtSubmissionView[] = stored.map((s, i) => {
+      const receipt = receipts[i];
       return {
         submissionId: s.submissionId,
         seq: s.seq,
@@ -1488,12 +1402,11 @@ export class Art {
         diagnostics: s.diagnostics,
         duplicateOf: s.duplicateOf,
         translator: s.translator,
-        proposal: s.proposal
+        edit: s.edit
           ? {
-              ...s.proposal,
-              version: live?.version ?? s.proposal.version,
-              status: live?.status ?? "missing",
-              acceptedRevision: live?.acceptedRevision ?? null,
+              requestId: s.edit.requestId,
+              revision: receipt?.revision ?? null,
+              status: receipt ? "applied" : "missing",
             }
           : null,
         source: s.source,
