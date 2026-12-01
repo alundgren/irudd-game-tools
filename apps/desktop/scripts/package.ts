@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { builtinModules } from "node:module";
 import {
   chmodSync,
   copyFileSync,
@@ -17,10 +16,10 @@ import {
 import { join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { buildClients } from "./build-bundles.js";
 import { Data, NtExecutable, NtExecutableResource, Resource } from "resedit";
-import { build } from "vite-plus";
 import { humanPackFiles, humanPaintFile } from "@irudd/character/human";
-import { bundleReport, repository } from "../../../tools/build/bundle-report.js";
+import { repository } from "../../../tools/build/bundle-report.js";
 import { appDir, electronExecutable } from "./electron.js";
 
 const { values } = parseArgs({
@@ -79,38 +78,8 @@ const playerPage = join(repository, "apps", "player", "dist", "player.html");
 for (const file of [join(dist, "main", "main.js"), join(dist, "build.json"), playerPage])
   if (!existsSync(file)) throw new Error(`Missing ${file}. Build the desktop and player first.`);
 
-const builtins = new Set(builtinModules.flatMap((name) => [name, `node:${name}`]));
-const nodeExternal = (id: string): boolean =>
-  builtins.has(id) || builtins.has(id.replace(/\/.*$/, ""));
-
-async function bundleNode(name: string, entry: string, outDir: string): Promise<void> {
-  await build({
-    configFile: false,
-    root: repository,
-    logLevel: "warn",
-    ssr: { noExternal: true },
-    build: {
-      ssr: entry,
-      outDir,
-      emptyOutDir: false,
-      target: "node26",
-      rolldownOptions: {
-        external: nodeExternal,
-        output: { format: "esm", entryFileNames: `${name}.mjs`, codeSplitting: false },
-      },
-    },
-    plugins: [bundleReport(name, outDir)],
-  });
-}
-
 const clientsAt = performance.now();
-const clients = join(dist, "clients");
-rmSync(clients, { recursive: true, force: true });
-await bundleNode("irudd", join(repository, "apps/cli/src/main.ts"), clients);
-await bundleNode("irudd-mcp", join(repository, "apps/mcp/src/main.ts"), clients);
-await bundleNode("irudd-host", join(appDir, "src/main/headless.ts"), clients);
-rmSync(join(dist, "update"), { recursive: true, force: true });
-await bundleNode("activate", join(appDir, "src/main/update/activate.ts"), join(dist, "update"));
+await buildClients(dist);
 timings["clients bundle"] = Math.round(performance.now() - clientsAt);
 
 const stamp: unknown = JSON.parse(readFileSync(join(dist, "build.json"), "utf8"));
@@ -236,10 +205,23 @@ time("bundle check", () =>
 
 time("launchers", () => {
   if (mac) {
-    const launcher = join(bundle, "Contents", "MacOS", "irudd");
+    const launcher = join(resourcesDir, "irudd");
     copyFileSync(join(appDir, "installer", "irudd.sh"), launcher);
     chmodSync(launcher, 0o755);
-    execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", bundle]);
+    const sign = (file: string): void => {
+      execFileSync("/usr/bin/codesign", ["--force", "--sign", "-", file], { stdio: "inherit" });
+    };
+    const signNested = (directory: string): void => {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        const file = join(directory, entry.name);
+        if (entry.isDirectory()) {
+          signNested(file);
+          if (/\.(?:framework|app)$/.test(entry.name)) sign(file);
+        } else if (entry.isFile() && entry.name.endsWith(".dylib")) sign(file);
+      }
+    };
+    signNested(join(bundle, "Contents", "Frameworks"));
+    sign(bundle);
     execFileSync("/usr/bin/codesign", ["--verify", "--deep", "--strict", bundle]);
     return;
   }
@@ -324,6 +306,21 @@ const smoke = time("smoke", () => {
     throw new Error(`The packaged CLI reports ${String(cliBuild)}, not ${buildId}.`);
   asNode([join(resources, "dist/clients/irudd-mcp.mjs"), "--help"]);
   asNode([join(resources, "dist/clients/irudd-host.mjs"), "--help"]);
+  if (mac) {
+    const launcher = join(resourcesDir, "irudd");
+    const cliVersion: unknown = JSON.parse(
+      execFileSync(launcher, ["version", "--json"], { encoding: "utf8", timeout: 60_000 }),
+    );
+    if (
+      typeof cliVersion !== "object" ||
+      cliVersion === null ||
+      !("build" in cliVersion) ||
+      cliVersion.build !== buildId
+    )
+      throw new Error("The macOS launcher reports a different build.");
+    for (const entry of ["host", "mcp"])
+      execFileSync(launcher, [entry, "--help"], { timeout: 60_000 });
+  }
   const runtime: unknown = JSON.parse(
     asNode([
       "-e",

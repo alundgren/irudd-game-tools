@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { build } from "vite-plus";
+import { build } from "../../../tools/build/warnings.js";
 import { repository } from "../../../tools/build/bundle-report.js";
 import { appDir, appEnvironment, electronExecutable } from "./electron.js";
 

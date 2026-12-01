@@ -22,8 +22,22 @@ export const registerHook = pathToFileURL(
   path.resolve(supportDir, "../../../document/test/support/register.ts"),
 ).href;
 
+let scratchRoot: string | undefined;
+
 export function tempDir(name: string): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), `irudd-workshop-${name}-`));
+  if (scratchRoot === undefined) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "irudd-workshop-"));
+    scratchRoot = root;
+    process.once("exit", () => {
+      try {
+        fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 });
+      } catch (error) {
+        process.stderr.write(`Could not remove test scratch ${root}: ${String(error)}
+`);
+      }
+    });
+  }
+  return fs.mkdtempSync(path.join(scratchRoot, `${name}-`));
 }
 
 let counter = 0;

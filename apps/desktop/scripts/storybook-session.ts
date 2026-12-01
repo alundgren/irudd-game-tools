@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Browser, CDPSession, Page } from "@playwright/test";
-import { build } from "vite-plus";
+import { build } from "../../../tools/build/warnings.js";
 import { storyIds, type StoryId } from "../src/renderer/storybook/catalog.js";
 import { launchEditor, type Running } from "./editor-session.js";
 import { appDir, appEnvironment, ensureElectron } from "./electron.js";

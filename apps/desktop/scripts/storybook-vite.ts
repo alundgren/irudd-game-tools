@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite-plus";
+import { buildWarnings } from "../../../tools/build/warnings.js";
 
 const renderer = new URL("../src/renderer/", import.meta.url);
 
@@ -9,6 +10,7 @@ export default defineConfig({
   root: fileURLToPath(new URL("storybook/", renderer)),
   base: "./",
   plugins: [
+    buildWarnings(),
     react(),
     {
       name: "storybook-csp",

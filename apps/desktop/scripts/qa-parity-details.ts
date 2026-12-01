@@ -13,7 +13,7 @@ import {
 } from "@irudd/document";
 import { adultWardrobeParams, buildCharacter, clayMaterials } from "@irudd/character";
 import { Mesh, Quaternion, Triangle, Vector3, type Object3D } from "three";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Locator } from "@playwright/test";
@@ -586,4 +586,5 @@ try {
   assert.deepEqual(problems, []);
 } finally {
   await running.close();
+  rmSync(directory, { recursive: true, force: true });
 }

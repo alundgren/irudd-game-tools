@@ -392,6 +392,7 @@ test(
     } finally {
       await client?.close();
       await killed(host);
+      fs.rmSync(scratch, { recursive: true, force: true });
     }
   },
 );

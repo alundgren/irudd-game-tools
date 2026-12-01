@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { isJson, isJsonObject } from "@irudd/document";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { callEditor, launchEditor } from "./editor-session.js";
@@ -88,4 +88,5 @@ for (const { name, ...fixture } of fixtures) {
     }
   }
 }
+rmSync(root, { recursive: true, force: true });
 assert.equal(missed, 0, `${missed} fixture stages exceeded their main-build cap.`);
