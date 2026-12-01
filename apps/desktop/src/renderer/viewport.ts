@@ -2216,6 +2216,15 @@ export class EditorViewport {
     return projected.isEmpty() ? undefined : projected;
   }
 
+  projectCharacterBounds() {
+    const bounds = new T.Box2();
+    for (const id of this.built?.parts.keys() ?? []) {
+      const projected = this.projectPartBounds(id);
+      if (projected) bounds.union(projected);
+    }
+    return bounds.isEmpty() ? undefined : bounds;
+  }
+
   subscribeFrame(listener: () => void) {
     this.frameListeners.add(listener);
     return () => {

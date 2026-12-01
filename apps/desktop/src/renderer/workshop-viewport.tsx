@@ -416,18 +416,23 @@ function positionAnchors(
   if (chip && partId) {
     const bounds = viewport.projectSelectionBounds(partId);
     if (bounds && width && height && width + 20 <= right - left && height + 20 <= bottom - top) {
+      const figure = viewport.projectCharacterBounds() ?? bounds;
       const center = bounds.getCenter(bounds.min.clone());
-      const candidates = [
-        fit(bounds.max.x + 12, center.y - height / 2, width, height),
-        fit(bounds.min.x - width - 12, center.y - height / 2, width, height),
-        fit(center.x - width / 2, bounds.min.y - height - 12, width, height),
-        fit(center.x - width / 2, bounds.max.y + 12, width, height),
+      const beside = (box: typeof bounds) => [
+        fit(box.max.x + 12, center.y - height / 2, width, height),
+        fit(box.min.x - width - 12, center.y - height / 2, width, height),
+        fit(center.x - width / 2, box.min.y - height - 12, width, height),
+        fit(center.x - width / 2, box.max.y + 12, width, height),
       ];
-      const outside = ([x, y]: readonly [number, number]) =>
-        x + width < bounds.min.x ||
-        x > bounds.max.x ||
-        y + height < bounds.min.y ||
-        y > bounds.max.y;
+      const docked = [
+        fit(right, center.y - height / 2, width, height),
+        fit(left, center.y - height / 2, width, height),
+        fit(center.x - width / 2, top, width, height),
+        fit(center.x - width / 2, bottom, width, height),
+      ];
+      const covered = ([x, y]: readonly [number, number], box: typeof bounds) =>
+        Math.max(0, Math.min(x + width, box.max.x) - Math.max(x, box.min.x)) *
+        Math.max(0, Math.min(y + height, box.max.y) - Math.max(y, box.min.y));
       const clear = ([x, y]: readonly [number, number]) =>
         occupied.every(
           (box) =>
@@ -436,16 +441,15 @@ function positionAnchors(
             box.bottom + 6 < y ||
             box.top - 6 > y + height,
         );
-      const outsideCandidates = candidates.filter(outside);
-      const above = [
-        clamp(center.x - width / 2, left + 10, right - width - 10),
-        Math.max(4, top - height - 4),
-      ] as const;
+      const candidates = [...beside(bounds), ...beside(figure), ...docked];
+      const offSelection = candidates.filter((point) => !covered(point, bounds));
+      const least = (points: readonly (readonly [number, number])[]) =>
+        points.reduce<readonly [number, number] | undefined>(
+          (best, point) => (best && covered(best, figure) <= covered(point, figure) ? best : point),
+          undefined,
+        );
       const point =
-        outsideCandidates.find(clear) ??
-        (outside(above) && clear(above) ? above : outsideCandidates[0]) ??
-        candidates.find(clear) ??
-        candidates[0];
+        least(offSelection.filter(clear)) ?? least(candidates.filter(clear)) ?? least(candidates);
       if (point) placements.push({ node: chip, point });
     } else delete chip.dataset["positioned"];
   }
