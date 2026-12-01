@@ -34,7 +34,7 @@ The workshop is a dense desktop editor, and people use it with a pointer, with t
 ## Contrast and colour
 
 - **AC21 · Rule.** Text, control edges, state cues, meaningful icons and the focus outline meet their contrast minimums. *Check:* CO2.
-- **AC22 · Rule.** Colour is never the only signal, and the person, agent, draft and danger roles stay distinct under colour-blindness simulation. *Check:* simulate deuteranopia and protanopia on a screenshot of each stage.
+- **AC22 · Rule.** Colour is never the only signal, and the person, agent, caution and danger roles stay distinct under colour-blindness simulation. *Check:* simulate deuteranopia and protanopia on a screenshot of each stage.
 
 ## Size, zoom and motion
 

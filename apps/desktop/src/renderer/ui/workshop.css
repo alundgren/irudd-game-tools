@@ -103,11 +103,6 @@
       color-mix(in srgb, var(--ink) 26%, transparent) 0 1px,
       transparent 1px 5px
     );
-    --draft-hatch: repeating-linear-gradient(
-      -45deg,
-      color-mix(in srgb, var(--draft) 16%, transparent) 0 1px,
-      transparent 1px 5px
-    );
 
     :focus-visible,
     [data-slot="slider-thumb"]:has(:focus-visible) {
@@ -504,12 +499,6 @@
       font-variant-numeric: tabular-nums;
     }
 
-    [data-state="draft"] [data-workshop-value],
-    [data-slot="slider"][data-state="draft"] [data-slot="slider-value"] {
-      border: 1px dashed var(--draft);
-      color: var(--draft);
-    }
-
     [data-slot="slider"] {
       min-width: 0;
       gap: 0;
@@ -578,23 +567,6 @@
 
       &[data-disabled]::before {
         background: var(--text-hint);
-      }
-    }
-
-    [data-slot="slider"][data-state="draft"] {
-      --ui-primary: var(--draft);
-
-      [data-slot="slider-track"] {
-        background-image: var(--draft-hatch);
-      }
-
-      [data-slot="slider-thumb"]::after {
-        content: "";
-        position: absolute;
-        inset: -1px;
-        border: 2px dashed var(--draft);
-        border-radius: var(--radius-control);
-        pointer-events: none;
       }
     }
 
@@ -833,13 +805,6 @@
       justify-content: space-between;
       text-align: start;
 
-      &[data-state="draft"]:not([data-disabled]) {
-        border-color: var(--draft);
-        border-style: dashed;
-        background-image: var(--draft-hatch);
-        color: var(--draft);
-      }
-
       &::after {
         content: none;
       }
@@ -920,10 +885,6 @@
 
     [data-workshop-options-trigger] {
       max-inline-size: 100%;
-
-      &[data-state="draft"] {
-        color: var(--draft);
-      }
     }
 
     [data-workshop-action-options] {
@@ -937,16 +898,6 @@
         font: 700 11px/1.3 var(--font-label);
         letter-spacing: 0.06em;
         text-transform: uppercase;
-      }
-
-      [data-workshop-option-draft] {
-        margin-inline-start: var(--space-2);
-        color: var(--draft);
-      }
-
-      [data-slot="menu-radio-item"][data-state="draft"] {
-        border: 1px dashed var(--draft);
-        color: var(--draft);
       }
     }
 
@@ -1033,12 +984,6 @@
       box-shadow: inset 2px 2px 0 var(--ink);
     }
 
-    :is([data-slot="input"], [data-slot="textarea"])[data-state="draft"]:not([data-disabled]) {
-      border: 2px dashed var(--draft);
-      background-image: var(--draft-hatch);
-      color: var(--draft);
-    }
-
     [data-workshop-message-bar] {
       --message-color: var(--text-hint);
       display: flex;
@@ -1121,61 +1066,6 @@
 
     [data-workshop-selection-count] {
       font: 500 11px/1.35 var(--font-mono);
-    }
-
-    [data-workshop-draft-bar] {
-      display: flex;
-      flex-wrap: wrap;
-      border: 1px solid var(--divider);
-      border-inline-start: 4px solid var(--draft);
-      border-radius: var(--radius-ink-large);
-      background: var(--painted-neutral) var(--surface-panel);
-      box-shadow: 3px 4px 0 var(--ink);
-      color: var(--text);
-    }
-
-    [data-workshop-draft-copy] {
-      flex: 1 1 auto;
-      display: grid;
-      gap: var(--space-1);
-      padding: var(--space-3) var(--space-4);
-      font: 500 14px/1.35 var(--font-ui);
-
-      h2 {
-        margin: 0;
-        color: var(--draft);
-        font: 400 13px/1.35 var(--font-display);
-        text-transform: uppercase;
-      }
-
-      [data-author="agent"] {
-        color: var(--agent);
-        white-space: nowrap;
-      }
-
-      [data-workshop-diamond] {
-        display: inline-block;
-        inline-size: 8px;
-        block-size: 8px;
-        margin-inline: 4px 2px;
-        rotate: 45deg;
-        background: var(--agent);
-      }
-
-      [data-workshop-conflict] {
-        color: var(--danger);
-        font-weight: 700;
-      }
-    }
-
-    [data-workshop-draft-actions] {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: var(--space-3);
-      padding: var(--space-2) var(--space-3);
-      border-inline-start: 2px solid var(--divider);
-      background: var(--surface-canvas);
     }
 
     [data-workshop-presence] {

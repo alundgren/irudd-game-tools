@@ -8,7 +8,29 @@ import { failure } from "./context.js";
 
 type Participant = NonNullable<WindowState["session"]>["participants"][number];
 
-export function AgentPresence({
+export function presenceState(status: Participant["status"]) {
+  return status === "idle" ? "ready" : status;
+}
+
+export function HandsOff() {
+  const { state, session } = useWorkshopWindow();
+  return (
+    <span className="shell-hands-off" data-agent-hidden>
+      <SwitchField
+        label="Hands off"
+        title="While on, agents can look but not change anything"
+        checked={state.handsOff}
+        onCheckedChange={(on, details) => {
+          if (details.event && session.isTrusted(details.event))
+            session.setHandsOff(on, details.event);
+          else details.cancel();
+        }}
+      />
+    </span>
+  );
+}
+
+export function AgentAccess({
   participants,
   connected,
   children,
@@ -25,7 +47,6 @@ export function AgentPresence({
     status: AgentRegistrationStatus;
   }>();
   const name = connected?.actor.name ?? connected?.actor.id;
-  const policy = state.inspect?.policy;
 
   const shown = open || !!state.accessRequested;
   const request = useRef(0);
@@ -80,13 +101,12 @@ export function AgentPresence({
   return (
     <MenuButton
       id="workshop-access"
-      label={(name ?? "No agent connected") + " · Workshop presence and access"}
+      label="Agent access"
       className="shell-presence"
       contentClassName="shell-menu shell-access"
       popupTitle="Workshop access"
       scrollBody
       trigger={{ "data-workshop-presence-trigger": true }}
-      hiddenFromAgent
       keepMounted
       closeOnAction={false}
       open={shown}
@@ -99,41 +119,19 @@ export function AgentPresence({
         }
         if (state.accessRequested) store.set({ accessRequested: false });
       }}
-      text={
-        connected ? (
-          <PresenceChip
-            author="agent"
-            name={name ?? connected.actor.id}
-            state={connected.status === "idle" ? "ready" : connected.status}
-          />
-        ) : (
-          "No agent connected"
-        )
-      }
+      text="Agent access"
     >
       {!connected && <p>Connect an agent to share this workshop.</p>}
       {participants
-        .filter((p) => p !== connected && p.status !== "offline")
+        .filter((p) => p.status !== "offline")
         .map(({ actor, status }) => (
           <PresenceChip
             key={actor.id}
             author="agent"
             name={actor.name ?? actor.id}
-            state={status === "idle" ? "ready" : status}
+            state={presenceState(status)}
           />
         ))}
-      {policy && (
-        <SwitchField
-          label="Agent edits need your approval"
-          checked={!policy.agentDirectEdit}
-          disabled={state.inspect?.access.mode !== "writable"}
-          reason="Open a character with edit access first."
-          onCheckedChange={(approval, details) => {
-            if (details.event && session.isTrusted(details.event))
-              void editor?.setAgentPolicy(!approval, details.event);
-          }}
-        />
-      )}
       <div role="status" className="shell-agent-result">
         {shown && (working || !status) && <p>{operationLabels[working ?? "status"]}</p>}
         {status && (
@@ -170,7 +168,7 @@ export function AgentPresence({
             : "Wait for connection status to load."
         }
         onClick={(event) => {
-          if (session.isTrusted(event.nativeEvent)) void run("connect");
+          if (session.allows(event.nativeEvent)) void run("connect");
         }}
       >
         Connect Claude Code / Codex
@@ -184,7 +182,7 @@ export function AgentPresence({
               : "Wait for connection status to load."
           }
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) void run("disconnect");
+            if (session.allows(event.nativeEvent)) void run("disconnect");
           }}
         >
           Remove from Claude Code / Codex
@@ -199,7 +197,7 @@ export function AgentPresence({
               : "Wait for connection status to load."
           }
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) void run("restore");
+            if (session.allows(event.nativeEvent)) void run("restore");
           }}
         >
           Restore installed launcher
@@ -207,10 +205,8 @@ export function AgentPresence({
       )}
       {connected && (
         <ActionButton
-          yoursOnly
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent))
-              void editor?.disconnectAgent(connected.actor.id);
+            if (session.allows(event.nativeEvent)) void editor?.disconnectAgent(connected.actor.id);
           }}
         >
           Disconnect {name}

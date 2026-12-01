@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { Toolbar } from "@ui-sdk/react/toolbar";
 import {
   MenuGroupLabel,
-  MenuItem,
   MenuItemIndicator,
   MenuRadioGroup,
   MenuRadioItem,
@@ -31,7 +30,6 @@ export function ViewportControls({
   stageName,
   showing,
   hud,
-  pending,
   toolbar,
   commandButton,
 }: {
@@ -39,7 +37,6 @@ export function ViewportControls({
   stageName: string;
   showing: boolean;
   hud: { preset: CameraAngle | null };
-  pending: boolean;
   playback: ReturnType<typeof useViewportMotion>;
   toolbar: ReactNode;
   commandButton: (
@@ -51,7 +48,6 @@ export function ViewportControls({
 }) {
   const { state, registry, session } = runtime;
   const commands = registry.read();
-  const focus = commands.find(({ id }) => id === "focus-selection");
   const pickedCamera = cameraPresets.find(({ angle }) => angle === hud.preset);
   return (
     <div className="shell-hud" hidden={!showing}>
@@ -93,28 +89,16 @@ export function ViewportControls({
               </MenuRadioItem>
             ))}
           </MenuRadioGroup>
-          {pending && focus && (
-            <MenuItem
-              value={focus.id}
-              aria-label={focus.label}
-              aria-keyshortcuts="F"
-              onSelect={(event) => void runCommand(focus, runtime, session, { event })}
-            >
-              <span>{focus.label}</span>
-              <kbd aria-hidden="true">F</kbd>
-            </MenuItem>
-          )}
         </MenuButton>
-        {!pending &&
-          commandButton(
-            "focus-selection",
-            <>
-              <ViewIcon kind="focus" />
-              Focus
-            </>,
-            undefined,
-            true,
-          )}
+        {commandButton(
+          "focus-selection",
+          <>
+            <ViewIcon kind="focus" />
+            Focus
+          </>,
+          undefined,
+          true,
+        )}
         {toolbar}
       </Toolbar>
     </div>

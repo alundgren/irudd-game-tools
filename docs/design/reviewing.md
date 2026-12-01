@@ -78,7 +78,7 @@ Reading the rules isn't enough to find what breaks them: a reviewer finds what t
 
 - **RV20 · Rule.** Every screenshot review runs all nine sweeps. A sweep that wasn't run is listed under Not checked. *Check:* the report names each sweep and what it covered.
 
-1. **Inventory.** For each surface, list every element and name its kind: command, setting, navigation, view, status or decoration. Flag an element that looks like another kind (GR5, CM13), and a group whose members aren't all one kind (CM14).
+1. **Inventory.** For each surface, list every element and name its kind: command, setting, navigation, view, status or decoration. Flag an element that looks like another kind (GR5, CM12), and a group whose members aren't all one kind (CM13).
 2. **Actions.** List each surface's actions with their tier and consequence. Flag:
    - more than one action at the primary tier (HI1);
    - three or more actions at one weight with nothing to rank them, such as a stack of identical full-width buttons (HI6);
@@ -120,7 +120,7 @@ These checks run locally. [Check a change](../desktop-install.md#check-a-change)
 | Neutral surfaces | A coloured background on a panel, card, bar, menu, dialog or toast (CO5) |
 | Primary actions | The window-shell gate warns when a view shows more than one primary action (HI1) |
 | Reduced motion | An animation that runs under `prefers-reduced-motion: reduce` (MO1, AC26) |
-| Layout geometry | Command-button centring, start alignment of disclosures and rows, end alignment of menu shortcuts, panel insets and trailing affordances (AL1, AL3, AL7, SP5, CM12) |
+| Layout geometry | Command-button centring, start alignment of disclosures and rows, end alignment of menu shortcuts, panel insets and trailing affordances (AL1, AL3, AL7, SP5, CM11) |
 | Fixed-scene screenshots | A visual change in the storybook, captured with a fixed scene and hardware rendering and compared with a small pixel tolerance |
 
 An automated check asserts what the design system requires. An opt-out needs a stated reason.

@@ -66,7 +66,7 @@ async function checkKeyboard(page: Page) {
   );
 
   await openStory(page, "presence");
-  const presence = page.getByRole("button", { name: "Atlas drafting" });
+  const presence = page.getByRole("button", { name: "Atlas editing" });
   await presence.press("Enter");
   await expect(page.getByText("Agent connection")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -293,22 +293,6 @@ async function checkPairedSignals(page: Page) {
   await expect(page.locator("[data-workshop-action-busy]")).toHaveText("Preparing export…");
   await page.getByRole("button", { name: "Save variation" }).click();
   await expect(page.locator("[data-workshop-done]")).toBeVisible();
-
-  await openStory(page, "draft-bar");
-  await expect(page.locator('[data-workshop-draft-bar][data-state="draft"]')).toContainText(
-    "Draft ready",
-  );
-  for (const [entry, part] of [
-    ["dropdown", "select-trigger"],
-    ["text-field", "input"],
-    ["slider", "slider-track"],
-  ] as const) {
-    await openStory(page, entry);
-    await expect(page.locator(sample("draft")).locator(`[data-slot="${part}"]`)).toHaveCSS(
-      "background-image",
-      /repeating-linear-gradient/,
-    );
-  }
 
   await openStory(page, "presence");
   const person = page.locator('[data-workshop-presence][data-author="person"]');

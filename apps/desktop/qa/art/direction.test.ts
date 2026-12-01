@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { decodeDecks, parseDecks } from "../../src/renderer/choice-decks.js";
-import { protectedChanges } from "../../src/renderer/protected-shape.js";
 import { directionCode, redrawDirection, replayDirection } from "../../src/renderer/direction.js";
 
 test("custom decks enforce browser bounds on writing and decoding", () => {
@@ -56,26 +55,4 @@ test("direction codes replay cues, personal draws and pins with browser-compatib
     "subtle/2~~",
   ])
     assert.throws(() => replayDirection(bad));
-});
-
-test("a shape lock follows changes to the part and allows placement edits", () => {
-  const changes = ["position", "parent", "rotation"].map((field) => ({
-    path: ["parts", "p-head", field],
-  }));
-  assert.deepEqual(
-    protectedChanges(
-      undefined,
-      undefined,
-      [...changes, { path: ["parts", "p-arm", "size"] }],
-      ["p-head"],
-    ),
-    [],
-  );
-  for (const path of [
-    ["parts", "p-head"],
-    ["parts", "p-head", "size"],
-    ["parts", "p-head", "sculpt", "nose"],
-  ]) {
-    assert.deepEqual(protectedChanges(undefined, undefined, [{ path }], ["p-head"]), ["p-head"]);
-  }
 });

@@ -77,7 +77,7 @@ function hits(points: readonly (readonly ["reference" | "human", number, number]
     });
 }
 
-test("agent alignment, views and staged fit restore fields and apply in one act", async () => {
+test("agent alignment, views and staged fit keep their fields and apply in one act", async () => {
   const body = await adultBody(),
     params = seededHumanAdult(body, 491, "neutral", "Natural");
   const doc = generatedCharacter(character("human-42").id, humanAdultGenerator(body), params);
@@ -102,46 +102,29 @@ test("agent alignment, views and staged fit restore fields and apply in one act"
       />,
     );
     await screen.findByRole("combobox", { name: "Model" });
-    let amberSeen = false;
-    const observer = new MutationObserver((records) => {
-      if (
-        records.some(
-          ({ target }) => target instanceof HTMLElement && target.dataset["state"] === "draft",
-        )
-      )
-        amberSeen = true;
-    });
-    observer.observe(screen.getByRole("dialog", { name: "Fitting room" }), {
-      subtree: true,
-      attributes: true,
-      attributeFilter: ["data-state"],
-    });
-    try {
-      await core.driveAct(
-        [
-          value("Reference contains", "head"),
-          value("Reference contains", "body"),
-          fold("Alignment"),
-          value("Source units", "m"),
-          value("Up axis", "y"),
-          value("Turn to face front", "0"),
-          value("Right (mm)", 5),
-          value("Up (mm)", 10),
-          value("Forward (mm)", -5),
-          checked("Set my stature to the reference", false),
-          checked("Rest my arms at the reference angle", false),
-          value("Region", "trunk"),
-          checked("Fit measurements first", false),
-        ],
-        0,
-        10000,
-      );
-    } finally {
-      observer.disconnect();
-    }
-    expect(amberSeen).toBe(true);
-    expect(screen.getByLabelText<HTMLInputElement>("Right (mm)").value).toBe("0");
-    expect(document.querySelector('.fitting-room [data-state="draft"]')).toBeNull();
+    await core.driveAct(
+      [
+        value("Reference contains", "head"),
+        value("Reference contains", "body"),
+        fold("Alignment"),
+        value("Source units", "m"),
+        value("Up axis", "y"),
+        value("Turn to face front", "0"),
+        value("Right (mm)", 5),
+        value("Up (mm)", 10),
+        value("Forward (mm)", -5),
+        checked("Set my stature to the reference", false),
+        checked("Rest my arms at the reference angle", false),
+        value("Region", "trunk"),
+        checked("Fit measurements first", false),
+      ],
+      0,
+      10000,
+    );
+    expect(screen.getByLabelText<HTMLInputElement>("Right (mm)").value).toBe("5");
+    expect(
+      screen.getByRole("switch", { name: "Fit measurements first" }).getAttribute("aria-checked"),
+    ).toBe("false");
     await core.driveAct(
       [
         value("Comparison view", "overlay"),
@@ -228,7 +211,7 @@ test("agent landmarks, masking, feature fitting and proportions use named tools"
       0,
       9000,
     );
-    expect(screen.getByText("Match both outer eye corners and the chin.")).toBeDefined();
+    expect(screen.getByText(/^Three landmarks matched\./)).toBeDefined();
 
     hits([
       ["reference", 0, 0],

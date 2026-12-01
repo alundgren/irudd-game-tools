@@ -11,11 +11,9 @@ import {
   documentJson,
   emptyState,
   isJson,
-  isJsonObject,
   isUndone,
   journalJson,
   openJournal,
-  previewProposal,
   readDocument,
   reduce,
   type Access,
@@ -57,7 +55,6 @@ import {
   type CreateProjectOptions,
   type CurrentView,
   type DiffView,
-  type DraftView,
   type RevisionView,
   type HistoryItem,
   type ImportReport,
@@ -106,7 +103,6 @@ function historyItem(state: DocumentState, r: RevisionRecord): HistoryItem {
     ...(r.summary !== undefined ? { summary: r.summary } : {}),
     ...(r.undoes !== undefined ? { undoes: r.undoes } : {}),
     ...(r.restores !== undefined ? { restores: r.restores } : {}),
-    ...(r.proposal !== undefined ? { proposal: r.proposal } : {}),
     undone: isUndone(state, r.revision),
     changeCount: r.changes.length,
   };
@@ -238,7 +234,6 @@ const makeProject = (
         document: state.document ?? null,
         documentDigest: head?.digest ?? null,
         access: accessView(documentAccess(state, env)),
-        policy: state.policy,
         journal: loaded.position,
       };
     };
@@ -288,24 +283,6 @@ const makeProject = (
                     "stale-revision",
                     ["expectedRevision"],
                     `The document is now at revision ${loaded.state.head}.`,
-                  ),
-                ]);
-              const command = fields["command"];
-              if (
-                options &&
-                isJson(command) &&
-                isJsonObject(command) &&
-                command["type"] === "proposal.create" &&
-                [...loaded.state.proposals.values()].some(
-                  (proposal) =>
-                    proposal.status === "draft" && sameActor(proposal.author, caller.actor),
-                )
-              )
-                return rejection([
-                  diagnostic(
-                    "conflict",
-                    ["command", "proposal"],
-                    "An open draft already exists for this agent and character.",
                   ),
                 ]);
               const step = reduce(loaded.state, envelope, env);
@@ -746,7 +723,6 @@ const makeProject = (
         Effect.map(existing(documentId), (loaded): InspectView => ({
           ...currentOf(loaded),
           history: loaded.state.history.map((r) => historyItem(loaded.state, r)),
-          proposals: [...loaded.state.proposals.values()],
         })),
       changes: (documentId, query) =>
         Effect.map(existing(documentId), (loaded): ChangesView => {
@@ -760,20 +736,6 @@ const makeProject = (
         Effect.map(existing(documentId), (loaded): DiffView => {
           const result = diffRevisions(loaded.state, from, to);
           return result.ok ? { ok: true, from, to, changes: result.value } : result;
-        }),
-      draft: (documentId, proposalId, version) =>
-        Effect.map(existing(documentId), (loaded): DraftView => {
-          const result = previewProposal(loaded.state, proposalId, version);
-          if (!result.ok) return result;
-          const p = result.value;
-          return {
-            ok: true,
-            proposal: p.proposal,
-            preview: p.preview,
-            changes: p.changes,
-            stale: p.stale,
-            rebased: p.rebased.ok ? { ok: true, changes: p.rebased.value } : p.rebased,
-          };
         }),
       revision: (documentId, revision) =>
         Effect.map(existing(documentId), (loaded): RevisionView | undefined => {

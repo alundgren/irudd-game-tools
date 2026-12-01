@@ -174,7 +174,6 @@ test("Display HUD changes shading, camera presets and focus through the session"
   core.store.switchStage("refine");
   core.store.set({ selection: null });
   const mounted = vi.spyOn(desktopEditor, "mountEditor").mockReturnValue(core.editor);
-  vi.spyOn(core.editor, "refreshDraftGhost").mockResolvedValue(undefined);
   try {
     const runtime = {
       editor: core.editor,

@@ -18,7 +18,6 @@ import type {
 import {
   agentMethods,
   decodeParams,
-  humanOnlyCommands,
   isMethodName,
   methodParams,
   toWireError,
@@ -115,11 +114,9 @@ export class Dispatcher {
     if (!isMethodName(method))
       return error("UnknownMethod", `The host has no method ${method}.`, { method });
     if (caller.role === "agent" && !agentMethods.has(method))
-      return error(
-        "Forbidden",
-        `${method} needs a person. Agents read, create documents and propose changes; a person accepts them.`,
-        { method },
-      );
+      return error("Forbidden", `${method} belongs to the workshop window's renderer connection.`, {
+        method,
+      });
     if (
       caller.role === "agent" &&
       method.startsWith("session.") &&
@@ -136,6 +133,12 @@ export class Dispatcher {
         decoded.diagnostics.map((d) => `${d.path.join(".")}: ${d.message}`).join(" "),
         { path: decoded.diagnostics[0]?.path ?? ["params"], diagnostics: decoded.diagnostics },
       );
+    if (caller.role === "agent" && (method === "review.export" || method === "review.inspect"))
+      try {
+        this.context.live.requireVisible(String(Reflect.get(decoded.value, "documentId")), false);
+      } catch (thrown) {
+        return { ok: false, error: toWireError(thrown) };
+      }
     if (isReviewMethod(method)) return this.context.review.call(caller, method, decoded.value);
     if (isArtMethod(method))
       return this.context.art.call(
@@ -168,6 +171,11 @@ export class Dispatcher {
     const connectionId = caller.connection?.id ?? "in-process";
     const imageOwner = caller.link ? `agent:${caller.link.pairingId}` : `human:${caller.actor.id}`;
     const { live } = this.context;
+    if (
+      caller.role === "agent" &&
+      (method === "current" || method === "inspect" || method === "changes" || method === "diff")
+    )
+      live.requireVisible(text("documentId"), false);
     switch (method) {
       case "session.read": {
         const result = await live.read(
@@ -212,10 +220,8 @@ export class Dispatcher {
             (stamp, requests, isActive) =>
               applySessionDocuments(
                 project,
-                caller.actor,
                 stamp,
                 requests,
-                p.newDraft ?? false,
                 isActive,
                 async (request, options) => {
                   const outcome = await this.apply(caller, request, options);
@@ -304,14 +310,6 @@ export class Dispatcher {
       }
       case "diff":
         return run(project.diff(text("documentId"), number("from"), number("to")));
-      case "draft":
-        return run(
-          project.draft(
-            text("documentId"),
-            text("proposalId"),
-            typeof params["version"] === "number" ? params["version"] : undefined,
-          ),
-        );
       case "receipt": {
         const outcome = await run(project.receipt(text("documentId"), text("requestId")));
         return outcome.ok ? { ok: true, value: outcome.value ?? null } : outcome;
@@ -511,45 +509,57 @@ export class Dispatcher {
     }
   }
 
-  async apply(caller: Caller, request: unknown, options?: SessionApplyOptions): Promise<Outcome> {
-    if (typeof request === "object" && request !== null && !Array.isArray(request)) {
-      if ("actor" in request)
-        return {
-          ok: true,
-          value: rejected(
-            "forbidden",
-            ["actor"],
-            "Leave actor out of the request. The host stamps the actor bound to this connection.",
-          ),
-        };
-      const command: unknown = Reflect.get(request, "command");
-      const type: unknown =
-        typeof command === "object" && command !== null ? Reflect.get(command, "type") : undefined;
-      if (caller.role === "agent" && typeof type === "string" && humanOnlyCommands.has(type))
-        return {
-          ok: true,
-          value: rejected("forbidden", ["command", "type"], `Only a person can send ${type}.`),
-        };
+  async apply(
+    caller: Caller,
+    request: unknown,
+    options?: SessionApplyOptions,
+    openCreated = true,
+  ): Promise<Outcome> {
+    if (typeof request === "object" && request !== null && "actor" in request)
+      return {
+        ok: true,
+        value: rejected(
+          "forbidden",
+          ["actor"],
+          "Leave actor out of the request. The host stamps the actor bound to this connection.",
+        ),
+      };
+    let opens: string | undefined;
+    if (caller.role === "agent") {
+      const documentId: unknown =
+        typeof request === "object" && request !== null
+          ? Reflect.get(request, "documentId")
+          : undefined;
+      if (typeof documentId === "string")
+        try {
+          opens = (await this.exists(documentId)) ? undefined : documentId;
+          this.context.live.requireVisible(opens === undefined ? documentId : null, true);
+        } catch (thrown) {
+          return { ok: false, error: toWireError(thrown) };
+        }
     }
     const outcome = await run(caller.session.apply(request, options));
-    if (outcome.ok) {
-      this.notify(caller.actor, outcome.value);
-      if (resultGuards.apply(outcome.value) && outcome.value.kind === "committed") {
-        const receipt = outcome.value.receipt;
-        const status = receipt.proposal?.status;
-        if (receipt.proposal && (status === "accepted" || status === "discarded")) {
-          const { id, version } = receipt.proposal;
-          const inspected = await Effect.runPromiseExit(
-            this.context.project.inspect(receipt.documentId),
-          );
-          const author =
-            Exit.isSuccess(inspected) &&
-            inspected.value.proposals.find((proposal) => proposal.id === id)?.author;
-          if (author) this.context.live.draft(author, id, version, status);
-        }
-      }
-    }
+    if (outcome.ok) this.notify(caller.actor, outcome.value);
+    if (openCreated && opens !== undefined && outcome.ok && isWritten(outcome.value))
+      await this.openInWindow(caller, opens);
     return outcome;
+  }
+
+  private async exists(documentId: string): Promise<boolean> {
+    const current = await Effect.runPromiseExit(this.context.project.current(documentId));
+    if (Exit.isSuccess(current)) return true;
+    const failed = current.cause.reasons.find((reason) => reason._tag === "Fail");
+    if (failed?._tag === "Fail" && failed.error._tag === "DocumentMissing") return false;
+    throw toWireError(failed?._tag === "Fail" ? failed.error : String(current.cause));
+  }
+
+  private async openInWindow(caller: Caller, documentId: string): Promise<string | null> {
+    try {
+      await this.context.live.open(caller.connection?.id ?? "in-process", caller.actor, documentId);
+      return null;
+    } catch (thrown) {
+      return toWireError(thrown).message;
+    }
   }
 
   private notify(actor: Actor, value: unknown): void {
@@ -582,6 +592,25 @@ export class Dispatcher {
   }
 
   private async start(caller: Caller, params: Record<string, unknown>): Promise<Outcome> {
+    if (caller.role === "agent") this.context.live.requireVisible(null, true);
+    const outcome = await this.create(caller, params);
+    if (caller.role !== "agent" || !outcome.ok) return outcome;
+    const value: unknown = outcome.value;
+    const result: unknown =
+      typeof value === "object" && value !== null ? Reflect.get(value, "result") : undefined;
+    if (!isWritten(result)) return outcome;
+    const failed = await this.openInWindow(caller, String(params["documentId"]));
+    return {
+      ok: true,
+      value: {
+        ...(typeof value === "object" ? value : {}),
+        opened: failed === null,
+        ...(failed === null ? {} : { openError: failed }),
+      },
+    };
+  }
+
+  private async create(caller: Caller, params: Record<string, unknown>): Promise<Outcome> {
     const starterId = String(params["starter"]);
     const resolved = this.context.starters.byId.get(starterId);
     if (!resolved)
@@ -623,14 +652,19 @@ export class Dispatcher {
           path: ["params", "starter"],
           digests: staged.digests,
         });
-      const outcome = await this.apply(caller, {
-        format: "irudd.command",
-        version: 1,
-        requestId,
-        documentId,
-        expectedRevision: 0,
-        command: { type: "document.create", document },
-      });
+      const outcome = await this.apply(
+        caller,
+        {
+          format: "irudd.command",
+          version: 1,
+          requestId,
+          documentId,
+          expectedRevision: 0,
+          command: { type: "document.create", document },
+        },
+        undefined,
+        false,
+      );
       if (!outcome.ok) return outcome;
       return {
         ok: true,
@@ -696,7 +730,7 @@ export class Dispatcher {
         params: toJson(chosen),
       },
     };
-    const outcome = await this.apply(caller, request);
+    const outcome = await this.apply(caller, request, undefined, false);
     if (!outcome.ok) return outcome;
     return {
       ok: true,
@@ -711,6 +745,11 @@ export class Dispatcher {
       },
     };
   }
+}
+
+function isWritten(value: unknown): boolean {
+  if (!resultGuards.apply(value)) return false;
+  return value.kind === "committed" || value.kind === "replayed";
 }
 
 function toJson(value: unknown): Json {

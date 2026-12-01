@@ -28,14 +28,12 @@ export function ActionDeck({
   session,
   commands,
   deckRef,
-  draft,
   slot,
 }: {
   runtime: CommandContext;
   session: WindowSession;
   commands: readonly WindowCommand[];
   deckRef: Ref<HTMLDivElement>;
-  draft: boolean;
   slot: (name: WorkshopSlot) => ReactNode;
 }) {
   const { state } = runtime;
@@ -62,9 +60,7 @@ export function ActionDeck({
 
   return (
     <div className="shell-deck" ref={deckRef}>
-      {draft && slot("draft") ? (
-        <div>{slot("draft")}</div>
-      ) : playing && slot("transport") ? (
+      {playing && slot("transport") ? (
         slot("transport")
       ) : (
         <div
@@ -78,7 +74,6 @@ export function ActionDeck({
               <ActionButton
                 id="check-file"
                 size="hud"
-                yoursOnly={checkFile.exposure === "person"}
                 {...disabledWith(checkFileReason)}
                 onClick={(event) =>
                   runCommand(checkFile, runtime, session, { event: event.nativeEvent })
@@ -147,14 +142,10 @@ function DeckMove({
   const exporting = command.id === "export";
   let options: ActionOptionsProps | undefined;
   let shuffleDescription: string | undefined;
-  let draftOptions = false;
   if (command.id === "shuffle") {
     const { scope = "Whole creature", strength = "exploratory" } = choices?.get() ?? {};
-    const scopeDraft = choices?.isDraft("scope") ?? false;
-    const strengthDraft = choices?.isDraft("strength") ?? false;
     const strengthLabel = strengths.find(({ value }) => value === strength)?.label ?? strength;
-    draftOptions = scopeDraft || strengthDraft;
-    shuffleDescription = `${scope} · ${strengthLabel}${draftOptions ? " · Draft" : ""}`;
+    shuffleDescription = `${scope} · ${strengthLabel} strength`;
     const choose = (
       update: Parameters<NonNullable<typeof choices>["set"]>[0],
       source: ActionSource,
@@ -162,12 +153,10 @@ function DeckMove({
     options = {
       label: "Shuffle scope and strength",
       text: shuffleDescription,
-      draft: draftOptions,
       groups: [
         {
           label: "Scope",
           value: scope,
-          draft: scopeDraft,
           items: creatureScopes.map((value) => ({ value, label: value })),
           onChange: (value, details) => {
             const scope = creatureScopes.find((scope) => scope === value);
@@ -177,7 +166,6 @@ function DeckMove({
         {
           label: "Strength",
           value: strength,
-          draft: strengthDraft,
           items: strengths,
           onChange: (value, details) => {
             const strength = strengths.find((item) => item.value === value)?.value;
@@ -206,10 +194,7 @@ function DeckMove({
         id={exporting ? "export" : undefined}
         tier={1}
         {...tone}
-        yoursOnly={command.exposure === "person" && !exporting}
-        {...(exporting
-          ? { "data-agent-hidden": "", "aria-description": "Saves a GLB to a local folder" }
-          : {})}
+        {...(exporting ? { "aria-description": "Saves a GLB to a local folder" } : {})}
         {...disabledWith(reason)}
         aria-describedby={shuffleDescription ? `${reasonId}-options` : undefined}
         title={command.shortcut}

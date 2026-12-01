@@ -8,7 +8,7 @@ The action deck holds **Export GLB** as the primary action and **Check file** be
 
 Export has one inspector tab, so its sections show without a tab strip. The **Game export** section is always open and has two switches: include the skeleton and motion, and include all saved outfits.
 
-Writing a file is the person's only. The agent may run a game inspection and read its review.
+The agent can start an export or run a game inspection and read its review. The person chooses where a file is written.
 
 ## Export progress and result
 
@@ -22,8 +22,4 @@ Export shows its current step above the viewport and the elapsed seconds while i
 - **Check the current character** previews the Game preset before a file is written.
 - The player has scene, camera, surface, look, expression and clip controls, and can save an inspection sheet.
 
-The close button or Escape returns focus to the export deck. Leaving Export closes Check file.
-
-## Proposal export review
-
-Proposal export review shows the export renders and metrics for a pending draft. It opens from the draft bar's ⋯ menu in any stage, because a draft is judged where it is made. It has a segmented control for **This proposal** and **Earlier export**, another for **At rest** and **In motion**, and a **Garment coverage** section in the inspector. The draft bar stays at the bottom, so the person can accept, adjust or discard from the review. Escape returns to the stage it came from.
+**Close Check file** or Escape returns focus to the export deck. Leaving Export closes Check file.

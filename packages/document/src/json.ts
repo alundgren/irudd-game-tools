@@ -57,6 +57,49 @@ export function mergePatch(target: Json, patch: Json): Json {
   return Object.fromEntries(result);
 }
 
+function holdsNull(value: Json): boolean {
+  return (
+    value === null || (isJsonObject(value) && Object.values(value).some((item) => holdsNull(item)))
+  );
+}
+
+export function mergeDiff(from: Json, to: Json): Json | undefined {
+  if (!isJsonObject(from) || !isJsonObject(to)) return holdsNull(to) ? undefined : to;
+  const patch: Record<string, Json> = {};
+  for (const key of Object.keys(from)) if (!Object.hasOwn(to, key)) patch[key] = null;
+  for (const [key, value] of Object.entries(to)) {
+    const before = from[key];
+    if (before !== undefined && jsonEqual(before, value)) continue;
+    const change =
+      before === undefined ? (holdsNull(value) ? undefined : value) : mergeDiff(before, value);
+    if (change === undefined) return undefined;
+    patch[key] = change;
+  }
+  return patch;
+}
+
+export function rebaseJson(base: Json, current: Json, next: Json): Json {
+  if (jsonEqual(base, next)) return current;
+  if (jsonEqual(base, current)) return next;
+  if (isJsonArray(base) && isJsonArray(current) && isJsonArray(next)) {
+    if (base.length !== current.length || base.length !== next.length) return next;
+    return next.map((item, index) => rebaseJson(base[index] ?? null, current[index] ?? null, item));
+  }
+  if (!isJsonObject(base) || !isJsonObject(current) || !isJsonObject(next)) return next;
+  const result: Record<string, Json> = {};
+  for (const key of new Set([...Object.keys(current), ...Object.keys(next)])) {
+    const before = base[key];
+    const ours = current[key];
+    const theirs = next[key];
+    if (theirs === undefined) {
+      if (before === undefined && ours !== undefined) result[key] = ours;
+    } else if (ours === undefined) {
+      if (before === undefined || !jsonEqual(before, theirs)) result[key] = theirs;
+    } else result[key] = rebaseJson(before ?? null, ours, theirs);
+  }
+  return result;
+}
+
 export function canonicalJson(value: Json): string {
   if (!isJsonObject(value)) {
     if (isJsonArray(value)) {

@@ -16,7 +16,6 @@ export const viewportArguments = {
   setDisplayMode: "studio | clay | silhouette",
   highlight: "partId or null",
   pin: "partId, point [x,y,z] in part-local metres, text, messageId?",
-  showDraft: "proposalId or null, version?",
   capture: "",
 } as const;
 

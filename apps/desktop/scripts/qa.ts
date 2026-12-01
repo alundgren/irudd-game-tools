@@ -28,7 +28,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { Page } from "@playwright/test";
-import { connect, type WorkshopClient } from "@irudd/workshop/client";
+import { connect, WorkshopError, type WorkshopClient } from "@irudd/workshop/client";
 import { verifyVariation } from "./variation-check.js";
 import { appDir, appEnvironment, electronExecutable } from "./electron.js";
 
@@ -72,7 +72,7 @@ async function step<T>(name: string, run: () => Promise<T>): Promise<T> {
     console.log(`FAIL ${name}: ${error instanceof Error ? error.message : String(error)}`);
     const page = app?.page;
     if (page)
-      for (const id of ["status", "banner", "agents", "proposals", "history", "sheet-status"])
+      for (const id of ["status", "banner", "agents", "history", "sheet-status"])
         console.log(
           `  #${id}: ${((await page.textContent(`#${id}`).catch(() => "")) ?? "").slice(0, 400)}`,
         );
@@ -115,8 +115,7 @@ const messageRow = (page: Page, message: string) =>
     .getByRole("listitem")
     .filter({ hasText: message });
 
-const openChat = (page: Page) =>
-  page.getByRole("button", { name: /^(Ask qa-agent|Open agent chat)/ }).click();
+const openChat = (page: Page) => page.locator("#chat").click();
 async function revision(page: Page): Promise<number> {
   const text = (await page.getByLabel("Character revision").textContent()) ?? "";
   const match = /revision (\d+)/.exec(text);
@@ -437,7 +436,7 @@ async function run() {
   const documentId = await currentCharacter(page);
 
   await step("pair an agent and connect it", async () => {
-    await page.getByRole("button", { name: "Workshop presence and access" }).click();
+    await page.getByRole("button", { name: "Agent access", exact: true }).click();
     await press(page, "Other agents (advanced)");
     await page.getByRole("textbox", { name: "Agent ID" }).fill("qa-agent");
     await press(page, "Pair");
@@ -467,32 +466,13 @@ async function run() {
     },
   });
 
-  await step("an agent's direct edit needs a proposal", async () => {
+  await step("an agent's edit commits directly as the agent", async () => {
     assert.ok(agent);
-    const result = await agent.call(
+    const edited = await agent.call(
       "apply",
       envelope({ type: "edit", ops: [{ op: "part.rename", part: "p-body", label: "torso" }] }),
     );
-    assert.equal(result.kind, "rejected");
-    if (result.kind === "rejected")
-      assert.ok(result.diagnostics.some((d) => d.code === "proposal-required"));
-  });
-
-  await step("preview and accept an agent proposal", async () => {
-    assert.ok(agent);
-    const created = await agent.call(
-      "apply",
-      envelope({
-        type: "proposal.create",
-        proposal: "prop-qa-torso",
-        summary: "Call the body torso",
-        content: { kind: "ops", ops: [{ op: "part.rename", part: "p-body", label: "torso" }] },
-      }),
-    );
-    assert.equal(created.kind, "committed", JSON.stringify(created));
-    await page.getByText("Call the body torso", { exact: true }).waitFor();
-    assert.equal(await revision(page), at, "a preview commits nothing");
-    await press(page, "Accept draft");
+    assert.equal(edited.kind, "committed", JSON.stringify(edited));
     await waitRevision(page, at + 1);
     await partItem(page, "p-body")
       .and(page.getByRole("treeitem", { name: "torso", includeHidden: true }))
@@ -501,85 +481,53 @@ async function run() {
     assert.match(author ?? "", /qa-agent/);
   });
 
-  await step("a stale proposal that conflicts with a manual edit", async () => {
+  await step("a stale agent edit is refused and commits nothing", async () => {
     assert.ok(agent);
-    const created = await agent.call(
-      "apply",
-      envelope(
-        {
-          type: "proposal.create",
-          proposal: "prop-qa-stale",
-          summary: "Call the head beak",
-          content: { kind: "ops", ops: [{ op: "part.rename", part: "p-head", label: "beak" }] },
-        },
-        1,
-      ),
-    );
-    assert.equal(created.kind, "committed", JSON.stringify(created));
-    await page.getByText("Call the head beak", { exact: true }).waitFor();
-    const conflict = page
-      .getByText(/moved on|conflict/i)
-      .filter({ visible: true })
-      .first();
-    await conflict.waitFor();
-    results.push({
-      step: "conflict notice",
-      ms: 0,
-      detail: (await conflict.innerText()).slice(0, 300),
-    });
     const before = await revision(page);
-    await press(page, "Accept draft");
-    await page.mouse.move(0, 0);
-    const failure = page.locator("[data-workshop-draft-bar] [data-workshop-draft-accept-error]");
-    const message = failure
-      .getByRole("alert")
-      .getByText(
-        "This draft no longer matches the current character. Adjust or discard the draft.",
-        { exact: true },
-      );
-    await message.waitFor();
-    const stage = await page.locator(".workshop-shell").getAttribute("data-stage");
-    assert.ok(stage && stage !== "start");
-    await tab(page, "Start");
-    await failure.waitFor({ state: "hidden" });
-    await tab(page, stage.charAt(0).toUpperCase() + stage.slice(1));
-    await message.waitFor();
-    await failure.getByText("×", { exact: true }).waitFor();
-    const errorId = await failure.getAttribute("id");
-    const accept = page.getByRole("button", { name: "Accept draft" });
-    assert.ok(
-      errorId && (await accept.getAttribute("aria-describedby"))?.split(/\s+/).includes(errorId),
+    const stale = await agent.call(
+      "apply",
+      envelope({ type: "edit", ops: [{ op: "part.rename", part: "p-head", label: "beak" }] }, 1),
     );
-    assert.equal(await revision(page), before, "a conflicting accept commits nothing");
-    await press(page, "Discard draft");
-    await accept.waitFor({ state: "hidden" });
-    await failure.waitFor({ state: "hidden" });
-    assert.equal(await revision(page), before, "a discard appends no revision");
+    assert.equal(stale.kind, "rejected", JSON.stringify(stale));
+    if (stale.kind === "rejected")
+      assert.ok(stale.diagnostics.some((d) => d.code === "stale-revision"));
+    assert.equal(await revision(page), before, "a stale edit commits nothing");
     await partItem(page, "p-head")
       .and(page.getByRole("treeitem", { name: "snout", includeHidden: true }))
       .waitFor({ state: "attached" });
   });
 
-  await step("an agent may edit directly once the person allows it", async () => {
+  await step("Undo reverts an agent's edit and Hands off refuses agent writes", async () => {
     assert.ok(agent);
-    await page.getByRole("button", { name: "Workshop presence and access" }).click();
-    await page.getByRole("switch", { name: "Agent edits need your approval" }).click();
-    await page
-      .getByRole("switch", { name: "Agent edits need your approval", checked: false })
-      .waitFor();
-    await page.keyboard.press("Escape");
     const now = await revision(page);
-    const direct = await agent.call(
-      "apply",
-      envelope(
-        { type: "edit", ops: [{ op: "part.set", part: "p-body", set: { color: "#556b2f" } }] },
-        now,
-      ),
-    );
+    const color = {
+      type: "edit",
+      ops: [{ op: "part.set", part: "p-body", set: { color: "#556b2f" } }],
+    };
+    const direct = await agent.call("apply", envelope(color, now));
     assert.equal(direct.kind, "committed", JSON.stringify(direct));
     await waitRevision(page, now + 1);
-    const history = (await revisions(page))[0];
-    assert.match(history ?? "", /qa-agent/);
+    assert.match((await revisions(page))[0] ?? "", /qa-agent/);
+    await page.click("#viewport");
+    await page.keyboard.press("Control+z");
+    await waitRevision(page, now + 2);
+    assert.match((await revisions(page))[0] ?? "", /undone/);
+    const undone = await agent.call("inspect", { documentId });
+    assert.doesNotMatch(
+      JSON.stringify(undone.document),
+      /#556b2f/,
+      "Undo reverts the agent's edit",
+    );
+    const handsOff = page.getByRole("switch", { name: "Hands off" });
+    await handsOff.click();
+    await page.getByRole("switch", { name: "Hands off", checked: true }).waitFor();
+    await assert.rejects(
+      agent.call("apply", envelope(color, now + 2)),
+      (error) => error instanceof WorkshopError && error._tag === "HandsOff",
+    );
+    assert.equal(await revision(page), now + 2, "Hands off commits nothing");
+    await handsOff.click();
+    await page.getByRole("switch", { name: "Hands off", checked: false }).waitFor();
   });
 
   const position = async (part: string): Promise<number[]> => {
@@ -823,7 +771,7 @@ async function run() {
 
   await step("steer the paired agent: bind, send, acknowledge, apply, cancel", async () => {
     assert.ok(agent);
-    await page.getByRole("button", { name: /Workshop presence and access/ }).click();
+    await page.getByRole("button", { name: "Agent access", exact: true }).click();
     await press(page, "Bind conversation");
     await choose(page, "How to reach the conversation", "Inbox only (no push)");
     await page.getByRole("textbox", { name: "Conversation", exact: true }).fill("qa-session");
@@ -860,52 +808,6 @@ async function run() {
     await agent.call("inbox.applied", { messageId: message.messageId, documentId, requestId });
     await item.getByText(`Applied in revision ${now + 1}`, { exact: true }).waitFor();
 
-    await page
-      .getByRole("textbox", { name: "Steering message" })
-      .fill("Suggest a longer tail as a proposal");
-    await press(page, "Send to qa-agent");
-    const drafted = messageRow(page, "Suggest a longer tail as a proposal");
-    await drafted.getByText("In inbox", { exact: true }).waitFor();
-    const draftMessage = (await agent.call("inbox.read", {})).messages.find(
-      (m) => m.text === "Suggest a longer tail as a proposal",
-    );
-    assert.ok(draftMessage);
-    await agent.call("inbox.ack", { messageId: draftMessage.messageId });
-    const proposed = await revision(page);
-    const draftRequest = `qa-${crypto.randomUUID()}`;
-    const draft = await agent.call("apply", {
-      request: {
-        format: "irudd.command",
-        version: 1,
-        requestId: draftRequest,
-        documentId,
-        expectedRevision: proposed,
-        command: {
-          type: "proposal.create",
-          proposal: "prop-qa-tail",
-          summary: "Longer tail",
-          content: {
-            kind: "ops",
-            ops: [{ op: "part.rename", part: "p-body", label: "tailed torso" }],
-          },
-        },
-      },
-    });
-    assert.equal(draft.kind, "committed", JSON.stringify(draft));
-    await agent.call("inbox.applied", {
-      messageId: draftMessage.messageId,
-      documentId,
-      requestId: draftRequest,
-    });
-    await drafted.getByText("Awaiting review", { exact: true }).first().waitFor();
-    assert.doesNotMatch(await drafted.innerText(), /Applied in revision|Accepted in revision/);
-    await press(page, "Close chat");
-    await page.getByText("Longer tail", { exact: true }).waitFor();
-    const reviewed = await revision(page);
-    await press(page, "Accept draft");
-    await waitRevision(page, reviewed + 1);
-    await openChat(page);
-    await drafted.getByText(`Accepted in revision ${reviewed + 1}`, { exact: true }).waitFor();
     await page.getByRole("textbox", { name: "Steering message" }).fill("Never mind the ears");
     await press(page, "Send to qa-agent");
     const second = messageRow(page, "Never mind the ears");

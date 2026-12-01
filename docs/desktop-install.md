@@ -6,7 +6,7 @@ Run the [install command for your operating system](../README.md). The installer
 
 Open **Irudd Workshop** or **Irudd Player** from the Start menu. The installer adds the `irudd` command to your user PATH. Open a new terminal to use it.
 
-The app checks for updates at startup. Choose **Restart to update** when a build is ready. **Previous version** reopens the preceding build on the same project. A failed update leaves the current build available.
+The app checks for updates at startup. When a version is ready, close Workshop to install it for the next launch or choose **Restart** to install it and reopen Workshop right away. If an update fails while closing, the next launch opens the current build and checks for updates again. **Previous version** reopens the preceding build on the same project.
 
 Program files live in `%LOCALAPPDATA%\irudd-game-tools`, settings in `%APPDATA%\Irudd Workshop`, and agent credentials in `%LOCALAPPDATA%\irudd\workshop`.
 
@@ -46,6 +46,10 @@ vp run check:comments
 vp test run --project desktop-ui
 ```
 
+The desktop build fails on any bundler warning. The one exemption is the `"use client"` directive at the top of `@ui-sdk/react` modules: it only matters to React Server Components, and the workshop renders entirely in the window.
+
 When upgrading Vite+, update the `vite` override to the core version reported by `vp toolchain vite-plus-core`. React Fast Refresh uses that same Vite core. [Workspace dependency pins](../pnpm-workspace.yaml)
+
+Run `vp run @irudd/desktop#test` for focused desktop tests, including activation on quit, closing during a build and preserving a prepared update after an activation failure. For Windows installer or update changes, run `vp run @irudd/desktop#rehearse` from a committed checkout. The rehearsal uses a temporary installation and verifies that restarting and closing Workshop both select the prepared build on the next launch. It reports cold install, warm update and individual step times.
 
 See the [desktop feature checklist](parity.md) for editing tools and planned additions.

@@ -19,6 +19,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
 import { chromium, type Browser, type Page } from "@playwright/test";
+import { hardwareRenderer } from "./display-check.js";
 import { appDir } from "./electron.js";
 
 const { values } = parseArgs({
@@ -313,8 +314,10 @@ async function closeWindow(): Promise<void> {
   await window.browser.close().catch(() => undefined);
   window = undefined;
   const deadline = Date.now() + 30_000;
-  while ((await endpointUrl()) && Date.now() < deadline)
+  while (await endpointUrl()) {
+    if (Date.now() >= deadline) throw new Error("Workshop did not quit after the window closed.");
     await new Promise((done) => setTimeout(done, 250));
+  }
 }
 
 interface Status {
@@ -619,10 +622,12 @@ try {
       try {
         open(["--project", project, ...offlineSwitches]);
         window = await attach();
+        const { page } = window;
         const status = await waitPhase(["error"], 120_000);
         assert.equal(status.current, A);
         const glb = join(exports, "offline.glb");
-        await withGpu(async () => {
+        const gpu = await withGpu(async () => {
+          const renderer = await hardwareRenderer(page);
           runCli([
             "export",
             "doc-rehearsal01",
@@ -633,11 +638,12 @@ try {
             "--out",
             glb,
           ]);
+          return renderer;
         });
         const bytes = readFileSync(glb);
         assert.equal(bytes.subarray(0, 4).toString("latin1"), "glTF");
         await closeWindow();
-        return `${status.phase}: ${status.message}; GLB ${bytes.byteLength} bytes`;
+        return `${status.phase}: ${status.message}; GLB ${bytes.byteLength} bytes; GPU ${gpu}`;
       } finally {
         renameSync(`${origin}.away`, origin);
       }
@@ -766,15 +772,21 @@ try {
     (s) => s,
   );
   await step(
-    "the reopened A offers D again; restart into D",
+    "the reopened A offers D again; closing Workshop installs D for the next launch",
     async () => {
       const ready = await waitPhase(["ready", "error"], 10 * 60_000);
       assert.equal(ready.phase, "ready", ready.output ?? "");
       assert.equal(ready.next, D);
-      await reopen("restart");
+      assert.equal(linkCommit("prepared"), D);
+      assert.equal(await windowBuild(), A);
+      await closeWindow();
       assert.equal(linkCommit("current"), D);
       assert.equal(linkCommit("previous"), A);
       assert.deepEqual(roles(), { current: D, previous: A, prepared: null });
+      open(["--project", project]);
+      window = await attach();
+      assert.equal(resolve(await projectInfo()).toLowerCase(), project.toLowerCase());
+      assert.equal(revisionOf(), revisionA);
       return agreeOn(D, credential, "D");
     },
     (s) => s,

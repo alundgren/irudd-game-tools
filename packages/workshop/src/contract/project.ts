@@ -8,7 +8,6 @@ import type {
   Diagnostic,
   Digest,
   JournalEntry,
-  Proposal,
   Receipt,
   Registry,
   RevisionKind,
@@ -123,7 +122,6 @@ export interface CurrentView {
   readonly document: CharacterDocument | null;
   readonly documentDigest: string | null;
   readonly access: AccessView;
-  readonly policy: { readonly agentDirectEdit: boolean };
   readonly journal: JournalPosition | null;
 }
 
@@ -145,14 +143,12 @@ export interface HistoryItem {
   readonly summary?: string;
   readonly undoes?: number;
   readonly restores?: number;
-  readonly proposal?: { readonly id: string; readonly version: number };
   readonly undone: boolean;
   readonly changeCount: number;
 }
 
 export interface InspectView extends CurrentView {
   readonly history: ReadonlyArray<HistoryItem>;
-  readonly proposals: ReadonlyArray<Proposal>;
 }
 
 export interface RevisionDelta extends HistoryItem {
@@ -177,19 +173,6 @@ export type DiffView =
       readonly from: number;
       readonly to: number;
       readonly changes: ReadonlyArray<Change>;
-    }
-  | { readonly ok: false; readonly diagnostics: ReadonlyArray<Diagnostic> };
-
-export type DraftView =
-  | {
-      readonly ok: true;
-      readonly proposal: Proposal;
-      readonly preview: CharacterDocument;
-      readonly changes: ReadonlyArray<Change>;
-      readonly stale: boolean;
-      readonly rebased:
-        | { readonly ok: true; readonly changes: ReadonlyArray<Change> }
-        | { readonly ok: false; readonly diagnostics: ReadonlyArray<Diagnostic> };
     }
   | { readonly ok: false; readonly diagnostics: ReadonlyArray<Diagnostic> };
 
@@ -289,11 +272,6 @@ export interface Project {
     from: number,
     to: number,
   ) => Effect.Effect<DiffView, ReadError>;
-  readonly draft: (
-    documentId: string,
-    proposalId: string,
-    version?: number,
-  ) => Effect.Effect<DraftView, ReadError>;
   readonly revision: (
     documentId: string,
     revision: number,

@@ -10,28 +10,16 @@ type CoreChoices = {
 
 export function createCoreChoices() {
   let values: CoreChoices = { scope: "Whole creature", lean: "Any", strength: "exploratory" };
-  let draft: Partial<CoreChoices> | undefined;
   let version = 0;
   const listeners = new Set<() => void>();
-  const changed = () => {
-    version++;
-    listeners.forEach((listener) => listener());
-  };
   return {
     read: () => version,
-    get: () => ({ ...values, ...draft }),
-    isDraft: (key: keyof CoreChoices) => draft?.[key] !== undefined,
+    get: () => values,
     set(update: Partial<CoreChoices>, source: ActionSource, session: WindowSession) {
-      if (source.source === "agent") {
-        if (!session.isAgentExecuting()) return;
-        if (!draft)
-          session.resetFieldAfterAct(() => {
-            draft = undefined;
-            changed();
-          });
-        draft = { ...draft, ...update };
-      } else values = { ...values, ...update };
-      changed();
+      if (source.source === "agent" && !session.isAgentExecuting()) return;
+      values = { ...values, ...update };
+      version++;
+      listeners.forEach((listener) => listener());
     },
     subscribe: (listener: () => void) => {
       listeners.add(listener);

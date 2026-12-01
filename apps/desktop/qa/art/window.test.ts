@@ -98,6 +98,22 @@ async function withWindow(
       },
     });
     assert.equal(created.kind, "committed", JSON.stringify(created));
+    const session = await link.registerWindow({ request: () => false, event: () => undefined });
+    assert.ok(session.state.windowId);
+    await session.publish({
+      windowId: session.state.windowId,
+      view: {
+        stamp: { documentId, revision: 1 },
+        stage: null,
+        selection: null,
+        highlight: null,
+        camera: null,
+        tool: null,
+        tab: null,
+        pendingConfirm: null,
+        pins: [],
+      },
+    });
     const pair = await window.call("pair.agent", { agent: "claude", name: "Claude" });
     await window.call("recipient.bind", {
       agent: "claude",
@@ -245,9 +261,15 @@ test("the panel's brief, the agent's reply and a person's import travel the wind
         image: view.digest,
       },
     });
-    assert.equal(replied.submission.state, "proposed");
+    assert.equal(replied.submission.state, "applied", JSON.stringify(replied.submission));
     const listed = await window.call("art.list", { documentId, all: true });
-    assert.equal(listed.requests[0]?.submissions[0]?.proposal?.status, "draft");
+    assert.equal(listed.requests[0]?.submissions[0]?.edit?.status, "applied");
+    const repainted = await window.call("current", { documentId });
+    assert.equal(repainted.revision, replied.submission.edit?.revision);
+    assert.equal(
+      repainted.document?.parts.find((p) => p.id === "p-body")?.paint?.atlas,
+      view.digest,
+    );
 
     assert.deepEqual(briefNeeds("depth", ["front"], []), [
       "one painted part to fit",

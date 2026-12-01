@@ -1,20 +1,14 @@
 import { actions } from "@irudd/workshop/actions";
 import fs from "node:fs";
-import { isJsonArray, type Json } from "@irudd/document";
 import type { RecipientRoute, SteeringMessage, RecipientView } from "@irudd/workshop/wire";
 import {
-  baseOption,
-  base,
   actionVerb,
   exit,
   list,
-  parseJson,
   positional,
-  readJson,
   requestId,
   requestOption,
   show,
-  submit,
   text,
   UsageError,
   withClient,
@@ -77,13 +71,8 @@ export function messageDetail(m: SteeringMessage): string {
     `  delivery  ${m.delivery.state}, ${m.delivery.attempts} attempt(s)${m.delivery.receipt ? `, host ${m.delivery.receipt.delivery ?? "accepted"}${m.delivery.receipt.hostMessageId ? ` ${m.delivery.receipt.hostMessageId}` : ""} at ${time(m.delivery.receipt.at)}` : ""}${m.delivery.nextAttemptAt ? `, next try ${time(m.delivery.nextAttemptAt)}` : ""}`,
     ...(m.delivery.detail ? [`            ${m.delivery.detail}`] : []),
     `  agent ack ${m.acknowledged ? `${time(m.acknowledged.at)} by ${m.acknowledged.agent}` : "not yet"}`,
-    `  reported  ${m.report ? `${m.report.documentId} request ${m.report.requestId} (${m.report.command}${m.report.proposal ? ` of ${m.report.proposal.id} v${m.report.proposal.version}` : ""})` : "not yet"}`,
-    ...(m.review
-      ? [
-          `  review    ${m.review.state}${m.review.state === "pending" ? ", awaiting the person" : ""}${m.review.latestVersion !== m.review.version ? `, latest v${m.review.latestVersion}` : ""}${m.review.decisionRequestId ? ` (request ${m.review.decisionRequestId}${m.review.decidedBy ? ` by ${m.review.decidedBy.id}` : ""})` : ""}`,
-        ]
-      : []),
-    `  applied   ${m.applied ? `revision ${m.applied.revision} of ${m.applied.documentId} (${m.applied.via === "direct" ? "direct edit" : `proposal ${m.applied.proposal?.id ?? ""} v${m.applied.proposal?.version ?? 0} accepted`}, request ${m.applied.requestId})` : "not yet"}`,
+    `  reported  ${m.report ? `${m.report.documentId} request ${m.report.requestId} (${m.report.command})` : "not yet"}`,
+    `  applied   ${m.applied ? `revision ${m.applied.revision} of ${m.applied.documentId} (request ${m.applied.requestId})` : "not yet"}`,
     ...(m.closed ? [`  closed    ${m.closed.reason}: ${m.closed.detail}`] : []),
     "",
     m.text,
@@ -355,48 +344,9 @@ export const steeringVerbs: ReadonlyArray<Verb> = [
           context,
           done,
           () =>
-            `Linked ${done.messageId} to ${documentId} request ${request}: ${done.applied ? `applied in revision ${done.applied.revision}` : done.status === "proposed" ? "awaiting the person's review" : done.status}.`,
+            `Linked ${done.messageId} to ${documentId} request ${request}: ${done.applied ? `applied in revision ${done.applied.revision}` : done.status}.`,
         );
         return exit.ok;
-      }),
-  },
-  {
-    ...actionVerb(actions.propose),
-    details:
-      'Example: irudd propose doc-marsh01 prop-brow --base head --summary "Heavier brow" --op \'{"op":"feature.set","feature":"character.appearance","value":{…}}\'',
-    options: {
-      ...baseOption,
-      summary: { type: "string", value: "text", help: "What the change does and why." },
-      op: {
-        type: "string",
-        multiple: true,
-        value: "json",
-        help: "One operation as JSON. Repeat for several.",
-      },
-      "ops-file": { type: "string", value: "file", help: "A JSON array of operations." },
-      ...requestOption,
-    },
-    run: (context) =>
-      withClient(context, async (c) => {
-        const documentId = positional(context, 0, "doc-id");
-        const proposal = positional(context, 1, "proposal-id");
-        const summary = text(context, "summary");
-        if (summary === undefined) throw new UsageError("Give --summary for the reviewer.");
-        const ops: Json[] = list(context, "op").map((raw, i) => parseJson(raw, `--op ${i + 1}`));
-        const file = text(context, "ops-file");
-        if (file !== undefined) {
-          const fromFile = readJson(file, "operations file");
-          if (!isJsonArray(fromFile))
-            throw new UsageError(`${file} must hold a JSON array of operations.`);
-          ops.push(...fromFile);
-        }
-        if (ops.length === 0) throw new UsageError("Give at least one --op or --ops-file.");
-        return submit(context, c, documentId, await base(context, c, documentId), {
-          type: "proposal.create",
-          proposal,
-          summary,
-          content: { kind: "ops", ops },
-        });
       }),
   },
 ];

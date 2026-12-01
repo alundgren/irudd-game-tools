@@ -53,10 +53,9 @@ const subcommands = [
       },
       intent: {
         type: "string",
-        value: "look|point|draft",
-        help: "Use look for the camera and view, point for pins and pointing, or draft to submit edits.",
+        value: "look|point|edit",
+        help: "Use look for the camera and view, point for pins and pointing, or edit when the steps change the character.",
       },
-      "new-draft": { type: "boolean", help: "Replace your pending draft." },
     },
   },
   {
@@ -156,7 +155,6 @@ async function runSession(
       const input = checked(methodParams["session.act"], {
         stamp,
         steps: parseJson(positional(context, 1, "steps-json"), "Steps"),
-        newDraft: context.options["new-draft"] === true,
         ...(intent === undefined ? {} : { intent }),
       });
       const result = await client.call("session.act", input);

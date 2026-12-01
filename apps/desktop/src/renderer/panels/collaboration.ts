@@ -2,7 +2,6 @@ import { VariationSettings } from "./variation-settings.js";
 import { Artwork } from "./artwork.js";
 import { SteeringChat } from "./steering-chat.js";
 import { Agents } from "./agent-controls.js";
-import { DraftComparison, DraftControls, RefinementComposer } from "./draft-controls.js";
 import { Timeline } from "./timeline.js";
 import { ExportSettings } from "./export-settings.js";
 import { CheckFile, ExportResult } from "./check-file.js";
@@ -11,10 +10,7 @@ import type { PanelRegistration } from "../panel-registry.js";
 
 export const collaborationPanels = [
   { id: "timeline", slot: "timeline", component: Timeline },
-  { id: "draft-controls", slot: "draft", component: DraftControls },
-  { id: "draft-comparison", slot: "viewportOverlay", component: DraftComparison },
   { id: "agents", slot: "presenceMenu", component: Agents },
-  { id: "refine-proposal", slot: "chat", component: RefinementComposer },
   { id: "artwork", slot: "chat", component: Artwork },
   { id: "steering-chat", slot: "chat", component: SteeringChat },
   {

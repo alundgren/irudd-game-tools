@@ -187,89 +187,6 @@ export function createFittingRoom(
     kept = new Set<string>();
   const manual = new Map<string, boolean>();
   const surfaceMarks = new WeakMap<Vector3, { corners: readonly number[]; shares: Vector3 }>();
-  function snapshot() {
-    const point = (value: Vector3) => {
-      const copy = value.clone();
-      const surface = surfaceMarks.get(value);
-      if (surface) surfaceMarks.set(copy, surface);
-      return copy;
-    };
-    return {
-      values: { ...values },
-      text: { ...text },
-      placed,
-      tree,
-      hiddenTree,
-      source,
-      neutral,
-      references: { ...references },
-      registered,
-      registrationKey,
-      landmarks,
-      original,
-      working,
-      baseline,
-      mode,
-      tool,
-      referenceFacts,
-      warningText,
-      steps: steps.slice(),
-      mask: mask && { hidden: mask.hidden.slice(), count: mask.count, steps: mask.steps.slice() },
-      pairs: pairs.map(point),
-      feature: feature?.clone(),
-      pending: pending && point(pending),
-      marked: new Map<string, [Vector3, Vector3]>(
-        [...marked].map(([key, [left, right]]) => [key, [point(left), point(right)]]),
-      ),
-      choices,
-      kept: new Set(kept),
-      manual: new Map(manual),
-    };
-  }
-
-  function restore(saved: ReturnType<typeof snapshot>) {
-    if (!active) return;
-    token++;
-    busy = false;
-    Object.assign(values, saved.values);
-    Object.assign(text, saved.text);
-    for (const key of Object.keys(text)) if (!Object.hasOwn(saved.text, key)) delete text[key];
-    for (const key of ["head", "source", "neutral"] as const)
-      if (!Object.hasOwn(saved.references, key)) delete references[key];
-    Object.assign(references, saved.references);
-    ({
-      placed,
-      tree,
-      hiddenTree,
-      source,
-      neutral,
-      registered,
-      registrationKey,
-      landmarks,
-      original,
-      working,
-      baseline,
-      mode,
-      tool,
-      referenceFacts,
-      warningText,
-      steps,
-      mask,
-      pairs,
-      feature,
-      pending,
-      marked,
-      choices,
-      kept,
-    } = saved);
-    manual.clear();
-    for (const [key, value] of saved.manual) manual.set(key, value);
-    view().setReference(tree?.mesh, hiddenTree?.mesh);
-    draw();
-    view().frame(regionOf(values.frame), 0);
-    refreshProportions();
-  }
-
   function startingShape({ params, doc }: FittingOpening): FittedAdult {
     const corrections = humanCorrections.read(doc.features),
       fineHead = humanFineHead.read(doc.features);
@@ -1364,8 +1281,6 @@ export function createFittingRoom(
   }
 
   return {
-    snapshot,
-    restore,
     rebase,
     read: () => ({
       revision: opening?.base.revision,

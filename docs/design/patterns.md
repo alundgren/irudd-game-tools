@@ -4,7 +4,7 @@ Patterns describe how [components](components.md) combine into the recurring par
 
 ## Overlays
 
-An overlay is anything that floats: menus, dropdown lists, popovers, tooltips, toasts, drawers, dialogs and the floating viewport controls. Persistent floating controls, such as the view controls, the selection chip, the action deck and the draft bar, count as obstacles for transient overlays such as menus and popovers.
+An overlay is anything that floats: menus, dropdown lists, popovers, tooltips, toasts, drawers, dialogs and the floating viewport controls. Persistent floating controls, such as the view controls, the selection chip and the action deck, count as obstacles for transient overlays such as menus and popovers.
 
 **Choosing the surface**
 
@@ -80,13 +80,13 @@ An empty state stands in the place of the thing that is missing.
 
 ## Agent presence
 
-The agent works in the same window as the person. Its colour and diamond show what it is doing, and its edits arrive as drafts.
+The agent works in the same window as the person. Its colour and diamond show what it is doing, and its edits change the open character directly. History and Undo are the review.
 
-- **AG1 · Rule.** The agent's actions show in the agent colour with the diamond, and its pending edits in the draft colour with hatching and a "Draft" label. *Check:* Required states for the agent and draft cues.
+- **AG1 · Rule.** The agent's actions and edits show in the agent colour with the diamond. *Check:* Required states for the agent cues.
 - **AG2 · Rule.** The person's input always wins. A pointer down, wheel or key in the viewport stops an agent camera move on the same frame, and the person's selection replaces the agent's. *Check:* start an agent camera move and press a key. The move stops on that frame.
 - **AG3 · Rule.** An agent surface, such as chat or a brief, never covers the selected part or the primary action where there is room beside them, and can always be closed. *Check:* the overlay measurements with each agent surface open.
-- **AG4 · Guideline.** In panels, a value changed by the pending draft or by the agent carries a mark in a fixed state column at the row's end. The column keeps its width when empty. *Check:* edit a value through a draft and read its row's state column.
-- **AG5 · Rule.** Anything reserved for the person says so, such as "Only you" in its tooltip. *Check:* review the tooltips of person-only controls.
+- **AG4 · Guideline.** In panels, a value the agent changed carries a mark in a fixed state column at the row's end. The column keeps its width when empty. *Check:* have the agent edit a value and read its row's state column.
+- **AG5 · Rule.** The agent can use every control the person can. Hands off and native file choosers are the only exceptions. *Check:* compare the controls in the window with the agent's session read.
 
 ## Inspector
 
@@ -114,7 +114,7 @@ The viewport shows the character with its overlays at the edges.
 | Top start | Static view information, such as the caption |
 | Top end | View controls and orientation |
 | Bottom start | Feedback for the current operation |
-| Bottom centre | The action deck, transport bar or draft bar |
+| Bottom centre | The action deck or transport bar |
 | Beside the selection | The selection chip and pins |
 | Centre | Nothing but the character |
 
@@ -144,7 +144,7 @@ The action deck holds each stage's moves: the large actions that start or finish
 
 - **AA1 · Rule.** Each stage's moves live in one fixed place that doesn't move when content changes. *Check:* LY12 on the action deck.
 - **AA2 · Rule.** A move's options are attached to it, as a separate control beside or below it, never inside its face. *Check:* each options trigger is its own element with its own name.
-- **AA3 · Rule.** A generative action shows progress in place, can be cancelled, and lands as a reviewable draft. *Check:* run a generative action longer than 3 s and read its progress, Cancel and draft.
+- **AA3 · Rule.** A generative action shows progress in place, can be cancelled, and lands as one edit that Undo reverts. *Check:* run a generative action longer than 3 s and read its progress, Cancel and History entry.
 - **AA4 · Rule.** The action deck shows at most three moves, with one primary. *Check:* count the moves and primary faces in each stage.
 - **AA5 · Guideline.** Media transport uses toolbar controls, such as play, pause and step, not a move. *Check:* review the transport bar's rungs.
 - **AA6 · Guideline.** Ask one question and reveal the options for the answer once it is chosen. A long form of every option at once hides the decision. *Check:* review views that show options before a choice.

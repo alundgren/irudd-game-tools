@@ -30,7 +30,7 @@ import {
   workshopPanels,
 } from "./panel-registry.js";
 import { useWorkshopUpdates, WorkshopUpdateMessage } from "./workshop-updates.js";
-import { RevisionHistory, activitySentence } from "./panels/timeline.js";
+import { RevisionHistory } from "./panels/timeline.js";
 import { CommandPalette, shortcutText } from "./command-palette.js";
 import { runCommand, type CommandRegistry } from "./commands.js";
 import type { Editor } from "./editor.js";
@@ -43,20 +43,14 @@ import { WorkshopPanelContext } from "./workshop-context.js";
 import { CorePanels } from "./panels/core-registration.js";
 import { SelectionActions } from "./panels/core-parts.js";
 import { StartFiles } from "./panels/start-files.js";
-import { AgentPresence } from "./panels/agent-presence.js";
+import { AgentAccess, HandsOff, presenceState } from "./panels/agent-presence.js";
 import { hasOpenModal, ProjectConfirmation } from "./project-confirmation.js";
 import { FamilyPanels } from "./panels/family-registration.js";
 import { OperationStrip } from "./ui/action-progress.js";
 import { disabledWith, ActionButton, MenuButton } from "./ui/controls.js";
-import { WorkshopBanner, WorkshopStatus, WorkshopToasts } from "./ui/feedback.js";
+import { PresenceChip, WorkshopBanner, WorkshopStatus, WorkshopToasts } from "./ui/feedback.js";
 import type { ActionSource, WindowSession } from "./window-session.js";
-import {
-  activeDraft,
-  stages,
-  type Stage,
-  type WindowState,
-  type WindowStore,
-} from "./window-state.js";
+import { stages, type Stage, type WindowState, type WindowStore } from "./window-state.js";
 import { sculptTools, transformTools } from "./workshop-commands.js";
 
 export { Inspector } from "./inspector.js";
@@ -104,12 +98,10 @@ export function WorkshopWindow({
     setInspectorWidths((current) => ({ ...current, [state.stage]: width }));
   const [toaster] = useState(() => createToaster());
   const update = useWorkshopUpdates(api);
-  const previousControl = useRef(state.control);
   const previousActivity = useRef<WindowState["session"]>(null);
   const activeStage = state.stage;
   const transformTool = transformTools.find(({ tool }) => tool === state.tool) ?? transformTools[0];
   const sculptTool = sculptTools.find(({ label }) => label === state.shapeMode) ?? sculptTools[0];
-  const draft = activeDraft(state);
   useLayoutEffect(() => {
     if (!state.chatOpen || !deck.current) {
       setDeckHeight(0);
@@ -124,7 +116,7 @@ export function WorkshopWindow({
     observer.observe(view);
     measure();
     return () => observer.disconnect();
-  }, [state.chatOpen, draft, state.stage, state.checkFileOpen]);
+  }, [state.chatOpen, state.stage, state.checkFileOpen]);
   const offerStage = useCallback(
     (label: string, stage: ShellStage) => {
       store.set({ status: `${label} is available in ${stageNames[stage]}.` });
@@ -142,11 +134,6 @@ export function WorkshopWindow({
     offerStage,
   };
 
-  useEffect(() => {
-    if (previousControl.current === "agent" && state.control === "person")
-      toaster("You have the camera", { type: "info", data: { author: "person" } });
-    previousControl.current = state.control;
-  }, [state.control, toaster]);
   useEffect(() => {
     const previous = previousActivity.current;
     const last = previous?.activity.at(-1);
@@ -232,11 +219,12 @@ export function WorkshopWindow({
         !popupOpen &&
         !state.session?.pendingConfirm &&
         !state.checkFileOpen &&
-        (activeDraft(state) || (state.stage === "refine" && state.editComparison))
+        state.stage === "refine" &&
+        state.editComparison
       ) {
         event.preventDefault();
         if (!event.repeat) {
-          currentEditor?.peekDraft("keyboard", true);
+          currentEditor?.peekBefore(true);
           store.set({ comparingCurrent: true });
         }
         return;
@@ -273,8 +261,7 @@ export function WorkshopWindow({
           event.preventDefault();
           return;
         }
-        if (state.proposalReviewOwner) store.set({ proposalReviewOwner: null });
-        else if (state.chatOpen) store.set({ chatOpen: false });
+        if (state.chatOpen) store.set({ chatOpen: false });
         else if (state.historyFocus) store.set({ historyFocus: null });
         else if (state.checkFileOpen) store.set({ checkFileOpen: false });
         else currentEditor?.closePreview();
@@ -361,7 +348,7 @@ export function WorkshopWindow({
       );
     }
     function stopComparison() {
-      editorRef.current?.peekDraft("keyboard", false);
+      editorRef.current?.peekBefore(false);
       if (!store.read().comparingCurrent) return;
       store.set({ comparingCurrent: false });
     }
@@ -393,19 +380,6 @@ export function WorkshopWindow({
     state.session?.participants.filter(({ actor }) => actor.kind === "agent") ?? [];
   const connected = participants.find(({ status }) => status !== "offline");
   const name = connected?.actor.name ?? connected?.actor.id;
-  useEffect(() => {
-    if (draft?.author.kind !== "agent") return;
-    const activity = store
-      .read()
-      .session?.activity.slice()
-      .reverse()
-      .find(({ kind, proposalId }) => kind === "draft" && proposalId === draft.id);
-    store.set({
-      status: activity
-        ? activitySentence(activity, [draft])
-        : `${draft.author.name ?? draft.author.id} drafted: ${draft.summary}`,
-    });
-  }, [draft, store]);
   const showingCharacter = activeStage !== "start";
   const confirmation = state.session?.pendingConfirm;
   function commandButton(
@@ -425,18 +399,13 @@ export function WorkshopWindow({
         {...(inToolbar ? { render: <ToolbarButton /> } : {})}
         id={id}
         size="hud"
-        yoursOnly={command.exposure === "person"}
         aria-label={name}
         aria-keyshortcuts={command.viewportShortcut ? command.shortcut : undefined}
         aria-pressed={selected}
         {...disabledWith(reason)}
         title={
           reason ??
-          [
-            name,
-            command.shortcut ? shortcutText(command.shortcut) : undefined,
-            command.exposure === "person" ? "Only you" : undefined,
-          ]
+          [name, command.shortcut ? shortcutText(command.shortcut) : undefined]
             .filter(Boolean)
             .join(" · ")
         }
@@ -570,7 +539,7 @@ export function WorkshopWindow({
                   selectionActions={state.selection ? <SelectionActions /> : null}
                 />
                 <OperationStrip operations={state.operations} />
-                {state.editComparison && !state.draftGhost && activeStage === "refine" && (
+                {state.editComparison && activeStage === "refine" && (
                   <div className="shell-edit-comparison" role="status">
                     {state.comparingCurrent ? "Before" : "Hold B to see before"}
                   </div>
@@ -598,7 +567,6 @@ export function WorkshopWindow({
                     session={session}
                     commands={commands}
                     deckRef={deck}
-                    draft={!!draft}
                     slot={slot}
                   />
                 )}
@@ -614,7 +582,6 @@ export function WorkshopWindow({
                   aria-valuemin={320}
                   aria-valuemax={480}
                   aria-valuenow={measuredInspectorWidth}
-                  data-agent-hidden
                   onDoubleClick={() => setInspectorWidth(undefined)}
                   onPointerDown={(event) => event.currentTarget.setPointerCapture(event.pointerId)}
                   onPointerMove={(event) => {
@@ -673,7 +640,6 @@ export function WorkshopWindow({
                 <div className="shell-chat-content">
                   {!name && (
                     <ActionButton
-                      yoursOnly
                       onClick={() => {
                         store.set({ chatOpen: false, accessRequested: true });
                       }}
@@ -696,26 +662,31 @@ export function WorkshopWindow({
         >
           {slot("timeline")}
           <div className="shell-console-prompt">
-            <AgentPresence participants={participants} connected={connected}>
+            <AgentAccess participants={participants} connected={connected}>
               {slot("presenceMenu")}
-            </AgentPresence>
-            {commandButton(
-              "chat",
-              <>
-                <span className="shell-prompt-symbol" aria-hidden="true">
-                  ›
-                </span>{" "}
-                {name ? `Ask ${name}…` : "Open agent chat"}
-              </>,
-            )}
+            </AgentAccess>
+            {connected &&
+              commandButton(
+                "chat",
+                <>
+                  <span className="shell-prompt-symbol" aria-hidden="true">
+                    ›
+                  </span>
+                  <PresenceChip
+                    author="agent"
+                    name={name ?? connected.actor.id}
+                    state={presenceState(connected.status)}
+                  />
+                </>,
+                undefined,
+                undefined,
+                `Chat with ${name ?? connected.actor.id}`,
+              )}
+            {(connected || state.handsOff) && <HandsOff />}
           </div>
           <WorkshopStatus status={state.status} revisionStatus={state.revisionStatus} />
           {state.inspect?.access.mode === "upgrade-required" && (
-            <ActionButton
-              yoursOnly
-              size="hud"
-              onClick={(event) => void editor?.upgrade(event.nativeEvent)}
-            >
+            <ActionButton size="hud" onClick={(event) => void editor?.upgrade(event.nativeEvent)}>
               Upgrade to edit
             </ActionButton>
           )}
@@ -731,9 +702,7 @@ export function WorkshopWindow({
           {historyOpen && <RevisionHistory key={JSON.stringify(state.historyFocus)} />}
         </div>
       </div>
-      <div data-agent-hidden>
-        <WorkshopToasts toaster={toaster} />
-      </div>
+      <WorkshopToasts toaster={toaster} />
       <ProjectConfirmation api={api} editor={editor} store={store} />
       <CommandPalette
         open={paletteOpen}

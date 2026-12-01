@@ -58,8 +58,7 @@ function requestOption(value: unknown): { request?: CommandRequest } {
 
 function forward(command: object): CommandRequest["command"] {
   const type: unknown = Reflect.get(command, "type");
-  if (type === "policy.set")
-    return { type, agentDirectEdit: Reflect.get(command, "agentDirectEdit") === true };
+  if (type === "undo") return { type, target: Number(Reflect.get(command, "target")) };
   if (type === "edit") {
     const ops: unknown = Reflect.get(command, "ops");
     const first: unknown = Array.isArray(ops) ? ops[0] : undefined;
@@ -75,7 +74,7 @@ function forward(command: object): CommandRequest["command"] {
         ],
       };
   }
-  throw new Error("child: only edit and policy.set requests are forwarded");
+  throw new Error("child: only edit and undo requests are forwarded");
 }
 
 function say(event: Record<string, unknown>): void {
@@ -116,13 +115,12 @@ const program = Effect.gen(function* () {
   }
   const current = yield* project.current(docId);
   let revision = current.revision;
-  let policy = current.policy.agentDirectEdit;
   const part = current.document?.parts[0]?.id ?? "p-missing";
   for (let i = 0; ; i++) {
     const id = requestId("stream");
     const next: CommandRequest =
       i % 5 === 4
-        ? request(revision, { type: "policy.set", agentDirectEdit: !policy }, id)
+        ? request(revision, { type: "undo", target: revision }, id)
         : rename(revision, part, `Trunk ${i}`, id);
     say({ event: "sent", request: next });
     const started = performance.now();
@@ -132,7 +130,6 @@ const program = Effect.gen(function* () {
       return;
     }
     revision = result.receipt.revision;
-    if (next.command.type === "policy.set") policy = next.command.agentDirectEdit;
     say({
       event: "ack",
       requestId: id,

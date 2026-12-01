@@ -275,7 +275,6 @@ export const hostProject = (
       emit: (event) => {
         broadcast(event, ["human", "agent"]);
         for (const listener of listeners) listener(event);
-        if (event.command.startsWith("proposal.")) void steering.documentChanged(event.documentId);
       },
       steering,
       review: new ReviewRoutes(review),

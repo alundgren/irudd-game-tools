@@ -8,14 +8,10 @@ import { isJsonObject } from "@irudd/document";
 import { callEditor, launchEditor, type Running } from "./editor-session.js";
 import { appEnvironment } from "./electron.js";
 
-async function waitForIdle(agent: WorkshopClient) {
-  const deadline = Date.now() + 10_000;
-  for (;;) {
-    const read = await agent.call("session.read", {});
-    if (read.state.control === "idle" && (read.state.quietUntil ?? 0) <= Date.now()) return read;
-    assert.ok(Date.now() < deadline, "The player did not release person control.");
-    await new Promise((resolve) => setTimeout(resolve, 80));
-  }
+async function readOpen(agent: WorkshopClient) {
+  const read = await agent.call("session.read", {});
+  assert.equal(read.state.handsOff, false, "Hands off stays off while the agent works.");
+  return read;
 }
 
 export async function checkExportPlayer(executable: string, output?: string): Promise<void> {
@@ -71,7 +67,7 @@ export async function checkExportPlayer(executable: string, output?: string): Pr
       credential: { role: "agent", file: paired["credentialFile"] },
       stateDir,
     });
-    const read = await waitForIdle(agent);
+    const read = await readOpen(agent);
     assert.equal(read.state.tab, "check-file");
     assert.equal(read.state.stage, "export");
     assert.ok(await page.getByRole("toolbar", { name: "Action deck" }).isVisible());
@@ -100,7 +96,6 @@ export async function checkExportPlayer(executable: string, output?: string): Pr
     assert.ok((await shots.locator("img").count()) > 1);
     const renderer = await shots.locator("p").innerText();
     assert.doesNotMatch(renderer, /software fallback|swiftshader|llvmpipe/i);
-    assert.equal(await page.locator("#save-sheet").getAttribute("data-agent-hidden"), "");
     if (output) {
       const directory = resolve(output);
       mkdirSync(directory, { recursive: true });
@@ -133,7 +128,7 @@ export async function checkExportPlayer(executable: string, output?: string): Pr
         ),
       );
     }
-    await waitForIdle(agent);
+    await readOpen(agent);
     const viewport = await agent.call("session.read", { capture: true });
     assert.ok(viewport.image && viewport.image.byteLength > 1_000);
     assert.deepEqual(await security(), { requests: [], violations: [] });

@@ -23,7 +23,7 @@ function Pairing({ controller }: { controller: ArtworkController }) {
   const host = controller.options.host;
 
   async function act(event: Event, work: () => Promise<string | void>) {
-    if (busy || !session.isTrusted(event)) return;
+    if (busy || !session.allows(event)) return;
     setBusy(true);
     setNote("");
     try {
@@ -37,7 +37,7 @@ function Pairing({ controller }: { controller: ArtworkController }) {
   }
 
   return (
-    <section id="agents" className="collab-fields" data-agent-hidden>
+    <section id="agents" className="collab-fields">
       {paired.map((agent) => (
         <Connection
           key={agent.pairingId}
@@ -75,7 +75,6 @@ function Pairing({ controller }: { controller: ArtworkController }) {
         <CollapsiblePanel className="collab-fields">
           <TextField label="Agent ID" value={id} onValueChange={setId} placeholder="e.g. claude" />
           <ActionButton
-            yoursOnly
             disabled={!id.trim() || busy}
             reason={busy ? "Wait for the pairing request to finish." : "Enter an agent ID first."}
             onClick={(event) => {
@@ -141,7 +140,6 @@ function Connection({
       <div className="row-actions">
         <ActionButton
           tier={3}
-          yoursOnly
           disabled={busy}
           reason="Wait for the connection change to finish."
           onClick={(event) => check(event.nativeEvent)}
@@ -150,7 +148,6 @@ function Connection({
         </ActionButton>
         <ActionButton
           tier={3}
-          yoursOnly
           disabled={busy}
           reason="Wait for the connection change to finish."
           onClick={() => setEditing(!editing)}
@@ -160,7 +157,6 @@ function Connection({
         {route && (
           <ActionButton
             tier={3}
-            yoursOnly
             disabled={busy}
             reason="Wait for the connection change to finish."
             onClick={(event) => unbind(event.nativeEvent)}
@@ -170,7 +166,6 @@ function Connection({
         )}
         <ActionButton
           tier={3}
-          yoursOnly
           disabled={busy}
           reason="Wait for the connection change to finish."
           onClick={(event) => revoke(event.nativeEvent)}
@@ -280,7 +275,6 @@ function RouteForm({
         spellCheck={false}
       />
       <ActionButton
-        yoursOnly
         disabled={busy || (transport === "claude-channel" && !channel)}
         reason={busy ? "Wait for the connection change to finish." : "Enter the channel first."}
         onClick={(event) => bind(event.nativeEvent)}

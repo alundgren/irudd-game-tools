@@ -7,7 +7,6 @@ import {
   AlertDialogDescription,
   AlertDialogTitle,
 } from "@ui-sdk/react/alert-dialog";
-import { readDocument } from "@irudd/document";
 import { ActionButton, TextField, DisclosureTrigger } from "../ui/controls.js";
 import { useWorkshopWindow } from "../workshop-context.js";
 import { failure } from "./context.js";
@@ -58,41 +57,21 @@ function AlternateShelf({ project }: { project: string }) {
     };
   }, [project]);
 
-  function compare(cover: AlternateCover, event: Event) {
-    if (!state.document || !editor) return;
-    const result = readDocument(cover.document, { registry: editor.documentRegistry() });
-    if (!result.ok) return setNote("This variation could not be opened.");
-    const id = "prop-" + crypto.randomUUID();
-    const { id: documentId, label } = state.document;
-    void session
-      .runEdit(
-        async (commit, agent) => {
-          if (
-            (await commit(
-              {
-                type: "proposal.create",
-                proposal: id,
-                summary: cover.title,
-                content: { kind: "replace", document: { ...result.value, id: documentId, label } },
-              },
-              "Compare saved variation",
-            )) &&
-            !agent
-          ) {
-            if (store.read().stage === "start") store.switchStage("refine");
-            await editor.showDraftGhost(id);
-          }
-        },
-        { event },
-      )
-      .catch((error: unknown) => setNote(failure(error)));
+  function open(cover: AlternateCover, event: Event) {
+    if (!editor || !session.allows(event)) return;
+    const saved = store.read().characters.some(({ documentId }) => documentId === cover.id);
+    void (
+      saved
+        ? editor.chooseCharacter(cover.id)
+        : editor.createTracedCharacter(cover.document, cover.title)
+    ).catch((error: unknown) => setNote(failure(error)));
   }
 
   async function save() {
     if (!editor || busy) return;
     setBusy(true);
     try {
-      await editor.proposals.saveCurrent(label);
+      await editor.keepAlternate(label);
       setLabel("");
     } catch (error) {
       setNote(failure(error));
@@ -105,7 +84,7 @@ function AlternateShelf({ project }: { project: string }) {
     <Collapsible id="alternate-shelf" className="core-section">
       <DisclosureTrigger>Variations and alternates</DisclosureTrigger>
       <CollapsiblePanel className="collab-fields">
-        <div data-agent-hidden>
+        <div>
           <TextField
             label="Variation name"
             maxLength={120}
@@ -113,16 +92,11 @@ function AlternateShelf({ project }: { project: string }) {
             onValueChange={setLabel}
           />
           <ActionButton
-            yoursOnly
-            disabled={!state.document || !!state.draftGhost}
-            reason={
-              !state.document
-                ? "Open or create a character first."
-                : "Close the draft preview first."
-            }
+            disabled={!state.document}
+            reason="Open or create a character first."
             busyLabel="Saving variation…"
             onClick={async (event) => {
-              if (session.isTrusted(event.nativeEvent) && !busy) await save();
+              if (session.allows(event.nativeEvent) && !busy) await save();
             }}
           >
             Keep current variation
@@ -132,18 +106,15 @@ function AlternateShelf({ project }: { project: string }) {
           <div key={cover.id} className="row-actions">
             <img src={cover.thumbnail} alt="" height={56} />
             <ActionButton
-              aria-label={`Compare ${cover.title}`}
-              disabled={!state.document}
-              reason="Open or create a character first."
-              onClick={(event) => compare(cover, event.nativeEvent)}
+              aria-label={`Open ${cover.title}`}
+              onClick={(event) => open(cover, event.nativeEvent)}
             >
-              Compare {cover.title}
+              Open {cover.title}
             </ActionButton>
             <ActionButton
-              yoursOnly
               aria-label={`Remove ${cover.title}`}
               onClick={(event) => {
-                if (session.isTrusted(event.nativeEvent)) setRemove(cover);
+                if (session.allows(event.nativeEvent)) setRemove(cover);
               }}
             >
               Remove
@@ -159,7 +130,7 @@ function AlternateShelf({ project }: { project: string }) {
         }}
       >
         <AlertDialogBackdrop data-agent-hidden />
-        <AlertDialogContent className="shell-confirm" data-agent-hidden>
+        <AlertDialogContent className="shell-confirm">
           <AlertDialogTitle>Remove {remove?.title} from alternates?</AlertDialogTitle>
           <AlertDialogDescription>
             The saved character stays in this project.
@@ -167,10 +138,9 @@ function AlternateShelf({ project }: { project: string }) {
           <div className="row-actions">
             <ActionButton onClick={() => setRemove(undefined)}>Cancel</ActionButton>
             <ActionButton
-              yoursOnly
               tone="danger"
               onClick={(event) => {
-                if (!remove || !session.isTrusted(event.nativeEvent)) return;
+                if (!remove || !session.allows(event.nativeEvent)) return;
                 void removeAlternate(remove).catch((error: unknown) => setNote(failure(error)));
                 setRemove(undefined);
               }}

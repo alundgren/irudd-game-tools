@@ -30,6 +30,7 @@ catalog:
   oxlint-tsgolint: 7.0.2007
   react: 19.3.1
   react-dom: 19.3.1
+  resedit: 3.1.0
   three: 0.187.0
   typescript: 7.0.2
   vite-plus: 1.8.0

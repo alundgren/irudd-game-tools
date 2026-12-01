@@ -8,6 +8,7 @@ import { attachOrHost, startHost, type RunningHost } from "@irudd/workshop/host"
 import { hostFiles } from "@irudd/workshop/endpoint";
 import type { MethodResults } from "@irudd/workshop/wire";
 import { docId, rename, request, requestId, tempDir } from "./support/fixtures.js";
+import { openWindow } from "./support/window.js";
 
 const person = { kind: "human", id: "tester", name: "Tester" } as const;
 
@@ -87,7 +88,7 @@ test("a person and a paired agent share one owner; the host stamps both identiti
       stateDir,
     });
     assert.deepEqual(agent.welcome.actor, { kind: "agent", id: "claude", name: "Claude" });
-    assert.ok(!agent.welcome.methods.includes("pair.agent"));
+    assert.ok(agent.welcome.methods.includes("pair.agent"));
     assert.ok(agent.welcome.methods.includes("session.act"));
     assert.ok(agent.welcome.methods.includes("session.wait"));
     assert.ok(!agent.welcome.methods.includes("session.serve"));
@@ -98,23 +99,20 @@ test("a person and a paired agent share one owner; the host stamps both identiti
     assert.ok(part);
     const manual = await human.call("apply", { request: { ...rename(1, part, "Left foreleg") } });
     assert.equal(committed(manual), 2);
+    await failsWith(
+      agent.call("changes", { documentId: docId, since: 1, by: "human" }),
+      "WindowUnavailable",
+    );
+    const window = await openWindow(human, "doc-seeded01");
+    await failsWith(
+      agent.call("changes", { documentId: docId, since: 1, by: "human" }),
+      "NotVisible",
+    );
+    await window.show(docId);
     const delta = await agent.call("changes", { documentId: docId, since: 1, by: "human" });
     assert.equal(delta.deltas.length, 1);
     assert.equal(delta.deltas[0]?.actor.id, "tester");
 
-    const direct = await agent.call("apply", { request: { ...rename(2, part, "Agent name") } });
-    assert.equal(direct.kind, "rejected");
-    assert.equal(
-      direct.kind === "rejected" ? direct.diagnostics[0]?.code : "",
-      "proposal-required",
-    );
-    const policy = await agent.call("apply", {
-      request: { ...request(2, { type: "policy.set", agentDirectEdit: true }) },
-    });
-    assert.equal(
-      policy.kind === "rejected" ? policy.diagnostics[0]?.path.join(".") : "",
-      "command.type",
-    );
     const spoofed = await agent.call("apply", {
       request: { ...rename(2, part, "Spoof"), actor: { kind: "human", id: "tester" } },
     });
@@ -122,54 +120,43 @@ test("a person and a paired agent share one owner; the host stamps both identiti
       spoofed.kind === "rejected" ? spoofed.diagnostics[0]?.path.join(".") : "",
       "actor",
     );
-    await failsWith(agent.call("pair.agent", { agent: "other" }), "Forbidden");
-
-    const proposal = request(2, {
-      type: "proposal.create",
-      proposal: "prop-tail",
-      summary: "Longer tail",
-      content: {
-        kind: "ops",
-        ops: [
-          {
-            op: "generation.steer",
-            params: { ...defaultFrameCreatureParams, tail: { length: 1.1 } },
-          },
-        ],
-      },
-    });
-    const created = await agent.call("apply", { request: { ...proposal } });
-    assert.equal(created.kind, "committed", JSON.stringify(created));
-    const duplicate = await agent.call("apply", { request: { ...proposal } });
-    assert.equal(duplicate.kind, "replayed");
-    const accept = await agent.call("apply", {
-      request: { ...request(2, { type: "proposal.accept", proposal: "prop-tail", version: 1 }) },
-    });
-    assert.equal(
-      accept.kind === "rejected" ? accept.diagnostics[0]?.code : "",
-      "proposal-required",
-    );
-    const preview = await human.call("draft", { documentId: docId, proposalId: "prop-tail" });
-    assert.ok(preview.ok);
+    assert.ok((await agent.call("pair.list", {})).some((p) => p.agent === "claude"));
 
     const events: number[] = [];
     await agent.call("subscribe", {});
     agent.onEvent((event) => {
       if (event.event === "commit") events.push(event.revision);
     });
-    const accepted = await human.call("apply", {
-      request: { ...request(2, { type: "proposal.accept", proposal: "prop-tail", version: 1 }) },
+    const steer = request(2, {
+      type: "edit",
+      ops: [
+        {
+          op: "generation.steer",
+          params: { ...defaultFrameCreatureParams, tail: { length: 1.1 } },
+        },
+      ],
     });
-    assert.equal(committed(accepted), 3);
+    const steered = await agent.call("apply", { request: { ...steer } });
+    assert.equal(committed(steered), 3);
+    const duplicate = await agent.call("apply", { request: { ...steer } });
+    assert.equal(duplicate.kind, "replayed");
     const stale = await human.call("apply", { request: { ...rename(2, part, "Stale") } });
     assert.equal(stale.kind === "rejected" ? stale.diagnostics[0]?.code : "", "stale-revision");
     const head = await agent.call("current", { documentId: docId });
     assert.equal(
       head.document?.parts[1]?.label,
       "Left foreleg",
-      "the manual edit survives the accepted proposal",
+      "the manual edit survives the agent's steer",
     );
     await waitFor(() => events.includes(3));
+
+    await window.handsOff(true);
+    await failsWith(
+      agent.call("apply", { request: { ...rename(3, part, "Hands off") } }),
+      "HandsOff",
+    );
+    assert.equal((await agent.call("current", { documentId: docId })).revision, 3);
+    await window.handsOff(false);
 
     const inspected = await host.call("inspect", { documentId: docId });
     assert.equal(inspected.history.length, 3);

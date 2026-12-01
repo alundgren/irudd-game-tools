@@ -10,13 +10,7 @@ import {
   type ToastData,
   type ToastRegionProps,
 } from "@ui-sdk/react/toast";
-import {
-  ActionButton,
-  disabledWith,
-  useDisabledReason,
-  type ActionButtonProps,
-  type DisabledProps,
-} from "./controls.js";
+import { ActionButton, useDisabledReason, type DisabledProps } from "./controls.js";
 import type { WindowState } from "../window-state.js";
 
 type MessageTone = "update" | "info" | "warning" | "error";
@@ -70,11 +64,7 @@ export function WorkshopBanner({
           tone={banner.kind}
           title={banner.kind === "error" ? "Workshop error" : "Workshop notice"}
           message={banner.message}
-          action={
-            <ActionButton data-agent-hidden onClick={dismiss}>
-              Dismiss
-            </ActionButton>
-          }
+          action={<ActionButton onClick={dismiss}>Dismiss</ActionButton>}
         >
           {banner.details.length > 0 && (
             <ul className="problems">
@@ -131,105 +121,7 @@ export function WorkshopStatus({
   );
 }
 
-export type DraftBarProps = {
-  title: string;
-  personPreview?: boolean;
-  actionInsteadOfAdjust?: ReactNode;
-  author: string;
-  summary: ReactNode;
-  acceptReason?: string | undefined;
-  acceptError?: string | undefined;
-  onAccept: NonNullable<ActionButtonProps["onClick"]>;
-  onAcceptError?: (message: string) => void;
-  onAdjust: NonNullable<ActionButtonProps["onClick"]>;
-  onDiscard?: NonNullable<ActionButtonProps["onClick"]>;
-  discardYoursOnly?: boolean;
-  discardAgentHidden?: boolean;
-  discardReason?: string | undefined;
-  compareHint?: ReactNode;
-  menu?: ReactNode;
-  conflict?: ReactNode;
-};
-
-export function DraftBar({
-  title,
-  author,
-  personPreview,
-  actionInsteadOfAdjust,
-  summary,
-  acceptReason,
-  acceptError,
-  onAccept,
-  onAcceptError,
-  onAdjust,
-  onDiscard,
-  discardYoursOnly,
-  discardAgentHidden,
-  discardReason,
-  compareHint,
-  menu,
-  conflict,
-}: DraftBarProps) {
-  const titleId = useId();
-  const acceptErrorId = useId();
-  return (
-    <section aria-labelledby={titleId} data-workshop-draft-bar data-state="draft">
-      <div data-workshop-draft-copy>
-        <h2 id={titleId}>
-          {title}{" "}
-          {personPreview ? (
-            <span data-author="person" aria-hidden="true" className="collab-person-marker">
-              ●
-            </span>
-          ) : (
-            <span data-author="agent">
-              <span data-workshop-diamond aria-hidden="true" /> from {author}
-            </span>
-          )}
-        </h2>
-        <div>{summary}</div>
-        {conflict && <div data-workshop-conflict>{conflict}</div>}
-        {acceptError && (
-          <div id={acceptErrorId} data-workshop-draft-accept-error>
-            <MessageBar tone="error" title="Draft acceptance" message={acceptError} />
-          </div>
-        )}
-        {compareHint && <small className="collab-compare-hint">{compareHint}</small>}
-      </div>
-      <div data-workshop-draft-actions>
-        <ActionButton
-          tier={1}
-          tone="primary"
-          busyLabel={"Applying draft\u2026"}
-          size="compact"
-          yoursOnly
-          {...disabledWith(acceptReason)}
-          aria-describedby={acceptError ? acceptErrorId : undefined}
-          onClick={onAccept}
-          onActionError={onAcceptError}
-        >
-          Accept draft
-        </ActionButton>
-        {actionInsteadOfAdjust || <ActionButton onClick={onAdjust}>Adjust draft</ActionButton>}
-        {onDiscard && (
-          <ActionButton
-            tier={3}
-            tone="danger"
-            {...disabledWith(discardReason)}
-            yoursOnly={discardYoursOnly ?? false}
-            {...(discardAgentHidden ? { "data-agent-hidden": "" } : {})}
-            onClick={onDiscard}
-          >
-            Discard draft
-          </ActionButton>
-        )}
-        {menu}
-      </div>
-    </section>
-  );
-}
-
-export type PresenceState = "ready" | "looking" | "pointing" | "drafting" | "waiting" | "offline";
+export type PresenceState = "ready" | "looking" | "pointing" | "editing" | "waiting" | "offline";
 
 type PresenceChipProps = { name: string } & (
   | { author: "person"; state?: never }
@@ -237,7 +129,7 @@ type PresenceChipProps = { name: string } & (
 );
 
 export function PresenceChip({ name, author, state }: PresenceChipProps) {
-  const working = state === "looking" || state === "pointing" || state === "drafting";
+  const working = state === "looking" || state === "pointing" || state === "editing";
   return (
     <span data-workshop-presence data-author={author} data-state={state}>
       <span data-workshop-avatar aria-hidden="true">

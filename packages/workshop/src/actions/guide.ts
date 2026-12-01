@@ -40,11 +40,11 @@ export function workshopInstructions(
         actions.sessionAct,
         actions.sessionWait,
       ],
-      text: `Read the live state with ${name(actions.sessionRead)}. When steering refers to the character on screen, read with ${cli ? "--capture" : "capture: true"} to see the person's view. While Export shows the file player, state.tab is "check-file". Read its visible player controls. Find part IDs in state.parts and controls with ${name(actions.sessionQuery)}. Use ${name(actions.sessionAct)} with the latest state.stamp for viewport and live form actions. For a live form edit that needs review, use ${cli ? "--intent draft" : 'intent "draft"'}. Show a pending draft in the window with Viewport.showDraft using its proposalId or draftId, then capture the preview when you need to check it. The person accepts or discards drafts. To listen for steering and after reporting an outcome, pass the latest cursor to ${name(actions.sessionWait)} and keep the turn open in that tool.`,
+      text: `Read the live state with ${name(actions.sessionRead)}. When steering refers to the character on screen, read with ${cli ? "--capture" : "capture: true"} to see the person's view. While Export shows the file player, state.tab is "check-file". Read its visible player controls. Find part IDs in state.parts and controls with ${name(actions.sessionQuery)}. Use ${name(actions.sessionAct)} with the latest state.stamp for viewport and live form actions, with ${cli ? "--intent edit" : 'intent "edit"'} when the steps change the character. Edits commit directly; the person sees them in the history and can undo them. When state.handsOff is true, the person has turned on Hands off: keep reading and talking, but do not act or edit until they turn it off. To listen for steering and after reporting an outcome, pass the latest cursor to ${name(actions.sessionWait)} and keep the turn open in that tool.`,
     },
     {
       requires: [actions.status, actions.documents, actions.starters, actions.create],
-      text: `Find the shared character with ${name(actions.status)} and ${name(actions.documents)}. To create one, choose a starter with ${name(actions.starters)} and call ${name(actions.create)}.`,
+      text: `Work only on the character open in the person's workshop window (state.stamp.documentId). ${name(actions.documents)} lists the others; ask the person to open one you need. To create a character, choose a starter with ${name(actions.starters)} and call ${name(actions.create)}. It opens in the window.`,
     },
     {
       requires: [
@@ -52,10 +52,10 @@ export function workshopInstructions(
         actions.acknowledge,
         actions.changes,
         actions.document,
-        actions.propose,
+        actions.edit,
         actions.applied,
       ],
-      text: `Read steering with ${name(actions.inbox)} and acknowledge each message once with ${name(actions.acknowledge)}. Read the current revision and policy with ${name(actions.document)}. ${liveEditInstructions(transport)} Link the edit or proposal requestId to the steering message with ${name(actions.applied)}. Reuse request IDs when retrying.`,
+      text: `Read steering with ${name(actions.inbox)} and acknowledge each message once with ${name(actions.acknowledge)}. Read the current revision with ${name(actions.document)}. ${liveEditInstructions(transport)} Link the edit's requestId to the steering message with ${name(actions.applied)}. Reuse request IDs when retrying.`,
     },
     {
       requires: [
@@ -105,16 +105,9 @@ export type SteeringPromptTransport =
   | { readonly kind: "mcp" }
   | { readonly kind: "cli"; readonly irudd: string; readonly credential: string };
 
-export function liveEditInstructions(transport: "mcp" | "cli", direct?: boolean): string {
-  const name = (action: ActionDefinition) =>
-    transport === "cli" ? `irudd ${action.cli}` : action.name;
-  const edit = name(actions.edit);
-  const propose = name(actions.propose);
-  const show = "Show a proposal in the live window with Viewport.showDraft using its proposalId.";
-  if (direct === true)
-    return `Direct agent edits are on. Use ${edit} to commit or ${propose} to draft. ${show}`;
-  if (direct === false) return `Review is required. Use ${propose}. ${show}`;
-  return `Use ${edit} if direct edits are allowed, or ${propose} for review. ${show}`;
+export function liveEditInstructions(transport: "mcp" | "cli"): string {
+  const edit = transport === "cli" ? `irudd ${actions.edit.cli}` : actions.edit.name;
+  return `Edit the open character with ${edit}. Edits commit directly and the person can undo them.`;
 }
 
 export function steeringCli(
@@ -172,7 +165,7 @@ export function steeringPrompt(
       (doc
         ? [
             liveEditInstructions(transport.kind),
-            `Then link the resulting request ID: ${command(actions.applied, `${messageId} --doc ${doc} --request-id <request ID>`, { messageId, documentId: doc, requestId: "<request ID>" })}. It counts as applied when the person accepts that version.`,
+            `Then link the resulting request ID: ${command(actions.applied, `${messageId} --doc ${doc} --request-id <request ID>`, { messageId, documentId: doc, requestId: "<request ID>" })}.`,
           ]
         : [])),
     `Your inbox: ${command(actions.inbox, "")}`,

@@ -7,6 +7,7 @@ import {
   saveCharacter,
   namedPart,
   openExample,
+  pickCharacter,
   press,
   redo,
   section,
@@ -411,7 +412,7 @@ try {
   await press(page, "Keep current variation");
   await tab(page, "Start");
   await section(page, "Variations and alternates");
-  await page.getByRole("button", { name: "Compare Courier alternate" }).waitFor();
+  await page.getByRole("button", { name: "Open Courier alternate" }).waitFor();
   await page.keyboard.press("Escape");
   await page.locator("#status").click();
   await undo(page);
@@ -420,12 +421,15 @@ try {
   assert.notEqual(await current(traced), painted);
   await tab(page, "Start");
   await section(page, "Variations and alternates");
-  await press(page, "Compare Courier alternate");
-  await page.getByRole("button", { name: "Discard draft", exact: true }).waitFor({
-    state: "attached",
-  });
-  await page.keyboard.press("Escape");
-  await press(page, "Discard draft");
+  await press(page, "Open Courier alternate");
+  await page
+    .locator(
+      `.workshop-shell:not([data-stage="start"]) [data-current-character]:not([data-current-character=""]):not([data-current-character=${JSON.stringify(traced)}])`,
+    )
+    .waitFor({ state: "attached" });
+  const alternate = await currentCharacter(page);
+  assert.notEqual(alternate, traced, "the alternate opens as its own character");
+  await pickCharacter(page, traced);
   await tab(page, "Start");
   await section(page, "Variations and alternates");
   await press(page, "Remove Courier alternate");
@@ -433,9 +437,7 @@ try {
     .getByRole("alertdialog")
     .getByRole("button", { name: "Remove alternate", exact: true })
     .click();
-  await page
-    .getByRole("button", { name: "Compare Courier alternate" })
-    .waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Open Courier alternate" }).waitFor({ state: "hidden" });
   await page.keyboard.press("Escape");
   assert.equal(await currentCharacter(page), traced);
   await page.locator("#status").click();

@@ -67,6 +67,35 @@ test("scrubbing and playing use the export rig and an edited pose resolves to th
   }
 });
 
+test("a released rig returns to rest and drives a new preview like a fresh skin", () => {
+  const character = buildCharacter(doc, { materials: clayMaterials() });
+  const fresh = new MotionPreview(skinCharacter(character));
+  const used = new MotionPreview(skinCharacter(character));
+  used.select("Walk");
+  used.seek(0.7);
+  const [key] = used.rig.bindings.keys();
+  assert.ok(key);
+  used.adjust(key, "Rotate", "x", 30);
+  used.setFace("Smile", 1, 0.5, -0.5);
+  const again = new MotionPreview(used.release());
+  try {
+    assert.deepEqual(again.capture("Rest", []).joints, []);
+    again.rig.actor.traverse((node) => {
+      if (node instanceof T.Mesh && node.morphTargetInfluences)
+        assert.ok(node.morphTargetInfluences.every((weight) => weight === 0));
+    });
+    fresh.select("Walk");
+    fresh.seek(0.3);
+    again.select("Walk");
+    again.seek(0.3);
+    assert.deepEqual(again.capture("Walk sample", []), fresh.capture("Walk sample", []));
+  } finally {
+    again.dispose();
+    fresh.dispose();
+    character.dispose();
+  }
+});
+
 test("bending affects the forearm and sleeve cutting fits both swept segments", () => {
   const character = buildCharacter(doc, { materials: clayMaterials() });
   try {

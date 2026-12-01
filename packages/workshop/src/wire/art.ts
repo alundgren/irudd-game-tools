@@ -73,91 +73,6 @@ export const ArtEvent = Schema.Struct({
 });
 export type ArtEvent = typeof ArtEvent.Type;
 
-const Position = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite]);
-const SpatialGuide = Schema.Struct({
-  units: Schema.String,
-  regions: Schema.Array(
-    Schema.Struct({
-      id: Text(64),
-      pivot: Position,
-      bounds: Schema.NullOr(Schema.Tuple([Position, Position])),
-    }),
-  ),
-});
-const SurfaceMarks = Schema.Array(
-  Schema.Struct({
-    name: Schema.String,
-    region: Text(64),
-    world: Position,
-  }),
-);
-const SkinPatches = Schema.Array(
-  Schema.Struct({
-    pixels: Schema.Int,
-    borderingPieces: Schema.Array(Schema.String),
-  }),
-);
-const ExportMetrics = Schema.Struct({
-  source: Schema.String,
-  triangles: Schema.Int,
-  restHeightMetres: Schema.Finite,
-  clip: Schema.NullOr(Schema.String),
-  timeSeconds: Schema.Finite,
-  cameraFrame: Schema.Struct({ center: Position, span: Schema.Finite }),
-  matchedPreviousFrame: Schema.Boolean,
-  attachments: Schema.Array(Schema.String),
-  coverage: Schema.optionalKey(
-    Schema.Struct({
-      resolution: Schema.Int,
-      changes: Schema.Array(
-        Schema.Struct({
-          view: Schema.String,
-          garment: Schema.String,
-          body: Schema.String,
-          pixels: Schema.Int,
-        }),
-      ),
-    }),
-  ),
-  detailCoverage: Schema.optionalKey(
-    Schema.Array(
-      Schema.Struct({
-        view: Schema.String,
-        frame: Schema.String,
-        interiorClothingPixels: Schema.Int,
-        exposedSkinPixels: Schema.Int,
-        layers: Schema.optionalKey(
-          Schema.Array(
-            Schema.Struct({
-              fullPiece: Schema.String,
-              gamePiece: Schema.String,
-              pixels: Schema.Int,
-            }),
-          ),
-        ),
-        fullSkinPatches: Schema.optionalKey(SkinPatches),
-        gameSkinPatches: Schema.optionalKey(SkinPatches),
-      }),
-    ),
-  ),
-});
-
-export const ArtRefinement = Schema.Struct({
-  proposal: Text(128),
-  version: Revision,
-  summary: Schema.String.check(Schema.isMaxLength(500)),
-  earlierDirection: Schema.String.check(Schema.isMaxLength(8000)),
-  exportReview: Schema.optionalKey(
-    Schema.Struct({
-      ...ExportMetrics.fields,
-      previous: Schema.optionalKey(ExportMetrics),
-    }),
-  ),
-  spatialGuide: Schema.optionalKey(SpatialGuide),
-  surfaceMarks: Schema.optionalKey(SurfaceMarks),
-});
-export type ArtRefinement = typeof ArtRefinement.Type;
-
 export const ArtBrief = Schema.Struct({
   format: Schema.Literal(artBriefFormat),
   version: Schema.Literal(1),
@@ -181,7 +96,6 @@ export const ArtBrief = Schema.Struct({
   parts: Schema.optionalKey(Schema.Array(PartId).check(Schema.isMaxLength(128))),
   height: Schema.optionalKey(Height),
   protected: Schema.optionalKey(Schema.Array(Text(64)).check(Schema.isMaxLength(32))),
-  refinement: Schema.optionalKey(ArtRefinement),
   nudge: Schema.optionalKey(
     Schema.Struct({
       target: Schema.NullOr(PartId),
@@ -206,9 +120,6 @@ export const ArtBrief = Schema.Struct({
       (b.kind === "turnaround" && !b.fromSteer) ||
       (!b.variation && !b.fromSteer) ||
       "Choose a variation brief for a drawn direction.",
-  ),
-  Schema.makeFilter(
-    (b) => !b.refinement || b.kind === "variation" || "A refinement takes variation operations.",
   ),
   Schema.makeFilter(
     (b) =>
@@ -388,15 +299,6 @@ export const artParams = {
   "art.cancel": Schema.Struct({ artId: ArtId }),
 } as const;
 
-export const artAgentMethods = [
-  "art.capabilities",
-  "art.put",
-  "art.list",
-  "art.get",
-  "art.read",
-  "art.submit",
-] as const;
-
 export interface ArtFile {
   readonly digest: string;
   readonly mediaType: string;
@@ -435,15 +337,12 @@ export interface ArtPutResult {
   readonly stored: (ArtFile & { readonly stored: "new" | "existing" }) | null;
 }
 
-export type ArtSubmissionState = "proposed" | "recorded" | "rejected";
+export type ArtSubmissionState = "applied" | "recorded" | "rejected";
 
-export interface ArtProposalLink {
-  readonly id: string;
-  readonly version: number;
+export interface ArtEditLink {
   readonly requestId: string;
-  readonly baseRevision: number;
-  readonly status: string;
-  readonly acceptedRevision: number | null;
+  readonly revision: number | null;
+  readonly status: "applied" | "missing";
 }
 
 export interface ArtSubmissionView {
@@ -460,7 +359,7 @@ export interface ArtSubmissionView {
   readonly diagnostics: ReadonlyArray<Diagnostic>;
   readonly duplicateOf: string | null;
   readonly translator: string | null;
-  readonly proposal: ArtProposalLink | null;
+  readonly edit: ArtEditLink | null;
   readonly source: {
     readonly baseRevision: number;
     readonly headAtSubmit: number;
@@ -477,7 +376,7 @@ export interface ArtRequestView {
   readonly pairingId: string;
   readonly requestId: string;
   readonly messageId: string;
-  readonly steering: { readonly status: string; readonly proposalId?: string } | null;
+  readonly steering: { readonly status: string } | null;
   readonly brief: ArtBrief;
   readonly attachments: ReadonlyArray<ArtAttachmentView>;
   readonly createdAt: number;

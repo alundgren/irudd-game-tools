@@ -89,7 +89,6 @@ export function useDisabledReason(
 
 export type ActionButtonProps = Omit<ComponentProps<typeof Button>, "disabled"> &
   DisabledProps & {
-    yoursOnly?: boolean;
     busyLabel?: string;
     onActionError?: ((message: string) => void) | undefined;
   } & (
@@ -102,7 +101,6 @@ export function ActionButton({
   tier = 2,
   tone,
   size,
-  yoursOnly,
   reason,
   reasonTarget,
   disabled,
@@ -226,10 +224,7 @@ export function ActionButton({
             )
           );
         }}
-        {...(yoursOnly ? { "data-agent-hidden": "" } : {})}
-        aria-description={
-          yoursOnly ? [description, "Only you"].filter(Boolean).join(". ") : description
-        }
+        aria-description={description}
         data-tier={tier}
         data-tone={tone}
         data-size={size}
@@ -368,10 +363,8 @@ export function ChoiceField<T extends string>({
   value,
   onChange,
   disabled,
-  draft,
   placeholder,
   compact,
-  yoursOnly,
   id,
   reason,
   reasonTarget,
@@ -384,10 +377,8 @@ export function ChoiceField<T extends string>({
     value: T,
     details: Parameters<NonNullable<ComponentProps<typeof Select<T>>["onValueChange"]>>[1],
   ) => void;
-  draft?: "draft" | undefined;
   placeholder?: string;
   compact?: boolean;
-  yoursOnly?: boolean;
   id?: string;
   defaultOpen?: boolean;
 }) {
@@ -408,10 +399,7 @@ export function ChoiceField<T extends string>({
         {...(defaultOpen === undefined ? {} : { defaultOpen })}
         disabled={disabled ?? false}
         onValueChange={(next, details) => {
-          if (
-            next === null ||
-            (yoursOnly && (details.source === "agent" || !details.event?.isTrusted))
-          ) {
+          if (next === null) {
             details.cancel();
             return;
           }
@@ -424,14 +412,12 @@ export function ChoiceField<T extends string>({
           id={id}
           aria-label={compact ? label : undefined}
           aria-describedby={unavailable.describe()}
-          data-state={draft}
           data-workshop-choice-trigger
-          {...(yoursOnly ? { "data-agent-hidden": "", "aria-description": "Only you" } : {})}
         >
           <SelectValue {...(emptyLabel ? { placeholder: emptyLabel } : {})} />
           <Chevron />
         </SelectTrigger>
-        <SelectContent {...(yoursOnly ? { "data-agent-hidden": "" } : {})}>
+        <SelectContent>
           {options.map((item) => (
             <ChoiceItem key={item.value} {...item} />
           ))}
@@ -571,7 +557,6 @@ export function MenuButton({
   text,
   affordance = "chevron",
   children,
-  hiddenFromAgent,
   id,
   className,
   hint,
@@ -595,7 +580,6 @@ export function MenuButton({
   text?: ReactNode;
   affordance?: "chevron" | "ellipsis";
   children: ReactNode;
-  hiddenFromAgent?: boolean;
   id?: string;
   className?: string;
   hint?: string;
@@ -635,7 +619,6 @@ export function MenuButton({
     title: disabled ? reason : (hint ?? label),
     id: id ?? trigger?.id,
     className: className ?? "shell-menu-trigger",
-    ...(hiddenFromAgent ? { "data-agent-hidden": "" } : {}),
   };
   const triggerContent = (
     <>
@@ -655,7 +638,6 @@ export function MenuButton({
     "aria-label": typeof popupTitle === "string" ? popupTitle : label,
     keepMounted,
     ...(align ? { align } : {}),
-    ...(hiddenFromAgent ? { "data-agent-hidden": "" } : {}),
   };
   return (
     <>
@@ -711,14 +693,12 @@ type ActionVariant = OptionChoice & DisabledProps & { onSelect: () => void };
 type OptionChoiceGroup = {
   label: string;
   value: string;
-  draft?: boolean;
   items: readonly OptionChoice[];
   onChange: NonNullable<ComponentProps<typeof MenuRadioGroup>["onValueChange"]>;
 };
 export type ActionOptionsProps = {
   label: string;
   text?: string;
-  draft?: boolean;
   reason?: string;
   defaultOpen?: boolean;
 } & (
@@ -728,7 +708,6 @@ export type ActionOptionsProps = {
 
 export function ActionOptions({
   text,
-  draft,
   label,
   reason,
   defaultOpen,
@@ -754,7 +733,6 @@ export function ActionOptions({
           {...unavailable.props}
           data-workshop-menu-trigger
           data-workshop-options-trigger
-          data-state={draft ? "draft" : undefined}
           aria-label={label}
           aria-describedby={unavailable.describe()}
           title={disabled ? triggerReason : label}
@@ -808,17 +786,9 @@ function ActionRadioOptions({
         value={group.value}
         onValueChange={group.onChange}
       >
-        <MenuGroupLabel>
-          {group.label}
-          {group.draft && <span data-workshop-option-draft>Draft</span>}
-        </MenuGroupLabel>
+        <MenuGroupLabel>{group.label}</MenuGroupLabel>
         {group.items.map(({ value, label }) => (
-          <MenuRadioItem
-            key={value}
-            value={value}
-            closeOnSelect
-            data-state={group.draft && value === group.value ? "draft" : undefined}
-          >
+          <MenuRadioItem key={value} value={value} closeOnSelect>
             <MenuItemIndicator />
             {label}
           </MenuRadioItem>

@@ -76,14 +76,6 @@ try {
     if (!decoded.ok) throw new Error(JSON.stringify(decoded.diagnostics));
     return { state: decoded.value, snapshot: value["snapshot"] };
   };
-  const quiet = async () => {
-    for (let attempt = 0; attempt < 50; attempt++) {
-      const { state } = await read();
-      if (state.control === "idle" && (state.quietUntil ?? 0) < Date.now()) return;
-      await delay(100);
-    }
-    throw new Error("Person control did not release.");
-  };
   const act = async (actions: readonly (readonly [string, ...Json[]])[]) => {
     const { state } = await read();
     const steps = actions.map(([action, ...args]) => ({ ref: "Viewport", action, args }));
@@ -160,7 +152,6 @@ try {
         };
         const personColor = tokenPixel("--person");
         const agentColor = tokenPixel("--agent");
-        const draftColor = tokenPixel("--draft");
         const inkColor = tokenPixel("--ink");
         const luma = (color: Uint8ClampedArray) =>
           color.reduce((sum, channel, index) => {
@@ -174,7 +165,6 @@ try {
             (channel, index) => Math.abs(channel - (pixels[offset + index] ?? 0)) <= tolerance,
           );
         let personPixels = 0;
-        let draftPixels = 0;
         let agentPixels = 0;
         let shadowPixels = 0;
         let mixedPixels = 0;
@@ -198,8 +188,7 @@ try {
           }
           const personEdge = closeTo(i, personColor, 16);
           const agentEdge = closeTo(i, agentColor, 16);
-          const hatch = closeTo(i, draftColor, 20);
-          if (!personEdge && !agentEdge && !hatch) continue;
+          if (!personEdge && !agentEdge) continue;
           const x = viewport.left + ((i / 4) % image.width) * (viewport.width / image.width);
           const y =
             viewport.top + Math.floor(i / 4 / image.width) * (viewport.height / image.height);
@@ -214,7 +203,6 @@ try {
             personPixels++;
             expand(personBounds, i);
           }
-          if (hatch) draftPixels++;
           if (agentEdge) {
             agentPixels++;
             expand(agentBounds, i);
@@ -222,7 +210,6 @@ try {
         }
         return {
           personPixels,
-          draftPixels,
           agentPixels,
           personBounds,
           agentBounds,
@@ -325,7 +312,6 @@ try {
   const colour = shading.getByRole("radio", { name: "Colour", exact: true });
   await colour.click();
   await colour.and(shading.getByRole("radio", { checked: true })).waitFor();
-  await quiet();
   const initial = await read();
   await page.evaluate(async () => {
     const api: unknown = Reflect.get(window, "workshop");
@@ -366,7 +352,6 @@ try {
     "setDisplayMode",
     "highlight",
     "pin",
-    "showDraft",
     "capture",
   ]);
   await completed([
@@ -475,7 +460,6 @@ try {
   const x = box.x + box.width * 0.52;
   const y = box.y + box.height * 0.49;
   await page.mouse.move(x, y);
-  await quiet();
   const gate = await app.pauseAfterActStep(2);
   let moving: ReturnType<typeof act> | undefined;
   try {
@@ -499,49 +483,27 @@ try {
     const inFlight = page.locator('#viewport[data-camera-moving="back"]');
     await inFlight.waitFor();
     await delay(90);
-    assert.equal(await inFlight.count(), 1, "Take over while the third move is still easing");
+    assert.equal(await inFlight.count(), 1, "Drag while the third move is still easing");
     await page.mouse.down();
     await page.mouse.move(x + 94, y + 33, { steps: 8 });
     await page.keyboard.press("Shift");
     await page.mouse.up();
-    const refused = await moving;
-    assert.equal(refused.status, "canceled", JSON.stringify(refused));
-    assert.equal(refused.completedSteps, 2);
-    assert.match(refused.reason?.message ?? "", /person is driving/i);
-    assert.equal(refused.reason?._tag, "PersonTookControl");
+    const shared = await moving;
+    assert.equal(shared.status, "completed", JSON.stringify(shared));
+    assert.equal(shared.completedSteps, 5, "the person's drag does not interrupt the agent");
     await page.locator("#viewport[data-camera-moving]").waitFor({ state: "detached" });
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await delay(150);
-    const drag = (await read()).state;
-    assert.equal(drag.control, "person");
-    assert.notDeepEqual(drag.camera, agentView.camera);
-    await delay(200);
     const after = (await read()).state;
-    assert.equal(after.control, "person");
-    assert.deepEqual(after.camera, drag.camera);
-    const labels = (await personState()).activity
-      .filter(({ actor }) => actor.id === "viewport-qa")
-      .map(({ label }) => label);
-    assert.ok(labels.some((label) => /person is driving/i.test(label)));
-    assert.deepEqual(
-      labels.filter((label) => /^Turned camera to (Back|Three-quarter|Portrait)$/.test(label)),
-      [],
-    );
+    assert.equal(after.handsOff, false);
     console.log(
-      "person-wins",
-      JSON.stringify({
-        completedSteps: refused.completedSteps,
-        reason: refused.reason,
-        control: after.control,
-        camera: after.camera,
-      }),
+      "shared-camera",
+      JSON.stringify({ completedSteps: shared.completedSteps, camera: after.camera }),
     );
   } finally {
     await gate.resume();
     await moving?.catch(() => undefined);
   }
 
-  await quiet();
   await completed([["highlight", tailId]]);
   assert.deepEqual((await read()).state.highlight?.partId, tailId);
   assert.ok((await outline(true)).agentPixels > 5, "Agent highlight uses the agent colour.");
@@ -592,7 +554,6 @@ try {
   await interactiveViewport.press("h");
   await page.locator(".creature-handle").first().waitFor();
   const creatureTail = await namedPart(page, /\btail\b/i);
-  await quiet();
   await completed([["setCameraPreset", "front"]]);
   await page.getByText("Turn the view to see the body from its side", { exact: true }).waitFor();
   const crossing = completed([["setCameraPreset", "side"]]);
@@ -621,7 +582,6 @@ try {
   await page.locator("[data-part-chip]").waitFor();
   await page.locator(".creature-handle.girth").first().hover();
   await snap("part-chip-handles.png");
-  await quiet();
   await completed([
     ["pin", creatureTail, [0, 0, 0], "Compare the tail profile here."],
     ["capture"],
@@ -629,34 +589,26 @@ try {
   await page.locator("[data-viewport-pin]:visible").waitFor();
   const stamp = (await read()).state.stamp;
   assert.ok(stamp);
-  const draft = await agent.call("propose_change", {
+  const beforeEdit = await readScenePng();
+  const edited = await agent.call("edit_document", {
     documentId: stamp.documentId,
     baseRevision: stamp.revision,
-    proposalId: "prop-viewport-ghost",
-    summary: "Show a wider tail",
-    requestId: "viewport-qa-draft",
+    summary: "Widen the tail",
+    requestId: "viewport-qa-edit",
     ops: [{ op: "part.transform", part: creatureTail, scale: [2.4, 2.2, 2.25] }],
   });
-  assert.ok(draft["content"]);
-  await page.locator("[data-workshop-draft-bar]").waitFor();
-  await completed([["showDraft", null]]);
-  const baseline = (await outline()).draftPixels;
-  await completed([["showDraft", "prop-viewport-ghost"]]);
-  const draftPixels = (await outline()).draftPixels;
-  assert.ok(draftPixels > baseline + 40, JSON.stringify({ baseline, draftPixels }));
-  assert.ok(draftPixels < baseline + 10_000, "unchanged character is outside the hatch mask");
+  const receipt = edited["structuredContent"];
+  assert.ok(isJsonObject(receipt) && receipt["kind"] === "committed", JSON.stringify(edited));
+  const landed = (await read()).state.stamp;
+  assert.deepEqual(landed, { documentId: stamp.documentId, revision: stamp.revision + 1 });
+  const afterEdit = await readScenePng();
+  assert.ok(!afterEdit.equals(beforeEdit), "the agent's edit shows in the viewport at once");
   await page.waitForFunction(() =>
     Array.from(document.querySelectorAll(".hudbar .viewport-hud-button")).every(
       (button) => button.scrollWidth <= button.clientWidth,
     ),
   );
-  await snap("changed-part-draft-ghost.png");
-  await completed([["showDraft", null]]);
-  const restored = (await outline()).draftPixels;
-  assert.ok(
-    Math.abs(restored - baseline) <= Math.min(40, (draftPixels - baseline) * 0.1),
-    JSON.stringify({ baseline, draftPixels, restored }),
-  );
+  await snap("agent-edit-live.png");
   await app.sizeWindow(1024, 700);
   await page.locator("#viewport").focus();
   await page.keyboard.press("f");
@@ -680,14 +632,7 @@ try {
       })
     );
   });
-  console.log(
-    "overlays",
-    JSON.stringify({
-      hatchPixelsBefore: baseline,
-      hatchPixelsAfter: draftPixels,
-      screenshots: shots,
-    }),
-  );
+  console.log("overlays", JSON.stringify({ editedRevision: landed.revision, screenshots: shots }));
 
   const liveStarted = performance.now();
   await app.sizeWindow(size.width, size.height);
@@ -695,27 +640,25 @@ try {
   await openExample(page, "feline-worker");
   await page.locator('[data-stage="draft"]').waitFor();
   const muzzleId = "p-muzzle";
-  await quiet();
   await completed([
     ["setCameraPreset", "portrait"],
     ["selectPart", muzzleId],
   ]);
   const feline = (await read()).state.stamp;
   assert.ok(feline);
-  const proposalId = "prop-live-muzzle";
-  await agent.call("propose_change", {
+  const muzzle = await agent.call("edit_document", {
     documentId: feline.documentId,
     baseRevision: feline.revision,
-    proposalId,
-    summary: "Show a wider muzzle",
+    summary: "Widen the muzzle",
     requestId: "viewport-qa-live-muzzle",
     ops: [{ op: "part.transform", part: muzzleId, scale: [1.9, 1.5, 1.4] }],
   });
-  await page.locator("[data-workshop-draft-bar]").waitFor();
-  await completed([
-    ["showDraft", proposalId],
-    ["pin", muzzleId, [0, 0, 0], "Compare the muzzle against the draft."],
-  ]);
+  const muzzleReceipt = muzzle["structuredContent"];
+  assert.ok(
+    isJsonObject(muzzleReceipt) && muzzleReceipt["kind"] === "committed",
+    JSON.stringify(muzzle),
+  );
+  await completed([["pin", muzzleId, [0, 0, 0], "Compare the muzzle with the ears."]]);
   const viewport = page.locator("#viewport");
   for (const selector of ["[data-viewport-pin]", "[data-part-chip]", "[data-agent-pointer]"])
     await page.locator(selector).filter({ visible: true }).waitFor();
@@ -730,10 +673,7 @@ try {
   assert.equal(details["overlays"], "included");
   const caption = details["caption"];
   assert.ok(typeof caption === "string");
-  assert.match(
-    caption,
-    /Selected: Muzzle.*Draft prop-live-muzzle.*yellow hatching on Muzzle.*Pin 1 on Muzzle.*Agent pointer.*Portrait/,
-  );
+  assert.match(caption, /Selected: Muzzle.*Pin 1 on Muzzle.*Agent pointer.*Portrait/);
   const blocks = captured["content"];
   assert.ok(isList(blocks));
   assert.deepEqual(blocks.at(-2), { type: "text", text: details["caption"] });

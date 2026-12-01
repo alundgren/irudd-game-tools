@@ -12,9 +12,9 @@ Each document describes one part of the desktop window: what it shows, how it be
 | [Inspector](inspector.md) | Selection header, tabs by stage, sections, the Tool section, and unavailable versus not applicable |
 | [Workbenches](workbenches.md) | The Portrait workbench, Fitting room, Trace workbench and rig comparison window |
 | [Everything](everything.md) | The command drawer: search, filters, prefixes and results |
-| [Console](console.md) | Timeline, revision history, agent prompt and status line |
-| [Agent](agent.md) | Person and agent identity, presence and access, pointer and pins, chat, drafts and the draft bar |
-| [Export](export.md) | Export settings, the export result, Check file and proposal export review |
+| [Console](console.md) | Timeline, revision history, the prompt row with Agent access, the agent entry and Hands off, and the status line |
+| [Agent](agent.md) | Person and agent identity, presence and access, Hands off, pointer and pins, chat, reviewing edits and artwork requests |
+| [Export](export.md) | Export settings, the export result and Check file |
 | [Keyboard](keyboard.md) | Every shortcut, and the rules for when single keys are active |
 
 The [panel integration guide](../../desktop-panels.md) explains how code registers content in these areas.

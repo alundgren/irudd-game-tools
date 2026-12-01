@@ -66,7 +66,7 @@ export function useWorkshopUpdates(api: Pick<DesktopApi, "onUpdate" | "update">)
   return { status, busy, error: error?.message, attention, failedRollback, act };
 }
 
-type UpdateProps = { update: WorkshopUpdate; session: Pick<WindowSession, "isTrusted"> };
+type UpdateProps = { update: WorkshopUpdate; session: Pick<WindowSession, "allows"> };
 const updateBusyReason = "An update action is running.";
 
 export function WorkshopUpdates({ update, session }: UpdateProps) {
@@ -85,19 +85,18 @@ export function WorkshopUpdates({ update, session }: UpdateProps) {
               : "Check for updates",
         };
   return (
-    <section id="update" data-agent-hidden data-phase={status?.phase}>
+    <section id="update" data-phase={status?.phase}>
       <p role="status" title={status?.output}>
         {error || status?.message}
       </p>
       {status && status.phase !== "unmanaged" && (
         <ActionButton
           tier={3}
-          yoursOnly
           disabled={busy}
           reason={updateBusyReason}
           title={busy ? updateBusyReason : undefined}
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) act(primary.action);
+            if (session.allows(event.nativeEvent)) act(primary.action);
           }}
         >
           {primary.label}
@@ -106,12 +105,11 @@ export function WorkshopUpdates({ update, session }: UpdateProps) {
       {status?.phase === "ready" && (
         <ActionButton
           tier={3}
-          yoursOnly
           disabled={busy}
           reason={updateBusyReason}
           title={busy ? updateBusyReason : undefined}
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) act("cancel");
+            if (session.allows(event.nativeEvent)) act("cancel");
           }}
         >
           Cancel update
@@ -120,12 +118,11 @@ export function WorkshopUpdates({ update, session }: UpdateProps) {
       {status?.previous && !building && (
         <ActionButton
           tier={3}
-          yoursOnly
           disabled={busy}
           reason={updateBusyReason}
           title={busy ? updateBusyReason : undefined}
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) act("rollback");
+            if (session.allows(event.nativeEvent)) act("rollback");
           }}
         >
           Previous version
@@ -146,19 +143,18 @@ export function WorkshopUpdateMessage({ update, session }: UpdateProps) {
       : "Update failed";
   const action = ready ? "restart" : failedRollback ? "rollback" : "check";
   return (
-    <section className="shell-update-message" aria-label={title} data-agent-hidden>
+    <section className="shell-update-message" aria-label={title}>
       <MessageBar
         tone={ready ? "update" : "error"}
         title={title}
         message={error || status?.message}
         action={
           <ActionButton
-            yoursOnly
             disabled={busy}
             reason={updateBusyReason}
             title={busy ? updateBusyReason : undefined}
             onClick={(event) => {
-              if (session.isTrusted(event.nativeEvent)) act(action);
+              if (session.allows(event.nativeEvent)) act(action);
             }}
           >
             {ready ? "Restart" : failedRollback ? "Retry previous version" : "Retry"}

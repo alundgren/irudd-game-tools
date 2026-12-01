@@ -118,9 +118,8 @@ export function ShellHeader({
         </p>
         <ActionButton
           size="hud"
-          yoursOnly
           onClick={(event) => {
-            if (!session.isTrusted(event.nativeEvent)) return;
+            if (!session.allows(event.nativeEvent)) return;
             setBrandOpen(false);
             setPaletteOpen(true);
           }}
@@ -161,7 +160,12 @@ export function ShellHeader({
         value={activeStage}
         className="shell-stage-rail"
         onValueChange={(stage, details) => {
-          if (details.source === "agent" || !session.isTrusted(details.event) || !isStage(stage)) {
+          if (
+            !isStage(stage) ||
+            !(details.source === "agent"
+              ? session.isAgentExecuting()
+              : session.allows(details.event))
+          ) {
             details.cancel();
             return;
           }
@@ -188,7 +192,6 @@ export function ShellHeader({
           <ActionButton
             render={<ToolbarButton />}
             size="hud"
-            yoursOnly
             aria-keyshortcuts={shortcutText("Mod+K")}
             title={`Everything · ${shortcutText("Mod+K")}`}
             onClick={() => setPaletteOpen(true)}

@@ -2,7 +2,7 @@
 
 Every command can be reached from the keyboard. Shortcuts appear in tooltips, in menus and on Everything command results.
 
-Single-letter keys work only while the pointer is over the viewport or it has focus, so typing in a field never triggers a tool. Escape closes one thing at a time, from the top: placement, proposal export review, chat, history, Check file and then preview.
+Single-letter keys work only while the pointer is over the viewport or it has focus, so typing in a field never triggers a tool. Escape closes one thing at a time, from the top: placement, chat, history and then Check file.
 
 | Scope | Keys |
 | --- | --- |
@@ -15,5 +15,5 @@ Single-letter keys work only while the pointer is over the viewport or it has fo
 | Fields | Up and Down step · Shift coarser · Alt finer · Page Up and Page Down large steps · Enter commits · Escape cancels |
 | Inspector | Ctrl-click a section header opens only that section · splitter: Left and Right resize, Enter resets |
 | Handles | Tab enters the handle set · Alt+Left and Alt+Right move between handles · arrow keys nudge, Shift for larger steps · Escape cancels a drag |
-| Drafts | Hold B compare with the current shape |
+| Refine | Hold B to see the character before Generate coat or Try new look |
 | Start | C creature · H human · F figure · Enter create |

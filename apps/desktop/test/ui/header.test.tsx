@@ -22,7 +22,7 @@ test("history commands explain why they are unavailable on a character without e
 });
 
 test("the persistent update actions request restart, cancel and the matching retry", async () => {
-  const session = { isTrusted: () => true };
+  const session = { allows: () => true };
   const idle = { phase: "idle", message: "No update is pending." } as const;
   const ready = {
     phase: "ready",

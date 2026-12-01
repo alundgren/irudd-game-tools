@@ -156,7 +156,7 @@ export function traceBuildTranslator(raster: ArtRaster): ArtTranslator {
     intent: "build",
     id: "trace-build",
     guidance: [
-      "This brief builds: every region of your map becomes a new editable part painted from the brief's part's sheet, at that sheet's standing height, attached to its parent region. Name a region exactly like an existing part (its ID or label) to attach children to that part; such a region is kept as it is, not rebuilt. Outlines and spines are fractions of the attached front and left-facing profile panels of the sheet. A region that cannot be traced is left out and named in the proposal; the rest are still built.",
+      "This brief builds: every region of your map becomes a new editable part painted from the brief's part's sheet, at that sheet's standing height, attached to its parent region. Name a region exactly like an existing part (its ID or label) to attach children to that part; such a region is kept as it is, not rebuilt. Outlines and spines are fractions of the attached front and left-facing profile panels of the sheet. A region that cannot be traced is left out and named in the edit summary; the rest are still built.",
     ],
     check: (brief, document) => refusal(() => buildAnchor(document, brief.parts)),
     async translate({ brief, document, reply, read }) {

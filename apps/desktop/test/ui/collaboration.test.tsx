@@ -9,7 +9,6 @@ import {
   readDocument,
   sha256Digest,
   type Json,
-  type Proposal,
 } from "@irudd/document";
 import {
   ArtBrief,
@@ -23,12 +22,10 @@ import { createWindowStore } from "../../src/renderer/window-state.js";
 import { createCommandRegistry } from "../../src/renderer/commands.js";
 import { createPanelRegistry } from "../../src/renderer/panel-registry.js";
 import { createWindowSession } from "../../src/renderer/window-session.js";
-import { DraftControls, RefinementComposer } from "../../src/renderer/panels/draft-controls.js";
 import { RevisionHistory, Timeline } from "../../src/renderer/panels/timeline.js";
 import { Artwork } from "../../src/renderer/panels/artwork.js";
 import { newestMessage, SteeringChat } from "../../src/renderer/panels/steering-chat.js";
 import { createArtwork } from "../../src/renderer/art.js";
-import { createProposalReview } from "../../src/renderer/panels/proposals.js";
 import { workshop } from "../../src/renderer/bridge.js";
 import type { DesktopApi } from "../../src/shared/api.js";
 import type { SteeringMessage } from "@irudd/workshop/wire";
@@ -49,17 +46,6 @@ vi.mock("../../src/renderer/workshop-context.js", () => ({
 
 const person = { kind: "human", id: "person", name: "You" } as const;
 const agent = { kind: "agent", id: "atlas", name: "Atlas" } as const;
-const proposal: Proposal = {
-  id: "prop-coat",
-  version: 2,
-  baseRevision: 3,
-  summary: "Teal coat",
-  status: "draft",
-  author: agent,
-  lastEditor: agent,
-  changes: [],
-};
-
 async function fixture() {
   const id = decodeWith(DocumentId, "doc-example");
   if (!id.ok) throw new Error("Invalid fixture document");
@@ -99,7 +85,7 @@ async function fixture() {
   const entries = [
     { revision: 1, kind: "create", actor: person, author: person, summary: "Create" },
     { revision: 2, kind: "edit", actor: person, author: person, summary: "Shape crest" },
-    { revision: 3, kind: "edit", actor: person, author: agent, summary: "Paint crest" },
+    { revision: 3, kind: "edit", actor: agent, author: agent, summary: "Paint crest" },
   ] as const;
   const history: HistoryItem[] = entries.map((item) => ({
     ...item,
@@ -117,9 +103,8 @@ async function fixture() {
     camera: null,
     tool: null,
     tab: "export",
-    control: "idle",
+    handsOff: false,
     pendingConfirm: null,
-    preview: null,
     pins: [],
     highlight: null,
     activity: [
@@ -127,7 +112,6 @@ async function fixture() {
         actor: agent,
         label: "turned the camera",
         kind: "look",
-        proposalId: null,
         targetPartId: null,
         revision: 3,
         at: 1,
@@ -136,9 +120,6 @@ async function fixture() {
     ],
     participants: [],
     cursor: "00000000000000000000000000000000:1",
-    driver: null,
-    controlSince: null,
-    quietUntil: null,
   };
   const store = createWindowStore();
   store.set({
@@ -151,8 +132,6 @@ async function fixture() {
       access: { mode: "writable", diagnostics: [] },
       documentDigest: null,
       journal: null,
-      policy: { agentDirectEdit: false },
-      proposals: [proposal],
       history,
     },
     session: sessionState,
@@ -230,7 +209,7 @@ async function fixture() {
     });
     if (result.kind !== "act") throw new Error("Missing action result.");
     expect(result.requests).toHaveLength(requestCount);
-    await waitFor(() => expect(store.read().control).toBe("idle"));
+    await waitFor(() => expect(session.isAgentExecuting()).toBe(false));
     return result.requests;
   };
 
@@ -241,10 +220,6 @@ async function fixture() {
     return result.snapshot.filter(isJsonObject).map((item) => item["label"]);
   };
 
-  const showDraftGhost = vi.fn(async (proposalId: string, version: number) => {
-    store.set({ draftGhost: { proposalId, version } });
-  });
-  const compareDraft = vi.fn(async () => undefined);
   const setCameraPose = vi.fn();
   const picture = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
   const offlineRequests: unknown[] = [];
@@ -261,8 +236,6 @@ async function fixture() {
           notes: [],
           images: [],
         };
-      case "draft":
-        return { ok: true, preview: document, proposal, stale: false };
       case "art.capabilities":
         return { kinds: [] };
       case "recipient.list":
@@ -364,18 +337,6 @@ async function fixture() {
     readLibrary: async () => ({ entry, bytes: new Uint8Array(8) }),
     onSteer: () => () => {},
   };
-  const panelContext: Parameters<typeof createProposalReview>[0] = {
-    host,
-    project: store.read().project,
-    doc: document,
-    documentId: id.value,
-    view: store.read().inspect,
-    humanBody: undefined,
-    part: () => undefined,
-    commit,
-    say: vi.fn(),
-    showBanner: vi.fn(),
-  };
   const artwork = createArtwork({
     host,
     api,
@@ -388,57 +349,8 @@ async function fixture() {
     picture: async () => ({ bytes: picture, mediaType: "image/png" }),
   });
   await artwork.refresh();
-  const proposals = createProposalReview(panelContext, {
-    guide: () => ({
-      spatialGuide: {
-        units: "metres",
-        regions: [
-          {
-            id: "p-crest",
-            pivot: [0, 1, 0],
-            bounds: [
-              [0, 0, 0],
-              [1, 1, 1],
-            ],
-          },
-        ],
-      },
-      surfaceMarks: [{ name: "Tip", region: "p-crest", world: [0, 1, 0] }],
-    }),
-    reference: async () => ({ bytes: picture, height: 1 }),
-    thumbnail: () => "",
-    createCopy: vi.fn(),
-    protectedParts: () => [],
-    inspect: async () => ({
-      views: [],
-      coverageData: null,
-      detail: {
-        source: "Reimported game GLB",
-        triangles: 64,
-        restHeightMetres: 1,
-        clip: null,
-        timeSeconds: 0,
-        cameraFrame: { center: [0, 1, 0], span: 2 },
-        matchedPreviousFrame: false,
-        attachments: [],
-        coverage: {
-          resolution: 64,
-          changes: [{ view: "Front", garment: "Cape", body: "Crest", pixels: 42 }],
-        },
-      },
-    }),
-    enrich: (brief) => brief,
-    selectedAgent: artwork.selectedAgent,
-    originalBrief: artwork.originalBrief,
-    registry: () => documentRegistry,
-    displayDocument: async () => true,
-    showHead: async () => {},
-  });
   const editor = {
     viewport: { setCameraPose },
-    proposals,
-    showDraftGhost,
-    compareDraft,
     host,
     artwork,
     say: vi.fn(),
@@ -457,25 +369,20 @@ async function fixture() {
     press,
     commit,
     history,
-    showDraftGhost,
-    compareDraft,
     setCameraPose,
     artwork,
-    proposals,
     hostCall,
     picture,
   };
 }
 
-test("collaboration acts use real artwork and proposal controllers with WebGL preview, capture and camera stubbed", async () => {
+test("collaboration acts use real artwork controllers with WebGL preview, capture and camera stubbed", async () => {
   const f = await fixture();
   try {
     render(
       <main>
         <Timeline />
         <RevisionHistory />
-        <DraftControls />
-        <RefinementComposer />
         <SteeringChat />
         <Artwork />
         <Agents />
@@ -490,82 +397,32 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
       expect.arrayContaining([
         "Revision 2 · Shape crest",
         "Replay camera: turned the camera",
-        "Adjust draft",
         "Compose artwork brief",
         "Prepare updated brief",
+        "Other agents (advanced)",
       ]),
     );
-    expect(first).not.toContain("Accept draft");
-    expect(
-      screen.getByRole("button", { name: "Accept draft" }).hasAttribute("data-agent-hidden"),
-    ).toBe(true);
-    expect(first).not.toContain("Other agents (advanced)");
-    await f.press("Other agents (advanced)", "press", undefined, 0);
-    expect(first).not.toContain("Save brief");
+    await f.press("Other agents (advanced)");
+    expect(first).toContain("Save brief");
     await f.press("Show edit 2 for Shape crest");
     expect(f.store.read().historyFocus).toEqual({ revision: 2 });
     await f.press("Revision 2 · Shape crest");
-    expect(
-      screen.getByRole("button", { name: "Restore revision 2" }).hasAttribute("data-agent-hidden"),
-    ).toBe(true);
-    expect(await f.labels()).not.toContain("Restore revision 2");
-    expect(await f.labels()).not.toContain("Undo revision 2");
+    expect(await f.labels()).toContain("Restore revision 2");
     await f.press("Show revisions by", "setValue", ["agent"]);
     expect(screen.queryByRole("button", { name: "Revision 2 · Shape crest" })).toBeNull();
     await f.press("Show revisions by", "setValue", ["all"]);
     await f.press("Replay camera: turned the camera");
     expect(f.setCameraPose).toHaveBeenCalledOnce();
-    await f.press("Draft options", "setOpen", [true]);
-    const menu = await f.labels();
-    expect(menu).toEqual(
-      expect.arrayContaining([
-        "Keep as alternate",
-        "Compare side by side",
-        "Show previous proposal",
-      ]),
-    );
-    for (const label of [
-      "Preview draft",
-      "Export refinement",
-      "Import refinement",
-      "Discard draft",
-    ])
-      expect(menu).not.toContain(label);
-    await f.press("Keep as alternate");
-    expect(f.store.read().status).toMatch(/save this draft/);
-    await f.press("Draft options", "setOpen", [true]);
-    await f.press("Compare side by side");
-    expect(f.compareDraft).toHaveBeenCalledWith(
-      proposal.id,
-      2,
-      expect.objectContaining({ kind: "agent" }),
-    );
-    await f.press("Draft options", "setOpen", [true]);
-    await f.press("Show previous proposal");
-    expect(f.store.read().draftGhost?.version).toBe(1);
-    await f.press("Draft options", "setOpen", [true]);
-    const [restored] = await f.press("Restore this proposal", "press", undefined, 1, 1);
-    expect(restored?.command).toMatchObject({
-      type: "proposal.refine",
-      content: { kind: "replace" },
-    });
-    await f.press("Draft options", "setOpen", [true]);
-    await f.press("Show latest proposal");
-    expect(f.store.read().draftGhost?.version).toBe(2);
-    await f.press("Adjust draft");
-    expect(f.store.read().refinement).toMatchObject({ id: proposal.id, version: proposal.version });
-    expect(await f.labels()).not.toContain("Request refinement");
-    await f.press("Agent to steer", "setValue", ["ember"], 0);
-    expect(await f.labels()).not.toContain("Steering message");
+    await f.press("Agent to steer", "setValue", ["ember"]);
     await f.press("Compose artwork brief");
     await f.press("Prepare updated brief");
     expect(screen.getByLabelText<HTMLTextAreaElement>("Direction").value).toBe(
       "Paint the crest teal",
     );
-    expect(await f.labels()).not.toContain("Add editor view");
+    expect(await f.labels()).toContain("Add editor view");
     await f.press("Kind of artwork", "setValue", ["turnaround"]);
-    await f.press("Paired agent", "setValue", ["ember"], 0);
-    expect(f.artwork.selectedAgent()).toBe("atlas");
+    await f.press("Paired agent", "setValue", ["ember"]);
+    expect(f.artwork.selectedAgent()).toBe("ember");
     await f.press("Attachment role", "setValue", ["back"]);
     await f.press("Export preset", "setValue", ["game"]);
     expect(f.store.read().exportOptions.preset).toBe("game");
@@ -573,54 +430,12 @@ test("collaboration acts use real artwork and proposal controllers with WebGL pr
     await f.press("Inspect Game preset");
     await screen.findByText(/128 triangles/);
     expect(f.commit).not.toHaveBeenCalled();
-    const { inspect, refinement } = f.store.read();
-    if (!inspect || !refinement) throw new Error("Missing draft review state");
-    const pictures = [new Uint8Array([1]), new Uint8Array([2])] as const;
-    act(() => {
-      f.store.set({
-        draftComparison: pictures,
-        draftComparisonOwner: { kind: "human", id: "you" },
-        refinementJob: { pending: true },
-      });
-      f.store.set({ inspect: { ...inspect, proposals: [{ ...proposal, version: 3 }] } });
-    });
-    expect(f.store.read().draftGhost?.version).toBe(2);
-    expect(f.store.read().waitingDraft).toEqual({ proposalId: proposal.id, version: 3 });
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Accept draft" }).disabled).toBe(
-      true,
-    );
-    expect(screen.getByRole<HTMLButtonElement>("button", { name: "Discard draft" }).disabled).toBe(
-      true,
-    );
-    expect(screen.getByRole("button", { name: "Accept draft" }).title).toBe(
-      "Show the latest draft to accept it.",
-    );
-    expect(screen.getByRole("button", { name: "Discard draft" }).title).toBe(
-      "Show the latest draft to discard it.",
-    );
-    act(() => f.store.set({ waitingDraft: { proposalId: proposal.id, version: 4 } }));
-    expect(screen.getByRole("button", { name: "Accept draft" }).title).toBe(
-      "Wait for the agent's latest draft.",
-    );
-    act(() => f.store.set({ waitingDraft: { proposalId: proposal.id, version: 3 } }));
-    act(() => f.store.set({ comparingCurrent: true }));
-    expect(screen.getByText(/Release B to see .* new version/)).toBeTruthy();
-    act(() => f.store.set({ comparingCurrent: false }));
-    expect(f.store.read().draftComparison).toBe(pictures);
-    expect(f.store.read().refinement).toBe(refinement);
-    expect(f.store.read().refinementJob?.pending).toBe(true);
-    act(() =>
-      f.store.set({ draftComparison: null, draftComparisonOwner: null, proposalReviewOwner: null }),
-    );
-    expect(f.store.read().draftGhost?.version).toBe(3);
-    expect(f.store.read().waitingDraft).toBeNull();
   } finally {
     cleanup();
     f.session.dispose();
   }
 }, 15_000);
-
-test("person undo passes over a revision accepted from an agent", async () => {
+test("person undo passes over an agent's revision", async () => {
   const f = await fixture();
   try {
     const undo = personHistory({ commit: f.commit, say: vi.fn() });
@@ -653,6 +468,7 @@ test("the person can save a whole-character brief and import an illustrated repl
     filename = this.download;
   });
   vi.spyOn(f.session, "isTrusted").mockReturnValue(true);
+  vi.spyOn(f.session, "allows").mockReturnValue(true);
   let finishSend: (() => void) | undefined;
   const sendReady = new Promise<void>((resolve) => {
     finishSend = resolve;
@@ -725,86 +541,6 @@ test("the person can save a whole-character brief and import an illustrated repl
   }
 }, 10_000);
 
-test("refine builds an ArtBrief with typed guide and marks and keeps the person's direction intact", async () => {
-  const f = await fixture();
-  try {
-    await f.proposals.inspect(proposal.id, proposal.version);
-    await f.proposals.refine(proposal.id, proposal.version, "Keep the silver crest.", true, false);
-    const params = f.hostCall.mock.calls.find(([method]) => method === "art.request")?.[1];
-    const decoded = Schema.decodeUnknownSync(ArtBrief)(Reflect.get(Object(params), "brief"));
-    expect(decoded.direction).toBe("Keep the silver crest.");
-    expect(decoded.refinement).toMatchObject({
-      proposal: proposal.id,
-      version: 2,
-      spatialGuide: { regions: [{ id: "p-crest" }] },
-      surfaceMarks: [{ name: "Tip" }],
-      exportReview: { triangles: 64, coverage: { changes: [{ garment: "Cape", pixels: 42 }] } },
-    });
-    expect(decoded.attachments).toHaveLength(2);
-  } finally {
-    f.session.dispose();
-  }
-});
-
-test("a refinement file picked by the person becomes a draft edit against its exported stamp", async () => {
-  const f = await fixture();
-  vi.spyOn(f.session, "isTrusted").mockReturnValue(true);
-  const read = f.proposals.importRefinement;
-  vi.spyOn(f.proposals, "importRefinement").mockImplementation((id, version, file, event) =>
-    read(
-      id,
-      version,
-      file,
-      new Proxy(event, {
-        get(target, property, receiver): unknown {
-          return property === "isTrusted" ? true : Reflect.get(target, property, receiver);
-        },
-      }),
-    ),
-  );
-  try {
-    render(<DraftControls />);
-    await f.press("Draft options", "setOpen", [true]);
-    const input = document.querySelector('#pending-draft input[type="file"][accept=".json"]');
-    if (!input) throw new Error("Missing refinement file input.");
-    const open = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => {});
-    try {
-      fireEvent.click(screen.getByRole("button", { name: "Import refinement" }));
-      expect(open).toHaveBeenCalledOnce();
-    } finally {
-      open.mockRestore();
-    }
-    const operations = [{ op: "part.set", part: "p-crest", set: { color: "#345744" } }];
-    const stamp = { documentId: "doc-example", revision: 3 };
-    const reply = {
-      ...stamp,
-      proposal: proposal.id,
-      version: proposal.version,
-      summary: "Darker crest",
-      operations,
-    };
-    const json = JSON.stringify(reply);
-    const file = Object.assign(new File([json], "refinement.json"), { text: async () => json });
-    fireEvent.change(input, { target: { files: [file] } });
-    await waitFor(() => expect(f.commit).toHaveBeenCalledOnce());
-    expect(f.commit.mock.calls[0]).toEqual([
-      {
-        type: "proposal.refine",
-        proposal: proposal.id,
-        version: proposal.version,
-        summary: reply.summary,
-        content: { kind: "draft-ops", ops: operations },
-      },
-      "Import refinement",
-      stamp,
-      expect.any(Event),
-    ]);
-  } finally {
-    cleanup();
-    f.session.dispose();
-  }
-});
-
 test("painted-edit briefs send the redesign target and both garment coverage options", async () => {
   const f = await fixture();
   vi.stubGlobal(
@@ -817,6 +553,7 @@ test("painted-edit briefs send the redesign target and both garment coverage opt
     },
   );
   vi.spyOn(f.session, "isTrusted").mockReturnValue(true);
+  vi.spyOn(f.session, "allows").mockReturnValue(true);
   try {
     f.store.set({ selection: "p-crest", artworkKind: "painted-part" });
     render(<Artwork />);
@@ -898,7 +635,6 @@ test("late steering snapshots cannot reverse reported, applied or closed states"
     },
     acknowledged: null,
     report: null,
-    review: null,
     applied: null,
     closed: null,
   };
@@ -909,15 +645,13 @@ test("late steering snapshots cannot reverse reported, applied or closed states"
   };
   const reported: SteeringMessage = {
     ...row,
-    status: "proposed",
+    status: "acknowledged",
     report: {
       at: 10,
       documentId: "doc-example",
-      requestId: "prop-fixture",
-      command: "proposal.create",
-      kind: "proposal",
+      requestId: "edit-fixture",
+      command: "edit",
       revision: 1,
-      proposal: { id: "prop-coat", version: 1 },
     },
   };
   const applied: SteeringMessage = {
@@ -926,11 +660,8 @@ test("late steering snapshots cannot reverse reported, applied or closed states"
     applied: {
       at: 20,
       documentId: "doc-example",
-      requestId: "accept-fixture",
+      requestId: "edit-fixture",
       revision: 2,
-      via: "proposal-accepted",
-      proposal: { id: "prop-coat", version: 1 },
-      acceptedBy: person,
     },
   };
   const closed: SteeringMessage = {

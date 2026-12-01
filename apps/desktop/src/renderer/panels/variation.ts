@@ -28,7 +28,6 @@ interface Settings {
   strength: Strength;
   direction?: Direction;
   references: Picture[];
-  draft?: Partial<Pick<Settings, "text" | "code" | "strength">>;
   protected: Set<string>;
   note: string;
 }
@@ -135,31 +134,18 @@ export function createVariation(ctx: PanelContext, onProtection: () => void) {
     ) {
       const settings = current();
       if (!settings) return;
-      if (source.source === "agent") {
-        if (!session.isAgentExecuting()) return;
-        if (!settings.draft) {
-          settings.draft = {};
-          session.resetFieldAfterAct(() => {
-            delete settings.draft;
-            publish();
-          });
-        }
-        settings.draft[key] = value;
-      } else if (session.isTrusted(source.event)) settings[key] = value;
+      if (
+        source.source === "agent" ? !session.isAgentExecuting() : !session.isTrusted(source.event)
+      )
+        return;
+      settings[key] = value;
       publish();
     },
     drawDirection() {
       let direction: Direction | undefined;
       update((s) => {
-        direction = redrawDirection(
-          s.direction,
-          s.draft?.strength ?? s.strength,
-          undefined,
-          parseDecks(s.draft?.text ?? s.text),
-        );
-        const strength = s.strength;
+        direction = redrawDirection(s.direction, s.strength, undefined, parseDecks(s.text));
         setDirection(s, direction);
-        if (s.draft?.strength !== undefined) s.strength = strength;
       });
       return direction;
     },

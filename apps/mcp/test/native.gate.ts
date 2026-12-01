@@ -8,7 +8,6 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { isJson, isJsonObject } from "@irudd/document";
 import { actions, exposedActions } from "@irudd/workshop/actions";
-import { envelope } from "@irudd/workshop/client";
 import { doc, sessionFixture } from "./session-fixture.js";
 
 const prompts = [
@@ -39,14 +38,10 @@ function stop(child: ChildProcess) {
   else process.kill(-child.pid, "SIGKILL");
 }
 
-async function rehearse(kind: "claude" | "codex", prompt: string, edit = false, direct = false) {
+async function rehearse(kind: "claude" | "codex", prompt: string, edit = false, rename = false) {
   const started = performance.now();
   const fixture = await sessionFixture();
-  if (direct) {
-    const policy = await fixture.person.call("apply", {
-      request: envelope(doc, 1, { type: "policy.set", agentDirectEdit: true }, "native-direct"),
-    });
-    assert.equal(policy.kind, "committed");
+  if (rename) {
     prompt +=
       " Before waiting, use read_document and edit_document to rename p-wing-left to Sail with a part.rename operation.";
   }
@@ -190,7 +185,7 @@ async function rehearse(kind: "claude" | "codex", prompt: string, edit = false, 
         sentAt = performance.now();
         delivered = fixture.send(kind, text, `native-wake-${kind}`);
         await delivered;
-      } else if (edit && fixture.outcomes.drafted && wokeAt) {
+      } else if (edit && fixture.outcomes.edited && wokeAt) {
         actedAfterDelivery = true;
         assert.equal(child.exitCode, null, "the probe should still be waiting after acting");
         break;
@@ -212,7 +207,7 @@ async function rehearse(kind: "claude" | "codex", prompt: string, edit = false, 
       failure,
     );
     if (kind === "codex") assert.ok(wokeAt, failure);
-    if (direct) {
+    if (rename) {
       assert.ok(tools.includes(actions.edit.name), failure);
       const head = await fixture.person.call("current", { documentId: doc });
       assert.equal(
@@ -227,12 +222,8 @@ async function rehearse(kind: "claude" | "codex", prompt: string, edit = false, 
         fixture.outcomes.captures > 0 && imageReceived,
         "Haiku should receive a 64×64 viewport PNG",
       );
-      const { proposals } = await fixture.person.call("inspect", { documentId: doc });
-      assert.ok(
-        proposals.some(
-          (proposal) => proposal.status === "draft" && proposal.author.id === "claude",
-        ),
-      );
+      const { history } = await fixture.person.call("inspect", { documentId: doc });
+      assert.ok(history.some(({ kind, author }) => kind === "edit" && author.id === "claude"));
     }
     assert.deepEqual(fixture.errors, []);
     return {

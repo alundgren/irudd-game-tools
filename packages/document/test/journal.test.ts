@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   canonicalJson,
   createRegistry,
@@ -100,7 +101,7 @@ const rename = (part: string, label: string): CommandEnvelopeInput["command"] =>
   ops: [{ op: "part.rename", part, label }],
 });
 
-test("sparse arrays cannot enter the journal through creation, editing or a draft", () => {
+test("sparse arrays cannot enter the journal through creation or editing", () => {
   const sparse: Json[] = [];
   sparse[2] = "end";
   const clean = manual([box("p-a", "A")]);
@@ -110,15 +111,6 @@ test("sparse arrays cannot enter the journal through creation, editing or a draf
   for (const [state, command] of [
     [empty, { type: "document.create", document }],
     [s, { type: "edit", ops: [{ op: "extension.set", namespace: "org.test", value: sparse }] }],
-    [
-      s,
-      {
-        type: "proposal.create",
-        proposal: "prop-sparse",
-        summary: "replace",
-        content: { kind: "replace", document },
-      },
-    ],
   ] as const) {
     const result = reduce(state, envelope(human, state.head, command), env);
     assert.equal(result.outcome.kind, "rejected");
@@ -235,19 +227,11 @@ function richState(e: Environment = env): DocumentState {
     envelope(human, 2, rename(tail.id, "Brush")),
     envelope(human, 3, { type: "undo", target: 3 }),
     envelope(agent, 4, {
-      type: "proposal.create",
-      proposal: "prop-open",
-      summary: "open",
-      content: { kind: "ops", ops: [{ op: "document.label", label: "Fen walker" }] },
+      type: "edit",
+      ops: [{ op: "document.label", label: "Fen walker" }],
+      summary: "Rename the creature",
     }),
-    envelope(agent, 4, {
-      type: "proposal.create",
-      proposal: "prop-gone",
-      summary: "gone",
-      content: { kind: "ops", ops: [{ op: "document.label", label: "Gone" }] },
-    }),
-    envelope(agent, 4, { type: "proposal.discard", proposal: "prop-gone" }),
-    envelope(human, 4, { type: "policy.set", agentDirectEdit: true }),
+    envelope(human, 5, rename(trunk.id, "Barrel")),
   );
   return s;
 }
@@ -259,8 +243,6 @@ function summary(s: DocumentState): string {
       document: s.document,
       history: s.history,
       receipts: [...s.receipts],
-      proposals: [...s.proposals],
-      policy: s.policy,
       retired: [...s.retired],
       undone: [...s.undone],
       undos: [...s.undos],
@@ -279,12 +261,11 @@ test("recovery rebuilds every part of the state from stored bytes", () => {
   assert.ok(r.ok, JSON.stringify(!r.ok && r.diagnostics));
   assert.equal(summary(r.state), summary(s));
   assert.equal(r.access.mode, "writable");
-  assert.equal(r.state.proposals.get("prop-open")?.status, "draft");
-  assert.equal(r.state.proposals.get("prop-gone")?.status, "discarded");
   assert.ok(isUndone(r.state, 3));
+  assert.deepEqual(r.state.history[4]?.author, agent);
   const retry = reduce(r.state, entryAt(s, 1).envelope, env);
   assert.equal(retry.outcome.kind, "replayed");
-  const next = reduce(r.state, envelope(agent, 4, { type: "undo", target: 2 }), env);
+  const next = reduce(r.state, envelope(agent, r.state.head, { type: "undo", target: 2 }), env);
   committed(next.outcome);
 });
 
@@ -329,12 +310,6 @@ test("recovery needs no generator: a retired or changed generator still opens", 
     rejected(edit.outcome).diagnostics.map((d) => d.code),
     ["read-only", "unsupported-generator"],
   );
-  const policy = reduce(
-    b.state,
-    envelope(human, s.head, { type: "policy.set", agentDirectEdit: false }),
-    retiredEnv,
-  );
-  committed(policy.outcome);
 
   const forensic = replayJournal(docId, stored(s.journal), changedEnv);
   assert.ok(!forensic.ok);
@@ -386,9 +361,7 @@ test("a feature codec upgrade keeps old revisions and asks for an explicit upgra
   const retry = reduce(r.state, entryAt(s, 1).envelope, env2);
   assert.equal(retry.outcome.kind, "replayed");
 
-  const agentUpgrade = reduce(r.state, envelope(agent, 2, { type: "document.upgrade" }), env2);
-  assert.equal(rejected(agentUpgrade.outcome).diagnostics[0]?.code, "proposal-required");
-  const upgraded = reduce(r.state, envelope(human, 2, { type: "document.upgrade" }), env2);
+  const upgraded = reduce(r.state, envelope(agent, 2, { type: "document.upgrade" }), env2);
   committed(upgraded.outcome);
   const u = upgraded.state;
   assert.equal(u.history[2]?.kind, "upgrade");
@@ -518,30 +491,89 @@ test("undo of an undo cannot re-instate a second undo of the same revision", () 
   assert.deepEqual([...r.state.undone], [...s.undone]);
 });
 
-test("an agent discards only its own drafts while direct editing is off", () => {
-  let s = generatedCreature(env);
-  s = run(
-    s,
-    env,
-    envelope(human, 1, {
-      type: "proposal.create",
-      proposal: "prop-person",
-      summary: "mine",
-      content: { kind: "ops", ops: [{ op: "document.label", label: "Mine" }] },
-    }),
+test("a journal with entries of the retired draft and policy commands opens unchanged", () => {
+  const raw: unknown = JSON.parse(
+    readFileSync(new URL("./fixtures/journals/legacy-drafts.json", import.meta.url), "utf8"),
   );
-  const step = reduce(
+  assert.ok(isJson(raw) && isJsonArray(raw));
+  const legacy = raw.map(field);
+  const lastDigest = field(legacy[legacy.length - 1])["digest"];
+  assert.equal(typeof lastDigest, "string");
+  const r = openJournal(docId, legacy, env, {
+    last: { sequence: 12, digest: typeof lastDigest === "string" ? lastDigest : "" },
+  });
+  assert.ok(r.ok, JSON.stringify(!r.ok && r.diagnostics));
+  const s = r.state;
+  assert.equal(s.head, 5);
+  assert.deepEqual(
+    s.history.map((h) => [h.revision, h.kind, h.actor.id, h.author.id, h.digest]),
+    [
+      [
+        1,
+        "create",
+        "user",
+        "user",
+        "sha256:d9585f9b4065759782450748e5e2ebb03d25581453538e33f488a8a14cf68c4d",
+      ],
+      [
+        2,
+        "edit",
+        "assistant",
+        "assistant",
+        "sha256:46f14d8d0a5b6627550cb2b4463b1f25234d5e7dfc0c62262bcf5cb0a263140e",
+      ],
+      [
+        3,
+        "edit",
+        "user",
+        "assistant",
+        "sha256:919d3c9feefebb3ca97374f1718528659406858040413a3802d4a3b5c22766b5",
+      ],
+      [
+        4,
+        "edit",
+        "user",
+        "user",
+        "sha256:90a0bbaa139ab73055d7a3a5d9f3219b898820fa33a88980771cf2f96ae968cb",
+      ],
+      [
+        5,
+        "undo",
+        "user",
+        "user",
+        "sha256:919d3c9feefebb3ca97374f1718528659406858040413a3802d4a3b5c22766b5",
+      ],
+    ],
+  );
+  assert.equal(s.history[2]?.summary, "Recolour body and lift neck");
+  assert.equal(s.history[2]?.requestId, "legacy-accept-0009");
+  assert.deepEqual([...s.undone], [4]);
+  assert.equal(r.access.mode, "writable");
+  assert.equal(canonicalJson(stored(s.journal)), canonicalJson(legacy));
+  assert.equal(s.receipts.get("legacy-accept-0009")?.revision, 3);
+  assert.ok(!("proposals" in s) && !("policy" in s));
+
+  const resent = reduce(s, legacy[8]?.["envelope"], env);
+  assert.equal(rejected(resent.outcome).diagnostics[0]?.code, "schema");
+  const reused = reduce(
     s,
-    envelope(agent, 1, { type: "proposal.discard", proposal: "prop-person" }),
+    envelope(agent, 5, rename("p-body", "Torso"), "legacy-accept-0009"),
     env,
   );
-  assert.equal(step.state, s);
-  assert.equal(rejected(step.outcome).diagnostics[0]?.code, "forbidden");
-  const allowed = run(
-    s,
-    env,
-    envelope(human, 1, { type: "policy.set", agentDirectEdit: true }),
-    envelope(agent, 1, { type: "proposal.discard", proposal: "prop-person" }),
-  );
-  assert.equal(allowed.proposals.get("prop-person")?.status, "discarded");
+  const refusal = rejected(reused.outcome).diagnostics[0];
+  assert.equal(refusal?.code, "request-reused");
+  assert.deepEqual(refusal?.detail, { receipt: { revision: 3, command: "proposal.accept" } });
+
+  const next = reduce(s, envelope(agent, 5, rename("p-body", "Torso")), env);
+  const entry = committed(next.outcome).entry;
+  assert.equal(entry.sequence, 13);
+  assert.equal(entry.previous, lastDigest);
+  const reopened = openJournal(docId, [...legacy, ...stored([entry])], env);
+  assert.ok(reopened.ok);
+  assert.equal(summary(reopened.state), summary(next.state));
+
+  const forensic = replayJournal(docId, legacy, env);
+  assert.ok(!forensic.ok);
+  assert.equal(forensic.index, 1);
+  assert.equal(forensic.diagnostics[0]?.code, "unsupported-format");
 });

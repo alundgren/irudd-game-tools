@@ -96,34 +96,23 @@ const Acknowledged = Schema.Struct({
   agent: Schema.String,
   pairingId: Schema.String,
 });
-const ProposalRef = Schema.Struct({ id: Schema.String, version: Schema.Int });
 const Report = Schema.Struct({
   at: Schema.Number,
   documentId: Schema.String,
   requestId: Schema.String,
   command: Schema.String,
-  kind: Schema.Literals(["revision", "proposal"]),
+  kind: Schema.optionalKey(Schema.String),
   revision: Schema.Int,
-  proposal: Schema.NullOr(ProposalRef),
-});
-const Review = Schema.Struct({
-  proposalId: Schema.String,
-  version: Schema.Int,
-  state: Schema.Literals(["pending", "accepted", "discarded", "superseded"]),
-  latestVersion: Schema.Int,
-  decidedAt: Schema.NullOr(Schema.Number),
-  decidedBy: Schema.NullOr(Actor),
-  decisionRequestId: Schema.NullOr(Schema.String),
-  acceptedRevision: Schema.NullOr(Schema.Int),
+  proposal: Schema.optionalKey(Schema.Unknown),
 });
 const Applied = Schema.Struct({
   at: Schema.Number,
   documentId: Schema.String,
   requestId: Schema.String,
   revision: Schema.Int,
-  via: Schema.Literals(["direct", "proposal-accepted"]),
-  proposal: Schema.NullOr(ProposalRef),
-  acceptedBy: Schema.NullOr(Actor),
+  via: Schema.optionalKey(Schema.String),
+  proposal: Schema.optionalKey(Schema.Unknown),
+  acceptedBy: Schema.optionalKey(Schema.Unknown),
 });
 const Baseline = Schema.Record(Schema.String, Schema.Int);
 export type Baseline = typeof Baseline.Type;
@@ -240,7 +229,6 @@ export interface MessagePatch {
   };
   readonly acknowledged?: SteeringMessage["acknowledged"];
   readonly report?: SteeringMessage["report"];
-  readonly review?: SteeringMessage["review"];
   readonly applied?: SteeringMessage["applied"];
   readonly closed?: SteeringMessage["closed"];
 }
@@ -449,16 +437,6 @@ export class SteeringStore {
     return decodeJson(optText(row, "baseline"), Baseline, "baseline");
   }
 
-  unresolved(documentId?: string): ReadonlyArray<SteeringMessage> {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM connected_messages WHERE report IS NOT NULL AND applied IS NULL AND closed IS NULL
-           AND (? IS NULL OR json_extract(report, '$.documentId') = ?) ORDER BY seq`,
-      )
-      .all(documentId ?? null, documentId ?? null);
-    return rows.map(toMessage).filter((m) => m.review?.state !== "discarded");
-  }
-
   update(messageId: string, patch: MessagePatch, detail: string | null = null): SteeringMessage {
     return this.transaction(() => {
       const sets: string[] = [];
@@ -481,8 +459,6 @@ export class SteeringStore {
         set("acknowledged", patch.acknowledged ? JSON.stringify(patch.acknowledged) : null);
       if (patch.report !== undefined)
         set("report", patch.report ? JSON.stringify(patch.report) : null);
-      if (patch.review !== undefined)
-        set("review", patch.review ? JSON.stringify(patch.review) : null);
       if (patch.applied !== undefined)
         set("applied", patch.applied ? JSON.stringify(patch.applied) : null);
       if (patch.closed !== undefined)
@@ -631,9 +607,24 @@ function toMessage(row: Row): SteeringMessage {
     detail: optText(row, "detail"),
   };
   const acknowledged = decodeJson(optText(row, "acknowledged"), Acknowledged, "acknowledged");
-  const report = decodeJson(optText(row, "report"), Report, "report");
-  const review = decodeJson(optText(row, "review"), Review, "review");
-  const applied = decodeJson(optText(row, "applied"), Applied, "applied");
+  const stored = decodeJson(optText(row, "report"), Report, "report");
+  const appliedRow = decodeJson(optText(row, "applied"), Applied, "applied");
+  const applied = appliedRow && {
+    at: appliedRow.at,
+    documentId: appliedRow.documentId,
+    requestId: appliedRow.requestId,
+    revision: appliedRow.revision,
+  };
+  const report =
+    stored && (stored.kind !== "proposal" || applied)
+      ? {
+          at: stored.at,
+          documentId: stored.documentId,
+          requestId: stored.requestId,
+          command: stored.command,
+          revision: stored.revision,
+        }
+      : null;
   const closed = decodeJson(optText(row, "closed"), Closed, "closed");
   return {
     messageId: text(row, "message_id"),
@@ -647,11 +638,10 @@ function toMessage(row: Row): SteeringMessage {
     createdAt: int(row, "created_at"),
     createdBy: need(decodeJson(text(row, "created_by"), Actor, "created_by"), "created_by"),
     route: need(decodeJson(text(row, "route"), RecipientRoute, "route"), "route"),
-    status: steeringStatus({ delivery, acknowledged, review, applied, closed }),
+    status: steeringStatus({ delivery, acknowledged, applied, closed }),
     delivery,
     acknowledged,
     report,
-    review,
     applied,
     closed,
   };

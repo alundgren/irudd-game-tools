@@ -2,27 +2,25 @@ import { useState } from "react";
 import type { ActionSource, WindowSession } from "./window-session.js";
 
 export function useActField<Value>(session: WindowSession, committed: Value) {
-  const [draft, setDraft] = useState<{ value: Value }>();
+  const [pending, setPending] = useState<{ value: Value }>();
   return {
-    value: draft ? draft.value : committed,
-    drafting: !!draft,
+    value: pending ? pending.value : committed,
     preview(value: Value, source: ActionSource) {
       if (source.source !== "agent" || !session.isAgentExecuting()) return false;
-      setDraft({ value });
-      session.resetFieldAfterAct(() => setDraft(undefined));
+      setPending({ value });
+      session.resetFieldAfterAct(() => setPending(undefined));
       return true;
     },
   };
 }
 
 export function useActInput<Value>(session: WindowSession, initial: Value) {
-  const [committed, setCommitted] = useState(initial);
-  const field = useActField(session, committed);
+  const [value, setValue] = useState(initial);
   function set(
-    value: Value,
+    next: Value,
     source: ActionSource = { source: session.isAgentExecuting() ? "agent" : "person" },
   ) {
-    if (!field.preview(value, source) && source.source !== "agent") setCommitted(value);
+    if (source.source !== "agent" || session.isAgentExecuting()) setValue(next);
   }
-  return [field.value, set, field.drafting ? "draft" : undefined] as const;
+  return [value, set] as const;
 }

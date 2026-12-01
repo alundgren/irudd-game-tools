@@ -50,11 +50,9 @@ Some features sit where the person thinks of them rather than where the code kee
 
 Each tab panel holds its sections directly, at the panel inset, separated by the section gap. Sections are either always open or [disclosures](../components.md#disclosure) with a noun header and a one-line summary of their values. A tab's most-used section is always open, and so is a tab's only section. Several sections can be open at once, Ctrl-click on a header keeps only that section open, and each section's open state is remembered per character.
 
-Inside a section, properties form a [property grid](../patterns.md#inspector): labels in a shared label column, values in a value column and a state column at the end that marks values changed by the pending draft or the agent. Numbers use the [number field](../components.md#number-field), with the unit inside the field and reset to default, and every slider pairs with one. Free text, such as a name or a brief, keeps its label above the field. Fields apply when committed. A section shows about eight fields before deeper detail moves to a drill-in page with a back control.
+Inside a section, properties form a [property grid](../patterns.md#inspector): labels in a shared label column, values in a value column and a state column at the end that marks values the agent changed. Numbers use the [number field](../components.md#number-field), with the unit inside the field and reset to default, and every slider pairs with one. Free text, such as a name or a brief, keeps its label above the field. Fields apply when committed. A section shows about eight fields before deeper detail moves to a drill-in page with a back control.
 
 **Graft** in Part › Part construction takes a part from a project character, a shelf component or a saved character file, chosen in one grouped source list, so no second character has to be open. Its mode attaches the donor branch or replaces the part or its whole branch, and a switch wears it in the current outfit.
-
-While a draft is pending, a **Draft · n changes** list sits above the sections, with before → after values in mono. Parts locked with Keep shape are listed as untouched.
 
 ## Tool section
 

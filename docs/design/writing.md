@@ -50,14 +50,13 @@ Each family has one verb. Use it on the trigger, in titles and on the commit but
 | Add | A new part, picture, group or item in what is open | Insert, Attach, Create |
 | Generate | New content built from chosen options or a direction, such as a coat, a look or a variation | Try, Draw, Make |
 | Shuffle | A fresh random result from the same options, such as a body, a region or a seed | Reroll, Randomise |
-| Request | A structured brief sent to the agent, whose result returns as a draft, such as artwork | Order, Ask for |
+| Request | A structured brief sent to the agent, whose result applies to the character as one edit, such as artwork | Order, Ask for |
 | Ask | A message or question sent to the agent | Prompt, Tell, Message |
-| Accept, Adjust, Discard | Deciding on a pending draft | Approve, Apply, Reject, Cancel |
 | Apply | Committing staged changes in a workbench or a batch form | Set, Save, OK |
 | Remove | Taking one thing out of the character or a list | Delete, Drop |
 | Clear | Emptying a field, or removing every item of one kind at once | Reset, Remove all |
 | Reset | Returning a value to its default | Revert, Clear |
-| Restore | Bringing back an earlier revision, view or proposal | Revert, Roll back |
+| Restore | Bringing back an earlier revision or view | Revert, Roll back |
 | Save, Open | Writing or reading an editable character or project file | Store, Load |
 | Export | Writing a game file | Save as, Download |
 | Go to | Moving to a stage, tab or section | Open, Show |
@@ -75,7 +74,6 @@ Each family has one verb. Use it on the trigger, in titles and on the commit but
 | Offline | A paired agent has no live session | | Disconnected |
 | Waiting for ‹agent› | The workshop has asked the agent to connect, or is waiting for its reply | | Pending, Idle |
 | Conversation | The agent session that receives your chat messages straight away. Without one, the agent reads your messages when it next checks | **Choose conversation…**, **Test delivery** | Route, Bind, Unbind, Inbox, Recipient |
-| Agent edits need your approval | The setting that turns every agent edit into a draft for you to accept | | Policy, Permission mode |
 
 ### Work
 
@@ -85,7 +83,6 @@ Each family has one verb. Use it on the trigger, in titles and on the commit but
 | Project | A folder that holds characters | Workspace, Library |
 | Part | One piece of a character, such as a limb or the head | Node, Mesh |
 | Branch | A part with everything attached below it | Subtree, Chain |
-| Draft | An edit waiting for the person to accept, adjust or discard it. Each refinement of a draft is a new version | Suggestion, Patch |
 | Revision | One step in a character’s history | Commit, Snapshot |
 | Stage | One of Start, Draft, Refine, Test and Export | Mode, Step, Phase |
 | Move | A large action that starts or finishes a piece of work | Primary, Big button |

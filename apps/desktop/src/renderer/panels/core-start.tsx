@@ -4,20 +4,13 @@ import { useCoreEdit } from "./core-edit.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   colourRanges,
-  creatureGenerator,
   creatureBiomes,
   formArchetypes,
-  formGenerator,
   formParams,
   otherForms,
   randomCreature,
 } from "@irudd/character/creature";
-import {
-  adultColourRanges,
-  humanAdultId,
-  humanAdultVersion,
-  randomDressedAdult,
-} from "@irudd/character/human";
+import { adultColourRanges, randomDressedAdult } from "@irudd/character/human";
 import { creatureFamilies, isJson } from "@irudd/document";
 import {
   disabledWith,
@@ -29,7 +22,6 @@ import {
 import { useWorkshopWindow } from "../workshop-context.js";
 import { useWorkshopCommands, type WindowCommand } from "../commands.js";
 import { hasOpenModal } from "../project-confirmation.js";
-import type { DocumentCommit } from "../window-session.js";
 import { NumberField, randomSeed } from "./core-fields.js";
 import { TraceTools } from "./trace-workbench.js";
 import type { StarterShelf as StarterShelfService } from "./starters.js";
@@ -125,30 +117,22 @@ const familyChoices = (["Any", ...creatureFamilies] as const).map((value) => ({
 
 export function Launchpad() {
   const { editor, state, store, session, registry } = useWorkshopWindow();
-  const { edit, report } = useCoreEdit();
+  const { report } = useCoreEdit();
   const [card, setCard] = useState<(typeof forms)[number]["id"]>();
-  const [family, setFamily, familyDraft] = useActInput<(typeof creatureFamilies)[number] | "Any">(
+  const [family, setFamily] = useActInput<(typeof creatureFamilies)[number] | "Any">(
     session,
     "Any",
   );
-  const [biome, setBiome, biomeDraft] = useActInput(session, "Any");
-  const [colour, setColour, colourDraft] = useActInput<(typeof colourRanges)[number]>(
+  const [biome, setBiome] = useActInput(session, "Any");
+  const [colour, setColour] = useActInput<(typeof colourRanges)[number]>(session, "Mixed");
+  const [adultColour, setAdultColour] = useActInput<(typeof adultColourRanges)[number]>(
     session,
     "Mixed",
   );
-  const [adultColour, setAdultColour, adultColourDraft] = useActInput<
-    (typeof adultColourRanges)[number]
-  >(session, "Mixed");
-  const [frame, setFrame, frameDraft] = useActInput<"any" | "male" | "female" | "neutral">(
-    session,
-    "any",
-  );
-  const [form, setForm, formDraft] = useActInput<(typeof otherForms)[number]>(session, "Figure");
-  const [archetype, setArchetype, archetypeDraft] = useActInput<(typeof formArchetypes)[number]>(
-    session,
-    "any",
-  );
-  const [seed, setSeed, seedDraft] = useActInput<number | null>(session, null);
+  const [frame, setFrame] = useActInput<"any" | "male" | "female" | "neutral">(session, "any");
+  const [form, setForm] = useActInput<(typeof otherForms)[number]>(session, "Figure");
+  const [archetype, setArchetype] = useActInput<(typeof formArchetypes)[number]>(session, "any");
+  const [seed, setSeed] = useActInput<number | null>(session, null);
   const selected = forms.find(({ id }) => id === card);
   const humanBody = editor?.humanBody();
   const unavailable = !card
@@ -165,49 +149,29 @@ export function Launchpad() {
               ? "The adult body is unavailable."
               : undefined;
 
-  async function create(commit?: DocumentCommit) {
+  async function create() {
     if (!editor || unavailable) return;
     const key = seed ?? randomSeed();
-    const [starter, generator, version, params, label] =
+    const [starter, params, label] =
       card === "human" && humanBody
         ? ([
             "human-adult",
-            humanAdultId,
-            humanAdultVersion,
             randomDressedAdult(humanBody, key, frame, adultColour),
             characterName(key),
           ] as const)
         : card === "figure"
           ? ([
               "workshop-form",
-              formGenerator.id,
-              formGenerator.version,
               formParams(form, key, archetype, colour, family === "Any" ? undefined : family),
               characterName(key),
             ] as const)
           : ([
               "creature-plan",
-              creatureGenerator.id,
-              creatureGenerator.version,
               randomCreature(key, family, colour, biome),
               characterName(key),
             ] as const);
     if (!isJson(params)) throw new Error("The starter parameters are invalid.");
-    if (commit) {
-      if (!state.document)
-        throw new Error("Create the first character before drafting a new form.");
-      await commit(
-        {
-          type: "edit",
-          summary: "Draft a new form",
-          ops: [
-            { op: "generation.rebuild", generator, version, params, discardEdits: true },
-            { op: "document.label", label },
-          ],
-        },
-        "Draft a new form",
-      );
-    } else if (await editor.start.start(starter, params, label)) setCard(undefined);
+    if (await editor.start.start(starter, params, label)) setCard(undefined);
   }
   const current = useRef({ create, unavailable, report });
   useLayoutEffect(() => {
@@ -236,10 +200,10 @@ export function Launchpad() {
         shortcutStage: "start",
         home: "Start › Launchpad",
         tier: 1,
-        exposure: "draft",
+        exposure: "edit",
         unavailable: () => current.current.unavailable,
-        run: ({ commit, editor }) => {
-          if (editor?.session.isAgentExecuting()) return current.current.create(commit);
+        run: ({ editor }) => {
+          if (editor?.session.isAgentExecuting()) return current.current.create();
           void current.current.create().catch(current.current.report);
           return undefined;
         },
@@ -271,12 +235,7 @@ export function Launchpad() {
       if (target?.closest("[role=listbox], [role=menu], [aria-haspopup][aria-expanded=true]"))
         return;
       if (pressed === "escape") {
-        if (
-          state.documentId &&
-          !state.chatOpen &&
-          !state.historyFocus &&
-          !state.proposalReviewOwner
-        ) {
+        if (state.documentId && !state.chatOpen && !state.historyFocus) {
           event.preventDefault();
           store.restoreStage(state.documentId);
         }
@@ -345,14 +304,12 @@ export function Launchpad() {
                       { value: "neutral", label: "Androgynous" },
                     ]}
                     value={frame}
-                    draft={frameDraft}
                     onChange={setFrame}
                   />
                   <ChoiceField
                     label="Adult colour range"
                     items={adultColourRanges}
                     value={adultColour}
-                    draft={adultColourDraft}
                     onChange={setAdultColour}
                   />
                 </>
@@ -364,14 +321,12 @@ export function Launchpad() {
                         label="Figure form"
                         items={otherForms}
                         value={form}
-                        draft={formDraft}
                         onChange={setForm}
                       />
                       <ChoiceField
                         label="Figure archetype"
                         items={formArchetypes}
                         value={archetype}
-                        draft={archetypeDraft}
                         onChange={setArchetype}
                       />
                     </>
@@ -382,7 +337,6 @@ export function Launchpad() {
                         label="Creature family"
                         items={familyChoices}
                         value={family}
-                        draft={familyDraft}
                         onChange={setFamily}
                       />
                       <small>{descriptions[family]}</small>
@@ -393,7 +347,6 @@ export function Launchpad() {
                       label="Biome"
                       items={["Any", ...creatureBiomes]}
                       value={biome}
-                      draft={biomeDraft}
                       onChange={setBiome}
                     />
                   )}
@@ -401,7 +354,6 @@ export function Launchpad() {
                     label="Colour range"
                     items={colourRanges}
                     value={colour}
-                    draft={colourDraft}
                     onChange={setColour}
                   />
                 </>
@@ -409,7 +361,6 @@ export function Launchpad() {
               <NumberField
                 label="Starting seed"
                 value={seed}
-                draft={seedDraft}
                 min={0}
                 max={4294967295}
                 step={1}
@@ -425,10 +376,10 @@ export function Launchpad() {
               aria-keyshortcuts="Enter"
               onClick={(event) => {
                 if (session.isAgentExecuting())
-                  void edit(event.nativeEvent, (commit, agent) =>
-                    create(agent ? commit : undefined),
-                  );
-                else if (session.isTrusted(event.nativeEvent)) void create().catch(report);
+                  void session
+                    .runEdit(() => create(), { event: event.nativeEvent }, false)
+                    .catch(report);
+                else if (session.allows(event.nativeEvent)) void create().catch(report);
               }}
             >
               Create
@@ -472,7 +423,7 @@ function StarterShelf({ service }: { service: StarterShelfService }) {
   const [studyId, setStudyId] = useState("");
   const study = studies.find(({ starter }) => starter === studyId) ?? studies[0];
   return (
-    <div className="core-starter-options" data-agent-hidden>
+    <div className="core-starter-options">
       {choices.length > 0 && (
         <>
           <ChoiceField
@@ -483,7 +434,7 @@ function StarterShelf({ service }: { service: StarterShelfService }) {
           />
           <ActionButton
             onClick={(event) => {
-              if (!session.isTrusted(event.nativeEvent)) return;
+              if (!session.allows(event.nativeEvent)) return;
               const [id, preset] = (example || choices[0]?.value || "").split("/");
               if (id) void service.start(id, undefined, undefined, preset);
             }}
@@ -502,7 +453,7 @@ function StarterShelf({ service }: { service: StarterShelfService }) {
           />
           <ActionButton
             onClick={(event) => {
-              if (session.isTrusted(event.nativeEvent)) void service.start(study.starter);
+              if (session.allows(event.nativeEvent)) void service.start(study.starter);
             }}
           >
             Open study

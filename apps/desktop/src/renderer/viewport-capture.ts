@@ -3,7 +3,6 @@ import type { ViewportCaptureResult } from "../shared/api.js";
 
 export type ViewportFrame = SessionImageDetails & { bytes: Uint8Array };
 export type SessionViewportFrame = ViewportFrame & {
-  draftParts?: readonly string[];
   cameraPreset?: string;
 };
 

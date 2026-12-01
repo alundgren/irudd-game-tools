@@ -142,9 +142,9 @@ test("Trace builds a silhouette, fits a biped, and reads and writes local part m
       ],
       0,
     );
-    fireEvent.input(screen.getByLabelText("Agent steering"), {
-      target: { value: "Trace the ruff with room to bend." },
-    });
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Agent steering").value).toBe(
+      "Trace the ruff with room to bend.",
+    );
     await personPress("Ask agent to fit parts");
     expect((await screen.findByText("1 fitted regions")).getAttribute("data-state")).toBe("draft");
     const sent = send.mock.calls[0]?.[0];
@@ -196,6 +196,7 @@ test("Trace builds a silhouette, fits a biped, and reads and writes local part m
     await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
     expect(create.mock.calls[1]?.[0].parts.length).toBeGreaterThan(3);
     await core.drive("Region shape", "setValue", ["Rounded loft"]);
+    await core.drive("Destination", "setValue", ["Add to current character"]);
     await personPress("Build traced form");
     await waitFor(() => expect(core.humanCommit).toHaveBeenCalledOnce());
     const [silhouette] = core.humanCommit.mock.calls[0] ?? [];
@@ -444,8 +445,10 @@ test("Shape and Scale drive the same edit operations as the workshop panels", as
     });
     expect(core.humanCommit).toHaveBeenCalledTimes(1);
     const [command, summary, base] = core.humanCommit.mock.calls[0] ?? [];
-    expect(JSON.stringify(command)).toContain('"op":"part.add"');
-    expect(summary).toBe("Copy branch");
+    expect(JSON.stringify(command)).toContain(
+      JSON.stringify({ op: "part.set", part: anchor.id }).slice(1, -1),
+    );
+    expect(summary).toBe("Move branch");
     expect(base).toEqual({ documentId: doc.id, revision: 1 });
     core.humanCommit.mockClear();
     const swept = doc.parts.find((part) => part.id === "p-body" && figureSweep.read(part.features));

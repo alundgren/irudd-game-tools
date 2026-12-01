@@ -50,28 +50,6 @@ export const traces: Bounds = {
   maxRevision: 8,
 };
 
-export const fastDrafts: Bounds = {
-  name: "fast-drafts",
-  receivers: ["A"],
-  documents: ["A"],
-  actors: ["human", "agent"],
-  requestIds: ["r1", "r2", "r3"],
-  values: [1],
-  maxRevision: 3,
-  direct: false,
-  policy: true,
-  drafts: { ids: ["q"], maxVersion: 2 },
-};
-
-export const draftDiff: Bounds = { ...fastDrafts, name: "draft-diff", orderedIds: true };
-
-export const drafts: Bounds = {
-  ...fastDrafts,
-  name: "drafts",
-  requestIds: ["r1", "r2", "r3", "r4"],
-  orderedIds: true,
-};
-
 export const chains: Bounds = {
   name: "chains",
   receivers: ["A"],
@@ -81,12 +59,4 @@ export const chains: Bounds = {
   values: [1],
   maxRevision: 7,
   orderedIds: true,
-};
-
-export const draftTraces: Bounds = {
-  ...traces,
-  name: "draft-traces",
-  direct: false,
-  policy: true,
-  drafts: { ids: ["q", "w"], maxVersion: 3 },
 };

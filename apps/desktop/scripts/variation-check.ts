@@ -150,7 +150,7 @@ export async function verifyVariation(
   }
   await tab(page, "Refine");
   await press(page, "Request artwork");
-  await choose(page, "Kind of artwork", "Variation (geometry proposal)");
+  await choose(page, "Kind of artwork", "Variation (new geometry)");
   await page
     .getByRole("textbox", { name: "Direction", exact: true })
     .fill("Try the artwork direction");
@@ -170,7 +170,7 @@ export async function verifyVariation(
   await press(page, "Keep shape");
   await tab(page, "Part");
   await agent.call("inbox.ack", { messageId: request.messageId });
-  const requestId = "qa-steering-protected-part";
+  const requestId = "qa-steering-unprotected-part";
   const changed = await agent.call("apply", {
     request: {
       format: "irudd.command",
@@ -179,21 +179,31 @@ export async function verifyVariation(
       expectedRevision: request.brief.revision,
       requestId,
       command: {
-        type: "proposal.create",
-        proposal: "prop-qa-locked",
-        summary: "Stretch protected body",
-        content: {
-          kind: "ops",
-          ops: [{ op: "part.set", part: "p-body", set: { size: [1, 1, 1] } }],
-        },
+        type: "edit",
+        ops: [{ op: "part.set", part: "p-head", set: { size: [1, 1, 1] } }],
       },
     },
   });
-  assert.equal(changed.kind, "committed");
+  assert.equal(changed.kind, "committed", JSON.stringify(changed));
+  const revision = request.brief.revision + 1;
+  const edited = await agent.call("inspect", { documentId });
+  assert.equal(edited.revision, revision);
+  assert.equal(edited.history.at(-1)?.actor.id, "qa-agent", "the edit commits as the agent");
   await agent.call("inbox.applied", { messageId: request.messageId, requestId, documentId });
-  await page.getByText("Stretch protected body", { exact: true }).waitFor();
-  await page.getByText(/Changes protected parts:.*p-body/).waitFor();
-  writeFileSync(join(out, "protected-proposal.png"), await workshopScreenshot(page, capture));
-  await press(page, "Discard draft");
-  await page.getByRole("button", { name: "Accept draft" }).waitFor({ state: "hidden" });
+  await page.locator("#chat").click();
+  await page
+    .getByRole("region", { name: "Steering messages" })
+    .getByRole("listitem")
+    .filter({ hasText: "Try the steering direction" })
+    .getByText(`Applied in revision ${revision}`, { exact: true })
+    .waitFor();
+  writeFileSync(join(out, "protected-brief-applied.png"), await workshopScreenshot(page, capture));
+  await press(page, "Close chat");
+  await page.locator("#viewport").focus();
+  await page.keyboard.press("Control+z");
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if ((await agent.call("inspect", { documentId })).revision === revision + 1) return;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw new Error("Undo did not revert the agent's edit.");
 }
