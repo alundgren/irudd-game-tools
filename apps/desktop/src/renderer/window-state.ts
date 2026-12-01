@@ -82,6 +82,11 @@ export interface WindowState {
   outlinerOpen: boolean;
   inspectorOpen: boolean;
   inspectorSection: { id: string; item?: string; focus?: boolean } | null;
+  inspectorFold: {
+    area: string;
+    request: { id: string; item?: string; focus?: boolean } | null;
+    id: string | null;
+  } | null;
   studyComparison: string | null;
   chatOpen: boolean;
   artworkOpen: boolean;
@@ -135,6 +140,7 @@ export function createWindowStore() {
     outlinerOpen: false,
     inspectorOpen: true,
     inspectorSection: null,
+    inspectorFold: null,
     studyComparison: null,
     chatOpen: false,
     artworkOpen: false,

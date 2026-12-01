@@ -169,7 +169,7 @@ export function ShellHeader({
             details.cancel();
             return;
           }
-          store.switchStage(stage);
+          store.switchStage(stage, details.source !== "agent");
         }}
       >
         <TabsList aria-label="Workshop stages">

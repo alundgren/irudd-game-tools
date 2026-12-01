@@ -1,9 +1,14 @@
-import { isJsonObject } from "@irudd/document";
+import { isJsonArray, isJsonObject } from "@irudd/document";
 import assert from "node:assert/strict";
+import { useState, useSyncExternalStore } from "react";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vite-plus/test";
 import { sessionCaptureLongEdge } from "@irudd/workshop/wire";
-import { ActionButton, TextField } from "../../src/renderer/ui/controls.js";
+import { bridge as desktopBridge } from "../../src/renderer/bridge.js";
+import { ActionButton, ChoiceField, TextField } from "../../src/renderer/ui/controls.js";
+import { ColorField, NumberField } from "../../src/renderer/panels/core-fields.js";
+import { Inspector } from "../../src/renderer/inspector.js";
+import { WorkshopPanelContext } from "../../src/renderer/workshop-context.js";
 import { NameEdit } from "../../src/renderer/name-edit.js";
 import {
   createCommandRegistry,
@@ -884,6 +889,371 @@ test("an agent's undo button becomes an act request like any edit", async () => 
       );
     });
     expect(humanCommit).not.toHaveBeenCalled();
+  } finally {
+    cleanup();
+    session.dispose();
+  }
+});
+
+test("a failed agent step keeps the inspector tab and open section in place", async () => {
+  const { session, store, start, responses } = await sessionFixture();
+  store.set({
+    stage: "refine",
+    tab: "wear",
+    inspectorFold: { area: "refine:wear", request: null, id: "wear-styling" },
+  });
+  const panels = createPanelRegistry();
+  panels.register([
+    {
+      id: "part-main",
+      tab: "part",
+      title: "Part details",
+      tier: 3,
+      component: () => <ActionButton>Part action</ActionButton>,
+    },
+    {
+      id: "wear-styling",
+      tab: "wear",
+      title: "Styling",
+      tier: 3,
+      component: () => (
+        <ChoiceField label="Clothing" items={["Tunic", "Vest"]} value="Tunic" onChange={() => {}} />
+      ),
+    },
+    {
+      id: "wear-tailor",
+      tab: "wear",
+      title: "Tailor",
+      tier: 3,
+      component: () => <ActionButton>Add piece</ActionButton>,
+    },
+  ]);
+  const commands = createCommandRegistry();
+  const unused = () => {
+    throw new Error("Unused API in inspector test.");
+  };
+  vi.stubGlobal("workshop", {
+    app: unused,
+    agentRegistration: async () => ({ clients: [] }),
+    fileActionsReady: unused,
+    respondToLeave: unused,
+    onUnsavedCharacters: () => () => {},
+    onLeaveProject: unused,
+    onFileAction: unused,
+    onFileProblem: unused,
+    projectState: unused,
+    call: unused,
+    onCommit: unused,
+    onSteer: unused,
+    onArt: unused,
+    library: unused,
+    saveExport: unused,
+    revealExport: unused,
+    sessionReady: unused,
+    sessionPublish: unused,
+    sessionRespond: unused,
+    captureViewport: unused,
+    onSessionEvent: unused,
+    onSessionRequest: unused,
+  });
+  const api = desktopBridge();
+  vi.unstubAllGlobals();
+  function Harness() {
+    const state = useSyncExternalStore(store.subscribe, store.read);
+    return (
+      <WorkshopPanelContext.Provider
+        value={{
+          api,
+          editor: null,
+          state,
+          store,
+          session,
+          panels,
+          registry: commands,
+        }}
+      >
+        <Inspector
+          state={state}
+          store={store}
+          session={session}
+          panels={panels.read()}
+          hidden={false}
+        />
+      </WorkshopPanelContext.Provider>
+    );
+  }
+  try {
+    render(<Harness />);
+    expect(screen.getByRole("combobox", { name: "Clothing" })).toBeTruthy();
+    const job = start([{ ref: "Clothing", action: "setValue", args: ["No such outfit"] }]);
+    await waitFor(() => {
+      const reply = responses.find(
+        (response) => "requestId" in response && response.requestId === job.requestId,
+      );
+      assert.ok(
+        reply && "outcome" in reply && reply.outcome.ok && reply.outcome.value.kind === "act",
+      );
+      expect(isJsonObject(reply.outcome.value.result) && reply.outcome.value.result["ok"]).toBe(
+        false,
+      );
+    });
+    expect(store.read().stage).toBe("refine");
+    expect(store.read().tab).toBe("wear");
+    expect(store.read().inspectorFold?.id).toBe("wear-styling");
+    expect(screen.getByRole("combobox", { name: "Clothing" })).toBeTruthy();
+  } finally {
+    cleanup();
+    session.dispose();
+  }
+});
+
+test("step-snapped numeric edits succeed and let later steps run while out-of-range values fail", async () => {
+  const { session, start, responses } = await sessionFixture();
+  const committed: number[] = [];
+  const nextPressed = vi.fn();
+  function Harness() {
+    const [sleeve, setSleeve] = useState(0.5);
+    return (
+      <main>
+        <NumberField
+          label="Sleeve end"
+          value={sleeve}
+          min={0.05}
+          max={1.97}
+          step={(1.97 - 0.05) / 100}
+          onValueChange={(next, source) => {
+            if (next === null) return;
+            setSleeve(next);
+            void session.runEdit((commit) => {
+              committed.push(next);
+              return commit(
+                { type: "edit", ops: [{ op: "document.label", label: String(next) }] },
+                "Change sleeve",
+              );
+            }, source);
+          }}
+        />
+        <ActionButton onClick={nextPressed}>Apply finish</ActionButton>
+      </main>
+    );
+  }
+  try {
+    render(<Harness />);
+    const job = start([
+      { ref: "Sleeve end", action: "setValue", args: [1.6] },
+      { ref: "Apply finish", action: "press" },
+    ]);
+    await waitFor(() => {
+      const reply = responses.find(
+        (response) => "requestId" in response && response.requestId === job.requestId,
+      );
+      assert.ok(
+        reply && "outcome" in reply && reply.outcome.ok && reply.outcome.value.kind === "act",
+        JSON.stringify(reply),
+      );
+      expect(reply.outcome.value.completedSteps).toBe(2);
+      expect(isJsonObject(reply.outcome.value.result) && reply.outcome.value.result["ok"]).toBe(
+        true,
+      );
+      expect(reply.outcome.value.requests).toHaveLength(1);
+    });
+    expect(committed).toEqual([1.6052]);
+    expect(nextPressed).toHaveBeenCalledOnce();
+
+    const invalid = start([{ ref: "Sleeve end", action: "setValue", args: [5] }]);
+    await waitFor(() => {
+      const reply = responses.find(
+        (response) => "requestId" in response && response.requestId === invalid.requestId,
+      );
+      assert.ok(
+        reply && "outcome" in reply && reply.outcome.ok && reply.outcome.value.kind === "act",
+      );
+      expect(isJsonObject(reply.outcome.value.result) && reply.outcome.value.result["ok"]).toBe(
+        false,
+      );
+    });
+  } finally {
+    cleanup();
+    session.dispose();
+  }
+});
+
+test("exact labels beat substring collisions from timeline chips and sibling fields", async () => {
+  const { session, start, responses } = await sessionFixture();
+  const added = vi.fn();
+  const soleChanged = vi.fn();
+  function Harness() {
+    const [sole, setSole] = useState("#2c2a28");
+    const [thick, setThick] = useState(15);
+    return (
+      <main>
+        <ActionButton onClick={added}>Add piece</ActionButton>
+        <ActionButton aria-label="Show edit 5 for Add piece" onClick={() => {}} />
+        <ActionButton
+          data-session-activity-actor="agent-1"
+          data-agent-hidden
+          aria-label="Claude Code edited: Add piece"
+          onClick={() => {}}
+        />
+        <ColorField
+          label="Sole"
+          value={sole}
+          onChange={(next) => {
+            setSole(next);
+            soleChanged(next);
+          }}
+        />
+        <NumberField
+          label="Sole, mm"
+          value={thick}
+          min={4}
+          max={40}
+          step={1}
+          onValueChange={(next) => {
+            if (next !== null) setThick(next);
+          }}
+        />
+      </main>
+    );
+  }
+  try {
+    render(<Harness />);
+    const job = start([
+      { ref: "Add piece", action: "press" },
+      { ref: "Sole", action: "setValue", args: ["#112233"] },
+    ]);
+    await waitFor(() => {
+      const reply = responses.find(
+        (response) => "requestId" in response && response.requestId === job.requestId,
+      );
+      assert.ok(
+        reply && "outcome" in reply && reply.outcome.ok && reply.outcome.value.kind === "act",
+        JSON.stringify(reply),
+      );
+      expect(reply.outcome.value.completedSteps).toBe(2);
+      expect(isJsonObject(reply.outcome.value.result) && reply.outcome.value.result["ok"]).toBe(
+        true,
+      );
+    });
+    expect(added).toHaveBeenCalledOnce();
+    expect(soleChanged).toHaveBeenCalledWith("#112233");
+  } finally {
+    cleanup();
+    session.dispose();
+  }
+});
+
+test("act results omit controls that left the page during the act", async () => {
+  const { session, start, responses } = await sessionFixture();
+  function Harness() {
+    const [showOld, setShowOld] = useState(true);
+    const [oldName, setOldName] = useState("Initial");
+    const [keptName, setKeptName] = useState("Still here");
+    return (
+      <main>
+        {showOld && (
+          <TextField label="Temporary field" value={oldName} onValueChange={setOldName} />
+        )}
+        <TextField label="Kept field" value={keptName} onValueChange={setKeptName} />
+        <ActionButton onClick={() => setShowOld(false)}>Switch panel</ActionButton>
+      </main>
+    );
+  }
+  try {
+    render(<Harness />);
+    const job = start([
+      { ref: "Temporary field", action: "setValue", args: ["Gone soon"] },
+      { ref: "Switch panel", action: "press" },
+    ]);
+    await waitFor(() => {
+      const reply = responses.find(
+        (response) => "requestId" in response && response.requestId === job.requestId,
+      );
+      assert.ok(
+        reply && "outcome" in reply && reply.outcome.ok && reply.outcome.value.kind === "act",
+        JSON.stringify(reply),
+      );
+      const result = reply.outcome.value.result;
+      assert.ok(isJsonObject(result) && isJsonObject(result["values"]));
+      expect(Object.keys(result["values"]).some((key) => key.includes("Temporary field"))).toBe(
+        false,
+      );
+      expect(Object.keys(result["values"]).some((key) => key.includes("Kept field"))).toBe(true);
+    });
+  } finally {
+    cleanup();
+    session.dispose();
+  }
+});
+
+test("long option lists reveal their options through query and setQuery", async () => {
+  const { session, start, request, responses, windowId, actor } = await sessionFixture();
+  const items = Array.from({ length: 45 }, (_, index) =>
+    index === 23 ? "Blue vest" : `Style ${index + 1}`,
+  );
+  function Harness() {
+    const [value, setValue] = useState(items[0] ?? "Style 1");
+    return <ChoiceField label="Clothing" items={items} value={value} onChange={setValue} />;
+  }
+  try {
+    render(<Harness />);
+    const textQuery = {
+      kind: "query",
+      windowId,
+      requestId: crypto.randomUUID(),
+      actor,
+      deadline: Date.now() + 8_000,
+      query: { query: { text: "Clothing" } },
+    } as const;
+    request(textQuery);
+    await waitFor(() => {
+      const reply = responses.find(
+        (response) => "requestId" in response && response.requestId === textQuery.requestId,
+      );
+      assert.ok(
+        reply && "outcome" in reply && reply.outcome.ok && reply.outcome.value.kind === "query",
+      );
+      const found = reply.outcome.value.result;
+      assert.ok(isJsonArray(found) && isJsonObject(found[0]) && isJsonArray(found[0]["items"]));
+      expect(found[0]["items"]).toHaveLength(45);
+      expect(found[0]["items"]).toContainEqual({ value: "Blue vest", label: "Blue vest" });
+    });
+
+    const filteredQuery = {
+      kind: "query",
+      windowId,
+      requestId: crypto.randomUUID(),
+      actor,
+      deadline: Date.now() + 8_000,
+      query: { query: { within: "Clothing", text: "vest" } },
+    } as const;
+    request(filteredQuery);
+    await waitFor(() => {
+      const reply = responses.find(
+        (response) => "requestId" in response && response.requestId === filteredQuery.requestId,
+      );
+      assert.ok(
+        reply && "outcome" in reply && reply.outcome.ok && reply.outcome.value.kind === "query",
+      );
+      const found = reply.outcome.value.result;
+      assert.ok(isJsonArray(found) && isJsonObject(found[0]) && isJsonArray(found[0]["items"]));
+      expect(found[0]["items"]).toEqual([{ value: "Blue vest", label: "Blue vest" }]);
+    });
+
+    const searchAct = start([{ ref: "Clothing", action: "setQuery", args: ["vest"] }]);
+    await waitFor(() => {
+      const reply = responses.find(
+        (response) => "requestId" in response && response.requestId === searchAct.requestId,
+      );
+      assert.ok(
+        reply && "outcome" in reply && reply.outcome.ok && reply.outcome.value.kind === "act",
+      );
+      const result = reply.outcome.value.result;
+      assert.ok(isJsonObject(result) && isJsonArray(result["steps"]));
+      const firstStep = result["steps"][0];
+      assert.ok(isJsonObject(firstStep) && isJsonObject(firstStep["result"]));
+      expect(firstStep["result"]["items"]).toEqual([{ value: "Blue vest", label: "Blue vest" }]);
+    });
   } finally {
     cleanup();
     session.dispose();

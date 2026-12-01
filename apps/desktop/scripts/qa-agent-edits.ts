@@ -114,8 +114,7 @@ function completed(result: Awaited<ReturnType<typeof act>>) {
 
 function committed(result: Awaited<ReturnType<typeof act>>) {
   completed(result);
-  assert.ok(result.requests.length > 0, JSON.stringify(result));
-  assert.equal(result.applied.length, result.requests.length, JSON.stringify(result));
+  assert.ok(result.applied.length > 0, JSON.stringify(result));
   for (const applied of result.applied)
     assert.equal(applied.kind, "committed", JSON.stringify(applied));
   return result;
@@ -335,11 +334,15 @@ run: try {
         await agent.call("ack_steering", { messageId });
         await ready(agent);
         const result = committed(await act(agent, live.state.stamp, nudge(13), "edit"));
-        const request = result.requests[0];
-        assert.ok(request);
+        const firstApplied = result.applied[0];
+        assert.ok(firstApplied && firstApplied.kind === "committed");
         assert.equal(await revisionOf(), at + 1, "the agent's edit commits directly");
         assert.equal((await latest()).actor["id"], id, "the edit commits as the agent");
-        await agent.call("report_applied", { messageId, documentId, requestId: request.requestId });
+        await agent.call("report_applied", {
+          messageId,
+          documentId,
+          requestId: firstApplied.receipt.requestId,
+        });
         await message.getByText(`Applied in revision ${at + 1}`, { exact: true }).waitFor();
         await closeChat();
         await undo(at + 1);
@@ -536,7 +539,7 @@ run: try {
             "edit",
           ),
         );
-        assert.equal(duplicate.requests.length, 1);
+        assert.equal(duplicate.applied.length, 1);
         await page.keyboard.press("Escape");
         const duplicated = await revisionOf();
         assert.equal(duplicated, Number(original["revision"]) + 1);
@@ -554,7 +557,7 @@ run: try {
             "edit",
           ),
         );
-        assert.equal(graft.requests.length, 1);
+        assert.equal(graft.applied.length, 1);
         assert.equal(await revisionOf(), duplicated + 1);
         assert.equal((await latest()).actor["id"], "edit-qa");
         await page.keyboard.press("Escape");
@@ -592,14 +595,14 @@ run: try {
             "edit",
           ),
         );
-        assert.equal(slider.requests.length, 1);
+        assert.equal(slider.applied.length, 1);
         assert.equal(await revisionOf(adultId), Number(adult["revision"]) + 1);
         assert.equal((await latest(adultId)).actor["id"], "edit-qa");
         console.log("guardrails", {
           reachableLabels: checked.size,
-          duplicateRequests: duplicate.requests.length,
-          graftRequests: graft.requests.length,
-          sliderRequests: slider.requests.length,
+          duplicateRequests: duplicate.applied.length,
+          graftRequests: graft.applied.length,
+          sliderRequests: slider.applied.length,
           partsIndexed: index.length,
           head: duplicated + 3,
         });

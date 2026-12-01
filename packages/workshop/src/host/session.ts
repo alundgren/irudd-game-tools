@@ -19,6 +19,7 @@ import type {
   SessionActivity,
   SessionActSettled,
   SessionConfirm,
+  SessionDocumentRequest,
   SessionEvent,
   SessionImage,
   SessionJob,
@@ -134,7 +135,7 @@ type Job =
 
 type ApplyDocuments = (
   stamp: ActRequest["stamp"],
-  requests: ActResult["requests"],
+  requests: ReadonlyArray<SessionDocumentRequest>,
   isActive: () => boolean,
 ) => Promise<SessionDocumentResult>;
 
@@ -149,7 +150,7 @@ interface ActiveAct {
   confirmation?: SessionConfirm;
   phase: "driving" | "confirming" | "settling";
   result: ActResult["result"];
-  requests: ActResult["requests"];
+  requests: ReadonlyArray<SessionDocumentRequest>;
   completedSteps: number;
   viewSteps: { labels: string[]; camera: SessionView["camera"] };
   targetPartId: string | null;
@@ -698,7 +699,6 @@ export class LiveSession {
       actId: active.id,
       status,
       result: active.result,
-      requests: active.requests,
       applied: applied?.applied ?? [],
       submitted: applied?.applied.some((value) => value.kind !== "rejected") ?? false,
       completedSteps: active.completedSteps,

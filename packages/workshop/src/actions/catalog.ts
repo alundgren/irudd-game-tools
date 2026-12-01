@@ -591,11 +591,11 @@ export const actions = {
     mcp: true,
     cliArgs: "<query-json>",
     title: "Query the live session",
-    description: "Query live controls.",
+    description: "Query live controls and long option lists.",
     input: methodParams["session.query"].mapFields(({ query }) => ({
       query: query.annotateKey({
         description:
-          'Find live controls, for example {"text":"Camera angles"}. Get part IDs from session_read.state.parts.',
+          'Find live controls or list options with text, within, kind and from, for example {"text":"Camera angles"} or {"within":"Clothing","text":"vest","from":0}. Get part IDs from session_read.state.parts.',
       }),
     })),
     permission: "read",

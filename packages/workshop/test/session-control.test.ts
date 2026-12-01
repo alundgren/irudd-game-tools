@@ -25,6 +25,7 @@ test("attached confirmation resolves once as the original agent and only that ag
   const client = await open();
   const view = makeView("confirm");
   const responses: Promise<unknown>[] = [];
+  const firstEdit = edit(parts[0], "Approved edit");
   const served = await attachedWindow(client, (job) => {
     if (job.kind === "read")
       responses.push(
@@ -39,7 +40,7 @@ test("attached confirmation resolves once as the original agent and only that ag
             status: "waiting-for-person",
             result: "waiting",
             confirmLabel: "Refit the wing",
-            requests: [edit(parts[0], "Approved edit")],
+            requests: [firstEdit],
           }),
         ),
       );
@@ -48,7 +49,8 @@ test("attached confirmation resolves once as the original agent and only that ag
   const waiting = await agent.call("session.act", { stamp, steps: ["confirm"], intent: "edit" });
   assert.equal(waiting.status, "waiting-for-person");
   assert.equal(waiting.confirmId, waiting.actId);
-  assert.equal(waiting.requests.length, 1);
+  assert.equal(waiting.applied.length, 0);
+  assert.equal("requests" in waiting, false);
   assert.equal(waiting.submitted, false);
   assert.equal((await person.call("inspect", { documentId: docId })).revision, 1);
   const state = (await observer.call("session.read", {})).state;
@@ -72,7 +74,7 @@ test("attached confirmation resolves once as the original agent and only that ag
     decision: "confirmed",
     result: "approved",
     completedSteps: 1,
-    requests: [...waiting.requests, edit(parts[2], "Edit after approval")],
+    requests: [firstEdit, edit(parts[2], "Edit after approval")],
   } as const;
   assert.deepEqual(await person.call("session.respond", settled), { accepted: false });
   const event = agent.call("session.wait", {

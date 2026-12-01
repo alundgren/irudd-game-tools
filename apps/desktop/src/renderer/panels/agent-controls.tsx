@@ -2,10 +2,14 @@ import { useState, useSyncExternalStore } from "react";
 import { Collapsible, CollapsiblePanel } from "@ui-sdk/react/collapsible";
 import type { RecipientRoute, RecipientView } from "@irudd/workshop/wire";
 import { useWorkshopWindow } from "../workshop-context.js";
+import type { WindowState } from "../window-state.js";
 import { ActionButton, TextField, ChoiceField, DisclosureTrigger } from "../ui/controls.js";
 import { describeRoute, hostNames, time } from "../steering.js";
+import { presenceState } from "./agent-presence.js";
 import { failure } from "./context.js";
 import type { ArtworkController } from "../art.js";
+
+type Participant = NonNullable<WindowState["session"]>["participants"][number];
 
 export function Agents() {
   const { editor, state } = useWorkshopWindow();
@@ -15,8 +19,9 @@ export function Agents() {
 }
 
 function Pairing({ controller }: { controller: ArtworkController }) {
-  const { session } = useWorkshopWindow();
+  const { state, session } = useWorkshopWindow();
   const { paired } = useSyncExternalStore(controller.subscribe, controller.read);
+  const participants = state.session?.participants ?? [];
   const [id, setId] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -42,6 +47,10 @@ function Pairing({ controller }: { controller: ArtworkController }) {
         <Connection
           key={agent.pairingId}
           agent={agent}
+          participant={participants.find(
+            ({ actor, status }) =>
+              actor.kind === "agent" && actor.id === agent.agent && status !== "offline",
+          )}
           busy={busy}
           unbind={(event) =>
             act(event, async () => {
@@ -96,6 +105,7 @@ function Pairing({ controller }: { controller: ArtworkController }) {
 
 function Connection({
   agent,
+  participant,
   busy,
   check,
   bind,
@@ -103,6 +113,7 @@ function Connection({
   revoke,
 }: {
   agent: RecipientView;
+  participant: Participant | undefined;
   busy: boolean;
   check: (event: Event) => void;
   bind: (route: RecipientRoute, event: Event) => void;
@@ -112,6 +123,8 @@ function Connection({
   const [editing, setEditing] = useState(false);
   const route = agent.recipient?.route;
   const { availability } = agent;
+  const name = agent.name ?? agent.agent;
+  const connectedState = participant ? presenceState(participant.status) : undefined;
   const conversation = availability.conversation;
   const facts = [
     conversation?.status,
@@ -120,15 +133,22 @@ function Connection({
     conversation?.model,
     conversation?.project,
   ].filter(Boolean);
+  const summary = connectedState
+    ? availability.state === "unbound" || availability.state === "offline"
+      ? `Connected · ${connectedState}. Choose a conversation for instant chat delivery.`
+      : availability.state === "inbox-only"
+        ? `Connected · ${connectedState} · Replies arrive through the agent’s inbox.`
+        : `Connected · ${connectedState} · ${availability.summary}`
+    : availability.state === "unbound" || availability.state === "offline"
+      ? `Waiting for ${name} to connect.`
+      : availability.state === "inbox-only"
+        ? "Replies arrive through the agent’s inbox."
+        : availability.summary;
   return (
-    <article className="steer-identity" data-state={availability.state}>
-      <strong>{agent.name ?? agent.agent}</strong>
+    <article className="steer-identity" data-state={connectedState ?? availability.state}>
+      <strong>{name}</strong>
       <p>
-        {availability.state === "unbound" || availability.state === "offline"
-          ? `Waiting for ${agent.name ?? agent.agent} to connect.`
-          : availability.state === "inbox-only"
-            ? "Replies arrive through the agent’s inbox."
-            : availability.summary}
+        {summary}
         {facts.length ? ` · ${facts.join(", ")}` : ""}
         {availability.checkedAt ? ` · checked ${time(availability.checkedAt)}` : ""}
       </p>

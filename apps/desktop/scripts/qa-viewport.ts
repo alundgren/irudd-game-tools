@@ -101,7 +101,7 @@ try {
     const result = await act(actions);
     assert.equal(result.status, "completed", JSON.stringify(result));
     assert.equal(result.completedSteps, actions.length, JSON.stringify(result));
-    assert.deepEqual(result.requests, []);
+    assert.deepEqual(result.applied, []);
     return result;
   };
   const camera = async (label: string) => {
