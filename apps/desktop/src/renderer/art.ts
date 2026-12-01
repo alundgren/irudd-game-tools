@@ -107,14 +107,6 @@ export function createArtwork(options: ArtOptions) {
     });
   }
 
-  function matching(id: string) {
-    return snapshot.requests.filter(
-      (r) =>
-        r.brief.documentId === options.current()?.documentId &&
-        (r.steering?.proposalId === id || r.submissions.some((s) => s.proposal?.id === id)),
-    );
-  }
-
   async function importFile(
     r: ArtRequestView,
     picked: File,
@@ -176,8 +168,6 @@ export function createArtwork(options: ArtOptions) {
       agent = id;
     },
     selectedAgent: () => agent,
-    originalBrief: (id: string) => matching(id)[0]?.brief,
-    protectedParts: (id: string) => matching(id).flatMap((r) => r.brief.protected ?? []),
     notice(notice: SteerNotice) {
       if (snapshot.requests.some(({ messageId }) => messageId === notice.messageId)) void refresh();
     },

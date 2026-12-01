@@ -144,13 +144,9 @@ async function sampleViewport(running: Running, label: string, frames = 1) {
   );
 }
 
-async function quiet(agent: WorkshopClient) {
-  for (let attempt = 0; attempt < 50; attempt++) {
-    const { state } = await agent.call("session.read", {});
-    if (state.control === "idle" && (state.quietUntil ?? 0) < Date.now()) return;
-    await new Promise((resolveDelay) => setTimeout(resolveDelay, 100));
-  }
-  throw new Error("The workshop did not release person control.");
+async function handsOn(agent: WorkshopClient) {
+  const { state } = await agent.call("session.read", {});
+  assert.equal(state.handsOff, false, "Hands off stays off while the agent works.");
 }
 
 async function captureAtTwoX(page: Page, agent: WorkshopClient) {
@@ -423,7 +419,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
           await page.getByRole("dialog", { name: "Everything drawer" }).waitFor();
           await picture(running, `everything-drawer-${width}`, width, height);
           await page.keyboard.press("Escape");
-          const presence = page.getByRole("button", { name: /Workshop presence and access/ });
+          const presence = page.getByRole("button", { name: "Agent access", exact: true });
           await presence.click();
           await page.getByRole("button", { name: "Connect Claude Code / Codex" }).waitFor();
           await picture(running, `agent-presence-${width}`, width, height);
@@ -506,18 +502,18 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     if (mode === "host") {
       await page.keyboard.press("Alt+2");
       await page.locator('[data-stage="draft"]').waitFor();
-      await quiet(agent);
+      await handsOn(agent);
       const collaboration = await agent.call("session.read", {});
       assert.ok(collaboration.state.stamp);
       const opened = await agent.call("session.act", {
         stamp: collaboration.state.stamp,
-        steps: [{ ref: "Open agent chat", action: "press" }],
+        steps: [{ ref: "Chat with Shell QA", action: "press" }],
       });
       assert.equal(opened.completedSteps, 1, JSON.stringify(opened));
       assert.deepEqual(opened.requests, []);
       const closeChat = page.getByRole("button", { name: "Close chat", exact: true });
       await closeChat.click();
-      await quiet(agent);
+      await handsOn(agent);
       const variation = await agent.call("session.act", {
         stamp: collaboration.state.stamp,
         steps: [{ ref: "Draw variation", action: "press" }],
@@ -600,25 +596,20 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     }
     const redo = page.getByRole("button", { name: "Redo", exact: true });
     await redo.waitFor();
-    assert.equal(await redo.getAttribute("data-agent-hidden"), "");
     await workshopMenu.click();
     await page.getByRole("button", { name: "Revision history", exact: true }).click();
     await page.getByRole("button", { name: "Close history", exact: true }).waitFor();
     await page.getByRole("button", { name: "Close history", exact: true }).click();
     await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: /Workshop presence and access/ }).click();
+    await page.getByRole("button", { name: "Agent access", exact: true }).click();
     await page.getByRole("button", { name: "Disconnect Shell QA", exact: true }).waitFor();
-    await page.getByRole("switch", { name: "Agent edits need your approval" }).waitFor();
+    await page.getByRole("switch", { name: "Hands off", exact: true }).waitFor();
     const accessView = (await agent.call("session.read", {})).snapshot;
     assert.ok(Array.isArray(accessView));
-    assert.ok(
-      accessView
-        .filter(isJsonObject)
-        .every(
-          ({ label }) =>
-            label !== "Agent edits need your approval" && label !== "Other agents (advanced)",
-        ),
-    );
+    const accessLabels = accessView.filter(isJsonObject).map(({ label }) => label);
+    for (const name of ["Disconnect Shell QA", "Other agents (advanced)"])
+      assert.ok(accessLabels.includes(name), `The agent sees ${name}`);
+    assert.ok(!accessLabels.includes("Hands off"), "Only the person can switch Hands off");
     await page.keyboard.press("Escape");
     await tab(page, "Start");
     const open = page.getByRole("button", { name: "Open character…", exact: true });
@@ -626,9 +617,8 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     const fileView = (await agent.call("session.read", {})).snapshot;
     assert.ok(Array.isArray(fileView));
     assert.ok(
-      fileView
-        .filter(isJsonObject)
-        .every(({ label }) => label !== "Save character" && label !== "Open character…"),
+      fileView.filter(isJsonObject).some(({ label }) => label === "Open character…"),
+      "The agent sees Open character…",
     );
     await tab(page, "Refine");
     await open.waitFor({ state: "hidden" });
@@ -637,7 +627,6 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     await page.getByRole("button", { name: "Files", exact: true }).click();
     const exportGlb = page.getByRole("option", { name: /Export GLB/ }).first();
     assert.match(await exportGlb.innerText(), /Ctrl\+E/);
-    assert.equal(await exportGlb.getAttribute("aria-description"), "Only you");
     assert.equal(await exportGlb.locator("[data-workshop-lock]").count(), 0);
     assert.equal(
       await page.getByRole("option", { name: /Check file/ }).getAttribute("data-navigation"),
@@ -645,8 +634,8 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
     );
     await page
       .getByRole("combobox", { name: "Search workshop commands" })
-      .fill(">garment coverage");
-    await page.getByRole("option", { name: /Compare a proposal's game export/ }).waitFor();
+      .fill(">materials and motion");
+    await page.getByRole("option", { name: /Inspect a game export/ }).waitFor();
     await page.keyboard.press("Escape");
     await page.getByRole("dialog", { name: "Everything drawer" }).waitFor({ state: "hidden" });
     const beforeShading = (await agent.call("session.read", {})).state.camera;
@@ -669,13 +658,13 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         originalShading === "silhouette",
     );
     assert.equal(afterShading["shading"], nextShading[originalShading]);
-    await quiet(agent);
+    await handsOn(agent);
 
     const snapshotPart = await partItems(page).first().getAttribute("data-part-id");
     assert.ok(snapshotPart);
     await selectPart(page, snapshotPart);
     await page.getByRole("button", { name: "Rename selected part", exact: true }).click();
-    await quiet(agent);
+    await handsOn(agent);
     const session = await agent.call("session.read", { capture: true });
     assert.equal(session.state.stage, "refine");
     assert.ok(session.state.stamp && session.image);
@@ -690,22 +679,29 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         result.filter(isJsonObject).some((item) => item["label"] === "Selected part name"),
     );
     await page.keyboard.press("Escape");
-    await quiet(agent);
-    assert.ok(
-      !snapshot.some(
-        (item) =>
-          typeof item["label"] === "string" &&
-          /^(Undo|Redo|Save character|Workshop presence)/.test(item["label"]),
-      ),
-    );
+    await handsOn(agent);
+    for (const label of ["Undo", "Redo", "Workshop access"]) {
+      const found = await agent.call("session.query", { query: { text: label } });
+      assert.ok(
+        Array.isArray(found.result) &&
+          found.result
+            .filter(isJsonObject)
+            .some((item) => typeof item["label"] === "string" && item["label"].includes(label)),
+        `The agent reaches ${label}`,
+      );
+    }
     const rail = snapshot.find((item) => item["label"] === "Workshop stages");
-    assert.ok(rail && typeof rail["ref"] === "string");
-    const refused = await agent.call("session.act", {
-      stamp: session.state.stamp,
-      steps: [{ ref: rail["ref"], action: "setValue", args: ["Test"] }],
-    });
-    assert.equal(refused.completedSteps, 0);
-    assert.equal((await agent.call("session.read", {})).state.stage, "refine");
+    const railRef = rail?.["ref"];
+    assert.ok(typeof railRef === "string");
+    for (const stage of ["test", "refine"] as const) {
+      const moved: { completedSteps: number } = await agent.call("session.act", {
+        stamp: session.state.stamp,
+        steps: [{ ref: railRef, action: "setValue", args: [stage] }],
+      });
+      assert.equal(moved.completedSteps, 1, JSON.stringify(moved));
+      const read = await agent.call("session.read", {});
+      assert.equal(read.state.stage, stage);
+    }
     const camera = await agent.call("session.act", {
       stamp: session.state.stamp,
       steps: [
@@ -733,11 +729,14 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await page.locator("#viewport").click({ position: { x: 5, y: 100 } });
       await selectPart(page, "p-body");
       await page.getByRole("button", { name: "Rename selected part", exact: true }).click();
-      await quiet(agent);
-      const title = "Shell draft name";
+      await handsOn(agent);
+      const title = "Shell agent name";
+      const documentId = session.state.stamp.documentId;
+      const before = await agent.call("current", { documentId });
+      const previousName = before.document?.parts.find(({ id }) => id === "p-body")?.label;
       const act = await agent.call("session.act", {
         stamp: session.state.stamp,
-        intent: "draft",
+        intent: "edit",
         steps: [
           { ref: "Selected part name", action: "setValue", args: [title] },
           { ref: "Camera angles", action: "press" },
@@ -747,43 +746,18 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       assert.equal(act.completedSteps, 2, JSON.stringify(act));
       await page.keyboard.press("Escape");
       assert.equal(act.requests.length, 1, JSON.stringify(act));
-      assert.ok(act.draftId, JSON.stringify(act));
-      await page.locator("[data-workshop-draft-bar]").waitFor();
-      await sampleViewport(running, "Draft arrival");
-      const current = await agent.call("current", { documentId: session.state.stamp.documentId });
-      assert.notEqual(current.document?.label, title, "the name is only in the draft");
-      await page.locator("[data-workshop-draft-bar]").waitFor();
-      assert.equal(
-        await page
-          .locator(
-            ".shell-viewport :is([data-workshop-selection-identity] strong, [data-part-name])",
-          )
-          .innerText(),
-        current.document?.parts.find(({ id }) => id === "p-body")?.label,
-      );
-      await page
-        .locator(".shell-draft-changes dl")
-        .first()
-        .locator("output")
-        .getByText(title)
-        .waitFor();
-      const compareHint = page.getByText("B compare", { exact: true });
-      await compareHint.waitFor();
-      await page.getByRole("button", { name: "Discard draft" }).waitFor();
-      await picture(running, "review-draft-bar-1024", 1024, 700);
-      await page.getByRole("button", { name: "Adjust draft", exact: true }).click();
-      const notes = page.getByRole("textbox", { name: "Refinement notes" });
-      await notes.fill("Keep the crest.");
-      await notes.press("b");
-      assert.equal(await page.getByText("Showing current", { exact: true }).count(), 0);
-      const beforeTyping = (
-        await agent.call("current", { documentId: session.state.stamp.documentId })
-      ).revision;
-      await notes.press("Control+z");
-      assert.equal(
-        (await agent.call("current", { documentId: session.state.stamp.documentId })).revision,
-        beforeTyping,
-      );
+      assert.equal(act.applied[0]?.kind, "committed", JSON.stringify(act));
+      await sampleViewport(running, "Agent edit arrival");
+      const current = await agent.call("current", { documentId });
+      assert.equal(current.revision, before.revision + 1, "the agent's edit commits directly");
+      assert.equal(current.document?.parts.find(({ id }) => id === "p-body")?.label, title);
+      await expect(
+        page.locator(
+          ".shell-viewport :is([data-workshop-selection-identity] strong, [data-part-name])",
+        ),
+      ).toHaveText(title);
+      await picture(running, "review-agent-edit-1024", 1024, 700);
+      await page.locator("#chat").click();
       for (const [width, height] of [
         [1024, 700],
         [1440, 900],
@@ -791,50 +765,14 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         await running.sizeWindow(width, height);
         await page.waitForFunction(() => {
           const drawer = document.querySelector(".shell-chat")?.getBoundingClientRect();
-          const bar = document.querySelector("[data-workshop-draft-bar]")?.getBoundingClientRect();
-          return !!drawer && !!bar && drawer.height > 0 && drawer.bottom <= bar.top;
+          return !!drawer && drawer.height > 0 && drawer.right <= innerWidth + 1;
         });
-        for (const label of ["Accept draft", "Draft options"])
-          await page.getByRole("button", { name: label, exact: true }).click({ trial: true });
-        await picture(running, `review-draft-with-chat-${width}`, width, height);
+        await picture(running, `review-agent-edit-with-chat-${width}`, width, height);
       }
       await page.getByRole("button", { name: "Close chat" }).click();
-      await page.getByRole("button", { name: "Adjust draft", exact: true }).focus();
-      await page.keyboard.down("b");
-      await page.getByText("Showing current", { exact: true }).waitFor();
-      await picture(running, "review-showing-current-1440", 1440, 900);
-      await page.keyboard.up("b");
-      await compareHint.waitFor();
-      await picture(running, "review-draft-bar-1440", 1440, 900);
-      await running.sizeWindow(1024, 700);
-      await page.getByRole("button", { name: "Draft options" }).click();
-      await page.getByRole("button", { name: "Keep as alternate", exact: true }).waitFor();
-      await page.getByRole("button", { name: "Export refinement", exact: true }).waitFor();
-      await page.keyboard.press("Escape");
-      await page.getByRole("button", { name: "Accept draft" }).evaluate((button) => {
-        if (button instanceof HTMLButtonElement) button.click();
-      });
-      await page.locator("[data-workshop-draft-bar]").waitFor();
-      await picture(running, "draft-pending-1024", 1024, 700);
-      await running.sizeWindow(1440, 900);
-      await picture(running, "draft-pending-1440", 1440, 900);
-      await page.getByRole("button", { name: "Draft options" }).click();
-      await picture(running, "collaboration-draft-menu", 1440, 900);
-      await page.getByRole("button", { name: "Compare side by side", exact: true }).click();
-      const compare = page.getByRole("dialog", { name: "Compare draft" });
-      await compare.waitFor();
-      await compare
-        .locator("img")
-        .evaluateAll((images) =>
-          Promise.all(
-            images.filter((img) => img instanceof HTMLImageElement).map((img) => img.decode()),
-          ),
-        );
-      await page.keyboard.press("Escape");
-      await compare.waitFor({ state: "hidden" });
       const mark = page
         .locator(".shell-timeline")
-        .getByRole("button", { name: /drafted: Rename part/i });
+        .getByRole("button", { name: /edited: Rename part/i });
       await mark.focus();
       await picture(running, "review-agent-lane-1440", 1440, 900);
       await mark.press("Enter");
@@ -842,6 +780,17 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await picture(running, "collaboration-timeline", 1440, 900);
       await page.getByRole("button", { name: "Close history", exact: true }).click();
       await page.keyboard.press("Escape");
+      await page.locator("#viewport").focus();
+      await page.keyboard.press("Control+z");
+      await expect
+        .poll(async () => (await agent.call("current", { documentId })).revision)
+        .toBe(before.revision + 2);
+      const undone = await agent.call("current", { documentId });
+      assert.equal(
+        undone.document?.parts.find(({ id }) => id === "p-body")?.label,
+        previousName,
+        "Undo reverts the agent's edit",
+      );
     }
 
     const fonts = await page.evaluate(async () => {
@@ -909,7 +858,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await expect(handles).toHaveAttribute("aria-pressed", "true");
       await handleView.press("h");
       await expect(handles).toHaveAttribute("aria-pressed", "false");
-      await quiet(agent);
+      await handsOn(agent);
       const { state: handleState } = await agent.call("session.read", {});
       assert.ok(handleState.stamp);
       const toggled = await agent.call("session.act", {
@@ -937,7 +886,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
         await expect(grip).toHaveAttribute("aria-valuenow", "320");
       }
       const camera = async () => {
-        await quiet(agent);
+        await handsOn(agent);
         return (await agent.call("session.read", {})).state.camera;
       };
       const heightLimited = await camera();
@@ -970,10 +919,10 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
 
       const leftWing = await namedPart(page, /^left wing 1$/i);
       await page.locator("#viewport").press("i");
-      await quiet(agent);
-      const draftState = await agent.call("session.read", {});
+      await handsOn(agent);
+      const selectState = await agent.call("session.read", {});
       const selected = await agent.call("session.act", {
-        stamp: draftState.state.stamp,
+        stamp: selectState.state.stamp,
         steps: [{ ref: "Viewport", action: "selectPart", args: [leftWing] }],
       });
       assert.equal(selected.completedSteps, 1, JSON.stringify(selected));
@@ -1026,7 +975,9 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       const paint = page.getByRole("combobox", { name: "Painted edit", exact: true });
       await expect(paint).toContainText("Redesign this part");
       await paint.click();
-      await expect(page.getByRole("option", { name: /requires a painted part/ })).toBeDisabled();
+      const repaint = page.getByRole("option", { name: /^Repaint existing geometry/ });
+      await expect(repaint).toBeDisabled();
+      await expect(repaint).toHaveAccessibleDescription(/Select a painted part first\./);
       await page.getByRole("option", { name: "Fit an isolated garment to this part" }).click();
       await expect(paint).toContainText("Fit an isolated garment");
       await press(page, "Close chat");
@@ -1041,7 +992,7 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       await page.getByRole("tab", { name: "Refine", exact: true }).first().click();
       await partItems(page).first().waitFor({ state: "attached" });
       assert.equal(await partItems(page).count(), 52);
-      await quiet(agent);
+      await handsOn(agent);
       const { state, snapshot } = await agent.call("session.read", {});
       assert.ok(isJsonArray(snapshot) && snapshot.length < 100);
       const tree = snapshot.find(
@@ -1062,32 +1013,23 @@ async function verify(running: Running, mode: "host" | "attached", problems: str
       );
       await tab(page, "Wear");
       await choose(page, "Base outfit", "Work clothes");
-      await quiet(agent);
+      await handsOn(agent);
       const outfit = (await agent.call("session.read", {})).state.stamp;
       assert.ok(outfit);
       const wardrobe = await agent.call("session.act", {
         stamp: outfit,
-        intent: "draft",
+        intent: "edit",
         steps: [{ ref: "Base outfit", action: "setValue", args: ["Pressure suit"] }],
       });
       assert.equal(wardrobe.requests.length, 1, JSON.stringify(wardrobe));
-      await page
-        .getByRole("heading", { name: "Draft · Wear Pressure suit", exact: true })
-        .waitFor();
-      await expect(
-        page.getByRole("combobox", { name: "Base outfit", exact: true }),
-      ).toHaveAttribute("data-state", "draft");
-      const outfitChange = page
-        .locator(".shell-draft-changes dl")
-        .first()
-        .getByText("Base outfit", { exact: true });
-      assert.match(
-        await outfitChange.locator("..").innerText(),
-        /Work clothes\s*→\s*Pressure suit/,
-      );
+      assert.equal(wardrobe.applied[0]?.kind, "committed", JSON.stringify(wardrobe));
+      const baseOutfit = page.getByRole("combobox", { name: "Base outfit", exact: true });
+      await expect(baseOutfit).toHaveText(/Pressure suit/);
       await running.sizeWindow(1024, 700);
-      await picture(running, "family-plain-language-draft", 1024, 700);
-      await press(page, "Discard draft");
+      await picture(running, "family-agent-outfit-edit", 1024, 700);
+      await page.locator("#viewport").focus();
+      await page.keyboard.press("Control+z");
+      await expect(baseOutfit).toHaveText(/Work clothes/);
       await section(page, "Garments");
       await press(page, "Cut garment");
       await section(page, "Layers");

@@ -2,7 +2,7 @@
 
 Every command can be reached from the keyboard. Shortcuts appear in tooltips, on Everything cards, on tool-rail key labels and on tier 1 buttons.
 
-Single-letter keys work only while the pointer is over the viewport or it has focus, so typing in a field never triggers a tool. Escape closes one thing at a time, from the top: placement, proposal export review, chat, history, Check file and then preview.
+Single-letter keys work only while the pointer is over the viewport or it has focus, so typing in a field never triggers a tool. Escape closes one thing at a time, from the top: placement, chat, history and then Check file.
 
 | Scope | Keys |
 | --- | --- |
@@ -13,5 +13,5 @@ Single-letter keys work only while the pointer is over the viewport or it has fo
 | Moves | Ctrl+R shuffle with the current scope · Ctrl+D draw variation · Ctrl+G generate coat |
 | Test | Space play or pause · `,` and `.` step a frame · J joints · `[` and `]` parent and child joint · Shift+`[` and Shift+`]` sibling · W guide wrist · T guide limb tip |
 | Handles | Tab enters the handle set · Alt+Left and Alt+Right move between handles · arrow keys nudge, Shift for larger steps · Escape cancels a drag |
-| Drafts | Hold B compare with the current shape |
+| Refine | Hold B to see the character before Generate coat or Try new look |
 | Start | C creature · H human · F figure · Enter create |

@@ -124,7 +124,7 @@ test("drawer orders and filters cards, distinguishes their verbs and explains un
     ["protect parts during ai edits", /^Protect parts during AI edits/, "Go to Selection chip →"],
     ["frame the selection", /^Frame the selection or whole character/, "Run"],
     ["shading and camera angle", /^Shading and camera angle/, "Run"],
-    ["refine compare or keep", /^Refine, compare or keep/, "Go to Draft bar →"],
+    ["review and undo", /^Review and undo an agent.s edits/, "Go to Console timeline →"],
     ["save and revisit variations", /^Save and revisit variations/, "Go to Start →"],
   ] as const) {
     type(query);
@@ -159,7 +159,7 @@ test("drawer orders and filters cards, distinguishes their verbs and explains un
   const reason = "Open a project first.";
   const unavailable = screen.getByRole("option", {
     name: "Open character",
-    description: `${reason} Only you`,
+    description: reason,
   });
   expect(unavailable.hasAttribute("data-unavailable")).toBe(true);
   expect(
@@ -177,7 +177,7 @@ test("drawer orders and filters cards, distinguishes their verbs and explains un
   expect(results[0]?.textContent).toContain("Check file");
   expect(results.at(-1)?.textContent).toContain("Ask Atlas");
   fireEvent.keyDown(search, { key: "ArrowDown" });
-  expect(search.getAttribute("aria-activedescendant")).toBe(results.at(-1)?.id);
+  expect(search.getAttribute("aria-activedescendant")).toBe(results[1]?.id);
   expect(search).toBe(document.activeElement);
   type("");
   fireEvent.click(screen.getByRole("button", { name: "Files" }));

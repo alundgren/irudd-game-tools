@@ -1,11 +1,4 @@
-import {
-  CharacterDocument,
-  JsonValue,
-  Label,
-  Operation,
-  Operations,
-  PartId,
-} from "@irudd/document";
+import { JsonValue, Label, Operation, Operations, PartId } from "@irudd/document";
 import { Schema } from "effect";
 import {
   ArtReply,
@@ -30,16 +23,7 @@ export interface ActionDefinition<S extends Schema.Decoder<unknown> = Schema.Dec
   readonly description: string;
   readonly input: S;
   readonly mcpInput?: Schema.Decoder<unknown>;
-  readonly permission:
-    | "read"
-    | "render"
-    | "create"
-    | "proposal"
-    | "refine"
-    | "withdraw"
-    | "direct-edit"
-    | "write"
-    | "session-act";
+  readonly permission: "read" | "render" | "create" | "edit" | "pairing" | "write" | "session-act";
   readonly pending?: true;
 }
 
@@ -49,10 +33,6 @@ const documentId = methodParams.current.fields.documentId.annotate({
 const requestId = methodParams.receipt.fields.requestId.annotate({
   description: "Idempotency key, 8–128 characters. Reuse it to retry the same change safely.",
 });
-const proposalId = methodParams.draft.fields.proposalId.annotate({
-  description:
-    "Choose an ID when drafting, such as prop-longer-tail. Use prop- followed by lowercase letters, digits or hyphens, and reuse the same ID for later actions on that draft.",
-});
 const messageId = methodParams["inbox.ack"].fields.messageId.annotate({
   description: "The steering message ID from the inbox, beginning with stm-.",
 });
@@ -60,6 +40,9 @@ const artId = methodParams["art.get"].fields.artId.annotate({
   description: "The art request ID from the inbox or art brief list, beginning with art-.",
 });
 const revision = methodParams.changes.fields.since;
+const pairedAgent = methodParams["pair.revoke"].fields.agent.annotate({
+  description: "A short lowercase agent ID, such as codex.",
+});
 const baseRevision = revision.annotate({
   description: "The document revision you read and prepared this change against.",
 });
@@ -86,33 +69,10 @@ const opDescription = `Operation keys (?: optional): ${operationKeys}. See ops_r
 const summary = Schema.String.check(Schema.isMaxLength(500)).annotate({
   description: "What the change does and why.",
 });
-const proposalFields = {
-  documentId,
-  baseRevision,
-  proposalId,
-  summary,
-  requestId,
-};
 const steer = Schema.Record(Schema.String, JsonValue).annotate({
   description:
     'A JSON merge patch for generator parameters, e.g. {"tail":{"length":1.2}}. Manual edits are kept.',
 });
-const proposalContent = {
-  ops: Schema.optionalKey(ops),
-  document: Schema.optionalKey(CharacterDocument).annotateKey({
-    description: "The full replacement character document.",
-  }),
-  steer: Schema.optionalKey(steer),
-};
-const compactProposalContent = {
-  ...proposalContent,
-  ops: Schema.optionalKey(compactOps),
-  document: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)).annotateKey({
-    description: "Full replacement character document. See ops_reference with schema: document.",
-  }),
-};
-const proposalChoice = "Provide exactly one of ops, document or steer.";
-
 export const reviewPresetDefault = "clay";
 export const reviewWidthDefault = 512;
 export const reviewPixelRatioDefault = 2;
@@ -130,9 +90,6 @@ const reviewInspect = methodParams["review.inspect"].fields;
 export const reviewInlineDefault = 6;
 
 const [variation, turnaround] = ArtReply.members;
-const draftVersion = methodParams.draft.fields.version.schema.annotate({
-  description: "The draft's current version from the proposal preview.",
-});
 const editFields = { documentId, baseRevision, summary: Schema.optionalKey(summary), requestId };
 const sessionStep = Schema.Union([
   Schema.Struct({
@@ -169,7 +126,7 @@ const artInput = Schema.Struct({
   operations: Schema.optionalKey(
     Operations.check(Schema.isMaxLength(artLimits.operations)),
   ).annotate({
-    description: "Apply operations to the draft version named in brief.refinement.",
+    description: "Variation operations against the brief's character.",
   }),
 });
 
@@ -182,7 +139,7 @@ export const actions = {
     cliArgs: "",
     title: "Workshop status",
     description:
-      "Show the open project, its host and your connection identity. Agents can read, create documents and draft proposals. Each document's agentDirectEdit policy controls whether a paired agent can commit edits directly. Read the document to check its current policy.",
+      "Show the open project, its host and your connection identity. Agents work on the character open in the person's workshop window.",
     cliDescription:
       "Show the open project, host, connection identity and pairing information available to you.",
     input: methodParams["project.info"],
@@ -219,7 +176,7 @@ export const actions = {
     cliArgs: "<doc-id>",
     title: "Create a document",
     description:
-      "Create a document from a starter. Give at most one of preset and seed. A generator starter uses its default preset when neither is given.",
+      "Create a character from a starter and open it in the person's workshop window. Give at most one of preset and seed. A generator starter uses its default preset when neither is given.",
     input: methodParams.start.mapFields(({ params: _params, ...fields }) => ({
       ...fields,
       documentId,
@@ -248,7 +205,7 @@ export const actions = {
     cliDescription: "Read the current character, including sculpt and mesh data.",
     title: "Read a document",
     description:
-      "Read the head revision, policy, parts tree and generator parameters. Use its revision as the base for changes. Pass partId for one part's complete data. Full character detail can exceed client output limits. Use partId to read only the part you need.",
+      "Read the open character's head revision, parts tree and generator parameters. Use its revision as the base for changes. Pass partId for one part's complete data. Full character detail can exceed client output limits. Use partId to read only the part you need.",
     input: Schema.Struct({
       documentId,
       detail: Schema.optionalKey(Schema.Literals(["summary", "full"])).annotate({
@@ -256,7 +213,7 @@ export const actions = {
           "Defaults to summary. Full returns the complete character. Pass partId to limit the response to one part.",
       }),
       partId: Schema.optionalKey(PartId).annotate({
-        description: "Return full detail for this part only, with the head revision and policy.",
+        description: "Return full detail for this part only, with the head revision.",
       }),
     }),
     permission: "read",
@@ -264,22 +221,11 @@ export const actions = {
   history: {
     name: "document_history",
     cli: "history",
-    summary: "List revisions and proposals.",
+    summary: "List revisions.",
     mcp: true,
     cliArgs: "<doc-id>",
     title: "Document history",
-    description:
-      "Show every revision with its author, kind, undo state and change count, and every proposal with its status.",
-    input: Schema.Struct({ documentId }),
-    permission: "read",
-  },
-  proposals: {
-    name: "proposals",
-    cli: "proposals",
-    summary: "List proposals and their status.",
-    cliArgs: "<doc-id>",
-    title: "List proposals",
-    description: "List a document's proposals with their status.",
+    description: "Show every revision with its author, kind, undo state and change count.",
     input: Schema.Struct({ documentId }),
     permission: "read",
   },
@@ -313,69 +259,53 @@ export const actions = {
     input: methodParams.diff,
     permission: "read",
   },
-  propose: {
-    name: "propose_change",
-    cli: "propose",
-    summary: "Draft a change for review.",
+  undo: {
+    name: "undo_revision",
+    summary: "Reverse an earlier revision.",
     mcp: true,
-    cliArgs: "<doc-id> <proposal-id>",
-    title: "Propose a change",
-    description: `Draft changes against a revision and use Viewport.showDraft with the returned proposal ID. ${proposalChoice} ${opDescription}`,
-    cliDescription:
-      "Draft a proposal for review. Provide document operations with --op or --ops-file.",
-    input: Schema.Struct({ ...proposalFields, ...proposalContent }),
-    mcpInput: Schema.Struct({ ...proposalFields, ...compactProposalContent }),
-    permission: "proposal",
-  },
-  refine: {
-    name: "refine_proposal",
-    summary: "Revise a draft proposal.",
-    mcp: true,
-    title: "Refine a proposal",
-    description: `Replace a draft proposal's content with a new version. ${proposalChoice} ${opDescription}`,
-    input: Schema.Struct({
-      ...proposalFields,
-      ...proposalContent,
-      version: draftVersion,
-    }),
-    mcpInput: Schema.Struct({
-      ...proposalFields,
-      ...compactProposalContent,
-      version: draftVersion,
-    }),
-    permission: "refine",
-  },
-  preview: {
-    name: "preview_proposal",
-    cli: "preview",
-    summary: "Preview a proposal and its changes.",
-    mcp: true,
-    cliArgs: "<doc-id> <proposal-id>",
-    title: "Preview a proposal",
+    title: "Undo a revision",
     description:
-      "Show the proposal's status, changes and preview, whether it is stale, and how it rebases onto the head.",
-    input: Schema.Struct({ documentId, proposalId }),
+      "Append a revision that reverses an earlier one and keeps later edits. Find revisions with document_history.",
+    input: Schema.Struct({
+      documentId,
+      baseRevision,
+      target: revision.annotate({ description: "The revision to reverse." }),
+      requestId,
+    }),
+    permission: "edit",
+  },
+  pair: {
+    name: "pair_agent",
+    summary: "Pair another agent with this project.",
+    mcp: true,
+    title: "Pair an agent",
+    description:
+      "Pair an agent with this project and return its credential file for an MCP server command. Pairing again rotates the credential.",
+    input: Schema.Struct({
+      agent: pairedAgent,
+      name: Schema.optionalKey(Schema.String).annotate({
+        description: "Display name, such as Claude.",
+      }),
+    }),
+    permission: "pairing",
+  },
+  pairs: {
+    name: "list_pairs",
+    summary: "List paired agents.",
+    mcp: true,
+    title: "List paired agents",
+    description: "List the agents paired with this project.",
+    input: methodParams["pair.list"],
     permission: "read",
   },
-  withdraw: {
-    name: "withdraw_proposal",
-    summary: "Withdraw your draft proposal.",
+  unpair: {
+    name: "unpair_agent",
+    summary: "Revoke an agent's credential.",
     mcp: true,
-    title: "Withdraw a proposal",
-    description: "Withdraw your draft proposal. The character stays at its current revision.",
-    input: Schema.Struct({ documentId, proposalId, requestId }),
-    permission: "withdraw",
-  },
-  reject: {
-    name: "reject",
-    cli: "reject",
-    summary: "Turn down an agent's proposal.",
-    cliArgs: "<doc-id> <proposal-id>",
-    title: "Reject a proposal",
-    description:
-      "Turn down an agent's draft proposal. The character stays at its current revision.",
-    input: Schema.Struct({ documentId, proposalId, requestId }),
-    permission: "write",
+    title: "Unpair an agent",
+    description: "Revoke an agent's credential. Its next connection is refused.",
+    input: Schema.Struct({ agent: pairedAgent }),
+    permission: "pairing",
   },
   edit: {
     name: "edit_document",
@@ -383,11 +313,11 @@ export const actions = {
     summary: "Commit document operations.",
     mcp: true,
     cliArgs: "<doc-id>",
-    title: "Edit a document directly",
-    description: `Commit operations when direct edits are allowed. generation.steer.params accepts a merge patch. ${opDescription}`,
+    title: "Edit the open character",
+    description: `Commit operations to the character open in the workshop window. generation.steer.params accepts a merge patch. ${opDescription}`,
     input: Schema.Struct({ ...editFields, ops }),
     mcpInput: Schema.Struct({ ...editFields, ops: compactOps }),
-    permission: "direct-edit",
+    permission: "edit",
   },
   opsReference: {
     name: "ops_reference",
@@ -412,9 +342,9 @@ export const actions = {
     summary: "Rename a part.",
     cliArgs: "<doc-id> <part-id> <label>",
     title: "Rename a part",
-    description: "Rename a part as a direct edit.",
+    description: "Rename a part.",
     input: Schema.Struct({ documentId, baseRevision, requestId, part: PartId, label: Label }),
-    permission: "direct-edit",
+    permission: "edit",
   },
   steer: {
     name: "steer",
@@ -422,9 +352,9 @@ export const actions = {
     summary: "Change generator parameters.",
     cliArgs: "<doc-id>",
     title: "Steer a generator",
-    description: "Commit a generator parameter patch as a direct edit, keeping manual edits.",
+    description: "Commit a generator parameter patch, keeping manual edits.",
     input: Schema.Struct({ documentId, baseRevision, requestId, steer }),
-    permission: "direct-edit",
+    permission: "edit",
   },
   upgrade: {
     name: "upgrade",
@@ -434,7 +364,7 @@ export const actions = {
     title: "Upgrade a document",
     description: "Upgrade an older character to this build's feature versions in one revision.",
     input: Schema.Struct({ documentId, baseRevision, requestId }),
-    permission: "direct-edit",
+    permission: "edit",
   },
   receipt: {
     name: "check_request",
@@ -490,13 +420,12 @@ export const actions = {
   applied: {
     name: "report_applied",
     cli: "applied",
-    summary: "Link a message to an edit or proposal.",
+    summary: "Link a message to an edit.",
     mcp: true,
     cliArgs: "<message-id>",
     cliAudience: "agent",
     title: "Report what you applied",
-    description:
-      "Link a steering message to the request that you committed for it. A proposal leaves the message awaiting review until the person accepts that version.",
+    description: "Link a steering message to the edit request that you committed for it.",
     input: Schema.Struct({ messageId, documentId, requestId }),
     permission: "write",
   },
@@ -520,7 +449,7 @@ export const actions = {
     cliArgs: "<doc-id>",
     title: "Export character",
     description:
-      "Export a committed revision as a GLB with the desktop's exporter. The manifest records the exact revision and digest, GLB SHA-256 and size, provenance, credits, inventory and GPU. Wardrobe exports put each saved outfit in its own scene with its own rig and clips.",
+      "Export a committed revision of the open character as a GLB with the desktop's exporter. The manifest records the exact revision and digest, GLB SHA-256 and size, provenance, credits, inventory and GPU. Wardrobe exports put each saved outfit in its own scene with its own rig and clips.",
     input: Schema.Struct({
       ...reviewTarget,
       wardrobe: methodParams["review.export"].fields.wardrobe.annotate({
@@ -536,7 +465,7 @@ export const actions = {
     mcp: true,
     cliArgs: "<doc-id>",
     title: "Inspect character",
-    description: `Render a committed revision offscreen. Sheets include ${reviewSheets.join(", ")}. Defaults to body, portrait and silhouette. For a draft, use Viewport.showDraft then a live capture with session_read.`,
+    description: `Render a committed revision of the open character offscreen. Sheets include ${reviewSheets.join(", ")}. Defaults to body, portrait and silhouette.`,
     input: Schema.Struct({
       ...reviewTarget,
       sheets: reviewInspect.sheets.annotate({
@@ -605,7 +534,7 @@ export const actions = {
     mcp: true,
     cliArgs: "<art-id>",
     title: "Art brief",
-    description: "Read an art brief, views and replies. Refinements name the target draft version.",
+    description: "Read an art brief, views and replies.",
     input: Schema.Struct({ artId }),
     permission: "read",
   },
@@ -624,7 +553,7 @@ export const actions = {
       ...fields,
       operations: Schema.optionalKey(compactOps.check(Schema.isMaxLength(artLimits.operations))),
     })),
-    permission: "proposal",
+    permission: "edit",
   },
   artCapabilities: {
     name: "art_capabilities",
@@ -679,15 +608,14 @@ export const actions = {
     mcp: true,
     cliArgs: "<steps-json>",
     title: "Act in the live session",
-    description: `Run live UI steps using the current stamp. Use ref "Viewport" and positional args for ${viewportSignatures.join("; ")}. showDraft takes a proposalId from propose_change or a draftId from a live edit. Capture the shown draft with session_read. Edit receipts include affectedParts when the edit has a candidate. A no-op step reports unchanged: true.`,
-    input: methodParams["session.act"].mapFields(({ stamp, steps, newDraft, intent }) => ({
+    description: `Run live UI steps using the current stamp. Use ref "Viewport" and positional args for ${viewportSignatures.join("; ")}. Use intent "edit" for steps that change the character; the edits commit directly. Edit receipts include affectedParts when the edit has a candidate. A no-op step reports unchanged: true.`,
+    input: methodParams["session.act"].mapFields(({ stamp, steps, intent }) => ({
       stamp: stamp.annotate({
         description: "Stamp from session_read, or null.",
       }),
       steps: steps.annotateKey({
         description: "UI steps with ref, action and optional args.",
       }),
-      newDraft: newDraft.annotateKey({ description: "Replace your pending draft with this one." }),
       intent: intent.annotateKey({
         description: "Signal looking, pointing, or editing a live form control.",
       }),
@@ -697,9 +625,6 @@ export const actions = {
       stamp: fields.stamp.annotate({ description: "Stamp from session_read, or null." }),
       steps: Schema.Array(sessionStep).annotate({
         description: "Live UI steps with ref, action and positional args.",
-      }),
-      newDraft: fields.newDraft.annotate({
-        description: "Start a fresh draft when a form edit requires review.",
       }),
       intent: fields.intent.annotate({
         description: "Indicate looking, pointing or editing a live control.",
@@ -723,7 +648,7 @@ export const actions = {
       after: after.annotate({ description: "Opaque cursor from your latest session result." }),
       for: kinds.annotateKey({
         description:
-          "Optional filter. Defaults include steering, takeover, confirmation, window changes and acts from other connections.",
+          "Optional filter. Defaults include steering, confirmation, window changes such as Hands off, and acts from other connections.",
       }),
       timeoutMs: timeoutMs.annotateKey({ description: "Milliseconds to wait, up to 50000." }),
     })),
@@ -754,13 +679,11 @@ export function mcpDescription(action: ActionDefinition): string {
   const permission: Record<ActionDefinition["permission"], string> = {
     read: "Read-only.",
     render: "Requires a workshop renderer.",
-    create: "Creates a document.",
-    proposal: "Creates a proposal the person reviews.",
-    refine: "Updates a proposal for the person to review.",
-    withdraw: "Agents can withdraw their own drafts under the default policy.",
-    "direct-edit": `Needs direct-edit permission. Otherwise use ${actions.propose.name}.`,
+    create: "Creates a character and opens it in the workshop window.",
+    edit: "Commits to the character open in the workshop window. Refused while the person has Hands off on.",
+    pairing: "Changes which agents can connect to this project.",
     write: "Updates this pairing's steering state.",
-    "session-act": "The person can take control at any time.",
+    "session-act": "Refused while the person has Hands off on.",
   };
   return `${action.description} ${permission[action.permission]}`;
 }

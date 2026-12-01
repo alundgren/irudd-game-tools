@@ -55,7 +55,6 @@ export function WorkshopViewport({
   const anchors = useRef<HTMLDivElement>(null);
   const availableArea = useRef<ViewportArea | undefined>(undefined);
   const showing = state.stage !== "start" && !state.checkFileOpen;
-  const pending = state.inspect?.proposals.find(({ status }) => status === "draft");
   const part = state.document?.parts.find(({ id }) => state.selection === id);
   const pins = state.viewportPins;
   const viewport = editor?.viewport;
@@ -93,19 +92,6 @@ export function WorkshopViewport({
     };
   }, [api, onEditor, session, store]);
 
-  const ghost = state.draftGhost;
-  const revision = state.inspect?.revision;
-  useEffect(() => {
-    if (!editor) return;
-    let current = true;
-    void editor.refreshDraftGhost().catch((error: unknown) => {
-      if (current) store.set({ status: String(error) });
-    });
-    return () => {
-      current = false;
-    };
-  }, [ghost, revision, editor, state.document, store]);
-
   useLayoutEffect(() => {
     viewport?.highlightPart(state.viewportHighlight?.partId ?? null);
   }, [viewport, state.viewportHighlight]);
@@ -122,7 +108,6 @@ export function WorkshopViewport({
     state.selection,
     state.shapeMode,
     state.detailPlacement,
-    pending?.id,
     hoverPreview,
   ]);
   useLayoutEffect(() => {
@@ -156,7 +141,6 @@ export function WorkshopViewport({
     state.outlinerOpen,
     state.inspectorOpen,
     jointRow,
-    pending?.id,
   ]);
 
   useLayoutEffect(() => {
@@ -224,7 +208,7 @@ export function WorkshopViewport({
         perform={(action, args) => performViewportAction(runtime, action, args)}
         onPointerDown={(event) => {
           previewPart();
-          if (session.isTrusted(event.nativeEvent) && event.target instanceof HTMLCanvasElement)
+          if (session.allows(event.nativeEvent) && event.target instanceof HTMLCanvasElement)
             host.current?.focus({ preventScroll: true });
         }}
         onPointerMove={(event) => {
@@ -233,7 +217,6 @@ export function WorkshopViewport({
             state.stage !== "refine" ||
             state.shapeMode !== "Select" ||
             state.detailPlacement ||
-            pending ||
             !(event.target instanceof HTMLCanvasElement)
           )
             return;
@@ -256,7 +239,6 @@ export function WorkshopViewport({
         stageName={stageName}
         showing={showing}
         hud={hud}
-        pending={!!pending}
         playback={playback}
         toolbar={toolbar}
         commandButton={commandButton}
@@ -313,13 +295,7 @@ function PinMarker({ pin, number, runtime }: { pin: Pin; number: number; runtime
     store.set({ viewportPins: store.read().viewportPins.filter(({ id }) => id !== pin.id) });
   }
   return (
-    <div
-      className="viewport-pin"
-      data-viewport-pin={pin.id}
-      data-message-id={pin.messageId}
-      data-agent-hidden
-      hidden
-    >
+    <div className="viewport-pin" data-viewport-pin={pin.id} data-message-id={pin.messageId} hidden>
       <MenuButton
         label={`Pin ${number}: ${pin.text}`}
         className="viewport-pin-marker"
@@ -333,7 +309,7 @@ function PinMarker({ pin, number, runtime }: { pin: Pin; number: number; runtime
           <ActionButton
             size="hud"
             onClick={(event) => {
-              if (!session.isTrusted(event.nativeEvent)) return;
+              if (!session.allows(event.nativeEvent)) return;
               store.set({ chatOpen: true });
               fillSteering(`Re: pin ${number} — ${pin.text}\n\n`);
             }}
@@ -344,7 +320,7 @@ function PinMarker({ pin, number, runtime }: { pin: Pin; number: number; runtime
             size="hud"
             onClick={(event) => {
               const part = store.read().document?.parts.find(({ id }) => id === pin.partId);
-              if (!part || !session.isTrusted(event.nativeEvent)) return;
+              if (!part || !session.allows(event.nativeEvent)) return;
               const name = pin.text.slice(0, 48).trim();
               void session
                 .runEdit(
@@ -367,7 +343,7 @@ function PinMarker({ pin, number, runtime }: { pin: Pin; number: number; runtime
           <ActionButton
             size="hud"
             onClick={(event) => {
-              if (session.isTrusted(event.nativeEvent)) dismiss();
+              if (session.allows(event.nativeEvent)) dismiss();
             }}
           >
             Dismiss

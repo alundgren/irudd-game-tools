@@ -10,7 +10,7 @@ These journeys follow three kinds of people through the workshop, from opening t
 | --- | --- | --- | --- |
 | **The newcomer** | Games, and what a good-looking character is | 3D terms such as rig, mesh, GLB or UV, and the app's stages | A character for a small game, without learning a 3D package |
 | **The game developer** | Rigging, skeletons, export formats and engine budgets | The app's stages, families and where each tool lives | A rigged GLB that drops into their engine, with control over proportions and clips |
-| **The director** | What they want the character to look like, and how to talk to an AI agent | Most of the controls, and doesn't plan to learn them | To describe a character, let the agent draft it and choose between results |
+| **The director** | What they want the character to look like, and how to talk to an AI agent | Most of the controls, and doesn't plan to learn them | To describe a character, let the agent build it and choose between results |
 
 ## The newcomer
 
@@ -70,27 +70,26 @@ These journeys follow three kinds of people through the workshop, from opening t
 
 ## The director
 
-### Have the agent propose variants and pick one
+### Have the agent make variants and pick one
 
 | Step | What they do | What they know | Where they might get stuck | Area |
 | --- | --- | --- | --- | --- |
-| 1 | Open the presence chip in the console and choose **Connect Claude Code** | Which agent they use | They must start a fresh agent session afterwards and ask it to use Irudd Workshop | [Agent](areas/agent.md#presence) |
-| 2 | Create a creature on Start, or ask the agent to | A rough idea of the character | None expected | [Start](areas/start.md#create) |
-| 3 | Press `/` and ask for "a lean desert scavenger, three variants" | How to describe what they want | Only one draft is pending at a time, so variants arrive one after another, each replacing the last | [Agent](areas/agent.md#drafts) |
-| 4 | Look at the first draft and hold B to compare it with the current shape | That the hatched ghost is the draft | That Accept is theirs alone, and the agent can't accept for them | [Agent](areas/agent.md#draft-bar) |
-| 5 | Choose **Keep as alternate** from the draft options, then let the next draft arrive | That they want to keep this one for later | Keep as alternate returns to the original character, which can look like the draft was lost | [Agent](areas/agent.md#draft-bar) |
-| 6 | On Start, open **Variations and alternates** and **Compare** each with the open character | Which they like best | Alternates live on Start, away from the draft bar | [Start](areas/start.md#variations-and-alternates) |
-| 7 | **Accept draft** on the chosen variant | — | None expected | [Agent](areas/agent.md#draft-bar) |
+| 1 | Open **Agent access** in the console and choose **Connect Claude Code / Codex** | Which agent they use | They must start a fresh agent session afterwards and ask it to use Irudd Workshop | [Agent](areas/agent.md#workshop-access) |
+| 2 | Create a creature on Start, or ask the agent to | A rough idea of the character | When the agent creates it, the window opens it | [Start](areas/start.md#create) |
+| 3 | Press `/` and ask for "a lean desert scavenger, three variants, each kept as a variation" | How to describe what they want | The agent edits the open character, so it saves each variant with **Keep current variation** before making the next | [Agent](areas/agent.md#chat), [Inspector](areas/inspector.md#tabs-by-stage) |
+| 4 | Watch the edits land while they keep working | That the agent's name in the console means it is connected | Telling their edits from the agent's. Agent edits are diamonds in the timeline, and **Hands off** stops further changes while they look | [Agent](areas/agent.md#reviewing-edits), [Agent](areas/agent.md#hands-off) |
+| 5 | On Start, open **Variations and alternates** and open each variant | Which they like best | Each variant opens as its own character, so the one they were on is still there | [Start](areas/start.md#variations-and-alternates) |
+| 6 | Keep working on the chosen variant | — | None expected | [Console](areas/console.md#revision-history) |
 
-### Steer a draft with pins and export differences
+### Steer the agent with pins
 
 | Step | What they do | What they know | Where they might get stuck | Area |
 | --- | --- | --- | --- | --- |
 | 1 | Ask the agent what it would change. It pins the parts it means | That pins follow the part | Pins last only for the session | [Agent](areas/agent.md#pointer-and-pins) |
-| 2 | Reply on a pin, then press **Adjust draft** with a short instruction | How to say what to change | None expected | [Agent](areas/agent.md#draft-bar) |
-| 3 | Choose **Inspect game export** from the draft options | That the game file matters | What the metrics mean. The review compares **This proposal** with **Earlier export** | [Export](areas/export.md#proposal-export-review) |
-| 4 | Turn on **Include export differences** and ask for a refinement | — | None expected | [Agent](areas/agent.md#draft-bar) |
-| 5 | Accept the refined draft and export | — | Exporting is theirs alone. The agent can inspect but not write files | [Export](areas/export.md) |
+| 2 | Reply on a pin with a short instruction | How to say what to change | None expected | [Agent](areas/agent.md#chat) |
+| 3 | Watch the edit land, and read **Applied in revision ‹n›** under their message | — | Finding the agent's edits among their own. Revision history filters by Agents | [Console](areas/console.md#revision-history) |
+| 4 | Undo the edit if it went too far, and ask again | Ctrl+Z, from other apps | Undo reverts the latest edit, whoever made it | [Header](areas/header.md#header-row) |
+| 5 | Export the result | — | Exporting is theirs alone. The agent can inspect but not choose where a file is written | [Export](areas/export.md) |
 
 ### Request artwork without a paired agent
 
@@ -98,4 +97,4 @@ These journeys follow three kinds of people through the workshop, from opening t
 | --- | --- | --- | --- | --- |
 | 1 | In Refine, choose **Request artwork** › Redesign the part with a part selected | Which part they want redrawn | The kind menu sits behind the split button's chevron | [Agent](areas/agent.md#artwork-requests) |
 | 2 | Fill the brief in the chat drawer and save it to a file from its ⋯ menu | That an outside tool will make the art | That the brief file carries the measured views | [Agent](areas/agent.md#artwork-requests) |
-| 3 | Import the finished artwork later from the same menu | Where the artwork file is | It arrives as a draft to accept, not as a direct edit | [Agent](areas/agent.md#drafts) |
+| 3 | Import the finished artwork later from the same menu | Where the artwork file is | It applies to the character as one edit, which Undo reverts | [Agent](areas/agent.md#artwork-requests) |

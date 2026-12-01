@@ -1,4 +1,4 @@
-import { useId, useSyncExternalStore, type ReactNode, type Ref } from "react";
+import { useId, useSyncExternalStore, type ReactNode } from "react";
 import { creatureScopes, generatedCreature } from "@irudd/character/creature";
 import { humanAdultId } from "@irudd/character/human";
 import { runCommand, type CommandContext, type WindowCommand } from "./commands.js";
@@ -21,15 +21,11 @@ export function ActionDeck({
   runtime,
   session,
   commands,
-  draftBar,
-  draft,
   slot,
 }: {
   runtime: CommandContext;
   session: WindowSession;
   commands: readonly WindowCommand[];
-  draftBar: Ref<HTMLDivElement>;
-  draft: boolean;
   slot: (name: WorkshopSlot) => ReactNode;
 }) {
   const { state } = runtime;
@@ -56,9 +52,7 @@ export function ActionDeck({
 
   return (
     <div className="shell-deck">
-      {draft && slot("draft") ? (
-        <div ref={draftBar}>{slot("draft")}</div>
-      ) : playing && slot("transport") ? (
+      {playing && slot("transport") ? (
         slot("transport")
       ) : (
         <div
@@ -71,7 +65,6 @@ export function ActionDeck({
               <ActionButton
                 id="check-file"
                 size="hud"
-                yoursOnly={checkFile.exposure === "person"}
                 {...disabledWith(checkFileReason)}
                 onClick={(event) =>
                   runCommand(checkFile, runtime, session, { event: event.nativeEvent })
@@ -140,14 +133,10 @@ function DeckMove({
   const exporting = command.id === "export";
   let split: SplitButtonOptions | undefined;
   let shuffleDescription: string | undefined;
-  let draftOptions = false;
   if (command.id === "shuffle") {
     const { scope = "Whole creature", strength = "exploratory" } = choices?.get() ?? {};
-    const scopeDraft = choices?.isDraft("scope") ?? false;
-    const strengthDraft = choices?.isDraft("strength") ?? false;
     const strengthLabel = strengths.find(({ value }) => value === strength)?.label ?? strength;
-    draftOptions = scopeDraft || strengthDraft;
-    shuffleDescription = `${scope} · ${strengthLabel} strength${draftOptions ? " · Draft" : ""}`;
+    shuffleDescription = `${scope} · ${strengthLabel} strength`;
     const choose = (
       update: Parameters<NonNullable<typeof choices>["set"]>[0],
       source: ActionSource,
@@ -158,7 +147,6 @@ function DeckMove({
         {
           label: "Scope",
           value: scope,
-          draft: scopeDraft,
           items: creatureScopes.map((value) => ({ value, label: value })),
           onChange: (value, details) => {
             const scope = creatureScopes.find((scope) => scope === value);
@@ -168,7 +156,6 @@ function DeckMove({
         {
           label: "Strength",
           value: strength,
-          draft: strengthDraft,
           items: strengths,
           onChange: (value, details) => {
             const strength = strengths.find((item) => item.value === value)?.value;
@@ -195,10 +182,7 @@ function DeckMove({
         id={exporting ? "export" : undefined}
         tier={1}
         {...tone}
-        yoursOnly={command.exposure === "person" && !exporting}
-        {...(exporting
-          ? { "data-agent-hidden": "", "aria-description": "Saves a GLB to a local folder" }
-          : {})}
+        {...(exporting ? { "aria-description": "Saves a GLB to a local folder" } : {})}
         {...disabledWith(reason)}
         aria-describedby={shuffleDescription ? `${reasonId}-options` : undefined}
         title={command.shortcut}
@@ -214,11 +198,7 @@ function DeckMove({
         {command.label}
       </EditButton>
       {shuffleDescription && (
-        <small
-          id={`${reasonId}-options`}
-          className="shell-shuffle-options"
-          data-state={draftOptions ? "draft" : undefined}
-        >
+        <small id={`${reasonId}-options`} className="shell-shuffle-options">
           {shuffleDescription}
         </small>
       )}

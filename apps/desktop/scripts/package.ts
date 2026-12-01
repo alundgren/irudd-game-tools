@@ -17,6 +17,7 @@ import { join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { buildClients } from "./build-bundles.js";
+import { Data, NtExecutable, NtExecutableResource, Resource } from "resedit";
 import { humanPackFiles, humanPaintFile } from "@irudd/character/human";
 import { repository } from "../../../tools/build/bundle-report.js";
 import { appDir, electronExecutable } from "./electron.js";
@@ -89,6 +90,51 @@ const buildId =
 if (managed && buildId !== managed.commit)
   throw new Error(`The desktop build is ${buildId}, not the checked-out ${managed.commit}.`);
 
+const desktop: unknown = JSON.parse(readFileSync(join(appDir, "package.json"), "utf8"));
+const version =
+  typeof desktop === "object" && desktop !== null && "version" in desktop
+    ? String(desktop.version)
+    : "0.0.0";
+
+function brandWindowsExecutable(file: string): void {
+  const program = NtExecutable.from(readFileSync(file));
+  const resources = NtExecutableResource.from(program);
+  const [icons, ...extraIcons] = Resource.IconGroupEntry.fromEntries(resources.entries);
+  if (!icons || extraIcons.length > 0)
+    throw new Error("The Electron runtime does not have exactly one icon group.");
+  const artwork = Data.IconFile.from(readFileSync(join(appDir, "installer", "icon.ico")));
+  Resource.IconGroupEntry.replaceIconsForResource(
+    resources.entries,
+    icons.id,
+    icons.lang,
+    artwork.icons.map((icon) => icon.data),
+  );
+  const [details, ...extraDetails] = Resource.VersionInfo.fromEntries(resources.entries);
+  const [language, ...extraLanguages] = details?.getAllLanguagesForStringValues() ?? [];
+  if (!details || !language || extraDetails.length > 0 || extraLanguages.length > 0)
+    throw new Error("The Electron runtime does not have exactly one version record.");
+  const [major = 0, minor = 0, patch = 0] = version.split(/[.-]/).slice(0, 3).map(Number);
+  const copyright = readFileSync(join(repository, "LICENSE"), "utf8")
+    .split(/\r?\n/)
+    .find((line) => line.startsWith("Copyright"));
+  if (!copyright) throw new Error("The LICENSE file has no copyright line.");
+  details.setFileVersion(major, minor, patch, 0);
+  details.setProductVersion(major, minor, patch, 0);
+  details.setStringValues(language, {
+    CompanyName: copyright.replace(/^Copyright \(c\) \d{4} /, ""),
+    FileDescription: appName,
+    FileVersion: version,
+    InternalName: appName,
+    LegalCopyright: copyright,
+    OriginalFilename: `${appName}.exe`,
+    ProductName: appName,
+    ProductVersion: version,
+  });
+  details.outputToResourceEntries(resources.entries);
+  resources.outputResource(program);
+  writeFileSync(file, Buffer.from(program.generate()));
+}
+
 const bundle = join(out, mac ? appName + ".app" : appName);
 const executable = mac
   ? join(bundle, "Contents", "MacOS", appName)
@@ -115,6 +161,7 @@ time("assemble", () => {
   } else {
     cpSync(runtime, bundle, { recursive: true });
     renameSync(join(bundle, "electron.exe"), executable);
+    brandWindowsExecutable(executable);
   }
   rmSync(join(resourcesDir, "default_app.asar"), { force: true });
   mkdirSync(resources, { recursive: true });
@@ -127,11 +174,6 @@ time("assemble", () => {
   if (!mac) copyFileSync(join(repository, "install.ps1"), join(resources, "install.ps1"));
   copyFileSync(join(repository, "LICENSE"), join(resources, "LICENSE"));
   copyFileSync(join(appDir, "installer", "icon.ico"), join(resources, "icon.ico"));
-  const desktop: unknown = JSON.parse(readFileSync(join(appDir, "package.json"), "utf8"));
-  const version =
-    typeof desktop === "object" && desktop !== null && "version" in desktop
-      ? String(desktop.version)
-      : "0.0.0";
   writeFileSync(
     join(resources, "package.json"),
     JSON.stringify(

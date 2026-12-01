@@ -10,6 +10,7 @@ import { connect } from "@irudd/workshop/client";
 import { startHost } from "@irudd/workshop/host";
 import type { CommandRequest } from "@irudd/workshop";
 import type { MethodResults } from "@irudd/workshop/wire";
+import { openWindow } from "../../../../packages/workshop/test/support/window.js";
 import { humanHosting } from "../../src/main/human.js";
 
 class NodeFileReader {
@@ -44,7 +45,7 @@ const committed = (result: MethodResults["apply"]): number => {
   return result.kind === "committed" ? result.receipt.revision : -1;
 };
 
-test("an adult started on the desktop host keeps a hand edit through an agent's steer into a fresh export", async () => {
+test("an adult started on the desktop host keeps a hand edit through an agent's direct steer into a fresh export", async () => {
   const loadStarted = performance.now();
   const hosting = await humanHosting(assets);
   const loadMs = performance.now() - loadStarted;
@@ -116,22 +117,16 @@ test("an adult started on the desktop host keeps a hand edit through an agent's 
       credential: { role: "agent", file: paired.credentialFile },
       stateDir,
     });
+    const window = await openWindow(human, documentId);
     const params = seededHumanAdult(hosting.body, 491);
     const steered = { ...params, human: { ...params.human, muscle: 0.1 } };
-    committed(
-      await agent.call("apply", {
-        request: request(2, {
-          type: "proposal.create",
-          proposal: "prop-muscle",
-          summary: "More muscle",
-          content: { kind: "ops", ops: [{ op: "generation.steer", params: steered }] },
-        }),
-      }),
-    );
     assert.equal(
       committed(
-        await human.call("apply", {
-          request: request(2, { type: "proposal.accept", proposal: "prop-muscle", version: 1 }),
+        await agent.call("apply", {
+          request: request(2, {
+            type: "edit",
+            ops: [{ op: "generation.steer", params: steered }],
+          }),
         }),
       ),
       3,
@@ -160,6 +155,7 @@ test("an adult started on the desktop host keeps a hand edit through an agent's 
     console.log(
       `  packs ${loadMs.toFixed(0)} ms, start ${startMs.toFixed(0)} ms, export ${exportMs.toFixed(0)} ms`,
     );
+    await window.close();
     agent.close();
     human.close();
   } finally {
@@ -194,7 +190,7 @@ const record = (v: unknown): Readonly<Record<string, unknown>> =>
     : {};
 const list = (v: unknown): ReadonlyArray<unknown> => (Array.isArray(v) ? v : []);
 
-test("a dressed look started on the desktop host keeps a hand edit through an agent's hair and outfit steer", async () => {
+test("a dressed look started on the desktop host keeps a hand edit through an agent's direct hair and outfit steer", async () => {
   const hosting = await humanHosting(assets);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "irudd-look-"));
   const project = path.join(root, "project"),
@@ -257,19 +253,13 @@ test("a dressed look started on the desktop host keeps a hand edit through an ag
       ...look,
       style: { ...look.style, fringe: "Parted", hairColor: "#2f2622", tailor: { layers } },
     };
+    const window = await openWindow(human, documentId);
     committed(
       await agent.call("apply", {
         request: request(2, {
-          type: "proposal.create",
-          proposal: "prop-hair",
-          summary: "Part the fringe, darker hair, four buttons",
-          content: { kind: "ops", ops: [{ op: "generation.steer", params: steered }] },
+          type: "edit",
+          ops: [{ op: "generation.steer", params: steered }],
         }),
-      }),
-    );
-    committed(
-      await human.call("apply", {
-        request: request(2, { type: "proposal.accept", proposal: "prop-hair", version: 1 }),
       }),
     );
     const after = await exported(3);
@@ -279,6 +269,7 @@ test("a dressed look started on the desktop host keeps a hand edit through an ag
     assert.ok(base && held);
     assert.ok(Math.abs(held.position[0] - base.position[0] - 0.02) < 1e-9, "the hand edit holds");
     assert.deepEqual(after.triangles, [97695, 968, 80, 10411, 1968]);
+    await window.close();
     agent.close();
     human.close();
   } finally {

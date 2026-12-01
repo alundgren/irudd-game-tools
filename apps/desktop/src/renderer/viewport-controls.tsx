@@ -25,7 +25,6 @@ export function ViewportControls({
   stageName,
   showing,
   hud,
-  pending,
   toolbar,
   commandButton,
 }: {
@@ -33,7 +32,6 @@ export function ViewportControls({
   stageName: string;
   showing: boolean;
   hud: { preset: CameraAngle | null };
-  pending: boolean;
   playback: ReturnType<typeof useViewportMotion>;
   toolbar: ReactNode;
   commandButton: (
@@ -76,24 +74,16 @@ export function ViewportControls({
               hud.preset === angle,
             ),
           )}
-          {pending &&
-            commandButton(
-              "focus-selection",
-              <>
-                Focus view <kbd>F</kbd>
-              </>,
-            )}
         </MenuButton>
-        {!pending &&
-          commandButton(
-            "focus-selection",
-            <>
-              <ViewIcon kind="focus" />
-              Focus <kbd>F</kbd>
-            </>,
-            undefined,
-            true,
-          )}
+        {commandButton(
+          "focus-selection",
+          <>
+            <ViewIcon kind="focus" />
+            Focus <kbd>F</kbd>
+          </>,
+          undefined,
+          true,
+        )}
         {toolbar}
       </Toolbar>
     </div>

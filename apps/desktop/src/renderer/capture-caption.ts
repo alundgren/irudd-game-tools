@@ -9,7 +9,6 @@ export function captureCaption(frame: SessionViewportFrame, state: WindowState):
     const clean = short(name.replace(/[_-]/g, " "), 40);
     return clean.charAt(0).toUpperCase() + clean.slice(1);
   };
-  const draft = state.inspect?.proposals.find(({ id }) => id === state.draftGhost?.proposalId);
   const pieces = [
     frame.overlays === "included"
       ? "Overlays included"
@@ -24,19 +23,7 @@ export function captureCaption(frame: SessionViewportFrame, state: WindowState):
     pieces.push(
       `Agent highlight: ${label(state.viewportHighlight.partId)} (solid agent-colour outline)`,
     );
-  if (state.comparingCurrent) pieces.push("Comparing the committed character with the draft");
-  else if (state.draftComparison)
-    pieces.push("Comparing the current character and draft side by side");
-  const draftParts = frame.draftParts ?? [];
-  if (draft && draftParts.length) {
-    const changed = draftParts.slice(0, 3).map(label).join(", ");
-    const more = draftParts.length > 3 ? " and others" : "";
-    const description =
-      draft.version === state.draftGhost?.version
-        ? JSON.stringify(short(draft.summary, 45))
-        : `version ${state.draftGhost?.version}`;
-    pieces.push(`Draft ${draft.id} ${description}: yellow hatching on ${changed}${more}`);
-  }
+  if (state.comparingCurrent) pieces.push("Showing the character before the last edit");
   if (frame.overlays === "included") {
     const pins = Array.from(document.querySelectorAll("[data-viewport-pin]"));
     const notes = state.viewportPins.flatMap((pin, index) =>

@@ -46,16 +46,16 @@ async function populated(dir: string) {
         }),
       );
       yield* session.apply(rename(2, part, "Backed-up trunk"));
-      yield* session.apply(request(3, { type: "policy.set", agentDirectEdit: true }));
+      yield* session.apply(rename(3, part, "Kept trunk"));
       const journal = yield* project.journal(docId);
-      return { art: art.digest, bytes: journal.map((e) => canonicalJson(journalJson(e))) };
+      return { art: art.digest, part, bytes: journal.map((e) => canonicalJson(journalJson(e))) };
     }),
   );
 }
 
 test("backup writes one verified file; restore rebuilds the project with history and artwork", async () => {
   const dir = tempDir("backup");
-  const { art, bytes } = await populated(dir);
+  const { art, part, bytes } = await populated(dir);
   const out = tempDir("backup-out");
   const target = path.join(out, "copy.irudd-backup");
 
@@ -66,9 +66,7 @@ test("backup writes one verified file; restore rebuilds the project with history
       const result = yield* project.backup(target);
       const ms = performance.now() - started;
       const session = yield* project.session({ actor: human });
-      const after = yield* session.apply(
-        request(3, { type: "policy.set", agentDirectEdit: false }),
-      );
+      const after = yield* session.apply(rename(4, part, "Later trunk"));
       assert.equal(after.kind, "committed");
       const again = yield* Effect.flip(project.backup(target));
       assert.equal(again._tag, "InvalidArgument", "a backup never overwrites");
@@ -95,7 +93,9 @@ test("backup writes one verified file; restore rebuilds the project with history
       const blob = yield* project.blob(art);
       assert.equal(blob.byteLength, 8192);
       assert.equal((yield* project.documents).length, 2);
-      assert.equal((yield* project.current(docId)).policy.agentDirectEdit, true);
+      const current = yield* project.current(docId);
+      assert.equal(current.revision, 4);
+      assert.equal(current.document?.parts[0]?.label, "Kept trunk");
     }),
   );
   assert.equal(
@@ -150,7 +150,7 @@ async function legacyArchive(dir: string, art: string): Promise<Uint8Array> {
 
 test("a JSON document archive from an earlier build still carries its journal and artwork", async () => {
   const dir = tempDir("archive");
-  const { art, bytes } = await populated(dir);
+  const { art, part, bytes } = await populated(dir);
   const archive = await legacyArchive(dir, art);
 
   const other = tempDir("archive-into");
@@ -160,7 +160,7 @@ test("a JSON document archive from an earlier build still carries its journal an
       const session = yield* project.session({ actor: human });
       const report = yield* session.importArchive(archive);
       assert.equal(report.format, "irudd.document-archive");
-      assert.equal(report.revision, 3);
+      assert.equal(report.revision, 4);
       assert.equal(report.journal.sequence, 4);
       assert.deepEqual(report.blobs, { added: 1, existing: 0 });
       const journal = yield* project.journal(docId);
@@ -169,7 +169,7 @@ test("a JSON document archive from an earlier build still carries its journal an
         bytes,
       );
       assert.equal((yield* project.blob(art)).byteLength, 8192);
-      const next = yield* session.apply(request(3, { type: "policy.set", agentDirectEdit: false }));
+      const next = yield* session.apply(rename(4, part, "Later trunk"));
       assert.ok(next.kind === "committed" && next.entry.sequence === 5);
       assert.equal((yield* Effect.flip(session.importArchive(archive)))._tag, "DocumentExists");
     }),

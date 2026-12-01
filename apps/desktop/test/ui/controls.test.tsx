@@ -1,12 +1,4 @@
-import {
-  act,
-  cleanup,
-  createEvent,
-  fireEvent,
-  render,
-  screen,
-  within,
-} from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { createAgent } from "@ui-sdk/react/agent";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
 import { createToaster } from "@ui-sdk/react/toast";
@@ -27,7 +19,7 @@ import {
 } from "../../src/renderer/ui/controls.js";
 import { sessionFixture } from "./session-fixture.js";
 import { character } from "./core-fixture.js";
-import { DraftBar, Pin, PresenceChip, WorkshopToasts } from "../../src/renderer/ui/feedback.js";
+import { Pin, PresenceChip, WorkshopToasts } from "../../src/renderer/ui/feedback.js";
 import { OperationStrip } from "../../src/renderer/ui/action-progress.js";
 import "../../src/renderer/ui/workshop.css";
 
@@ -39,10 +31,7 @@ test("agent reaches named workshop controls", { timeout: 10_000 }, async () => {
   const rename = vi.fn();
   const changeSpan = vi.fn();
   const move = vi.fn();
-  const adjust = vi.fn();
-  const discard = vi.fn();
   const inspectPin = vi.fn();
-  const accept = vi.fn();
   const toaster = createToaster();
 
   const { container } = render(
@@ -68,16 +57,6 @@ test("agent reaches named workshop controls", { timeout: 10_000 }, async () => {
         <TabsPanel value="body">Body plan</TabsPanel>
         <TabsPanel value="surface">Surface finish</TabsPanel>
       </Tabs>
-      <DraftBar
-        title="Draft ready"
-        author="Atlas"
-        summary="Wider wings"
-        conflict="One locked part"
-        onAccept={accept}
-        onAdjust={adjust}
-        onDiscard={discard}
-        menu={<ActionButton tier={3}>More draft options</ActionButton>}
-      />
       <PresenceChip name="You" author="person" />
       <PresenceChip name="Atlas" author="agent" state="waiting" />
       <Pin number={1} label="Wing tip" onClick={inspectPin} />
@@ -96,13 +75,9 @@ test("agent reaches named workshop controls", { timeout: 10_000 }, async () => {
       "Show grid",
       "Wireframe",
       "Inspector views",
-      "Adjust draft",
-      "Discard draft",
-      "More draft options",
       "Pin 1: Wing tip",
     ]),
   );
-  expect(labels).not.toContain("Accept draft");
 
   await act(async () => {
     const result = await agent.act({
@@ -113,24 +88,17 @@ test("agent reaches named workshop controls", { timeout: 10_000 }, async () => {
         { ref: "Show grid", action: "setChecked", args: [true] },
         { ref: "Wireframe", action: "setPressed", args: [true] },
         { ref: "Inspector views", action: "setValue", args: ["Surface"] },
-        { ref: "Adjust draft", action: "press" },
-        { ref: "Discard draft", action: "press" },
         { ref: "Pin 1: Wing tip", action: "press" },
       ],
     });
     expect(result.ok, result.error?.message).toBe(true);
-    const denied = await agent.act({ steps: [{ ref: "Accept draft", action: "press" }] });
-    expect(denied.ok).toBe(false);
   });
-  expect(accept).not.toHaveBeenCalled();
   expect(move).toHaveBeenCalledWith(
     expect.anything(),
     expect.objectContaining({ source: "agent" }),
   );
   expect(rename).toHaveBeenCalledWith("Fernwing", expect.objectContaining({ source: "agent" }));
   expect(changeSpan).toHaveBeenCalledWith(54, expect.objectContaining({ source: "agent" }));
-  expect(adjust).toHaveBeenCalledOnce();
-  expect(discard).toHaveBeenCalledOnce();
   expect(inspectPin).toHaveBeenCalledOnce();
   expect(screen.getByRole("textbox", { name: "Character name" })).toHaveProperty(
     "value",
@@ -144,25 +112,16 @@ test("agent reaches named workshop controls", { timeout: 10_000 }, async () => {
     "true",
   );
   expect(screen.getByRole("tabpanel", { name: "Surface" }).textContent).toBe("Surface finish");
-  const draft = screen.getByRole("region", { name: "Draft ready from Atlas" });
-  expect(draft.dataset["state"]).toBe("draft");
   expect(screen.getByText("waiting for you")).toBeTruthy();
 
-  const acceptButton = within(draft).getByRole("button", { name: "Accept draft" });
-  expect(acceptButton.hasAttribute("data-agent-hidden")).toBe(true);
-  expect(acceptButton.getAttribute("aria-description")).toBe("Only you");
-  expect(acceptButton.getAttribute("aria-description")).toContain("Only you");
-  fireEvent.click(acceptButton);
-  expect(accept).toHaveBeenCalledOnce();
-
   act(() => {
-    toaster.success("Draft applied", { description: "Wider wings", duration: Infinity });
+    toaster.success("Wings widened", { description: "Wingspan 54", duration: Infinity });
     toaster(<strong>View restored</strong>, { data: { author: "person" }, duration: Infinity });
   });
   expect(
-    screen.getByText("Draft applied").closest("[data-slot='toast']")?.getAttribute("data-type"),
+    screen.getByText("Wings widened").closest("[data-slot='toast']")?.getAttribute("data-type"),
   ).toBe("success");
-  expect(screen.getByRole("button", { name: "Dismiss Draft applied" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Dismiss Wings widened" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Dismiss View restored" })).toBeTruthy();
   const accessibility = await axe.run(container, {
     rules: { "color-contrast": { enabled: false } },
@@ -404,19 +363,18 @@ test("an empty disabled reason is a programming error", () => {
   expect(() => disabledWith(" ")).toThrow("A disabled reason cannot be empty.");
 });
 
-test("a split button announces checked choices in each group and marks draft values", () => {
+test("a split button announces checked choices in each group", () => {
   const scopeChanged = vi.fn();
   const strengthChanged = vi.fn();
   render(
     <SplitButton
       defaultOpen
-      action={{ children: "Shuffle body", "aria-description": "Head · Subtle strength · Draft" }}
+      action={{ children: "Shuffle body", "aria-description": "Head · Subtle strength" }}
       label="Shuffle scope and strength"
       groups={[
         {
           label: "Scope",
           value: "head",
-          draft: true,
           items: [
             { value: "body", label: "Whole creature" },
             { value: "head", label: "Head" },
@@ -435,48 +393,11 @@ test("a split button announces checked choices in each group and marks draft val
       ]}
     />,
   );
-  const head = screen.getByRole("menuitemradio", { name: "Head", checked: true });
-  expect(head.dataset["state"]).toBe("draft");
-  expect(screen.getByText("Draft").hidden).toBe(false);
+  expect(screen.getByRole("menuitemradio", { name: "Head", checked: true })).toBeTruthy();
   expect(screen.getByRole("menuitemradio", { name: "Subtle", checked: true })).toBeTruthy();
   fireEvent.click(screen.getByRole("menuitemradio", { name: "Radical", checked: false }));
   expect(strengthChanged).toHaveBeenCalledWith("radical", expect.any(Object));
   expect(scopeChanged).not.toHaveBeenCalled();
-});
-
-test("the draft bar reports a failed accept and keeps its alert visible during a retry", async () => {
-  const message = "This draft no longer matches the current character.";
-  const accept = vi.fn().mockRejectedValueOnce(new Error(message)).mockResolvedValueOnce(false);
-  const reportError = vi.fn();
-  const bar = (error?: string) => (
-    <DraftBar
-      title="Draft"
-      author="Atlas"
-      summary="Rename head"
-      acceptError={error}
-      onAccept={accept}
-      onAcceptError={reportError}
-      onAdjust={() => {}}
-    />
-  );
-  const { rerender } = render(bar());
-  const draft = () => within(screen.getByRole("region", { name: "Draft from Atlas" }));
-  const button = screen.getByRole("button", { name: "Accept draft" });
-  await act(async () => {
-    fireEvent.click(button);
-  });
-  expect(reportError).toHaveBeenCalledWith(message);
-  rerender(bar(message));
-  const alert = draft().getByRole("alert");
-  expect(alert.textContent).toContain(message);
-  await act(async () => {
-    fireEvent.click(button);
-  });
-  expect(accept).toHaveBeenCalledTimes(2);
-  expect(draft().getByRole("alert")).toBe(alert);
-
-  rerender(bar());
-  expect(draft().queryByRole("alert")).toBeNull();
 });
 
 test("shown operation progress stays readable after a quick finish", async () => {

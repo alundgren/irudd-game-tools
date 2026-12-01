@@ -178,28 +178,6 @@ export function performViewportAction(
           cue(`pinned a note on ${part.label}`, part.id);
           return rendered(`Pinned a note on ${part.label}`);
         }
-        case "showDraft": {
-          if (first !== undefined && first !== null && (typeof first !== "string" || !first))
-            throw new Error("Use a draft ID or null to clear the ghost.");
-          if (
-            second !== undefined &&
-            (typeof second !== "number" || !Number.isSafeInteger(second) || second < 1)
-          )
-            throw new Error("Use a positive draft version number.");
-          const shown = await editor.showDraftGhost(first, second, signal, actor);
-          if (first === null)
-            return {
-              label: shown
-                ? await rendered("Cleared the draft ghost")
-                : "Cleared the waiting draft and kept the person’s preview",
-            };
-          if (!shown)
-            return {
-              label: "Draft waiting for the person to close their preview",
-              preview: "waiting",
-            };
-          return { label: await rendered("Showed the draft ghost"), preview: "shown" };
-        }
         case "capture":
           await captureViewportImage();
           return "Captured the viewport";

@@ -18,7 +18,7 @@
     "qa:window-shell": "node --import ../../packages/document/test/support/register.ts scripts/qa-window-shell.ts",
     "qa:viewport": "node --import ../../packages/document/test/support/register.ts scripts/qa-viewport.ts",
     "qa:action-feedback": "node --import ../../packages/document/test/support/register.ts scripts/qa-action-feedback.ts",
-    "qa:agent-drafts": "node --import ../../packages/document/test/support/register.ts scripts/qa-agent-drafts.ts",
+    "qa:agent-edits": "node --import ../../packages/document/test/support/register.ts scripts/qa-agent-edits.ts",
     "qa:review": "node --import ../../packages/document/test/support/register.ts scripts/qa-review.ts",
     "qa:art": "node --import ../../packages/document/test/support/register.ts scripts/qa-art.ts",
     "qa:reference-parity": "node --import ../../packages/document/test/support/register.ts scripts/qa-reference-parity.ts",
@@ -26,6 +26,7 @@
     "qa:player": "node --import ../../packages/document/test/support/register.ts scripts/qa-player.ts",
     "qa:character": "node --import ../../packages/document/test/support/register.ts scripts/qa-character.ts",
     "qa:adult": "node --import ../../packages/document/test/support/register.ts scripts/qa-adult.ts",
+    "qa:tab-switch": "node --import ../../packages/document/test/support/register.ts scripts/qa-tab-switch.ts",
     "test": "node --import ../../packages/document/test/support/register.ts --test \"qa/{update,human,art,capture,character-file}/*.test.ts\"",
     "test:recovery": "node --import ../../packages/document/test/support/register.ts --test \"qa/recovery/*.test.ts\"",
     "package": "node --import ../../packages/document/test/support/register.ts scripts/package.ts",
@@ -56,6 +57,7 @@
     "@vitejs/plugin-react": "catalog:",
     "axe-core": "catalog:",
     "jsdom": "catalog:",
+    "resedit": "catalog:",
     "vite-plus": "catalog:"
   }
 }

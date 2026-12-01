@@ -25,15 +25,12 @@ reduce(state: DocumentState, input: unknown, env: Environment): Step
   1. decode
   2. document identity
   3. request ID (a known ID replays its receipt, or is refused as `request-reused`)
-  4. actor policy
-  5. what this build can do with the head (`upgrade-required` or `read-only`, see Storage)
-  6. expected revision
-  7. the command
+  4. what this build can do with the head (`upgrade-required` or `read-only`, see Storage)
+  5. expected revision
+  6. the command
 - A rejection returns the **same state object**. A commit returns its receipt
   and one journal entry (`outcome.entry`, also the last element of
-  `state.journal`). Document writes (create, generate, upgrade, edit, undo,
-  restore, proposal acceptance) append exactly one revision (`head + 1`).
-  Policy changes and proposal create, refine and discard append none.
+  `state.journal`). Every commit appends exactly one revision (`head + 1`).
 - Commands:
   - `document.create`
   - `document.generate`
@@ -41,15 +38,11 @@ reduce(state: DocumentState, input: unknown, env: Environment): Step
   - `edit {ops}`
   - `undo {target}`
   - `restore {revision}`
-  - the proposal commands `proposal.create` / `refine` / `discard` / `accept`; create and refine take `{kind: "ops" | "replace"}` content
-  - `policy.set` (people only)
-- Agents get `proposal-required` for document writes unless the document's
-  policy allows direct edits. Either actor may create the initial document. Any actor may create or refine a draft; only
-  the acceptor's policy decides the write. While direct editing is off, an
-  agent discards only drafts it created (`forbidden` otherwise).
-- A `replace` draft keeps the recorded generator, its base and every part's
-  slot. Only the generator assigns slots (the rule `part.add` follows too);
-  a replacement that changes them is `forbidden` at the exact path.
+- Any other command type fails decoding with `schema`.
+- People and agents write the same way. Each revision records its `actor`
+  and `author`, and the revision history with undo and restore is how
+  changes are reviewed. Only the generator assigns slots; `part.add` follows
+  that rule.
 - Undo: a revision has at most one undo in force. Undoing an undo brings its
   target back, which may re-instate an older undo; when that would leave a
   revision undone twice, the request is `already-undone` with
@@ -58,7 +51,7 @@ reduce(state: DocumentState, input: unknown, env: Environment): Step
 - Ownership: the reducer copies its input before decoding, so later changes
   to the caller's objects never reach the state, and it never freezes them.
   Everything reachable from a `DocumentState` (head, history, journal,
-  receipts, proposals, maps and sets) is deeply frozen; maps and sets expose
+  receipts, maps and sets) is deeply frozen; maps and sets expose
   only read methods.
 - Diagnostics are `{code, path, message, detail?}`. The codes are listed in
   `diagnosticCodes`. A conflict's detail names `editedIn {revision, actor}`.
@@ -75,8 +68,15 @@ reduce(state: DocumentState, input: unknown, env: Environment): Step
   - `envelope` is the decoded request; `receipt.payload` is its digest.
   - `effect` holds what the command did: `revision` (kind, author, field
     changes from the previous head, the document digest, and the whole
-    document for creation), `proposal` (the draft as left by the command,
-    including discarded and accepted drafts) and `policy`.
+    document for creation).
+  - Journals may also hold entries of the retired command types
+    `proposal.create`, `proposal.refine`, `proposal.discard`,
+    `proposal.accept` and `policy.set`. A `proposal.accept` entry records a
+    revision of kind `proposal` whose author is the draft's last editor; it
+    opens as an `edit` revision with that actor, author and summary. The
+    other retired entries record no revision and open as receipts only.
+    Their receipts name the retired command and keep the request ID taken,
+    so reusing it is `request-reused`.
 - **Committing.** Append `step.outcome.entry` atomically, then publish
   `step.state`. Keep the last committed `{sequence, digest}` in the store's
   own header so truncation at the end is detectable. A retry with the same
@@ -86,13 +86,13 @@ reduce(state: DocumentState, input: unknown, env: Environment): Step
   `{ok: true, state, access}` or `{ok: false, index, diagnostics}`.
   - It rebuilds the state from the recorded effects only. It never runs a
     generator, feature codec or op. Materialised documents, the recorded
-    generator base, revisions, receipts, every proposal, undo relations
-    and policy come back unchanged, with the same digests.
+    generator base, revisions, receipts and undo relations come back
+    unchanged, with the same digests.
   - Supply the separately persisted last sequence and digest to detect a missing tail. The digest chain checks consistency of stored records. Authenticating the writer and authorizing requests are service responsibilities. Forensic replay rechecks the original commands.
   - It checks every entry's format, digest, sequence and link; that each
     receipt matches its envelope and the head it reports; that each
-    revision's changes reproduce its recorded digest; and that proposal
-    and policy effects are legal transitions. The first failure fails the
+    revision's changes reproduce its recorded digest; and that each retired
+    entry's recorded draft or policy fits its command. The first failure fails the
     whole journal (`journal-integrity`, or `unsupported-format` for a newer
     journal version or command type) with its entry index. Nothing partial
     is returned. A missing receipt is a failure.
@@ -107,15 +107,17 @@ reduce(state: DocumentState, input: unknown, env: Environment): Step
   - `read-only`: this build cannot validate it, for example an unknown or
     newer feature or a retired generator. Writes are refused with
     `read-only` followed by the reasons.
-  - In every mode, reads and queries work, earlier requests replay their
-    original receipts, and `policy.set` and `proposal.discard` work. A
-    generator whose output changed under the same `id@version` does not
-    affect recovery. The stored base keeps being the merge base.
+  - In every mode, reads and queries work and earlier requests replay their
+    original receipts. A generator whose output changed under the same
+    `id@version` does not affect recovery. The stored base keeps being the
+    merge base.
 - **Forensic replay.** `replayJournal(documentId, entries, env)` re-runs
   every envelope with `reduce` and requires byte-identical entries. It is
   meaningful only in the environment the journal was written with (same
   generators, codecs, assets and catalog). A difference in a newer build is
-  expected and is not corruption; use `openJournal` to recover.
+  expected and is not corruption; use `openJournal` to recover. An entry of
+  a retired command type cannot be re-run, so forensic replay stops there
+  with `unsupported-format`.
 - **Blobs.** `Environment.assets.lookup(digest)` reports complete,
   hash-verified blobs only. Use `verifyAssetBytes(entry, bytes)` when ingesting.
   Unstaged or mismatched blobs fail validation with `missing-asset` or
@@ -126,8 +128,8 @@ reduce(state: DocumentState, input: unknown, env: Environment): Step
   single validator for imported documents. It runs feature upgrades, then
   schema, integrity and environment checks. `documentDigest` and
   `canonicalJson` give stable bytes for storage and comparison.
-- **Queries.** `documentAt`, `changesSince`, `diffRevisions`, `attribution`,
-  `lastChange` and `previewProposal` are read-only.
+- **Queries.** `documentAt`, `changesSince`, `diffRevisions`, `attribution`
+  and `lastChange` are read-only.
 
 ## Builders and generators
 

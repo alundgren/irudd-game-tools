@@ -22,23 +22,14 @@ function Pictures({
 }) {
   const { session } = useWorkshopWindow();
   useSyncExternalStore(variation.subscribe, variation.revision);
-  const [role, setRole, draft] = useActInput<(typeof referenceRoles)[number]>(
-    session,
-    referenceRoles[0],
-  );
+  const [role, setRole] = useActInput<(typeof referenceRoles)[number]>(session, referenceRoles[0]);
   const [over, setOver] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const settings = variation.current();
   if (!settings) return null;
   return (
     <div className="core-fields" id="reference-pictures">
-      <ChoiceField
-        label="Reference role"
-        items={referenceRoles}
-        value={role}
-        draft={draft}
-        onChange={setRole}
-      />
+      <ChoiceField label="Reference role" items={referenceRoles} value={role} onChange={setRole} />
       <div
         className="reference-drop"
         data-drag-over={over || undefined}
@@ -50,14 +41,13 @@ function Pictures({
         onDrop={(event) => {
           event.preventDefault();
           setOver(false);
-          if (session.isTrusted(event.nativeEvent))
+          if (session.allows(event.nativeEvent))
             void variation.attach(Array.from(event.dataTransfer.files), role);
         }}
       >
         <ActionButton
-          yoursOnly
           onClick={(event) => {
-            if (session.isTrusted(event.nativeEvent)) file.current?.click();
+            if (session.allows(event.nativeEvent)) file.current?.click();
           }}
         >
           Add visual references…
@@ -68,13 +58,12 @@ function Pictures({
           aria-label="Reference pictures"
           type="file"
           hidden
-          data-agent-hidden
           multiple
           accept="image/png,image/jpeg,image/webp"
           onChange={(event) => {
             const files = Array.from(event.currentTarget.files ?? []);
             event.currentTarget.value = "";
-            if (session.isTrusted(event.nativeEvent)) void variation.attach(files, role);
+            if (session.allows(event.nativeEvent)) void variation.attach(files, role);
           }}
         />
       </div>
@@ -164,9 +153,8 @@ export function FitReferenceTools({ family = false }: { family?: boolean }) {
       {!family && (
         <>
           <ActionButton
-            yoursOnly
             onClick={(event) => {
-              if (session.isTrusted(event.nativeEvent)) file.current?.click();
+              if (session.allows(event.nativeEvent)) file.current?.click();
             }}
           >
             Quick fit upright mesh…
@@ -176,12 +164,11 @@ export function FitReferenceTools({ family = false }: { family?: boolean }) {
             aria-label="3D reference file"
             type="file"
             hidden
-            data-agent-hidden
             accept=".obj,.glb"
             onChange={(event) => {
               const selected = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
-              if (!selected || !session.isTrusted(event.nativeEvent)) return;
+              if (!selected || !session.allows(event.nativeEvent)) return;
               void ops(event.nativeEvent, "Fit adult to " + selected.name, async () => {
                 const vertices = selected.name.toLowerCase().endsWith(".glb")
                   ? await referenceGlb(await selected.arrayBuffer())

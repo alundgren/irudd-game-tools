@@ -36,9 +36,7 @@ export function makeView(mode: string): SessionView {
     camera: { azimuth: 45, label: marker + mode + "-camera" },
     tool: marker + mode + "-tool",
     tab: marker + mode + "-tab",
-    control: "idle",
     pendingConfirm: null,
-    preview: { owner: sculptor, proposalId: null, awaiting: null },
     highlight: null,
     pins: [
       {

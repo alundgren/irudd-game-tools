@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { openWindow } from "../../../packages/workshop/test/support/window.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, "../../..");
@@ -137,6 +138,9 @@ test(
       const claudeCredential = String(field(claude.value, "credentialFile"));
       const codexCredential = String(field(codex.value, "credentialFile"));
       assert.equal((await cliJson("new", doc, "--preset", "default")).code, 0);
+      const person = await connect({ credential: { role: "human", project }, stateDir });
+      ctx.after(() => person.close());
+      await openWindow(person, doc);
 
       const pushes: Array<{ content: string; meta: Record<string, string> }> = [];
       const transport = new StdioClientTransport({
@@ -225,9 +229,8 @@ test(
       assert.match(prompt, /Read the live workshop again when an event arrives/);
       assert.match(
         prompt,
-        /Use edit_document if direct edits are allowed, or propose_change for review/,
+        /Edit the open character with edit_document\. Edits commit directly and the person can undo them\./,
       );
-      assert.match(prompt, /Viewport\.showDraft using its proposalId/);
       assert.ok(prompt.includes(`${actions.acknowledge.name} ${JSON.stringify({ messageId })}`));
       assert.ok(prompt.includes(`${actions.document.name} ${JSON.stringify({ documentId: doc })}`));
       assert.ok(
@@ -261,30 +264,23 @@ test(
       assert.ok(!acked.isError, acked.summary);
       const manual = await tool(client, "read_changes", { documentId: doc, since, by: "human" });
       assert.equal(field(manual.value, "deltas", 0, "actor", "kind"), "human");
-      const proposed = await tool(client, "propose_change", {
+      const edited = await tool(client, "edit_document", {
         documentId: doc,
         baseRevision: 2,
-        proposalId: "prop-tail",
         summary: "Longer tail to balance the foreleg",
-        steer: { tail: { length: 1.3 } },
-        requestId: "gate-steer-prop-0001",
+        ops: [{ op: "generation.steer", params: { tail: { length: 1.3 } } }],
+        requestId: "gate-steer-edit-0001",
       });
-      assert.ok(!proposed.isError, proposed.summary);
+      assert.ok(!edited.isError, edited.summary);
       const applied = await tool(client, "report_applied", {
         messageId,
         documentId: doc,
-        requestId: "gate-steer-prop-0001",
+        requestId: "gate-steer-edit-0001",
       });
-      assert.equal(field(applied.value, "status"), "proposed", applied.summary);
-      assert.equal(field(applied.value, "applied"), null);
-      assert.equal((await cliJson("accept", doc, "prop-tail", "--base", "head")).code, 0);
-      const decided = await until(
-        () => cliJson("message", messageId),
-        (m) => field(m.value, "status") === "applied",
-        "applied after acceptance",
-      );
-      assert.equal(field(decided.value, "applied", "via"), "proposal-accepted");
-      assert.equal(field(decided.value, "applied", "acceptedBy", "kind"), "human");
+      assert.equal(field(applied.value, "status"), "applied", applied.summary);
+      assert.equal(field(applied.value, "applied", "revision"), 3);
+      const linked = await cliJson("message", messageId);
+      assert.equal(field(linked.value, "applied", "requestId"), "gate-steer-edit-0001");
 
       assert.equal(
         (
@@ -306,7 +302,7 @@ test(
       ctx.after(() => connected.close());
       const view = await cliJson("recipients", "codex");
       assert.equal(field(view.value, 0, "availability", "state"), "inbox-only");
-      const forCodex = await cliJson("send", "codex", "Check the tail proposal.", "--doc", doc);
+      const forCodex = await cliJson("send", "codex", "Check the tail.", "--doc", doc);
       const codexMessage = String(field(forCodex.value, "messageId"));
       assert.equal(field(forCodex.value, "status"), "inbox-only");
       const codexInbox = await cliJson("inbox", "--credential", codexCredential);
@@ -314,10 +310,9 @@ test(
       const wrongAgent = await cli("ack", codexMessage, "--credential", claudeCredential);
       assert.notEqual(wrongAgent.code, 0, "another agent cannot acknowledge it");
       assert.equal((await cliJson("ack", codexMessage, "--credential", codexCredential)).code, 0);
-      const codexProposal = await cliJson(
-        "propose",
+      const codexEdit = await cliJson(
+        "edit",
         doc,
-        "prop-codex",
         "--base",
         "head",
         "--summary",
@@ -325,11 +320,11 @@ test(
         "--op",
         JSON.stringify({ op: "part.rename", part, label: "Foreleg" }),
         "--request-id",
-        "gate-codex-prop-0001",
+        "gate-codex-edit-0001",
         "--credential",
         codexCredential,
       );
-      assert.equal(codexProposal.code, 0, JSON.stringify(codexProposal.value));
+      assert.equal(codexEdit.code, 0, JSON.stringify(codexEdit.value));
       assert.equal(
         (
           await cliJson(
@@ -338,24 +333,27 @@ test(
             "--doc",
             doc,
             "--request-id",
-            "gate-codex-prop-0001",
+            "gate-codex-edit-0001",
             "--credential",
             codexCredential,
           )
         ).code,
         0,
       );
-      assert.equal(field((await cliJson("message", codexMessage)).value, "status"), "proposed");
-      assert.equal((await cliJson("reject", doc, "prop-codex")).code, 0);
-      await until(
-        () => cliJson("message", codexMessage),
-        (m) => field(m.value, "status") === "proposal-discarded",
-        "discarded after rejection",
+      assert.equal(field((await cliJson("message", codexMessage)).value, "status"), "applied");
+      const fromCodex = await cliJson(
+        "send",
+        "claude",
+        "Codex finished the foreleg.",
+        "--credential",
+        codexCredential,
       );
-      const personAsAgent = await cli("send", "claude", "spoof", "--credential", codexCredential);
-      assert.notEqual(personAsAgent.code, 0, "an agent credential cannot send steering");
+      assert.equal(fromCodex.code, 0, JSON.stringify(fromCodex.value));
+      assert.equal(field(fromCodex.value, "createdBy", "kind"), "agent");
+      assert.equal(field(fromCodex.value, "createdBy", "id"), "codex");
 
       t = Date.now();
+      person.close();
       await killed(host);
       host = await startHost(false);
       const secondId = "gate-steer-0002";

@@ -186,20 +186,6 @@ function reportApply(
   return result.kind === "rejected" ? exit.rejected : exit.ok;
 }
 
-async function proposalVersion(
-  c: WorkshopClient,
-  documentId: string,
-  proposal: string,
-): Promise<number> {
-  const view = await c.call("inspect", { documentId });
-  const found = view.proposals.find((p) => p.id === proposal);
-  if (!found)
-    throw new UsageError(
-      `${documentId} has no proposal ${proposal}. See "irudd proposals ${documentId}".`,
-    );
-  return found.version;
-}
-
 export const verbs: ReadonlyArray<Verb> = [
   {
     ...actionVerb(actions.status),
@@ -309,10 +295,16 @@ export const verbs: ReadonlyArray<Verb> = [
           ...(label === undefined ? {} : { label }),
         });
         const code = reportApply(context, started.result, documentId, id);
-        if (!context.json && started.result.kind !== "rejected")
+        if (!context.json && started.result.kind !== "rejected") {
           context.out(
             `From ${started.starter} (${started.generator ? `${started.generator.id}@${started.generator.version}` : "prepared form"})${started.preset ? `, preset ${started.preset}` : ""}${started.seed === null ? "" : `, seed ${started.seed}`}.`,
           );
+          if (started.opened === true) context.out(`${documentId} is open in the workshop window.`);
+          if (started.opened === false)
+            context.out(
+              `The workshop window did not open ${documentId}. Ask the person to open it.${started.openError ? ` Reason: ${started.openError}` : ""}`,
+            );
+        }
         return code;
       }),
   },
@@ -486,101 +478,6 @@ export const verbs: ReadonlyArray<Verb> = [
         return submit(context, c, documentId, await base(context, c, documentId), {
           type: "undo",
           target: integer(positional(context, 1, "revision"), "<revision>"),
-        });
-      }),
-  },
-  {
-    ...actionVerb(actions.proposals),
-    options: {},
-    run: (context) =>
-      withClient(context, async (c) => {
-        const view = await c.call("inspect", { documentId: positional(context, 0, "doc-id") });
-        show(context, view.proposals, () => format.proposals(view));
-        return exit.ok;
-      }),
-  },
-  {
-    ...actionVerb(actions.preview),
-    options: {},
-    run: (context) =>
-      withClient(context, async (c) => {
-        const documentId = positional(context, 0, "doc-id");
-        const view = await c.call("draft", {
-          documentId,
-          proposalId: positional(context, 1, "proposal-id"),
-        });
-        show(context, view, () => format.draft(view, documentId));
-        return view.ok ? exit.ok : exit.rejected;
-      }),
-  },
-  {
-    name: "accept",
-    args: "<doc-id> <proposal-id>",
-    summary: "Accept a proposal as a new revision",
-    options: {
-      ...baseOption,
-      version: {
-        type: "string",
-        value: "n",
-        help: "The proposal version you reviewed (default: its current version).",
-      },
-      ...requestOption,
-    },
-    run: (context) =>
-      withClient(context, async (c) => {
-        const documentId = positional(context, 0, "doc-id");
-        const proposal = positional(context, 1, "proposal-id");
-        const expected = await base(context, c, documentId);
-        const versionText = text(context, "version");
-        const version =
-          versionText === undefined
-            ? await proposalVersion(c, documentId, proposal)
-            : integer(versionText, "--version");
-        return submit(context, c, documentId, expected, {
-          type: "proposal.accept",
-          proposal,
-          version,
-        });
-      }),
-  },
-  {
-    ...actionVerb(actions.reject),
-    options: { ...baseOption, ...requestOption },
-    run: (context) =>
-      withClient(context, async (c) => {
-        const documentId = positional(context, 0, "doc-id");
-        const expected =
-          text(context, "base") === undefined
-            ? (await c.call("current", { documentId })).revision
-            : await base(context, c, documentId);
-        return submit(context, c, documentId, expected, {
-          type: "proposal.discard",
-          proposal: positional(context, 1, "proposal-id"),
-        });
-      }),
-  },
-  {
-    name: "policy",
-    args: "<doc-id>",
-    summary: "Allow or forbid agents to edit this document without a proposal",
-    options: {
-      ...baseOption,
-      "agent-direct-edit": {
-        type: "string",
-        value: "on|off",
-        help: "on lets paired agents edit directly.",
-      },
-      ...requestOption,
-    },
-    run: (context) =>
-      withClient(context, async (c) => {
-        const documentId = positional(context, 0, "doc-id");
-        const value = text(context, "agent-direct-edit");
-        if (value !== "on" && value !== "off")
-          throw new UsageError("--agent-direct-edit is on or off.");
-        return submit(context, c, documentId, await base(context, c, documentId), {
-          type: "policy.set",
-          agentDirectEdit: value === "on",
         });
       }),
   },

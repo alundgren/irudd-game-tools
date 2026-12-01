@@ -3,18 +3,17 @@ import { canonicalJson, decodeWith, isJsonObject, type Actor } from "@irudd/docu
 import {
   SessionResponse,
   SessionUpdate,
+  handsOffMessage,
   sessionAgentIdleMs,
   sessionCaptureLongEdge,
-  sessionPersonQuietMs,
   sessionRequestMs,
   sessionStepsBytes,
   sessionWaitMs,
+  windowClosedMessage,
 } from "../wire/session.js";
 import type {
   ActRequest,
   ActResult,
-  DraftOutcome,
-  PreviewOutcome,
   QueryRequest,
   ReadSessionRequest,
   SessionActivity,
@@ -41,14 +40,7 @@ import { SessionError } from "./session-error.js";
 const historyLimit = 64;
 const activityLimit = 24;
 const agentActivityLimit = 8;
-const defaultWaitEvents: ReadonlyArray<SessionWaitKind> = [
-  "steer",
-  "draft",
-  "takeover",
-  "confirm",
-  "act",
-  "state",
-];
+const defaultWaitEvents: ReadonlyArray<SessionWaitKind> = ["steer", "confirm", "act", "state"];
 const maxImageBytes = 16 * 1024 * 1024;
 const imageChunkBytes = 1024 * 1024;
 const imageLifetimeMs = 60_000;
@@ -63,8 +55,6 @@ const emptyView: SessionView = {
   camera: null,
   tool: null,
   tab: null,
-  control: "idle",
-  preview: null,
   pendingConfirm: null,
   pins: [],
 };
@@ -139,7 +129,8 @@ type Job =
       readonly actId: string;
       readonly act: ActRequest;
       readonly captureLongEdge: typeof sessionCaptureLongEdge;
-    };
+    }
+  | { readonly kind: "open"; readonly documentId: string };
 
 type ApplyDocuments = (
   stamp: ActRequest["stamp"],
@@ -156,7 +147,6 @@ interface ActiveAct {
   readonly apply: ApplyDocuments;
   canceled?: SessionError;
   confirmation?: SessionConfirm;
-  preview?: PreviewOutcome;
   phase: "driving" | "confirming" | "settling";
   result: ActResult["result"];
   requests: ActResult["requests"];
@@ -187,10 +177,7 @@ export class LiveSession {
   private readonly pending = new Map<string, Pending>();
   private readonly images = new Map<string, Image>();
   private activeAct: ActiveAct | undefined;
-  private lastPersonInput: number | null = null;
-  private controlReadyTimer: ReturnType<typeof setTimeout> | undefined;
-  private controlSince: number | null = null;
-  private lastDriver: Actor | null = null;
+  private lastViewChange: number | null = null;
   private stopped = false;
 
   constructor(
@@ -289,17 +276,7 @@ export class LiveSession {
     const history = this.history.get("steer") ?? [];
     const existing = (event: SessionEvent) =>
       event.change.kind === "steer" && event.change.steer.messageId === steer.messageId;
-    if (
-      [
-        "acknowledged",
-        "proposed",
-        "proposal-discarded",
-        "proposal-superseded",
-        "applied",
-        "revoked",
-        "cancelled",
-      ].includes(steer.status)
-    ) {
+    if (["acknowledged", "applied", "revoked", "cancelled"].includes(steer.status)) {
       this.history.set(
         "steer",
         history.filter((event) => !existing(event)),
@@ -309,19 +286,14 @@ export class LiveSession {
     }
   }
 
-  draft(actor: Actor, proposalId: string, version: number, outcome: DraftOutcome): void {
-    if (!this.stopped && actor.kind === "agent")
-      this.emit({ kind: "draft", actor, proposalId, version, outcome });
-  }
-
   publish(owner: string, raw: SessionUpdate): SessionState {
     const update = decodeWith(SessionUpdate, raw);
     if (!update.ok) throw new SessionError("InvalidArgument", "Invalid workshop session update.");
-    const { windowId, view, takeover, activity } = update.value;
+    const { windowId, view, activity } = update.value;
     const window = this.currentWindow;
     if (window?.owner !== owner || window.id !== windowId)
       throw new SessionError("Forbidden", "Only the registered window may publish session state.");
-    return this.updateView(window, view, takeover ?? false, activity);
+    return this.updateView(window, view, activity);
   }
 
   respond(owner: string, raw: SessionResponse): boolean {
@@ -396,7 +368,7 @@ export class LiveSession {
       });
       if (window !== this.currentWindow) throw changedWindow();
       this.checkViewSize(response.view);
-      if (previous === this.view) this.updateView(window, response.view, false);
+      if (previous === this.view) this.updateView(window, response.view);
       if (this.activeAct?.owner !== owner) this.touch(owner, "ready", focusPart(response.view));
       const image =
         input.capture && response.imagePng
@@ -449,11 +421,7 @@ export class LiveSession {
     apply: ApplyDocuments,
   ): Promise<ActResult> {
     const window = this.requireWindow();
-    if (this.view.control === "person" || this.personCoolingDown())
-      throw new SessionError(
-        "PersonDriving",
-        "The person is driving the workshop. Wait until they stop interacting, then read the workshop before trying again.",
-      );
+    if (this.view.handsOff) throw new SessionError("HandsOff", handsOffMessage);
     if (this.activeAct)
       throw new SessionError(
         "SessionBusy",
@@ -484,7 +452,7 @@ export class LiveSession {
     this.activeAct = active;
     this.touch(
       owner,
-      act.intent === "draft" ? "drafting" : act.intent === "look" ? "looking" : "pointing",
+      act.intent === "edit" ? "editing" : act.intent === "look" ? "looking" : "pointing",
       active.targetPartId,
     );
     this.changed();
@@ -500,7 +468,6 @@ export class LiveSession {
         response.completedSteps ?? (response.status === "completed" ? act.steps.length : 0),
         response.result,
       );
-      if (response.preview) active.preview = response.preview;
       active.requests = response.requests;
       active.targetPartId = response.targetPartId ?? active.targetPartId;
       if (active.canceled) return this.endAct(active, "canceled", undefined, active.canceled);
@@ -656,7 +623,7 @@ export class LiveSession {
       this.endAct(active, "declined", undefined, undefined, "Declined the workshop action");
       return;
     }
-    this.touch(active.owner, "drafting", active.targetPartId);
+    this.touch(active.owner, "editing", active.targetPartId);
     this.changed();
     this.emit({ kind: "confirm", confirm, status: "confirmed" });
     const before = new Map(
@@ -665,7 +632,6 @@ export class LiveSession {
     const after = (response.requests ?? []).filter(
       (request) => canonicalJson(request.command) !== before.get(request.requestId),
     );
-    if (response.preview) active.preview = response.preview;
     active.requests = [...active.requests, ...after];
     try {
       const applied = await this.applyAct(active);
@@ -700,9 +666,11 @@ export class LiveSession {
         this.view.stamp,
       );
     if (active.requests.length) {
-      if (active.request.intent !== "draft")
-        throw new SessionError("Forbidden", 'Use intent "draft" to submit character edits.');
-      this.touch(active.owner, "drafting", active.targetPartId);
+      if (active.request.intent !== "edit")
+        throw new SessionError("Forbidden", 'Use intent "edit" to submit character edits.');
+      if (this.view.handsOff && active.phase === "driving")
+        throw new SessionError("HandsOff", handsOffMessage);
+      this.touch(active.owner, "editing", active.targetPartId);
       this.changed();
     }
     return active.apply(active.request.stamp, active.requests, () => active.canceled === undefined);
@@ -736,9 +704,6 @@ export class LiveSession {
       completedSteps: active.completedSteps,
       cursor: this.cursor(),
       stamp: applied ? applied.stamp : reason?.stamp === undefined ? this.view.stamp : reason.stamp,
-      draftId: applied?.draftId ?? null,
-      replaced: applied?.replaced ?? false,
-      ...(active.preview ? { preview: active.preview } : {}),
       ...(active.confirmation ? { confirmId: active.confirmation.id } : {}),
       ...(reason ? { reason: { _tag: reason._tag, message: reason.message } } : {}),
     };
@@ -779,11 +744,6 @@ export class LiveSession {
         error: { step: Math.max(0, active.completedSteps - 1), message },
       };
     }
-    if (applied?.replaced && applied.draftId) {
-      const latest = applied.applied.findLast((item) => item.kind !== "rejected");
-      const proposal = latest?.receipt.proposal;
-      if (proposal) this.draft(active.actor, proposal.id, proposal.version, "replaced");
-    }
     if (this.activeAct === active) this.activeAct = undefined;
     const presenceChanged = this.touch(active.owner, "ready", active.targetPartId);
     const stamp = applied?.stamp;
@@ -799,18 +759,13 @@ export class LiveSession {
         const { affectedParts: _previousParts, ...view } = this.view;
         this.view = { ...view, stamp, ...(parts ? { affectedParts: parts } : {}) };
       }
-      const kind =
-        reason?._tag === "PersonTookControl" || reason?._tag === "PersonDriving"
-          ? "takeover"
-          : active.confirmation
-            ? "confirm"
-            : status !== "completed" || rejected
-              ? "refused"
-              : applied?.draftId
-                ? "draft"
-                : applied?.applied.some((value) => value.kind !== "rejected")
-                  ? "edit"
-                  : "look";
+      const kind = active.confirmation
+        ? "confirm"
+        : status !== "completed" || rejected
+          ? "refused"
+          : applied?.applied.some((value) => value.kind !== "rejected")
+            ? "edit"
+            : "look";
       const steps = active.viewSteps.labels.join(" · ");
       this.record(
         active.actor,
@@ -820,7 +775,6 @@ export class LiveSession {
           : (reason?.message ??
               (kind === "look" && steps ? steps : (label ?? "Acted in the workshop"))),
         active.targetPartId,
-        applied?.draftId ?? null,
         kind === "look" && steps ? active.viewSteps.camera : this.view.camera,
       );
       this.changed();
@@ -905,8 +859,33 @@ export class LiveSession {
   }
 
   private requireWindow(): Registration {
-    if (!this.currentWindow) throw new SessionError("WindowUnavailable", windowHint);
+    if (!this.currentWindow) throw new SessionError("WindowUnavailable", windowClosedMessage);
     return this.currentWindow;
+  }
+
+  requireVisible(documentId: string | null, change: boolean): void {
+    this.requireWindow();
+    if (change && this.view.handsOff) throw new SessionError("HandsOff", handsOffMessage);
+    if (documentId === null) return;
+    const open = this.view.stamp?.documentId ?? null;
+    if (open === documentId) return;
+    throw new SessionError(
+      "NotVisible",
+      open === null
+        ? `${documentId} is not open in the workshop window, and no character is open there. Ask the person to open ${documentId}.`
+        : `${documentId} is not open in the workshop window, which shows ${open}. Work on ${open}, or ask the person to open ${documentId}.`,
+    );
+  }
+
+  async open(owner: string, actor: Actor, documentId: string): Promise<void> {
+    const window = this.requireWindow();
+    const response = await this.request(window, owner, actor, { kind: "open", documentId });
+    if (window !== this.currentWindow) throw changedWindow();
+    this.updateView(window, response.view);
+    if (response.view.stamp?.documentId !== documentId)
+      throw new SessionError("WindowFailed", `The workshop window did not open ${documentId}.`);
+    this.record(actor, "edit", `Opened ${documentId}`, null);
+    this.changed();
   }
 
   private resetWindow(): void {
@@ -914,8 +893,7 @@ export class LiveSession {
     this.view = emptyView;
     this.activity = [];
     this.images.clear();
-    this.lastPersonInput = null;
-    clearTimeout(this.controlReadyTimer);
+    this.lastViewChange = null;
     this.cancelAct(changedWindow());
     for (const pending of this.pending.values()) pending.finish(changedWindow());
   }
@@ -1003,7 +981,7 @@ export class LiveSession {
         entry.label !== label ||
         now - entry.at >= 3_000,
     );
-    this.record(actor, "look", label, focusPart(view), null, view.camera);
+    this.record(actor, "look", label, focusPart(view), view.camera);
   }
 
   private record(
@@ -1011,7 +989,6 @@ export class LiveSession {
     kind: SessionActivity["kind"],
     label: string,
     targetPartId = focusPart(this.view),
-    proposalId: string | null = null,
     camera = this.view.camera,
   ): void {
     this.activity = [
@@ -1022,7 +999,6 @@ export class LiveSession {
         kind,
         label: label.slice(0, 500),
         targetPartId,
-        proposalId,
         revision: this.view.stamp?.revision ?? null,
         camera,
       },
@@ -1046,17 +1022,13 @@ export class LiveSession {
       if (!prior || lastActiveAt >= prior.lastActiveAt)
         agents.set(actor.id, { actor, status, lastActiveAt, focusPartId });
     }
-    const driver = this.driver();
     return {
       ...this.view,
+      handsOff: window !== undefined && this.view.handsOff === true,
       cursor: this.cursor(),
       windowId: window?.id ?? null,
-      control: driver?.kind === "human" ? "person" : driver ? "agent" : "idle",
       pendingConfirm:
         this.activeAct?.phase === "confirming" ? (this.activeAct.confirmation ?? null) : null,
-      driver,
-      controlSince: this.controlSince,
-      quietUntil: this.quietUntil(),
       participants: [
         ...(window
           ? [
@@ -1064,7 +1036,7 @@ export class LiveSession {
                 actor: window.actor,
                 status: "ready" as const,
                 focusPartId: focusPart(this.view),
-                lastActiveAt: this.lastPersonInput ?? window.registeredAt,
+                lastActiveAt: this.lastViewChange ?? window.registeredAt,
               },
             ]
           : []),
@@ -1074,20 +1046,7 @@ export class LiveSession {
     };
   }
 
-  private driver(): Actor | null {
-    if (!this.currentWindow) return null;
-    if (this.view.control === "person") return this.currentWindow.actor;
-    return this.activeAct?.phase === "driving" && !this.activeAct.canceled
-      ? this.activeAct.actor
-      : null;
-  }
-
   private changed(wakeWaiters = false): SessionState {
-    const driver = this.driver();
-    if (driver?.kind !== this.lastDriver?.kind || driver?.id !== this.lastDriver?.id) {
-      this.lastDriver = driver;
-      this.controlSince = this.now();
-    }
     const cursor = this.nextCursor();
     const state = this.state();
     const event: SessionEvent = {
@@ -1122,7 +1081,7 @@ export class LiveSession {
     const { change } = event;
     if (change.kind === "steer") return change.steer.agent;
     if (change.kind === "confirm") return change.confirm.actor.id;
-    if (change.kind === "act" || change.kind === "draft") return change.actor.id;
+    if (change.kind === "act") return change.actor.id;
     return "";
   }
 
@@ -1173,12 +1132,7 @@ export class LiveSession {
       if (this.visible(event, agent.actor)) agent.send(this.eventFor(event, agent.actor));
   }
 
-  private updateView(
-    window: Registration,
-    view: SessionView,
-    takeover: boolean,
-    activity?: string,
-  ): SessionState {
+  private updateView(window: Registration, view: SessionView, activity?: string): SessionState {
     if (
       view.affectedParts === undefined &&
       this.view.affectedParts &&
@@ -1188,60 +1142,13 @@ export class LiveSession {
       view = { ...view, affectedParts: this.view.affectedParts };
     this.checkViewSize(view);
     const same = JSON.stringify(this.view) === JSON.stringify(view);
-    const wasPerson = this.view.control === "person";
-    const isPerson = view.control === "person";
-    const personInput = takeover || wasPerson !== isPerson || (isPerson && !same);
-    const wasDriving = wasPerson || this.personCoolingDown();
-    const prior = this.view.preview;
+    const handsOffChanged = (view.handsOff === true) !== (this.view.handsOff === true);
+    if (!same) this.lastViewChange = this.now();
     this.view = view;
-    const preview = view.preview;
-    if (preview?.waiting && JSON.stringify(preview.waiting) !== JSON.stringify(prior?.waiting)) {
-      const waiting = preview.waiting;
-      this.draft(waiting.owner, waiting.proposalId, waiting.version, "waiting");
-    }
-    if (
-      preview?.proposalId &&
-      preview.version !== undefined &&
-      (preview.proposalId !== prior?.proposalId ||
-        preview.version !== prior.version ||
-        preview.owner.id !== prior.owner.id)
-    )
-      this.draft(preview.owner, preview.proposalId, preview.version, "shown");
-    if (personInput) {
-      this.lastPersonInput = this.now();
-      clearTimeout(this.controlReadyTimer);
-      if (!isPerson) {
-        this.controlReadyTimer = setTimeout(() => {
-          if (this.currentWindow === window && !this.personCoolingDown()) this.changed(true);
-        }, sessionPersonQuietMs);
-        this.controlReadyTimer.unref();
-      }
-      if (!wasDriving || this.activeAct?.phase === "driving") {
-        this.record(window.actor, "takeover", "The person took control");
-        this.emit({
-          kind: "takeover",
-          actor: window.actor,
-          quietUntil: this.lastPersonInput + sessionPersonQuietMs,
-        });
-      }
-      if (this.activeAct?.phase === "driving")
-        this.cancelAct(
-          new SessionError(
-            "PersonTookControl",
-            "The person is driving the workshop. Read the workshop again before retrying.",
-          ),
-        );
-    }
+    if (view.handsOff && this.activeAct?.phase === "driving")
+      this.cancelAct(new SessionError("HandsOff", handsOffMessage));
     if (activity !== undefined) this.record(window.actor, "look", activity);
-    return same && activity === undefined && !personInput ? this.state() : this.changed();
-  }
-
-  private quietUntil(): number | null {
-    return this.lastPersonInput === null ? null : this.lastPersonInput + sessionPersonQuietMs;
-  }
-
-  private personCoolingDown(): boolean {
-    return this.now() < (this.quietUntil() ?? 0);
+    return same && activity === undefined ? this.state() : this.changed(handsOffChanged);
   }
 
   private sameDocument(stamp: ActRequest["stamp"]): boolean {

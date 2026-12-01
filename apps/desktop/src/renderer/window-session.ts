@@ -1,4 +1,11 @@
-import { isJson, isJsonObject, type Json } from "@irudd/document";
+import {
+  isJson,
+  isJsonObject,
+  mergeDiff,
+  mergePatch,
+  rebaseJson,
+  type Json,
+} from "@irudd/document";
 import {
   actionObserver,
   runOperation,
@@ -16,12 +23,11 @@ import type {
   SessionRequest,
   SessionView,
   SessionWindowResult,
-  PreviewOutcome,
 } from "@irudd/workshop/wire";
 import type { DesktopApi } from "../shared/api.js";
 import { captureCaption } from "./capture-caption.js";
 import type { SessionViewportFrame, ViewportFrame } from "./viewport-capture.js";
-import { personActor, sessionPreview, type WindowStore } from "./window-state.js";
+import { personActor, type WindowStore } from "./window-state.js";
 
 type Agent = ReturnType<typeof createAgent>;
 type Step = Parameters<Agent["act"]>[0]["steps"][number];
@@ -59,11 +65,11 @@ interface RunningAct {
   requests: SessionDocumentRequest[];
   work: Set<Promise<unknown>>;
   errors: string[];
-  preview?: PreviewOutcome;
   viewportStepLabel?: string;
   steps: StepResult[];
   completedSteps: number;
   unchangedSteps: Set<number>;
+  params?: Json;
   fieldResets: Set<() => void>;
   activity?: string;
   image?: ViewportFrame;
@@ -76,6 +82,8 @@ interface RunningAct {
   readyToSettle: boolean;
   closed: boolean;
 }
+
+const handsOffMessage = "The person turned on Hands off.";
 
 function json(value: unknown): Json {
   const copy: unknown = JSON.parse(JSON.stringify(value ?? null));
@@ -137,9 +145,7 @@ export function createWindowSession(
   let registering: SessionRequest[] | undefined;
   let latest = "";
   let publishScheduled = false;
-  let takeover = false;
   let lateActivity: string | undefined;
-  let quietTimer: ReturnType<typeof setTimeout> | undefined;
   let cueTimer: ReturnType<typeof setTimeout> | undefined;
   let capture:
     | ((
@@ -152,6 +158,7 @@ export function createWindowSession(
   let personCommit: DocumentCommit | undefined;
   let isUnchanged: ((command: Record<string, unknown>) => boolean) | undefined;
   let readCamera: (() => Json) | undefined;
+  let openCharacter: ((documentId: string, signal: AbortSignal) => Promise<void>) | undefined;
   let publishedCamera: Json = null;
   let cameraTimer: ReturnType<typeof setTimeout> | undefined;
   let sessionUi = "";
@@ -160,7 +167,7 @@ export function createWindowSession(
   const agent = createAgent({
     allow(step) {
       const act = acting;
-      if (!act || act.signal.aborted || step.label === "Workshop stages") return false;
+      if (!act || act.signal.aborted) return false;
       if (step.label) act.activity = step.label.slice(0, 500);
       if (!step.confirm) return true;
       const key = JSON.stringify([step.ref, step.action, step.args, step.confirm]);
@@ -218,9 +225,8 @@ export function createWindowSession(
       tool: editing ? (state.shapeMode === "Select" ? state.tool : state.shapeMode) : null,
       camera: editing ? camera : null,
       tab: state.checkFileOpen ? "check-file" : editing && state.inspectorOpen ? state.tab : null,
-      control: state.control,
+      handsOff: state.handsOff,
       pendingConfirm: state.session?.pendingConfirm ?? null,
-      preview: editing ? sessionPreview(state) : null,
       pins: editing ? state.viewportPins : [],
     };
   }
@@ -243,16 +249,14 @@ export function createWindowSession(
       if (!windowId) return;
       const next = view(publishedCamera);
       const encoded = JSON.stringify(next);
-      if (encoded === latest && !takeover && !lateActivity) return;
+      if (encoded === latest && !lateActivity) return;
       latest = encoded;
       const id = windowId;
       const update = {
         windowId: id,
         view: next,
-        ...(takeover ? { takeover: true } : {}),
         ...(lateActivity ? { activity: lateActivity } : {}),
       };
-      takeover = false;
       lateActivity = undefined;
       void api.sessionPublish(update).catch((error: unknown) => {
         if (id === windowId) console.warn("Could not publish workshop state:", error);
@@ -264,6 +268,10 @@ export function createWindowSession(
     return !!event && trusted(event);
   }
 
+  function allows(event: Event | null | undefined): boolean {
+    return isTrusted(event) || (!!event && !!acting && !acting.signal.aborted);
+  }
+
   function decide(approved: boolean, event: Event | null | undefined) {
     if (!isTrusted(event)) return;
     const act = active;
@@ -272,71 +280,19 @@ export function createWindowSession(
     act.confirm.decide(approved);
   }
 
-  function onPersonInput(event: Event, claimsControl = true) {
-    if (
-      !isTrusted(event) ||
-      (event.target instanceof Element && event.target.closest("[data-session-confirm]"))
-    )
-      return;
-    if (!claimsControl && !store.read().agentCue) return;
-    if (active && (!active.confirm || active.answered === true)) {
-      takeover ||= !active.signal.aborted;
-      jobs.get(active.job.requestId)?.controller.abort(new Error("The person took control."));
-      active.fieldResets.forEach((reset) => reset());
-      active.fieldResets.clear();
-    }
-    clearTimeout(cueTimer);
-    store.set({
-      control: "person",
-      agentCue: null,
-      viewportHighlight: null,
-      selectionAuthor: null,
-    });
-    holdPersonControl();
-  }
-
-  const heldPointers = new Set<number>();
-  function holdPersonControl() {
-    schedulePublish();
-    clearTimeout(quietTimer);
-    if (!heldPointers.size) quietTimer = setTimeout(() => store.set({ control: "idle" }), 1_500);
-  }
-
-  function startPointer(event: PointerEvent) {
-    if (isTrusted(event) && event.target instanceof Element && event.target.closest("#viewport"))
-      heldPointers.add(event.pointerId);
-    onPersonInput(event);
-  }
-
-  function movePointer(event: PointerEvent) {
-    onPersonInput(event, false);
-  }
-
-  function endPointer(event: PointerEvent) {
-    if (isTrusted(event) && heldPointers.delete(event.pointerId)) holdPersonControl();
-  }
-
-  function releasePointers() {
-    if (!heldPointers.size) return;
-    heldPointers.clear();
-    holdPersonControl();
-  }
-
   const unsubscribeStore = store.subscribe(schedulePublish);
   const unsubscribeEvents = api.onSessionEvent(({ change }) => {
     if (change.kind === "state" && change.state.windowId === windowId) {
       if (active?.job.actId === change.state.pendingConfirm?.id && active)
         active.readyToSettle = true;
-      const { participants, pendingConfirm, driver, activity, pins, preview, highlight } =
-        change.state;
+      const { participants, pendingConfirm, activity, pins, highlight, handsOff } = change.state;
       const ui = JSON.stringify({
         participants,
         pendingConfirm,
-        driver,
         activity,
         pins,
-        preview,
         highlight,
+        handsOff,
       });
       if (sessionUi !== ui) {
         sessionUi = ui;
@@ -366,15 +322,6 @@ export function createWindowSession(
         ?.controller.abort(new Error("The workshop confirmation was canceled."));
   });
   const unsubscribeRequests = api.onSessionRequest(handle);
-  const personEvents = ["wheel", "keydown", "input"];
-  const trustedInput = (event: Event) => onPersonInput(event);
-  for (const event of personEvents)
-    document.addEventListener(event, trustedInput, { capture: true, passive: true });
-  document.addEventListener("pointerdown", startPointer, true);
-  document.addEventListener("pointermove", movePointer, { capture: true, passive: true });
-  document.addEventListener("pointerup", endPointer, true);
-  document.addEventListener("pointercancel", endPointer, true);
-  window.addEventListener("blur", releasePointers);
 
   function disconnect() {
     registration++;
@@ -382,7 +329,6 @@ export function createWindowSession(
     registering = undefined;
     windowId = null;
     latest = "";
-    takeover = false;
     lateActivity = undefined;
     publishedCamera = null;
     sessionUi = "";
@@ -488,18 +434,15 @@ export function createWindowSession(
         expected.revision !== current.revision
       )
         throw new Error("The character changed while the workshop action was running.");
-      if (!["edit", "proposal.create", "proposal.refine"].includes(String(command["type"])))
-        throw new Error(`Only you can run ${label}.`);
       if (isUnchanged?.(command)) {
         act.unchangedSteps.add(act.completedSteps);
         return false;
       }
+      const edit = steerChanges(act, command);
       act.requests.push({
         requestId: `desk-${crypto.randomUUID()}`,
         command: json(
-          command["type"] === "edit" && !command["summary"]
-            ? { ...command, summary: label }
-            : command,
+          edit["type"] === "edit" && !edit["summary"] ? { ...edit, summary: label } : edit,
         ),
       });
       return true;
@@ -511,6 +454,31 @@ export function createWindowSession(
     );
     actionObserver(source?.event)?.(work);
     return track(act, work);
+  }
+
+  function steerChanges(
+    act: RunningAct,
+    command: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const base = store.read().document?.generation?.params;
+    const ops = command["ops"];
+    if (command["type"] !== "edit" || base === undefined || !Array.isArray(ops)) return command;
+    return {
+      ...command,
+      ops: ops.map((op: unknown) => {
+        if (!isJson(op) || !isJsonObject(op) || op["op"] !== "generation.steer") return op;
+        const current = act.params ?? base;
+        const next = op["params"] ?? null;
+        if (op["merge"]) {
+          act.params = mergePatch(current, next);
+          return op;
+        }
+        const params = rebaseJson(base, current, next);
+        act.params = params;
+        const patch = mergeDiff(current, params);
+        return patch === undefined ? { ...op, params } : { ...op, params: patch, merge: true };
+      }),
+    };
   }
 
   function perform<T>(
@@ -578,7 +546,6 @@ export function createWindowSession(
         errors,
       }),
       requests: act.requests.slice(),
-      ...(act.preview ? { preview: act.preview } : {}),
       completedSteps: act.completedSteps,
       ...(act.activity ? { activity: act.activity } : {}),
       ...(act.image && status === "completed" ? captureReply(act.image) : {}),
@@ -589,7 +556,7 @@ export function createWindowSession(
 
   async function drive(job: RunningAct["job"], signal: AbortSignal) {
     if (active) throw new Error("Another workshop action is in progress.");
-    if (store.read().control === "person") throw new Error("The person is driving the workshop.");
+    if (store.read().handsOff) throw new Error(handsOffMessage);
     const steps = readSteps(job.act.steps);
     const act: RunningAct = {
       job,
@@ -612,17 +579,12 @@ export function createWindowSession(
       ),
     );
     store.set({
-      control: "agent",
       agentStage: store.read().stage,
       agentCue: hasViewportStep ? { actor: job.actor, text: "is using the viewport" } : null,
     });
     try {
       for (const step of steps) {
         signal.throwIfAborted();
-        if (elementOf(step.ref)?.closest("[data-agent-hidden], [aria-description='Only you']")) {
-          act.errors.push("That control is reserved for the person.");
-          break;
-        }
         if (agent.snapshot().some((entry) => entry.offPage && entry.ref === step.ref))
           throw new Error("That control is outside the visible workshop view.");
         acting = act;
@@ -680,7 +642,6 @@ export function createWindowSession(
       act.fieldResets.forEach((reset) => reset());
       if (!act.highlightChanged) store.set({ viewportHighlight: null });
       if (store.read().agentCue) cueTimer = setTimeout(() => store.set({ agentCue: null }), 1_500);
-      if (store.read().control === "agent") store.set({ control: "idle" });
     }
   }
 
@@ -694,7 +655,6 @@ export function createWindowSession(
       result: result.result,
       requests: approved ? result.requests : [],
       completedSteps: result.completedSteps,
-      ...(result.preview ? { preview: result.preview } : {}),
     });
   }
 
@@ -737,6 +697,12 @@ export function createWindowSession(
         case "act":
           await drive(job, controller.signal);
           break;
+        case "open": {
+          if (!openCharacter) throw new Error("The workshop cannot open characters yet.");
+          await untilAborted(openCharacter(job.documentId, controller.signal), controller.signal);
+          await reply(job, { kind: "open", view: view() });
+          break;
+        }
         case "read": {
           const { stage, checkFileOpen } = store.read();
           let image: ViewportFrame | undefined;
@@ -831,9 +797,9 @@ export function createWindowSession(
     decide,
     runEdit,
     perform,
-    runDraftValue(action: EditAction, source: ActionSource) {
+    runAgentValue(action: EditAction, source: ActionSource) {
       if (source.source !== "agent")
-        return Promise.reject(new Error("A draft field change needs an agent step."));
+        return Promise.reject(new Error("An agent field change needs an agent step."));
       return runEdit(action, source);
     },
     resetFieldAfterAct(reset: () => void) {
@@ -841,6 +807,7 @@ export function createWindowSession(
       else acting.fieldResets.add(reset);
     },
     isTrusted,
+    allows,
     isAgentExecuting: () => !!acting && !acting.signal.aborted,
     actionActor: (event: Event) =>
       isTrusted(event) ? personActor(store.read()) : acting?.job.actor,
@@ -860,14 +827,11 @@ export function createWindowSession(
         cue: (text: string, partId?: string) => void;
         setHighlight: (partId: string | null) => void;
         captureViewportImage: () => Promise<void>;
-      }) =>
-        | string
-        | { label: string; preview?: PreviewOutcome }
-        | Promise<string | { label: string; preview?: PreviewOutcome }>,
+      }) => string | Promise<string>,
     ) {
       const act = acting;
-      if (!act || act.closed || act.signal.aborted || store.read().control === "person")
-        throw new Error("The person is driving the workshop.");
+      if (!act || act.closed || act.signal.aborted) throw new Error("No agent step is running.");
+      if (store.read().handsOff) throw new Error(handsOffMessage);
       const work = track(
         act,
         (async () => {
@@ -902,8 +866,7 @@ export function createWindowSession(
             },
           });
           act.signal.throwIfAborted();
-          const label = typeof output === "string" ? output : output.label;
-          if (typeof output !== "string" && output.preview) act.preview = output.preview;
+          const label = output;
           act.viewportStepLabel = label;
           const { camera } = view();
           const { agentCue, selection } = store.read();
@@ -915,6 +878,18 @@ export function createWindowSession(
         })(),
       );
       await work.catch(() => undefined);
+    },
+    setHandsOff(on: boolean, event: Event | null | undefined) {
+      if (!isTrusted(event) || store.read().handsOff === on) return;
+      store.set({ handsOff: on });
+      if (on && active) {
+        jobs.get(active.job.requestId)?.controller.abort(new Error(handsOffMessage));
+        active.fieldResets.forEach((reset) => reset());
+        active.fieldResets.clear();
+      }
+    },
+    setOpener: (open: typeof openCharacter) => {
+      openCharacter = open;
     },
     setCamera: (read: typeof readCamera) => {
       readCamera = read;
@@ -938,13 +913,6 @@ export function createWindowSession(
       unsubscribeStore();
       unsubscribeEvents();
       unsubscribeRequests();
-      for (const event of personEvents) document.removeEventListener(event, trustedInput, true);
-      document.removeEventListener("pointerdown", startPointer, true);
-      document.removeEventListener("pointermove", movePointer, true);
-      document.removeEventListener("pointerup", endPointer, true);
-      document.removeEventListener("pointercancel", endPointer, true);
-      window.removeEventListener("blur", releasePointers);
-      clearTimeout(quietTimer);
       disconnect();
     },
   };

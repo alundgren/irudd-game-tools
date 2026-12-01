@@ -77,7 +77,6 @@ const routes: {
   inspect: (v, p) => (is(methodParams.inspect)(p) ? v.call("inspect", p) : refuse("inspect")),
   changes: (v, p) => (is(methodParams.changes)(p) ? v.call("changes", p) : refuse("changes")),
   diff: (v, p) => (is(methodParams.diff)(p) ? v.call("diff", p) : refuse("diff")),
-  draft: (v, p) => (is(methodParams.draft)(p) ? v.call("draft", p) : refuse("draft")),
   apply: (v, p) => (is(methodParams.apply)(p) ? v.call("apply", p) : refuse("apply")),
   start: (v, p) => (is(methodParams.start)(p) ? v.call("start", p) : refuse("start")),
   "pair.agent": (v, p) =>

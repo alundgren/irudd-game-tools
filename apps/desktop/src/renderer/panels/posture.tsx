@@ -66,7 +66,7 @@ export function PostureFields() {
       )
         editor?.motion.changeClip("Rest");
     };
-    if (details.source === "agent") void session.runDraftValue(action, details).catch(report);
+    if (details.source === "agent") void session.runAgentValue(action, details).catch(report);
     else void session.runEdit(action, details).catch(report);
   }
   return (
@@ -79,7 +79,6 @@ export function PostureFields() {
           ...(current && !current.style ? ["Custom"] : []),
         ]}
         value={style.value}
-        draft={style.drafting ? "draft" : undefined}
         onChange={(value, details) => {
           style.preview(value, details);
           const name = postureStyleNames.find((style) => style === value);
@@ -99,7 +98,6 @@ export function PostureFields() {
         max={max}
         step={0.01}
         value={setting.value}
-        data-state={setting.drafting ? "draft" : undefined}
         onValueChange={(value, details) => {
           if (setting.preview(value, details)) apply({ ...current, [axis]: value }, details);
         }}

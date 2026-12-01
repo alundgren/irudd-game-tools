@@ -1,10 +1,10 @@
 import { Schema } from "effect";
 import { headAccess, markWritable, type Access } from "./access.js";
 import { diagnostic, type Diagnostic } from "./diagnostics.js";
-import { canonicalJson, isJson, isJsonObject, type Json } from "./json.js";
+import { isJson, isJsonObject, type Json } from "./json.js";
 import { digestJson } from "./sha256.js";
 import { affectedPartIds } from "./affected-parts.js";
-import { applyChanges, diff, invert, pathsOverlap, type Change } from "./changes.js";
+import { applyChanges, diff, invert, pathsOverlap } from "./changes.js";
 import {
   documentDigest,
   documentJson,
@@ -22,13 +22,7 @@ import {
   type Digest,
   type DocumentId,
 } from "./schema.js";
-import {
-  CommandEnvelope,
-  type Actor,
-  type Command,
-  type CommandEnvelope as Envelope,
-  type ProposalContent,
-} from "./commands.js";
+import { CommandEnvelope, type CommandEnvelope as Envelope } from "./commands.js";
 import {
   FrozenMap,
   FrozenSet,
@@ -40,13 +34,10 @@ import {
   type DocumentState,
   type JournalEffect,
   type JournalEntry,
-  type Proposal,
   type Receipt,
   type RevisionKind,
   type RevisionRecord,
 } from "./state.js";
-
-export type ReceiptKind = Command["type"];
 
 export type Outcome =
   | {
@@ -69,8 +60,6 @@ export function emptyState(documentId: DocumentId): DocumentState {
     document: undefined,
     history: Object.freeze([]),
     receipts: new FrozenMap(),
-    proposals: new FrozenMap(),
-    policy: own({ agentDirectEdit: false }),
     retired: new FrozenSet(),
     undone: new FrozenSet(),
     undos: new FrozenMap(),
@@ -82,8 +71,6 @@ const decodeEnvelope = Schema.decodeUnknownResult(CommandEnvelope, {
   onExcessProperty: "error",
   errors: "all",
 });
-
-const accessExempt = new Set<ReceiptKind>(["policy.set", "proposal.discard", "document.upgrade"]);
 
 function accessDiagnostics(access: Exclude<Access, { readonly mode: "writable" }>): Diagnostic[] {
   if (access.mode === "upgrade-required") return [...access.diagnostics];
@@ -103,16 +90,6 @@ function reject(state: DocumentState, diagnostics: ReadonlyArray<Diagnostic>): S
 function rejectOne(state: DocumentState, ...args: Parameters<typeof diagnostic>): Step {
   return reject(state, [diagnostic(...args)]);
 }
-
-const documentWrites = new Set<ReceiptKind>([
-  "document.create",
-  "document.generate",
-  "document.upgrade",
-  "edit",
-  "undo",
-  "restore",
-  "proposal.accept",
-]);
 
 export function lastTouch(
   state: DocumentState,
@@ -174,14 +151,10 @@ function withUndo(
 }
 
 interface Accepted {
-  readonly document?: CharacterDocument;
-  readonly kind?: RevisionKind;
-  readonly author?: Actor;
+  readonly document: CharacterDocument;
+  readonly kind: RevisionKind;
   readonly undoes?: number;
   readonly restores?: number;
-  readonly proposal?: Proposal;
-  readonly affectedParts?: readonly string[];
-  readonly policy?: { readonly agentDirectEdit: boolean };
   readonly summary?: string;
 }
 
@@ -193,88 +166,55 @@ function commit(
   env: Environment,
   accepted: Accepted,
 ): Step {
-  let head = state.head;
-  let history = state.history;
-  let document = state.document;
-  let retired = state.retired;
+  const previous = state.document;
+  const document = own(accepted.document);
+  markWritable(document, env.registry);
+  const head = state.head + 1;
+  const actor = envelope.actor;
+  const digest = documentDigest(document);
+  const extra = {
+    ...(accepted.undoes === undefined ? {} : { undoes: accepted.undoes }),
+    ...(accepted.restores === undefined ? {} : { restores: accepted.restores }),
+    ...(accepted.summary === undefined ? {} : { summary: accepted.summary }),
+  };
+  const record: RevisionRecord = own({
+    revision: head,
+    kind: accepted.kind,
+    actor,
+    author: actor,
+    requestId: envelope.requestId,
+    changes: previous ? diff(previous, document) : [],
+    document,
+    digest,
+    ...extra,
+  });
+  const effect: JournalEffect = {
+    revision: {
+      kind: accepted.kind,
+      author: actor,
+      changes: record.changes,
+      ...(accepted.kind === "create" ? { document } : {}),
+      digest,
+      ...extra,
+    },
+  };
   let undos = state.undos;
   let undone = state.undone;
-  let revision: JournalEffect["revision"];
-  if (accepted.document && accepted.kind) {
-    const previous = state.document;
-    const next = own(accepted.document);
-    markWritable(next, env.registry);
-    const changes = previous ? diff(previous, next) : [];
-    head = state.head + 1;
-    const author = accepted.author ?? envelope.actor;
-    const digest = documentDigest(next);
-    const extra = {
-      ...(accepted.undoes === undefined ? {} : { undoes: accepted.undoes }),
-      ...(accepted.restores === undefined ? {} : { restores: accepted.restores }),
-      ...(accepted.proposal
-        ? { proposal: { id: accepted.proposal.id, version: accepted.proposal.version } }
-        : {}),
-      ...(accepted.summary === undefined ? {} : { summary: accepted.summary }),
-    };
-    const record: RevisionRecord = own({
-      revision: head,
-      kind: accepted.kind,
-      actor: envelope.actor,
-      author,
-      requestId: envelope.requestId,
-      changes,
-      document: next,
-      digest,
-      ...extra,
-    });
-    revision = {
-      kind: accepted.kind,
-      author,
-      changes: record.changes,
-      ...(accepted.kind === "create" ? { document: next } : {}),
-      digest,
-      ...extra,
-    };
-    history = Object.freeze([...history, record]);
-    document = next;
-    retired = retire(previous, next, retired);
-    if (accepted.undoes !== undefined) {
-      undos = withUndo(undos, accepted.undoes, head);
-      undone = new FrozenSet(undoStatus(head, undos).undone);
-    }
+  if (accepted.undoes !== undefined) {
+    undos = withUndo(undos, accepted.undoes, head);
+    undone = new FrozenSet(undoStatus(head, undos).undone);
   }
-  let proposals = state.proposals;
-  const proposal = accepted.proposal ? own(accepted.proposal) : undefined;
-  if (proposal) {
-    const map = new Map(proposals);
-    map.set(proposal.id, proposal);
-    proposals = new FrozenMap(map);
-  }
-  const policy = accepted.policy ? own(accepted.policy) : state.policy;
-  const affectedParts =
-    state.document && document && document !== state.document
-      ? affectedPartIds(state.document, document)
-      : accepted.affectedParts;
+  const affectedParts = previous ? affectedPartIds(previous, document) : undefined;
   const receipt: Receipt = own({
     requestId: envelope.requestId,
     payload,
     documentId: state.documentId,
     command: envelope.command.type,
     revision: head,
-    documentDigest: document
-      ? (history[history.length - 1]?.digest ?? documentDigest(document))
-      : digestBrand(digestJson(null)),
-    appended: head !== state.head,
+    documentDigest: digest,
+    appended: true,
     ...(affectedParts ? { affectedParts } : {}),
-    ...(proposal
-      ? { proposal: { id: proposal.id, version: proposal.version, status: proposal.status } }
-      : {}),
   });
-  const effect: JournalEffect = {
-    ...(revision ? { revision } : {}),
-    ...(proposal ? { proposal } : {}),
-    ...(accepted.policy ? { policy } : {}),
-  };
   const entry = sealEntry(state.journal[state.journal.length - 1], raw, receipt, effect);
   const receipts = new Map(state.receipts);
   receipts.set(envelope.requestId, receipt);
@@ -283,11 +223,9 @@ function commit(
       documentId: state.documentId,
       head,
       document,
-      history,
+      history: Object.freeze([...state.history, record]),
       receipts: new FrozenMap(receipts),
-      proposals,
-      policy,
-      retired,
+      retired: retire(previous, document, state.retired),
       undone,
       undos,
       journal: Object.freeze([...state.journal, entry]),
@@ -349,83 +287,6 @@ function finish(
   return { ok: true, document: next };
 }
 
-function sameActor(a: Actor, b: Actor): boolean {
-  return a.kind === b.kind && a.id === b.id;
-}
-
-function generatorIdentity(base: CharacterDocument, next: CharacterDocument): Diagnostic[] {
-  const out: Diagnostic[] = [];
-  if (canonicalJson(base.generation ?? null) !== canonicalJson(next.generation ?? null))
-    out.push(
-      diagnostic(
-        "forbidden",
-        ["content", "document", "generation"],
-        "A replacement keeps the recorded generator and base. Use the generation ops to change them.",
-      ),
-    );
-  const before = new Map(base.parts.map((p) => [p.id, p.slot]));
-  for (const p of next.parts) {
-    const had = before.get(p.id);
-    if (before.has(p.id) ? had !== p.slot : p.slot !== undefined)
-      out.push(
-        diagnostic(
-          "forbidden",
-          ["content", "document", "parts", p.id, "slot"],
-          "Only the generator assigns slots; a replacement keeps each part's slot.",
-        ),
-      );
-  }
-  return out;
-}
-
-function proposalTarget(
-  state: DocumentState,
-  envelope: Envelope,
-  base: CharacterDocument,
-  content: ProposalContent,
-  env: Environment,
-  startingDocument = base,
-  previous?: Proposal,
-):
-  | {
-      readonly ok: true;
-      readonly changes: ReadonlyArray<Change>;
-      readonly document: CharacterDocument;
-    }
-  | { readonly ok: false; readonly diagnostics: ReadonlyArray<Diagnostic> } {
-  let candidate: CharacterDocument;
-  if (content.kind === "ops") {
-    const applied = applyOperations(startingDocument, content.ops, context(state, envelope, env));
-    if (!applied.ok) return { ok: false, diagnostics: applied.diagnostics };
-    candidate = applied.value;
-  } else {
-    const read = readDocument(content.document, { registry: env.registry });
-    if (!read.ok)
-      return {
-        ok: false,
-        diagnostics: read.diagnostics.map((d) => ({
-          ...d,
-          path: ["content", "document", ...d.path],
-        })),
-      };
-    candidate = requireDeclaredFeatures(read.value, env.registry);
-    const identity = generatorIdentity(base, candidate);
-    if (identity.length) return { ok: false, diagnostics: identity };
-    if (previous) {
-      const alreadyDrafted = new Set(previous.changes.map((change) => canonicalJson(change)));
-      const incoming = diff(base, candidate).filter(
-        (change) => !alreadyDrafted.has(canonicalJson(change)),
-      );
-      const merged = applyChanges(startingDocument, incoming);
-      if (!merged.ok) return { ok: false, diagnostics: merged.diagnostics };
-      candidate = merged.value;
-    }
-  }
-  const done = finish(state, base, candidate, env);
-  if (!done.ok) return done;
-  return { ok: true, changes: diff(base, done.document), document: done.document };
-}
-
 function documentAtRevision(state: DocumentState, revision: number): CharacterDocument | undefined {
   return state.history[revision - 1]?.document;
 }
@@ -463,22 +324,7 @@ export function reduce(state: DocumentState, input: unknown, env: Environment): 
   }
 
   const c = envelope.command;
-  const agent = envelope.actor.kind === "agent";
-  if (c.type === "policy.set" && agent)
-    return rejectOne(
-      state,
-      "forbidden",
-      ["actor"],
-      "Only a person can change whether agents edit directly.",
-    );
-  if (agent && state.head > 0 && documentWrites.has(c.type) && !state.policy.agentDirectEdit)
-    return rejectOne(
-      state,
-      "proposal-required",
-      ["command"],
-      "Direct editing is off for agents on this document. Send a proposal instead.",
-    );
-  if (state.document && !accessExempt.has(c.type)) {
+  if (state.document && c.type !== "document.upgrade") {
     const access = headAccess(state.document, env.registry);
     if (access.mode !== "writable") return reject(state, accessDiagnostics(access));
   }
@@ -545,19 +391,7 @@ export function reduce(state: DocumentState, input: unknown, env: Environment): 
   if (!current || state.head === 0)
     return rejectOne(state, "not-created", ["documentId"], "Create the document first.");
 
-  const isBaseCommand = c.type === "proposal.create" || c.type === "proposal.refine";
-  if (isBaseCommand) {
-    if (envelope.expectedRevision < 1 || envelope.expectedRevision > state.head)
-      return rejectOne(
-        state,
-        "unknown-revision",
-        ["expectedRevision"],
-        `Revision ${envelope.expectedRevision} does not exist.`,
-        {
-          head: state.head,
-        },
-      );
-  } else if (envelope.expectedRevision !== state.head)
+  if (envelope.expectedRevision !== state.head)
     return rejectOne(
       state,
       "stale-revision",
@@ -663,170 +497,5 @@ export function reduce(state: DocumentState, input: unknown, env: Environment): 
         restores: c.revision,
       });
     }
-    case "proposal.create":
-    case "proposal.refine": {
-      const existing = state.proposals.get(c.proposal);
-      if (c.type === "proposal.create" && existing)
-        return rejectOne(
-          state,
-          "duplicate-id",
-          ["command", "proposal"],
-          `Proposal ${c.proposal} already exists.`,
-        );
-      if (c.type === "proposal.refine") {
-        if (!existing)
-          return rejectOne(
-            state,
-            "unknown-proposal",
-            ["command", "proposal"],
-            `There is no proposal ${c.proposal}.`,
-          );
-        if (existing.status !== "draft")
-          return rejectOne(
-            state,
-            "proposal-closed",
-            ["command", "proposal"],
-            `Proposal ${c.proposal} is ${existing.status}.`,
-          );
-        if (existing.version !== c.version)
-          return rejectOne(
-            state,
-            "proposal-version",
-            ["command", "version"],
-            `Proposal ${c.proposal} is at version ${existing.version}.`,
-            {
-              version: existing.version,
-            },
-          );
-      }
-      const base = documentAtRevision(state, envelope.expectedRevision);
-      if (!base)
-        return rejectOne(state, "unknown-revision", ["expectedRevision"], "Unknown base revision.");
-      const applyingToDraft = c.content.kind === "draft-ops";
-      const accumulated = c.type === "proposal.refine" && c.accumulate ? existing : undefined;
-      if (
-        applyingToDraft &&
-        !accumulated &&
-        (!existing || existing.baseRevision !== envelope.expectedRevision)
-      )
-        return rejectOne(
-          state,
-          "stale-revision",
-          ["expectedRevision"],
-          "Use the base revision of the proposal being refined.",
-        );
-      const previous = accumulated ?? (applyingToDraft ? existing : undefined);
-      const prior = previous ? applyChanges(base, previous.changes) : undefined;
-      if (prior && !prior.ok) return reject(state, prior.diagnostics);
-      const content =
-        c.content.kind === "draft-ops" ? { kind: "ops" as const, ops: c.content.ops } : c.content;
-      const target = proposalTarget(state, envelope, base, content, env, prior?.value, accumulated);
-      if (!target.ok) return reject(state, target.diagnostics);
-      const proposal: Proposal = {
-        id: c.proposal,
-        author: existing?.author ?? envelope.actor,
-        lastEditor: envelope.actor,
-        baseRevision: envelope.expectedRevision,
-        version: (existing?.version ?? 0) + 1,
-        summary: c.summary,
-        changes: target.changes,
-        status: "draft",
-      };
-      return commit(state, envelope, payload, raw, env, {
-        proposal,
-        affectedParts: affectedPartIds(base, target.document),
-      });
-    }
-    case "proposal.discard": {
-      const existing = state.proposals.get(c.proposal);
-      if (!existing)
-        return rejectOne(
-          state,
-          "unknown-proposal",
-          ["command", "proposal"],
-          `There is no proposal ${c.proposal}.`,
-        );
-      if (existing.status !== "draft")
-        return rejectOne(
-          state,
-          "proposal-closed",
-          ["command", "proposal"],
-          `Proposal ${c.proposal} is ${existing.status}.`,
-        );
-      if (c.version !== undefined && c.version !== existing.version)
-        return rejectOne(
-          state,
-          "proposal-version",
-          ["command", "version"],
-          "The draft changed. Review the latest version before discarding it.",
-        );
-      if (agent && !state.policy.agentDirectEdit && !sameActor(existing.author, envelope.actor))
-        return rejectOne(
-          state,
-          "forbidden",
-          ["actor"],
-          `Proposal ${c.proposal} belongs to ${existing.author.id}. An agent discards only its own drafts while direct editing is off.`,
-        );
-      return commit(state, envelope, payload, raw, env, {
-        proposal: { ...existing, status: "discarded" },
-      });
-    }
-    case "proposal.accept": {
-      const existing = state.proposals.get(c.proposal);
-      if (!existing)
-        return rejectOne(
-          state,
-          "unknown-proposal",
-          ["command", "proposal"],
-          `There is no proposal ${c.proposal}.`,
-        );
-      if (existing.status !== "draft")
-        return rejectOne(
-          state,
-          "proposal-closed",
-          ["command", "proposal"],
-          `Proposal ${c.proposal} is ${existing.status}.`,
-        );
-      if (existing.version !== c.version)
-        return rejectOne(
-          state,
-          "proposal-version",
-          ["command", "version"],
-          `Proposal ${c.proposal} is at version ${existing.version}.`,
-          {
-            version: existing.version,
-          },
-        );
-      if (existing.baseRevision !== state.head)
-        return rejectOne(
-          state,
-          "stale-revision",
-          ["command", "proposal"],
-          `Proposal ${c.proposal} was drafted against revision ${existing.baseRevision}; the document is at ${state.head}. Refine it against the current revision.`,
-          { base: existing.baseRevision, head: state.head },
-        );
-      const applied = applyChanges(current, existing.changes);
-      if (!applied.ok)
-        return reject(state, attributeConflicts(state, applied.diagnostics, existing.baseRevision));
-      const done = finish(state, current, applied.value, env);
-      if (!done.ok) return reject(state, done.diagnostics);
-      return commit(state, envelope, payload, raw, env, {
-        document: done.document,
-        kind: "proposal",
-        author: existing.lastEditor,
-        summary: existing.summary,
-        proposal: {
-          ...existing,
-          status: "accepted",
-          acceptedRevision: state.head + 1,
-        },
-      });
-    }
-    case "policy.set":
-      if (state.policy.agentDirectEdit === c.agentDirectEdit)
-        return rejectOne(state, "no-change", ["command"], "The policy is already set that way.");
-      return commit(state, envelope, payload, raw, env, {
-        policy: { agentDirectEdit: c.agentDirectEdit },
-      });
   }
 }

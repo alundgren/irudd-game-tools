@@ -26,6 +26,7 @@ import { bundledAsset, bundledAssetNamed, repaintOperations } from "@irudd/chara
 import { connect, uploadArt, type WorkshopClient } from "@irudd/workshop/client";
 import { startHost, type RunningHost } from "@irudd/workshop/host";
 import type { MethodResults } from "@irudd/workshop/wire";
+import { openWindow } from "../../../../packages/workshop/test/support/window.js";
 import { repaintTranslator, shippedArtwork } from "../../src/main/art.js";
 
 const repository = fileURLToPath(new URL("../../../../", import.meta.url));
@@ -135,6 +136,7 @@ async function withRig(name: string, body: (rig: Rig) => Promise<void>): Promise
     stateDir,
   });
   try {
+    await openWindow(human, documentId);
     await body({ host, human, agent, documentId });
   } finally {
     agent.close();
@@ -185,25 +187,24 @@ async function reply(rig: Rig, artId: string, sheet: Uint8Array, id: string) {
   });
 }
 
-async function accept(
+async function applied(
   rig: Rig,
   s: MethodResults["art.submit"]["submission"],
+  revision: number,
 ): Promise<CharacterDocument> {
-  const head = (await rig.human.call("current", { documentId: rig.documentId })).revision;
-  const accepted = await rig.human.call("apply", {
-    request: {
-      format: "irudd.command",
-      version: 1,
-      requestId: `accept-${s.submissionId}`,
-      documentId: rig.documentId,
-      expectedRevision: head,
-      command: { type: "proposal.accept", proposal: s.proposal?.id ?? "", version: 1 },
-    },
+  assert.equal(s.state, "applied", JSON.stringify(s.diagnostics));
+  assert.deepEqual(s.edit && { status: s.edit.status, revision: s.edit.revision }, {
+    status: "applied",
+    revision,
   });
-  assert.equal(accepted.kind, "committed", JSON.stringify(accepted));
-  const doc = (await rig.human.call("current", { documentId: rig.documentId })).document;
-  assert.ok(doc);
-  return doc;
+  const at = await rig.human.call("current", { documentId: rig.documentId });
+  assert.equal(at.revision, revision);
+  const history = (await rig.human.call("inspect", { documentId: rig.documentId })).history;
+  const edit = history.find((h) => h.revision === revision);
+  assert.equal(edit?.author.id, "claude", "the journal names the agent as the author");
+  assert.equal(edit?.requestId, s.edit?.requestId);
+  assert.ok(at.document);
+  return at.document;
 }
 
 const sortedAssets = (doc: CharacterDocument) =>
@@ -218,14 +219,13 @@ test("the paired courier repaint of feline-worker is the person's own courier re
     const artId = await repaintBrief(rig, 1, "p-body");
     const submitted = await reply(rig, artId, sheet, "courier-reply-0001");
     const s = submitted.submission;
-    assert.equal(s.state, "proposed", JSON.stringify(s.diagnostics));
     assert.equal(s.translator, "repaint");
     assert.deepEqual(
       s.files.map((f) => [f.digest, f.mediaType, f.byteLength]),
       [[courier.digest, "image/webp", courier.byteLength]],
     );
     assert.equal(s.by.id, "claude");
-    const ported = await accept(rig, s);
+    const ported = await applied(rig, s, 2);
     const own = expected(base, "p-body", courier.digest, courier.byteLength);
     assert.equal(
       documentDigest(ported),
@@ -237,7 +237,7 @@ test("the paired courier repaint of feline-worker is the person's own courier re
   });
 });
 
-test("a repaint reply after the person's edits is stale, keeps the head and conflicts with their repaint", async () => {
+test("a repaint reply after the person's move applies on the current head, keeps the move and undoes on its own", async () => {
   await withRig("feline-worker", async (rig) => {
     const courier = bundledAssetNamed("courier");
     assert.ok(courier);
@@ -268,58 +268,45 @@ test("a repaint reply after the person's edits is stale, keeps the head and conf
       },
     });
     assert.equal(moved.kind, "committed");
+    const afterMove = (await rig.human.call("current", { documentId: rig.documentId })).document;
+    const movedForearm = afterMove?.parts.find((p) => p.id === forearm.id);
+    assert.ok(movedForearm);
+    assert.notDeepEqual(movedForearm, forearm);
     const s = (await reply(rig, artId, sheet, "stale-reply-0001")).submission;
-    assert.equal(s.state, "proposed");
     assert.deepEqual(s.source, { baseRevision: 1, headAtSubmit: 2, stale: true });
-    const head = await rig.human.call("current", { documentId: rig.documentId });
-    assert.equal(head.revision, 2);
-    assert.notDeepEqual(
-      head.document?.parts.find((p) => p.id === forearm.id),
-      forearm,
-      "the head keeps the person's move",
+    const repainted = await applied(rig, s, 3);
+    assert.equal(repainted.parts.find((p) => p.id === "p-body")?.paint?.atlas, courier.digest);
+    assert.deepEqual(
+      repainted.parts.find((p) => p.id === forearm.id),
+      movedForearm,
+      "the person's move stays under the repaint",
     );
-    const draft = await rig.human.call("draft", {
-      documentId: rig.documentId,
-      proposalId: s.proposal?.id ?? "",
-    });
-    assert.ok(draft.ok);
-    if (!draft.ok) return;
-    assert.equal(draft.stale, true);
-    assert.equal(draft.preview.parts.find((p) => p.id === "p-body")?.paint?.atlas, courier.digest);
-    assert.equal(draft.rebased.ok, true, "a repaint and a moved forearm do not conflict");
 
-    const headDoc = head.document;
-    assert.ok(headDoc);
-    const other = headDoc.assets.find(
-      (a) => a.digest !== headDoc.parts.find((p) => p.id === "p-body")?.paint?.atlas,
-    );
-    assert.ok(other);
-    const own = await rig.human.call("apply", {
+    const undone = await rig.human.call("apply", {
       request: {
         format: "irudd.command",
         version: 1,
-        requestId: "person-repaint-0001",
+        requestId: "person-undo-0001",
         documentId: rig.documentId,
-        expectedRevision: 2,
-        command: {
-          type: "edit",
-          ops: json(repaintOperations(headDoc, [decodePart("p-body")], other)),
-        },
+        expectedRevision: 3,
+        command: { type: "undo", target: 3 },
       },
     });
-    assert.equal(own.kind, "committed", JSON.stringify(own));
-    const conflicted = await rig.human.call("draft", {
-      documentId: rig.documentId,
-      proposalId: s.proposal?.id ?? "",
-    });
-    assert.ok(conflicted.ok);
+    assert.equal(undone.kind, "committed", JSON.stringify(undone));
+    const after = (await rig.human.call("current", { documentId: rig.documentId })).document;
+    assert.ok(after);
     assert.equal(
-      conflicted.ok && conflicted.rebased.ok,
-      false,
-      "the agent's repaint conflicts with the person's",
+      after.parts.find((p) => p.id === "p-body")?.paint?.atlas,
+      base.parts.find((p) => p.id === "p-body")?.paint?.atlas,
+      "undo restores the body's own sheet",
+    );
+    assert.deepEqual(
+      after.parts.find((p) => p.id === forearm.id),
+      movedForearm,
     );
     const view = await rig.human.call("art.get", { artId });
-    assert.equal(view.head, 3);
-    assert.equal(view.submissions[0]?.proposal?.status, "draft");
+    assert.equal(view.head, 4);
+    assert.equal(view.stale, true);
+    assert.equal(view.submissions[0]?.edit?.status, "applied");
   });
 });

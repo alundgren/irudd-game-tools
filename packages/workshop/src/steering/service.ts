@@ -10,7 +10,6 @@ import {
   type InboxView,
   type LiveChannel,
   type ManualCursor,
-  type ProposalReview,
   type Recipient,
   type RecipientRoute,
   type RecipientView,
@@ -171,7 +170,6 @@ export class Steering {
       if (this.options.pairings.pairingId(recipient.agent) !== recipient.pairingId)
         this.store.unbind(recipient.agent);
     this.kick();
-    void this.documentChanged();
   }
 
   stop(): void {
@@ -613,7 +611,7 @@ export class Steering {
       const same =
         message.report?.documentId === params.documentId &&
         message.report.requestId === params.requestId;
-      if (same) return (await this.resolve(message)) ?? message;
+      if (same) return message;
       if (message.applied)
         throw new SteeringError(
           "RequestConflict",
@@ -664,73 +662,23 @@ export class Steering {
       if (!report)
         throw new SteeringError(
           "InvalidArgument",
-          `Request ${params.requestId} (${entry.receipt.command}) neither changed the character nor proposed a change.`,
+          `Request ${params.requestId} (${entry.receipt.command}) did not change the character.`,
           { documentId: params.documentId, requestId: params.requestId },
         );
-      const linked = message.report;
-      if (linked) {
-        const previous = entries.find((e) => e.receipt.requestId === linked.requestId);
-        if (
-          linked.documentId === params.documentId &&
-          previous !== undefined &&
-          previous.sequence >= entry.sequence
-        )
-          throw new SteeringError(
-            "RequestConflict",
-            `${params.messageId} is linked to the later request ${linked.requestId}.`,
-            { messageId: params.messageId },
-          );
-      }
-      const { review, applied } = judge(report, entries, null, this.now());
+      const applied: SteeringApplied = {
+        at: this.now(),
+        documentId: report.documentId,
+        requestId: report.requestId,
+        revision: report.revision,
+      };
       const updated = this.store.update(
         params.messageId,
-        { report, review, applied },
-        applied
-          ? `applied in revision ${String(applied.revision)} (${report.command})`
-          : `reported ${report.command} of proposal ${report.proposal?.id ?? "?"} v${String(report.proposal?.version ?? 0)}; ${review?.state ?? "pending"}`,
+        { report, applied },
+        `applied in revision ${String(applied.revision)} (${report.command})`,
       );
       this.announce(updated);
       return updated;
     });
-  }
-
-  documentChanged(documentId?: string): Promise<void> {
-    return this.serial(async () => {
-      try {
-        for (const message of this.store.unresolved(documentId)) await this.resolve(message);
-      } catch (error) {
-        this.options.log?.(`steering: cannot re-check linked proposals: ${String(error)}`);
-      }
-    });
-  }
-
-  private async resolve(message: SteeringMessage): Promise<SteeringMessage | undefined> {
-    const stored = message.report;
-    if (!stored || message.applied || message.closed) return undefined;
-    let entries: ReadonlyArray<JournalEntry>;
-    try {
-      entries = await Effect.runPromise(this.options.project.journal(stored.documentId));
-    } catch {
-      return undefined;
-    }
-    const entry = entries.find((e) => e.receipt.requestId === stored.requestId);
-    const report = entry ? (reportOf(entry, stored.at) ?? stored) : stored;
-    const { review, applied } = judge(report, entries, message.review, this.now());
-    if (
-      JSON.stringify(report) === JSON.stringify(stored) &&
-      JSON.stringify(review) === JSON.stringify(message.review) &&
-      applied === null
-    )
-      return message;
-    const updated = this.store.update(
-      message.messageId,
-      { report, review, applied },
-      applied
-        ? `applied: proposal ${review?.proposalId ?? ""} v${String(review?.version ?? 0)} accepted in revision ${String(applied.revision)}`
-        : `proposal ${review?.proposalId ?? ""} v${String(review?.version ?? 0)} ${review?.state ?? "pending"}`,
-    );
-    this.announce(updated);
-    return updated;
   }
 
   private serial<T>(step: () => Promise<T>): Promise<T> {
@@ -1100,94 +1048,12 @@ function actorOf(envelope: unknown): Actor | null {
 
 function reportOf(entry: JournalEntry, at: number): SteeringReport | undefined {
   const receipt = entry.receipt;
-  const base = {
+  if (!receipt.appended) return undefined;
+  return {
     at,
     documentId: receipt.documentId,
     requestId: receipt.requestId,
     command: receipt.command,
     revision: receipt.revision,
   };
-  if (receipt.command === "proposal.create" || receipt.command === "proposal.refine") {
-    if (!receipt.proposal) return undefined;
-    return {
-      ...base,
-      kind: "proposal",
-      proposal: { id: receipt.proposal.id, version: receipt.proposal.version },
-    };
-  }
-  if (receipt.appended) return { ...base, kind: "revision", proposal: null };
-  return undefined;
-}
-
-function judge(
-  report: SteeringReport,
-  entries: ReadonlyArray<JournalEntry>,
-  previous: ProposalReview | null,
-  now: number,
-): { readonly review: ProposalReview | null; readonly applied: SteeringApplied | null } {
-  const at = entries.find((e) => e.receipt.requestId === report.requestId);
-  if (report.kind === "revision") {
-    if (!at?.receipt.appended) return { review: null, applied: null };
-    return {
-      review: null,
-      applied: {
-        at: now,
-        documentId: report.documentId,
-        requestId: report.requestId,
-        revision: at.receipt.revision,
-        via: "direct",
-        proposal: null,
-        acceptedBy: null,
-      },
-    };
-  }
-  const linked = report.proposal;
-  if (!linked || !at) return { review: null, applied: null };
-  let state: ProposalReview["state"] = "pending";
-  let latestVersion = linked.version;
-  let decidedBy: Actor | null = null;
-  let decisionRequestId: string | null = null;
-  let acceptedRevision: number | null = null;
-  for (const entry of entries) {
-    if (entry.sequence <= at.sequence) continue;
-    const proposal = entry.receipt.proposal;
-    if (!proposal || proposal.id !== linked.id) continue;
-    latestVersion = Math.max(latestVersion, proposal.version);
-    if (state !== "pending") continue;
-    let next: ProposalReview["state"] = "pending";
-    if (entry.receipt.command === "proposal.refine") next = "superseded";
-    else if (entry.receipt.command === "proposal.discard") next = "discarded";
-    else if (entry.receipt.command === "proposal.accept")
-      next =
-        proposal.version === linked.version && entry.receipt.appended ? "accepted" : "superseded";
-    if (next === "pending") continue;
-    state = next;
-    decidedBy = actorOf(entry.envelope);
-    decisionRequestId = entry.receipt.requestId;
-    if (next === "accepted") acceptedRevision = entry.receipt.revision;
-  }
-  const keep = previous !== null && previous.state === state && previous.proposalId === linked.id;
-  const review: ProposalReview = {
-    proposalId: linked.id,
-    version: linked.version,
-    state,
-    latestVersion,
-    decidedAt: state === "pending" ? null : keep ? previous.decidedAt : now,
-    decidedBy,
-    decisionRequestId,
-    acceptedRevision,
-  };
-  const applied: SteeringApplied | null =
-    state === "accepted" && acceptedRevision !== null && decisionRequestId !== null
-      ? {
-          at: now,
-          documentId: report.documentId,
-          requestId: decisionRequestId,
-          revision: acceptedRevision,
-          via: "proposal-accepted",
-          proposal: linked,
-          acceptedBy: decidedBy,
-        }
-      : null;
-  return { review, applied };
 }

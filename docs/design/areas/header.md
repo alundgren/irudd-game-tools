@@ -9,7 +9,7 @@ The row is 56 px tall and holds, from start to end:
 1. **The brand menu.** A raised trigger with the Irudd mark, the "Workshop" wordmark and a visible chevron. See [brand menu](#brand-menu).
 2. **The character title.** Static text with the character's name. An untitled character with changes shows **· Unsaved** after its name until it is saved to a file.
 3. **The stage rail.** Tabs for Start, Draft, Refine, Test and Export. Each tab shows its number (01–05) and has an Alt+1 to Alt+5 tooltip. The current stage is rung 2 of the ladder, and the other tabs are rung 3. A diamond in the agent colour marks the stage the agent's last action relates to. The rail is the only navigation in this row.
-4. **The header actions.** Everything with its Ctrl+K key label, then Undo and Redo as icon buttons with names and tooltips. Undo and Redo are toolbar controls on rung 4. When available, their tooltips include the shortcut and say "Only you". When there is nothing to undo or redo, the tooltip and accessible description give the reason, "No edits to undo." or "No edits to redo." The buttons leave their space empty on Start.
+4. **The header actions.** Everything with its Ctrl+K key label, then Undo and Redo as icon buttons with names and tooltips. Undo and Redo are toolbar controls on rung 4. When available, their tooltips include the shortcut. When there is nothing to undo or redo, the tooltip and accessible description give the reason, "No edits to undo." or "No edits to redo." The buttons leave their space empty on Start.
 
 The header actions sit visibly apart from the native window controls.
 
@@ -35,6 +35,6 @@ The [tool rail](tool-rail.md) holds the active tool.
 
 ## Update message
 
-When an update is ready, a neutral message bar appears under the context bar. It has the update icon, the title **Version ready**, a short description and a secondary **Restart** button. It stays through stage changes until the person restarts or cancels the update from the brand menu. An update that fails shows the same bar in the error tone with a "×" icon, the reason and **Retry**. A failed switch to the previous version offers **Retry previous version**.
+When an update is ready, a neutral message bar appears under the context bar. It has the update icon, the title **Version ready**, and a secondary **Restart** button. It explains that restarting or closing Workshop installs the update. It stays through stage changes until the person restarts, closes Workshop or cancels the update from the brand menu. An update that fails while Workshop is open shows the same bar in the error tone with a "×" icon, the reason and **Retry**. A failed switch to the previous version offers **Retry previous version**.
 
 Update and info bars share the neutral tone and differ by icon and action. A toast never carries the update, because people miss messages that disappear on their own.

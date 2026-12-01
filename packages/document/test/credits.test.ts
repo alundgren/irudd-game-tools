@@ -7,7 +7,6 @@ import {
   diff,
   mergeAssetCredits,
   openJournal,
-  previewProposal,
   readAssetCredits,
   reduce,
   storedAssetCredits,
@@ -20,7 +19,6 @@ import {
 import {
   agent,
   blob,
-  committed,
   docId,
   envelope,
   environment,
@@ -87,87 +85,66 @@ function credited(...extra: Op[]): DocumentState {
   );
 }
 
-const propose = (s: DocumentState, id: string, base: number, ops: Op[]) =>
-  run(
-    s,
-    env,
-    envelope(agent, base, {
-      type: "proposal.create",
-      proposal: id,
-      summary: id,
-      content: { kind: "ops", ops },
-    }),
-  );
-const accept = (s: DocumentState, id: string) =>
-  run(s, env, envelope(human, s.head, { type: "proposal.accept", proposal: id, version: 1 }));
+const edit = (s: DocumentState, ops: Op[], actor: typeof human | typeof agent = human) =>
+  run(s, env, envelope(actor, s.head, { type: "edit", ops }));
+const changesOf = (s: DocumentState, ops: Op[]) =>
+  edit(s, ops, agent).history.at(-1)?.changes ?? [];
 
-test("two proposals that credit different new pictures merge credit by credit", () => {
-  let s = credited();
-  s = propose(s, "prop-b", 2, [
-    addAsset(b.digest),
-    setCredits(record(credit(a.digest, "Ada"), credit(b.digest, "Bo"))),
-  ]);
-  s = propose(s, "prop-c", 2, [
+test("two concurrent edits that credit different new pictures merge credit by credit", () => {
+  const s = credited();
+  const changes = changesOf(s, [
     addAsset(c.digest),
     setCredits(record(credit(a.digest, "Ada"), credit(c.digest, "Cy"))),
   ]);
-  const proposal = s.proposals.get("prop-c");
   assert.deepEqual(
-    proposal?.changes.map((x) => x.path),
+    changes.map((x) => x.path),
     [
       ["extensions", assetCreditsNamespace, c.digest],
       ["assets", c.digest],
     ],
-    "the proposal names the one credit it adds, not the whole record",
+    "the edit names the one credit it adds, not the whole record",
   );
-  s = accept(s, "prop-b");
-  const preview = previewProposal(s, "prop-c");
-  assert.ok(preview.ok);
-  assert.equal(preview.value.stale, true);
-  assert.ok(preview.value.rebased.ok, JSON.stringify(preview.value.rebased));
-  const merged = applyChanges(head(s), preview.value.rebased.value);
-  assert.ok(merged.ok);
+  const moved = edit(s, [
+    addAsset(b.digest),
+    setCredits(record(credit(a.digest, "Ada"), credit(b.digest, "Bo"))),
+  ]);
+  const merged = applyChanges(head(moved), changes);
+  assert.ok(merged.ok, JSON.stringify(merged));
   assert.deepEqual(authors(merged.value), {
     [a.digest]: "Ada",
     [b.digest]: "Bo",
     [c.digest]: "Cy",
   });
-  const again = applyChanges(head(s), diff(head(s), merged.value));
+  const again = applyChanges(head(moved), diff(head(moved), merged.value));
   assert.ok(again.ok);
   assert.deepEqual(again.value, merged.value);
 });
 
-test("two proposals that credit the same picture differently still conflict on that credit", () => {
-  let s = credited();
-  s = propose(s, "prop-1", 2, [setCredits(record(credit(a.digest, "Ada Lovelace")))]);
-  s = propose(s, "prop-2", 2, [setCredits(record(credit(a.digest, "A. L.")))]);
-  s = accept(s, "prop-1");
-  const preview = previewProposal(s, "prop-2");
-  assert.ok(preview.ok);
-  assert.equal(preview.value.rebased.ok, false);
-  if (preview.value.rebased.ok) return;
+test("two concurrent edits that credit the same picture differently still conflict on that credit", () => {
+  const s = credited();
+  const changes = changesOf(s, [setCredits(record(credit(a.digest, "A. L.")))]);
+  const moved = edit(s, [setCredits(record(credit(a.digest, "Ada Lovelace")))]);
+  const merged = applyChanges(head(moved), changes);
+  assert.equal(merged.ok, false);
+  if (merged.ok) return;
   assert.deepEqual(
-    preview.value.rebased.diagnostics.map((d) => [d.code, d.path.join("/")]),
+    merged.diagnostics.map((d) => [d.code, d.path.join("/")]),
     [["conflict", `extensions/${assetCreditsNamespace}/${a.digest}`]],
   );
 });
 
-test("two proposals that each compact the same stale credit agree", () => {
-  let s = credited(setCredits(record(credit(a.digest, "Ada"), credit(o.digest, "Gone"))));
-  s = propose(s, "prop-b", 2, [
-    addAsset(b.digest),
-    setCredits(record(credit(a.digest, "Ada"), credit(b.digest, "Bo"))),
-  ]);
-  s = propose(s, "prop-c", 2, [
+test("two concurrent edits that each compact the same stale credit agree", () => {
+  const s = credited(setCredits(record(credit(a.digest, "Ada"), credit(o.digest, "Gone"))));
+  const changes = changesOf(s, [
     addAsset(c.digest),
     setCredits(record(credit(a.digest, "Ada"), credit(c.digest, "Cy"))),
   ]);
-  s = accept(s, "prop-b");
-  const preview = previewProposal(s, "prop-c");
-  assert.ok(preview.ok);
-  assert.ok(preview.value.rebased.ok, JSON.stringify(preview.value.rebased));
-  const merged = applyChanges(head(s), preview.value.rebased.value);
-  assert.ok(merged.ok);
+  const moved = edit(s, [
+    addAsset(b.digest),
+    setCredits(record(credit(a.digest, "Ada"), credit(b.digest, "Bo"))),
+  ]);
+  const merged = applyChanges(head(moved), changes);
+  assert.ok(merged.ok, JSON.stringify(merged));
   assert.deepEqual(
     Object.keys(authors(merged.value)).sort(),
     [a.digest, b.digest, c.digest].sort(),
@@ -349,33 +326,24 @@ test("a reader keeps every credit past the write limit, and a merge over the lim
   );
 });
 
-test("an agent's proposal may not slip a credit past a stale base", () => {
-  let s = credited();
-  s = propose(s, "prop-b", 2, [
+test("a concurrent edit may not slip a credit past one that changed it", () => {
+  const s = credited();
+  const changes = changesOf(s, [
     addAsset(b.digest),
     setCredits(record(credit(a.digest, "Ada"), credit(b.digest, "Bo"))),
   ]);
-  s = run(
-    s,
-    env,
-    envelope(human, 2, {
+  const moved = edit(s, [
+    addAsset(b.digest),
+    setCredits(record(credit(a.digest, "Ada"), credit(b.digest, "Someone"))),
+  ]);
+  assert.equal(applyChanges(head(moved), changes).ok, false);
+  const stale = reduce(
+    moved,
+    envelope(agent, s.head, {
       type: "edit",
-      ops: [
-        addAsset(b.digest),
-        setCredits(record(credit(a.digest, "Ada"), credit(b.digest, "Someone"))),
-      ],
+      ops: [setCredits(record(credit(a.digest, "Ada"), credit(b.digest, "Bo")))],
     }),
-  );
-  const preview = previewProposal(s, "prop-b");
-  assert.ok(preview.ok);
-  assert.equal(preview.value.rebased.ok, false);
-  const step = reduce(
-    s,
-    envelope(human, 3, { type: "proposal.accept", proposal: "prop-b", version: 1 }),
     env,
   );
-  rejected(step.outcome);
-  committed(
-    reduce(s, envelope(human, 3, { type: "proposal.discard", proposal: "prop-b" }), env).outcome,
-  );
+  assert.equal(rejected(stale.outcome).diagnostics[0]?.code, "stale-revision");
 });

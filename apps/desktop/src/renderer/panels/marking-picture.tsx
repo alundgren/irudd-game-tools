@@ -39,7 +39,7 @@ export function useMarkingPicture(maximum: number, blank = false, initial?: HTML
   const { session } = useWorkshopWindow();
   const { report } = useCoreEdit();
   const [source, setSource] = useState<HTMLCanvasElement | undefined>(initial);
-  const [marks, setMarks, draft] = useActInput<readonly Mark[]>(session, []);
+  const [marks, setMarks] = useActInput<readonly Mark[]>(session, []);
   const pending = useRef(0);
   const width = source?.width ?? 360;
   const height = source?.height ?? 420;
@@ -76,7 +76,6 @@ export function useMarkingPicture(maximum: number, blank = false, initial?: HTML
     width,
     height,
     marks,
-    draft,
     set,
     load,
     maximum,
@@ -129,9 +128,8 @@ export function MarkingPicture({
       {importable ? (
         <>
           <ActionButton
-            yoursOnly
             onClick={(event) => {
-              if (session.isTrusted(event.nativeEvent)) file.current?.click();
+              if (session.allows(event.nativeEvent)) file.current?.click();
             }}
           >
             Choose {label.toLowerCase()}…
@@ -140,13 +138,12 @@ export function MarkingPicture({
             ref={file}
             type="file"
             hidden
-            data-agent-hidden
             aria-label={label}
             accept="image/png,image/jpeg,image/webp"
             onChange={(event) => {
               const selected = event.currentTarget.files?.[0];
               event.currentTarget.value = "";
-              if (selected && session.isTrusted(event.nativeEvent)) void picture.load(selected);
+              if (selected && session.allows(event.nativeEvent)) void picture.load(selected);
             }}
           />
         </>
@@ -154,12 +151,7 @@ export function MarkingPicture({
         <strong>{label}</strong>
       )}
       {(source || blank) && (
-        <MarkArea
-          aria-label={label + " marks"}
-          mark={picture.mark}
-          available={picture.available}
-          data-state={picture.draft}
-        >
+        <MarkArea aria-label={label + " marks"} mark={picture.mark} available={picture.available}>
           <canvas
             ref={canvas}
             className="mark-picture"
@@ -168,7 +160,7 @@ export function MarkingPicture({
             width={width}
             height={height}
             onClick={(event) => {
-              if (!session.isTrusted(event.nativeEvent) || !picture.available) return;
+              if (!session.allows(event.nativeEvent) || !picture.available) return;
               const box = event.currentTarget.getBoundingClientRect();
               picture.mark(
                 (event.clientX - box.left) / box.width,

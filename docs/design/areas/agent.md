@@ -1,6 +1,6 @@
 # Agent
 
-The agent works in the same window as the person. Its colour and mark show what it is doing, and its edits arrive as drafts the person accepts or discards. Anything reserved for the person is invisible to it.
+The agent works in the same window as the person. Its colour and mark show what it is doing, and its edits change the open character directly. History and Undo are the review. It can use every control the person can, so nothing in the window is hidden from it.
 
 ## Identity
 
@@ -8,71 +8,65 @@ The agent works in the same window as the person. Its colour and mark show what 
 | --- | --- | --- | --- |
 | The person | Person | Circle | "You", or "Your selection" on the selection |
 | The agent | Agent | Diamond | The agent's name |
-| A draft | Draft | Hatching | "Draft" |
 
 In chat, the person's messages align to the end with an end edge in the person colour, and the agent's align to the start with a start edge in the agent colour.
 
 ## Presence
 
-The presence chip sits in the [console](console.md). It shows **No agent connected**, or the agent's diamond, name and state: ready, looking, pointing, drafting, waiting for you or offline. The pulse shows only while the agent is working, and it becomes a static ring under reduced motion.
+While an agent is connected, its entry sits in the [console](console.md#prompt-row) prompt row. It shows the agent's diamond, name and state: ready, looking, pointing, editing or waiting. Its presence is the connection signal, so with no agent connected the entry isn't shown. The pulse shows only while the agent is working, and it becomes a static ring under reduced motion. Its accessible name is "Chat with ‹agent›", and it opens the [chat drawer](#chat), like `/` and **Open agent chat** in Everything.
 
-The chip opens the **Workshop access** menu, which is the person's only:
+## Workshop access
 
-- Which clients are set up, with **Connect Claude Code**, **Connect Codex** and **Remove** for each, and **Restore installed launcher** when the workshop runs from a source checkout.
-- **Agent edits need your approval**, a switch.
-- **Disconnect ‹agent›**, and for each paired agent, check route, bind or unbind and revoke.
+**Agent access** in the console prompt row opens the **Workshop access** popover:
+
+- The connected agents with their state, or **Connect an agent to share this workshop.** when there are none.
+- Which clients are set up, with **Connect Claude Code / Codex**, **Remove from Claude Code / Codex** once one is set up, and **Restore installed launcher** when the workshop runs from a source checkout.
+- **Disconnect ‹agent›** while an agent is connected.
+- For each paired agent, how to reach its conversation, with bind or unbind and revoke.
 - **Other agents (advanced)** for pairing another client.
 
 After connecting, the person starts a fresh agent session and asks it to use Irudd Workshop. [Connect agents to the workshop](../../workshop-clients.md) has the details.
+
+## Hands off
+
+**Hands off** is a switch beside the agent entry. It shows while an agent is connected, and stays while it is on. Its tooltip reads "While on, agents can look but not change anything". Only the person can turn it on or off. Agents can't see or press it.
+
+While Hands off is on, agents can still read the workshop, capture the view, send and receive steering and read artwork briefs. They can't change anything: acts, edits, new characters and artwork replies are refused. An act in progress is cancelled, and the edits it has already committed stay.
+
+With Hands off off, the person's own input never interrupts an agent. Both can work at once.
 
 ## What the agent can do
 
 | Level | The agent can | It shows as | The person |
 | --- | --- | --- | --- |
-| Look and point | Turn the camera, select, highlight, pin notes, read the selection, tool, camera and preview, and capture the viewport | The agent colour: pointer, highlight, pins, Agent lane marks and the camera notice | Takes over with any input |
-| Draft | Propose geometry, surface, garment, pose or artwork changes | The draft colour with hatching: ghost, draft bar, changed values in the inspector and a timeline block | Accepts, adjusts or discards |
-| Person only | Nothing. Accept, agent policy, pairing, files, file pickers, refinement files, offline briefs, removing a saved alternate, and Undo and Redo aren't in the agent's view | Tooltips say "Only you" | Uses them as if no agent were paired |
+| Look and point | Turn the camera, select, highlight, pin notes, read the selection, tool and camera, and capture the viewport | The agent colour: pointer, highlight, pins and Agent lane marks | Keeps working alongside it |
+| Edit | Change geometry, surface, garments, pose or artwork through the same controls, and create characters | The edited parts flash, and a diamond appears in the timeline's Edits lane | Undoes any edit, or turns on Hands off |
+| Decide | Undo, restore, pair agents, change stage, open characters and start file commands, when the person asks | The agent colour in History and the console | Answers native file choosers, and can undo any decision |
 
-While connected, the agent always sees the live window. There is no sharing switch. A character edit the agent makes through a control becomes its draft, never the person's edit. When an agent action needs consent, a dialog asks the person to Decline or Confirm.
+While connected, the agent always sees the live window. There is no sharing switch. A character edit the agent makes through a control commits directly and is recorded as the agent's, never the person's. When an agent creates a character, the window opens it. An agent pressing **Create** on Start creates a character exactly as the person's press does. When an agent action needs consent, a dialog asks the person to Decline or Confirm.
 
 ## Pointer and pins
 
-- **The pointer** is an arrow in the agent colour with a tag such as "‹agent› · proposed span". It follows the part, not the screen.
+- **The pointer** is an arrow in the agent colour with a tag such as "‹agent› · wing span". It follows the part, not the screen.
 - **Pins** are numbered markers in the agent colour, anchored to a part and a local point, so they follow motion and camera changes. Each pin's card links to the chat message that made it and offers Reply, Mark location and Dismiss. Pins last for the session and aren't saved with the character.
 - **Rail and outliner marks**: a diamond on the stage rail shows the stage of the agent's last action, and one in the outliner shows the part it is looking at.
 
 ## Chat
 
-The chat drawer opens up from the console prompt over the end of the viewport and closes with Escape. It holds the conversation, a steering field with an **About this character** switch, **Send to ‹agent›** and, without an agent, **Pair an agent**. Agent actions appear inline as mono log lines, such as "turned camera → Side". References to pins, drafts, locked parts and revisions are chips that highlight their target on hover.
+The chat drawer opens up from the console prompt over the end of the viewport and closes with Escape. It holds the conversation, a steering field with an **About this character** switch, **Send to ‹agent›** and, without an agent, **Pair an agent**. Agent actions appear inline as mono log lines, such as "turned camera → Side". References to pins, locked parts and revisions are chips that highlight their target on hover.
 
-## Drafts
+Each message the person sends shows its status: delivered, acknowledged or applied. An applied message names its revision, such as **Applied in revision 12**.
 
-A draft arrives as a hatched ghost over the current shape. The draft bar replaces the action deck, and the inspector lists the changes. There is only one pending draft and one ghost at a time, and a new draft replaces the pending one.
+## Reviewing edits
 
-### Draft bar
+An agent's edit lands like the person's own. The edited parts flash, a diamond in the agent colour appears in the timeline's Edits lane, and [revision history](console.md#revision-history) lists the edit with the agent as its author. Undo reverts the latest edit, whoever made it.
 
-The draft bar names the author and version, such as **Draft · version 2 from ‹agent›**, with a one-line summary.
+Settings the agent changes in the window, such as the selected tailored layer, a form value or a workbench option, stay as it left them, just as the person's do. The next act, or the person, carries on from there.
 
-| Action | Rung | Does |
-| --- | --- | --- |
-| **Accept draft** | Primary | Records one History revision, attributed to the agent and accepted by the person. Person only |
-| **Adjust draft** | Secondary | Opens chat with the draft attached. A refined reply replaces the draft |
-| **Discard draft** | Tertiary, danger | Removes the draft, checking the displayed version |
-| **Draft options ⋯** | Menu | Preview, Compare side by side, Inspect game export, Show previous or latest proposal, Restore this proposal, Keep as alternate, Export refinement and Import refinement |
-
-The bar can't be collapsed by accident. Hold B anywhere outside a text field to compare with the current shape. If a draft changes a part locked with Keep shape, or touches hidden parts, the bar says so in the danger tone with a "×" icon, and Accept asks for a second confirmation.
-
-- **Keep as alternate** saves the draft to [Variations and alternates](start.md#variations-and-alternates) and returns to the original character.
-- **Replaced proposals** in the same refinement chain stay read-only in the ⋯ menu. Show previous proposal previews one in place of the pending ghost, and Restore this proposal makes it pending again.
-- **Inspect game export** opens [proposal export review](export.md#proposal-export-review).
-- **Refinement requests** carry the draft's measured differences and paired views when **Include export differences** is on, so the agent sees what changed in the game mesh.
-
-### Previewing and waiting
-
-**Preview** holds a version in view. While the person previews or compares, an incoming agent draft waits, and a notice offers **Show ‹agent›'s draft**. Releasing B or choosing the notice shows it. Until then, the inspector lists the changes of the version on screen.
+After **Generate coat** or **Try new look** in Refine, hold B to see the character before the change.
 
 ## Artwork requests
 
 **Request artwork** is a split button in the Refine deck. Its menu picks the kind: repaint the region, redesign the part, fit an open or closed garment over it, revise the portrait or fit a clean scalp on a calibrated head, or design a whole character. The selection chip also offers a painted edit for the selected part.
 
-It opens a brief composer in the chat drawer with the selected regions, pictures, measured views and draw. The reply arrives as a draft with its credit and licence fields. Without a paired agent, the composer's ⋯ menu saves the brief to a file and later imports the finished artwork as a draft. [Artwork](../../artwork.md) describes the brief and reply.
+It opens a brief composer in the chat drawer with the selected regions, pictures, measured views and draw. The chat hint says that replies apply to the character and that Undo reverts them. The agent's reply applies to the character as one edit, with its credit and licence recorded, and its status reads **applied**. A reply applies only while its character is open in the window and Hands off is off. Without a paired agent, the composer's ⋯ menu saves the brief to a file and later imports the finished artwork, which applies the same way. [Artwork](../../artwork.md) describes the brief and reply.

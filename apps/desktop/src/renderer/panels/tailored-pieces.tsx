@@ -32,7 +32,6 @@ function TailorField({
 }) {
   const { session } = useWorkshopWindow();
   const field = useActField(session, value);
-  const draft = field.drafting ? "draft" : undefined;
   const change = (next: string | number, source: ActionSource) => {
     if (field.preview(next, source) || session.isTrusted(source.event)) onChange(next, source);
   };
@@ -43,7 +42,6 @@ function TailorField({
           label={spec.label}
           items={spec.options}
           value={String(field.value)}
-          draft={draft}
           onChange={change}
         />
       );
@@ -52,7 +50,6 @@ function TailorField({
         <ColorField
           label={spec.label}
           value={String(field.value)}
-          draft={draft}
           onChange={(next, source) => {
             if (/^#[0-9a-f]{6}$/i.test(next)) change(next, source);
           }}
@@ -66,7 +63,6 @@ function TailorField({
           min={spec.min}
           max={spec.max}
           step={spec.step}
-          draft={draft}
           onValueChange={(next, source) => {
             if (next !== null) change(next, source);
           }}
@@ -78,7 +74,7 @@ function TailorField({
 export function TailoredPieces({ params }: { params: HumanAdultParams }) {
   const { state, session } = useWorkshopWindow();
   const { report } = useCoreEdit();
-  const [index, select, selectionDraft] = useActInput(session, "0");
+  const [index, select] = useActInput(session, "0");
   const [armourSeed, setArmourSeed] = useActInput(session, 0);
   const { section, edit } = useCoreForm(() => {}, state.document?.id ?? "");
   if (params.style.cast) return <p>Choose Individual styling to tailor pieces.</p>;
@@ -155,7 +151,6 @@ export function TailoredPieces({ params }: { params: HumanAdultParams }) {
         label="Tailored layer"
         value={String(selected)}
         items={items}
-        draft={selectionDraft}
         onChange={select}
       />
       <CoreSection title="Layer details">

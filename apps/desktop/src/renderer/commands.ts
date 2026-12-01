@@ -35,7 +35,7 @@ export type WindowCommand = {
   synonyms?: readonly string[];
   home: string;
   tab?: InspectorTab;
-  exposure: "look" | "draft" | "person";
+  exposure: "look" | "edit";
   featureHome?: boolean;
   group?: "selection" | "files";
   shortcut?: string;
@@ -116,8 +116,6 @@ export function runCommand(
   }
   const action = session.runEdit(
     (commit, agent, operation) => {
-      if (agent && (command.exposure === "person" || command.featureHome))
-        throw new Error("This command needs a person.");
       const text = command.id.startsWith("camera-")
         ? `turned the camera to ${command.label.replace(/ camera$/, "")}`
         : command.id === "focus-selection"
@@ -142,7 +140,7 @@ export function runCommand(
       });
     },
     { ...source, ...(command.busyLabel ? { busyLabel: command.busyLabel } : {}) },
-    command.exposure === "draft",
+    command.exposure === "edit",
   );
   return action.catch((error: unknown) => {
     context.store.set({ status: error instanceof Error ? error.message : String(error) });

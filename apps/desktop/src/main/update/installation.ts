@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
   closeSync,
@@ -346,6 +347,24 @@ async function placeLauncher(
   await observe?.(`launcher-${launcher.file}`);
 }
 
+export function refreshShellIcons(root: string): void {
+  if (process.platform !== "win32") return;
+  const launcher = path.join(root, launchers[0].target);
+  if (!existsSync(launcher)) return;
+  if (!readFileSync(launcher).includes(Buffer.from("--refresh-icons", "utf16le"))) return;
+  try {
+    execFileSync(launcher, ["--refresh-icons"], {
+      stdio: "ignore",
+      timeout: 10_000,
+      windowsHide: true,
+    });
+  } catch (error) {
+    throw new Error("The build switched, but Windows could not be told to refresh its icons.", {
+      cause: error,
+    });
+  }
+}
+
 function junctionOnlyBuild(root: string, state: InstallationState): boolean {
   if (!state.current) return false;
   const build = buildDirectory(root, state.current);
@@ -497,11 +516,16 @@ export async function prepare(
 export async function activate(
   root: string,
   build: string,
-  options: OperationOptions = {},
+  options: OperationOptions & { readonly expectedCurrent?: string | undefined } = {},
 ): Promise<void> {
   validateBuild(root, build);
   const commit = commitOf(root, build);
   await withLock(root, options, async (state) => {
+    if (options.expectedCurrent !== undefined) {
+      if (state.current === commit) return;
+      if (state.current !== options.expectedCurrent || state.prepared !== commit)
+        throw new Error("The active or prepared build changed. Check for updates again.");
+    }
     checkLaunchers(root);
     const next: InstallationState = { ...state, current: commit };
     if (state.current && state.current !== commit) next.previous = state.current;

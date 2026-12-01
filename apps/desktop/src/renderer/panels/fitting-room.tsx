@@ -113,27 +113,11 @@ export function FittingRoom({
     reason: current?.unavailable("views"),
   });
   const stale = !!current && current.revision !== currentOpening.base.revision;
-  const transaction = useRef<{ applied: boolean; fields: Set<string> } | undefined>(undefined);
-  const [draftFields, setDraftFields] = useState<ReadonlySet<string>>(() => new Set());
-  function stageChange(source: ActionSource, change: () => void | Promise<void>, key?: string) {
+  function stageChange(source: ActionSource, change: () => void | Promise<void>) {
     if (!room) return;
     void session
       .runEdit(
         (_commit, agent) => {
-          if (agent && !transaction.current) {
-            const snapshot = room.snapshot();
-            const act = { applied: false, fields: new Set<string>() };
-            transaction.current = act;
-            session.resetFieldAfterAct(() => {
-              transaction.current = undefined;
-              if (!act.applied) room.restore(snapshot);
-              setDraftFields(new Set());
-            });
-          }
-          if (agent && key && transaction.current) {
-            transaction.current.fields.add(key);
-            setDraftFields(new Set(transaction.current.fields));
-          }
           const result = change();
           if (result instanceof Promise)
             return result.then(() => {
@@ -147,8 +131,7 @@ export function FittingRoom({
       )
       .catch(report);
   }
-  const draft = (key: string) => (draftFields.has(key) ? ("draft" as const) : undefined);
-  const actions = { stage: stageChange, draft };
+  const actions = { stage: stageChange };
   const [drop, setDrop] = useState(false);
   return (
     <Dialog
@@ -174,10 +157,9 @@ export function FittingRoom({
                   id="hfit-views"
                   aria-label="Comparison view"
                   value={current.mode}
-                  data-state={draft("comparison")}
                   disabled={current.disabled("views")}
                   onValueChange={(value, source) => {
-                    if (value) stageChange(source, () => room.compare(value), "comparison");
+                    if (value) stageChange(source, () => room.compare(value));
                   }}
                 >
                   {compared.map(({ value, label }) => (
@@ -213,10 +195,7 @@ export function FittingRoom({
               id="hfit-stage"
               aria-label="Comparison surface"
               available={!!current?.tool && !current.busy}
-              mark={(u, v) =>
-                stageChange({ source: "agent" }, () => room?.placeMark(u, v), "surface")
-              }
-              data-state={draft("surface")}
+              mark={(u, v) => stageChange({ source: "agent" }, () => room?.placeMark(u, v))}
               className={drop ? "hfit-drop" : ""}
               onDragOver={(event) => {
                 event.preventDefault();
@@ -227,7 +206,7 @@ export function FittingRoom({
                 event.preventDefault();
                 setDrop(false);
                 const file = event.dataTransfer.files[0];
-                if (file && session.isTrusted(event.nativeEvent) && !current?.busy)
+                if (file && session.allows(event.nativeEvent) && !current?.busy)
                   void room?.load(file);
               }}
             >
@@ -276,9 +255,8 @@ export function FittingRoom({
               disabled={current.busy}
               reason="Wait for the fitting operation to finish."
               onClick={(event) => {
-                if (session.isTrusted(event.nativeEvent)) room?.rebase(currentOpening);
+                if (session.allows(event.nativeEvent)) room?.rebase(currentOpening);
               }}
-              yoursOnly
             >
               Rebase staged fitting
             </ActionButton>
@@ -304,7 +282,6 @@ export function FittingRoom({
                   (commit, agent) =>
                     room.apply(commit, () => {
                       if (!agent) close();
-                      else if (transaction.current) transaction.current.applied = true;
                     }),
                   {
                     event: event.nativeEvent,
@@ -325,14 +302,13 @@ type Room = ReturnType<typeof createFittingRoom>;
 type Values = ReturnType<Room["read"]>["values"];
 type Keys<T> = { [K in keyof Values]: Values[K] extends T ? K : never }[keyof Values];
 type RoomActions = {
-  stage: (source: ActionSource, change: () => void | Promise<void>, key?: string) => void;
-  draft: (key: string) => "draft" | undefined;
+  stage: (source: ActionSource, change: () => void | Promise<void>) => void;
 };
 
 function useRoomFields(room: Room, actions: RoomActions) {
   const view = room.read();
   function update<K extends keyof Values>(key: K, value: Values[K], source: ActionSource) {
-    actions.stage(source, () => room.update(key, value), key);
+    actions.stage(source, () => room.update(key, value));
   }
   function choice(key: Keys<string>, label: string, items: readonly ChoiceOption[]) {
     return (
@@ -340,7 +316,6 @@ function useRoomFields(room: Room, actions: RoomActions) {
         label={label}
         items={items}
         value={view.values[key]}
-        draft={actions.draft(key)}
         {...disabledWith(view.unavailable(key))}
         onChange={(value, source) => update(key, value, source)}
       />
@@ -351,7 +326,6 @@ function useRoomFields(room: Room, actions: RoomActions) {
       <NumberField
         label={label}
         value={view.values[key]}
-        draft={actions.draft(key)}
         min={min}
         max={max}
         step={step}
@@ -369,7 +343,6 @@ function useRoomFields(room: Room, actions: RoomActions) {
         label={label}
         aria-label={label}
         checked={view.values[key]}
-        data-state={actions.draft(key)}
         {...disabledWith(view.unavailable(key))}
         onCheckedChange={(value, source) => update(key, value, source)}
       />
@@ -538,11 +511,7 @@ function FittingControls({
                         <ActionButton
                           aria-label={"Remove the mark for " + cells[0]}
                           onClick={(event) =>
-                            actions.stage(
-                              { event: event.nativeEvent },
-                              () => room.removeMark(id),
-                              "surface",
-                            )
+                            actions.stage({ event: event.nativeEvent }, () => room.removeMark(id))
                           }
                         >
                           Remove
@@ -567,9 +536,8 @@ function FittingControls({
                         ? "Wait for the fitting operation to finish."
                         : "Choose a region that is available for this fit."
                     }
-                    data-state={actions.draft(key)}
                     onCheckedChange={(value, source) =>
-                      actions.stage(source, () => room.toggleProportion(key, value), key)
+                      actions.stage(source, () => room.toggleProportion(key, value))
                     }
                   />
                 ))}
@@ -661,11 +629,10 @@ function ReferenceFile({
   return (
     <>
       <ActionButton
-        yoursOnly
         disabled={Boolean(disabled)}
         reason="Wait for the fitting operation to finish before choosing a file."
         onClick={(event) => {
-          if (session.isTrusted(event.nativeEvent)) file.current?.click();
+          if (session.allows(event.nativeEvent)) file.current?.click();
         }}
       >
         {label}
@@ -675,13 +642,12 @@ function ReferenceFile({
         id={"hfit-" + id}
         type="file"
         hidden
-        data-agent-hidden
         aria-label={label}
         accept=".glb,.gltf,.obj"
         onChange={(event) => {
           const selected = event.currentTarget.files?.[0];
           event.currentTarget.value = "";
-          if (selected && session.isTrusted(event.nativeEvent) && !disabled) void receive(selected);
+          if (selected && session.allows(event.nativeEvent) && !disabled) void receive(selected);
         }}
       />
     </>

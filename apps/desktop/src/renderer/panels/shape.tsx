@@ -174,7 +174,6 @@ export function mountShape(
   const listeners = new Set<() => void>();
   let sections: readonly { name: string; fields: ReactNode[] }[] = [];
   const values: FormValues = new Map();
-  let draftGraft = false;
   let actionEvent: Event | undefined;
   let valueDocument = "";
 
@@ -908,30 +907,8 @@ export function mountShape(
         value={sourceValue}
         items={sources}
         onValueChange={(value, details) => {
-          const drafting = details.source === "agent";
-          if (drafting && !session.isAgentExecuting()) return;
-          if (drafting && !draftGraft) {
-            draftGraft = true;
-            const previous = {
-              donor,
-              sourcePart,
-              shelfKey,
-              fields: ["Graft a saved partSource character", "Graft a saved partSource part"].map(
-                (key) => [key, values.get(key)] as const,
-              ),
-            };
-            session.resetFieldAfterAct(() => {
-              draftGraft = false;
-              if (ctx.doc?.id !== doc.id) return;
-              request++;
-              ({ donor, sourcePart, shelfKey } = previous);
-              for (const [key, value] of previous.fields) {
-                if (value === undefined) values.delete(key);
-                else values.set(key, value);
-              }
-              render();
-            });
-          }
+          const agent = details.source === "agent";
+          if (agent && !session.isAgentExecuting()) return;
           const seq = ++request;
           donor = undefined;
           sourcePart = "";
@@ -950,11 +927,11 @@ export function mountShape(
               render();
             })
             .catch((error: unknown) => ctx.showBanner("error", failure(error)));
-          if (drafting) void session.runEdit(async () => work, details, false);
+          if (agent) void session.runEdit(async () => work, details, false);
         }}
       >
         <ComboboxLabel>Source character</ComboboxLabel>
-        <div className="core-graft-source" data-state={draftGraft ? "draft" : undefined}>
+        <div className="core-graft-source">
           <ComboboxInput placeholder="Search graft sources" />
           <ComboboxTrigger aria-label="Show graft sources" title="Show graft sources">
             <Chevron />
@@ -965,34 +942,30 @@ export function mountShape(
         </ComboboxContent>
       </Combobox>,
     );
-    graft.action(
-      "Use a saved form",
-      () => {
-        const seq = ++request;
-        void ctx.api
-          .openCharacterDonor()
-          .then((opened) => {
-            if (!opened.ok) {
-              if (!opened.canceled) throw new Error(opened.error.message);
-              return;
-            }
-            if (opened.action !== "opened") throw new Error("Expected a donor character.");
-            const result = readDocument(opened.document, { registry: registry() });
-            if (!result.ok) throw new Error("The donor character is invalid.");
-            const d = result.value;
-            if (seq === request) {
-              values.delete("Graft a saved partSource character");
-              values.delete("Graft a saved partSource part");
-              donor = d;
-              sourcePart = "";
-              shelfKey = "";
-              render();
-            }
-          })
-          .catch((e) => ctx.showBanner("error", failure(e)));
-      },
-      { person: true },
-    );
+    graft.action("Use a saved form", () => {
+      const seq = ++request;
+      void ctx.api
+        .openCharacterDonor()
+        .then((opened) => {
+          if (!opened.ok) {
+            if (!opened.canceled) throw new Error(opened.error.message);
+            return;
+          }
+          if (opened.action !== "opened") throw new Error("Expected a donor character.");
+          const result = readDocument(opened.document, { registry: registry() });
+          if (!result.ok) throw new Error("The donor character is invalid.");
+          const d = result.value;
+          if (seq === request) {
+            values.delete("Graft a saved partSource character");
+            values.delete("Graft a saved partSource part");
+            donor = d;
+            sourcePart = "";
+            shelfKey = "";
+            render();
+          }
+        })
+        .catch((e) => ctx.showBanner("error", failure(e)));
+    });
     if (donor && p) {
       const selected = donor;
       const list = shelfKey

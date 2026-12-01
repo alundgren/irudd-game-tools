@@ -257,6 +257,7 @@ export const projects: readonly ProjectPolicy[] = [
       "@types/three",
       "axe-core",
       "jsdom",
+      "resedit",
       "vite-plus",
       "@vitejs/plugin-react",
     ],

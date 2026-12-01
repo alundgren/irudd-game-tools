@@ -26,7 +26,6 @@ export type Edit = (
 
 type Value = string | number | boolean;
 export type FormValues = Map<string, Value>;
-const draftValues = new WeakMap<FormValues, FormValues>();
 
 export function makeFields(
   values: FormValues,
@@ -48,26 +47,9 @@ export function makeFields(
     const value = readValue(name);
     if (value !== undefined && normalize(value) !== normalize(initial)) dirty.add(name);
   };
-  const readValue = (name: string) =>
-    draftValues.get(values)?.get(path + name) ?? values.get(path + name);
-  const draft = (name: string) =>
-    draftValues.get(values)?.has(path + name) ? ("draft" as const) : undefined;
+  const readValue = (name: string) => values.get(path + name);
   const save = (name: string, value: Value, source: ActionSource) => {
-    if (source.source !== "agent") {
-      values.set(path + name, value);
-      return;
-    }
-    if (!session.isAgentExecuting()) return;
-    let overlay = draftValues.get(values);
-    if (!overlay) {
-      overlay = new Map();
-      draftValues.set(values, overlay);
-      session.resetFieldAfterAct(() => {
-        draftValues.delete(values);
-        refresh();
-      });
-    }
-    overlay.set(path + name, value);
+    if (source.source !== "agent" || session.isAgentExecuting()) values.set(path + name, value);
   };
   function choose<T extends string>(
     name: string,
@@ -97,7 +79,6 @@ export function makeFields(
         label={name}
         items={display}
         value={read()}
-        draft={draft(name)}
         onChange={(value, source) => {
           save(name, value, source);
           changed?.(value, source);
@@ -120,7 +101,7 @@ export function makeFields(
       commit: (value: number, event: Event) => void;
     },
   ) {
-    if (!gesture || draft(name)) track(name, initial);
+    track(name, initial);
     const read = () => {
       const value = readValue(name);
       return typeof value === "number" ? value : initial;
@@ -147,7 +128,6 @@ export function makeFields(
         <ValueSlider
           key={gesture?.key ?? name}
           label={name}
-          data-state={draft(name)}
           title={description}
           value={read()}
           min={min}
@@ -169,7 +149,6 @@ export function makeFields(
         <NumberField
           key={name}
           label={name}
-          draft={draft(name)}
           value={read()}
           min={min}
           max={max}
@@ -190,7 +169,6 @@ export function makeFields(
       <TextField
         key={name}
         label={name}
-        data-state={draft(name)}
         value={read()}
         maxLength={maxLength}
         onValueChange={(value, source) => {
@@ -214,7 +192,6 @@ export function makeFields(
         key={name}
         label={name}
         value={read()}
-        draft={draft(name)}
         onChange={(value, source) => {
           save(name, value, source);
           refresh();
@@ -237,7 +214,6 @@ export function makeFields(
       <SwitchField
         key={name}
         label={name}
-        data-state={draft(name)}
         aria-label={name}
         checked={read()}
         onCheckedChange={(checked, source) => {
@@ -252,16 +228,11 @@ export function makeFields(
     | { enabled?: undefined; reason?: never }
     | { enabled: boolean; reason: string };
 
-  function action(
-    name: string,
-    run: () => void,
-    { enabled, reason, person = false }: Availability & { person?: boolean } = {},
-  ) {
+  function action(name: string, run: () => void, { enabled, reason }: Availability = {}) {
     rows.push(
       <ActionButton
         key={name}
         {...disabledWith(enabled === false ? reason : undefined)}
-        yoursOnly={person}
         {...(/^(Remove|Clear)/.test(name) ? { tone: "danger" as const } : {})}
         onClick={(event) => invoke(event.nativeEvent, run)}
       >

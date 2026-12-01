@@ -79,7 +79,7 @@ Every token is named for its role. The theme tokens hold the values.
 | `--accent`, `--accent-fill`, `--accent-text` | #7daad1, #749abb, #95bcdf | Interaction: the primary action, checked and pressed states, the current-location marker and focus | Raised primary shape, check mark, indicator position or focus outline |
 | `--person` | #8bcfad | The person and the shared selection | Circle mark and "You"; for the selection, corner brackets and a count |
 | `--agent` | #cb9fd1 | The agent and its presence | Diamond mark and the agent's name |
-| `--draft` | #dec98a | Pending drafts and caution | Hatching, a "Draft" label or a "!" icon |
+| `--draft` | #dec98a | Caution, and staged results not yet applied | Hatching or a "!" icon |
 | `--danger` | #e3928b | Errors and destructive actions | "×" icon or a destructive verb |
 
 `--on-accent` (#081018) is text on accent fills and identity stamps. The diamond belongs to the agent, and corner brackets belong to the selection. No other element uses either shape as a mark. A new role needs a written meaning, a paired signal and a place in the contrast check.
@@ -143,11 +143,11 @@ Emphasis follows rank, from strongest to quietest.
 
 | Rung | Elements | Treatment |
 | --- | --- | --- |
-| 1. Primary action | The one next step, such as Create or Accept draft | Painted accent face, 3–6 px ink outline, 8 × 10 px shadow, display type and the largest size |
+| 1. Primary action | The one next step, such as Create or Export GLB | Painted accent face, 3–6 px ink outline, 8 × 10 px shadow, display type and the largest size |
 | 2. Current location | The selected top-level navigation tab | Painted `--surface-hover` face, strong ink outline, 5 × 6 px shadow and an accent underline |
 | 3. Navigation and secondary actions | Other navigation tabs, secondary buttons, cards and other moves | `--control-edge` outline, `--surface-control` face and a 1 × 2 to 4 × 5 px shadow |
 | 4. Toolbar controls | Camera and display options, the command drawer, Undo and Redo | 1 px edge, `--surface-panel` face, 1 px shadow, 13 px text and toolbar height |
-| 5. Tertiary text actions | Reset seed, Restore view and Discard draft | Underlined text with no face. Hover and focus add an outline |
+| 5. Tertiary text actions | Reset seed and Restore view | Underlined text with no face. Hover and focus add an outline |
 | 6. Static text and tags | Labels, tags and the subject name | Plain or condensed text with no container |
 
 ## Which control when

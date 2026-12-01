@@ -41,32 +41,6 @@
   color: var(--agent);
 }
 
-.collab-draft {
-  position: relative;
-  max-width: 100%;
-}
-
-.collab-draft [data-workshop-draft-copy] {
-  min-width: 0;
-}
-
-.collab-draft-waiting {
-  color: var(--draft);
-}
-
-.collab-proposal-review {
-  position: absolute;
-  inset: auto 0 calc(100% + 12px);
-  width: min(650px, 100%);
-  max-height: min(58vh, 460px);
-  overflow: auto;
-  padding: 14px;
-  background: var(--surface-panel);
-  border: 1px solid var(--control-edge);
-  border-radius: var(--radius-drawer);
-  box-shadow: 6px 6px var(--ink);
-}
-
 .collab-review-images {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 144px), 1fr));
@@ -76,17 +50,6 @@
 .collab-review-images img {
   width: 100%;
   border-radius: var(--radius-control);
-}
-
-.collab-refinement {
-  margin-block-end: 10px;
-  padding: 10px;
-  border: 1px solid var(--draft);
-  border-radius: var(--radius-panel);
-}
-
-.collab-refinement [data-slot="textarea"] {
-  width: 100%;
 }
 
 .shell-check-file .panel {
@@ -111,10 +74,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.collab-compare-hint {
-  color: var(--text-secondary);
 }
 
 .shell-lane .timeline-mark {
@@ -196,8 +155,4 @@
   border: 1px solid var(--control-edge);
   border-radius: var(--radius-control);
   padding: 5px 8px;
-}
-
-.collab-draft .collab-person-marker {
-  color: var(--person);
 }

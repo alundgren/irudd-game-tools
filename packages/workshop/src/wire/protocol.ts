@@ -4,7 +4,6 @@ import {
   Digest,
   DocumentId,
   JsonValue,
-  ProposalId,
   RequestId,
   decodeWith,
   type Checked,
@@ -17,7 +16,6 @@ import type {
   CurrentView,
   DiffView,
   DocumentSummary,
-  DraftView,
   ImportReport,
   InspectView,
   ProjectInfo,
@@ -27,7 +25,6 @@ import { AgentId } from "./ids.js";
 import {
   InboxEvent,
   SteerEvent,
-  steeringAgentMethods,
   steeringParams,
   type InboxView,
   type Recipient,
@@ -37,21 +34,15 @@ import {
 } from "./steering.js";
 import {
   ReviewJobEvent,
-  reviewAgentMethods,
+  reviewRendererMethods,
   reviewParams,
   type ReviewMethodResults,
 } from "./review.js";
-import {
-  ArtEvent,
-  artAgentMethods,
-  artParams,
-  type ArtMethodResults,
-  type ArtReadView,
-} from "./art.js";
+import { ArtEvent, artParams, type ArtMethodResults, type ArtReadView } from "./art.js";
 import {
   SessionEvent,
   SessionRequest,
-  sessionAgentMethods,
+  sessionRendererMethods,
   sessionParams,
   type SessionMethodResults,
 } from "./session.js";
@@ -204,11 +195,6 @@ export const methodParams = {
     by: Schema.optionalKey(Schema.Literals(["human", "agent"])),
   }),
   diff: Schema.Struct({ documentId: DocumentId, from: Revision, to: Revision }),
-  draft: Schema.Struct({
-    documentId: DocumentId,
-    proposalId: ProposalId,
-    version: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
-  }),
   receipt: Schema.Struct({ documentId: DocumentId, requestId: RequestId }),
   apply: Schema.Struct({ request: JsonValue }),
   start: Schema.Struct({
@@ -245,27 +231,14 @@ export const methodNames = Object.keys(methodParams).filter(isMethodName);
 export type MethodParams = { readonly [M in MethodName]: (typeof methodParams)[M]["Encoded"] };
 export type DecodedParams = { readonly [M in MethodName]: (typeof methodParams)[M]["Type"] };
 
-export const agentMethods: ReadonlySet<MethodName> = new Set<MethodName>([
-  "project.info",
-  "whoami",
-  "starters",
-  "documents",
-  "current",
-  "inspect",
-  "changes",
-  "diff",
-  "draft",
-  "receipt",
-  "apply",
-  "start",
-  "subscribe",
-  ...steeringAgentMethods,
-  ...reviewAgentMethods,
-  ...artAgentMethods,
-  ...sessionAgentMethods,
+export const rendererMethods: ReadonlySet<MethodName> = new Set<MethodName>([
+  ...sessionRendererMethods,
+  ...reviewRendererMethods,
 ]);
 
-export const humanOnlyCommands: ReadonlySet<string> = new Set(["policy.set"]);
+export const agentMethods: ReadonlySet<MethodName> = new Set<MethodName>(
+  methodNames.filter((method) => !rendererMethods.has(method)),
+);
 
 export interface StarterPreset {
   readonly id: string;
@@ -312,6 +285,8 @@ export interface StartResult {
   readonly seed: number | null;
   readonly params: unknown;
   readonly result: ApplyResult;
+  readonly opened?: boolean;
+  readonly openError?: string;
   readonly artwork?: ReadonlyArray<{
     readonly digest: string;
     readonly stored: "new" | "existing";
@@ -348,7 +323,6 @@ export interface MethodResults extends ReviewMethodResults, ArtMethodResults, Se
   readonly inspect: InspectView;
   readonly changes: ChangesView;
   readonly diff: DiffView;
-  readonly draft: DraftView;
   readonly receipt: Receipt | null;
   readonly apply: ApplyResult;
   readonly start: StartResult;

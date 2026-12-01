@@ -1,4 +1,4 @@
-import { chains, deep, draftDiff, drafts, draftTraces, fast, pair, traces } from "./bounds.js";
+import { chains, deep, fast, pair, traces } from "./bounds.js";
 import {
   exhaustive,
   forgetfulReduce,
@@ -7,7 +7,6 @@ import {
   randomTraces,
   runNamedTrace,
   staleReduce,
-  staleVersionReduce,
   type DifferentialResult,
 } from "./differential.js";
 import { explore, mutations, type Bounds } from "./model.js";
@@ -33,11 +32,11 @@ console.log(`g1-protocol on Node ${process.version}`);
 const total = performance.now();
 
 const modelOutcomes: Record<string, number> = {};
-for (const b of [pair, deep, drafts, chains]) {
+for (const b of [pair, deep, chains]) {
   const [r, ms] = timed(() => explore(b));
   for (const [k, n] of Object.entries(r.outcomes)) modelOutcomes[k] = (modelOutcomes[k] ?? 0) + n;
   report(
-    `model ${b.name}: invariants I1-I13`,
+    `model ${b.name}: invariants I1-I10`,
     r.counterexample === undefined,
     r.counterexample
       ? `${r.counterexample.violation.invariant}: ${r.counterexample.violation.message} after ${JSON.stringify(r.counterexample.trace)}`
@@ -46,7 +45,7 @@ for (const b of [pair, deep, drafts, chains]) {
   );
 }
 
-const mutantBounds: ReadonlyArray<Bounds> = [chains, drafts, pair, deep];
+const mutantBounds: ReadonlyArray<Bounds> = [chains, pair, deep];
 for (const [mutation, invariant] of mutations) {
   const [found, ms] = timed(() => {
     for (const b of mutantBounds) {
@@ -66,7 +65,7 @@ for (const [mutation, invariant] of mutations) {
 }
 
 const realRuns: DifferentialResult[] = [];
-for (const b of [fast, draftDiff, chains]) {
+for (const b of [fast, chains]) {
   const [r, ms] = timed(() => exhaustive(b));
   realRuns.push(r);
   report(
@@ -77,7 +76,7 @@ for (const b of [fast, draftDiff, chains]) {
   );
 }
 
-for (const b of [traces, draftTraces]) {
+for (const b of [traces]) {
   const [results, ms] = timed(() =>
     seeds.map((seed) => randomTraces(b, seed, tracesPerSeed, traceLength)),
   );
@@ -121,20 +120,10 @@ for (const t of namedTraces) {
 for (const [name, impl, b] of [
   ["forgets request IDs", forgetfulReduce, traces],
   ["ignores expected revision", staleReduce, traces],
-  ["ignores draft versions", staleVersionReduce, draftTraces],
 ] as const) {
   const [r, ms] = timed(() => randomTraces(b, 1, tracesPerSeed, traceLength, impl));
   report(
     `differential control: reducer ${name}`,
-    r.mismatch !== undefined,
-    r.mismatch ? `caught after ${r.mismatch.trace.length} requests` : "not caught",
-    ms,
-  );
-}
-{
-  const [r, ms] = timed(() => exhaustive(draftDiff, staleVersionReduce));
-  report(
-    "differential control: stale versions, exhaustive drafts",
     r.mismatch !== undefined,
     r.mismatch ? `caught after ${r.mismatch.trace.length} requests` : "not caught",
     ms,

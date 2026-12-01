@@ -31,9 +31,8 @@ export const view: SessionView = {
   camera: { azimuth: 45 },
   tool: "orbit",
   tab: "shape",
-  control: "idle",
+  handsOff: false,
   pendingConfirm: null,
-  preview: null,
   pins: [],
   highlight: null,
 };
@@ -78,7 +77,7 @@ export async function sessionFixture() {
   const outcomes = {
     captures: 0,
     queries: 0,
-    drafted: false,
+    edited: false,
     canceledConfirmations: 0,
     actions: actRequests,
   };
@@ -148,7 +147,7 @@ export async function sessionFixture() {
         return;
       }
       if (job.kind === "query") outcomes.queries += 1;
-      else if (job.captureLongEdge !== sessionCaptureLongEdge) {
+      else if (job.kind !== "open" && job.captureLongEdge !== sessionCaptureLongEdge) {
         errors.push(new Error("The window capture request must specify a 1568 px long edge."));
         return;
       }
@@ -170,7 +169,7 @@ export async function sessionFixture() {
         actions: ["set"],
         stepExample: { ref: "wing-scale", action: "set", args: [1.1] },
         setDescription:
-          "Pass one numeric span multiplier in args. Use intent draft to submit the mirrored adjustment.",
+          "Pass one numeric span multiplier in args. Use intent edit to commit the mirrored adjustment.",
       };
       let value: SessionWindowResult;
       switch (job.kind) {
@@ -198,6 +197,9 @@ export async function sessionFixture() {
         case "query":
           value = { kind: "query", result: { query: job.query.query, components: [wing] } };
           break;
+        case "open":
+          value = { kind: "open", view };
+          break;
         case "act": {
           outcomes.actions.push(job.act);
           const step = job.act.steps.find(
@@ -208,24 +210,24 @@ export async function sessionFixture() {
           const argument: unknown = Array.isArray(args) ? args[0] : undefined;
           const parsed = isJson(argument) && isJsonObject(argument) ? argument["value"] : argument;
           const span = typeof parsed === "number" ? parsed : undefined;
-          const draft = job.act.intent === "draft" && span !== undefined && span > 0;
-          if (job.act.steps.length > 0 && !draft) {
+          const edit = job.act.intent === "edit" && span !== undefined && span > 0;
+          if (job.act.steps.length > 0 && !edit) {
             respond({
               ok: false,
               message:
-                'To adjust Wing span, pass intent "draft" and a step with ref "wing-scale", action "set", and args containing the numeric span multiplier.',
+                'To adjust Wing span, pass intent "edit" and a step with ref "wing-scale", action "set", and args containing the numeric span multiplier.',
             });
             return;
           }
-          if (draft) {
+          if (edit) {
             wingSpan = span;
-            outcomes.drafted = true;
+            outcomes.edited = true;
           }
           value = {
             kind: "act",
             status: settings.confirm ? "waiting-for-person" : "completed",
-            result: draft ? { wingSpan, mirrored: true } : job.act.steps,
-            requests: draft
+            result: edit ? { wingSpan, mirrored: true } : job.act.steps,
+            requests: edit
               ? [
                   {
                     requestId: newRequestId("fixture-wing"),

@@ -1,9 +1,9 @@
-import { applyChanges, diff, pathKey, pathsOverlap, type Change, type Path } from "./changes.js";
+import { diff, pathKey, pathsOverlap, type Change, type Path } from "./changes.js";
 import type { Checked } from "./diagnostics.js";
 import { fail, ok, diagnostic } from "./diagnostics.js";
 import type { Actor } from "./commands.js";
 import type { CharacterDocument } from "./schema.js";
-import type { DocumentState, Proposal, RevisionRecord } from "./state.js";
+import type { DocumentState, RevisionRecord } from "./state.js";
 
 export function documentAt(state: DocumentState, revision: number): CharacterDocument | undefined {
   return state.history[revision - 1]?.document;
@@ -49,42 +49,4 @@ export function lastChange(state: DocumentState, path: Path): FieldAttribution |
       return { revision: r.revision, actor: r.actor, author: r.author };
   }
   return undefined;
-}
-
-export interface ProposalPreview {
-  readonly proposal: Proposal;
-  readonly preview: CharacterDocument;
-  readonly changes: ReadonlyArray<Change>;
-  readonly stale: boolean;
-  readonly rebased: Checked<ReadonlyArray<Change>>;
-}
-
-export function previewProposal(
-  state: DocumentState,
-  id: string,
-  version?: number,
-): Checked<ProposalPreview> {
-  const current = state.proposals.get(id);
-  const proposal =
-    version === undefined || version === current?.version
-      ? current
-      : state.journal.findLast(
-          (entry) => entry.effect.proposal?.id === id && entry.effect.proposal.version === version,
-        )?.effect.proposal;
-  if (!proposal) return fail([diagnostic("unknown-proposal", [], `There is no proposal ${id}.`)]);
-  const base = documentAt(state, proposal.baseRevision);
-  const head = state.document;
-  if (!base || !head)
-    return fail([diagnostic("unknown-revision", [], "The proposal's base is missing.")]);
-  const preview = applyChanges(base, proposal.changes);
-  if (!preview.ok) return preview;
-  const stale = proposal.baseRevision !== state.head;
-  const rebasedDoc = stale ? applyChanges(head, proposal.changes) : ok(preview.value);
-  return ok({
-    proposal,
-    preview: preview.value,
-    changes: proposal.changes,
-    stale,
-    rebased: rebasedDoc.ok ? ok(diff(head, rebasedDoc.value)) : rebasedDoc,
-  });
 }
