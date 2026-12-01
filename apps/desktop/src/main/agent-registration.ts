@@ -24,13 +24,15 @@ function installedLauncher(dist: string): string | undefined {
     if (path.isAbsolute(launcher) && fs.existsSync(launcher)) return launcher;
   }
   if (process.platform === "darwin") {
-    const application = path.join(app.getPath("home"), "Applications", "Irudd Workshop.app");
-    const launcher = path.join(application, "Contents", "Resources", "irudd");
-    if (
-      fs.lstatSync(application, { throwIfNoEntry: false })?.isSymbolicLink() &&
-      fs.existsSync(launcher)
-    )
-      return launcher;
+    const launcher = path.join(
+      app.getPath("home"),
+      "Applications",
+      "Irudd Workshop.app",
+      "Contents",
+      "Resources",
+      "irudd",
+    );
+    if (fs.existsSync(launcher)) return launcher;
   }
   return undefined;
 }

@@ -12,9 +12,11 @@ Program files live in `%LOCALAPPDATA%\irudd-game-tools`, settings in `%APPDATA%\
 
 ## Mac
 
-If Git asks for developer tools, run `xcode-select --install`, finish the installation, then run the Mac install command. Find **Irudd Workshop** in `~/Applications`. The CLI is at `~/.local/bin/irudd`.
+If Git asks for developer tools, run `xcode-select --install`, finish the installation, then run the Mac install command. Open **Irudd Workshop** from Spotlight, Launchpad or `~/Applications`. The CLI is at `~/.local/bin/irudd`.
 
-To update, rerun the install command, quit the app and reopen it. Builds live in `~/Library/Application Support/Irudd Workshop Installer`. Projects and credentials are stored separately.
+To update, quit the app and rerun the install command. The installer stops if the app is still open. It builds into `~/Library/Application Support/Irudd Workshop Installer` and copies the app to `~/Applications`. On APFS the copy shares disk space with the build. Projects and credentials are stored separately.
+
+Earlier installers put a symbolic link in `~/Applications`. Spotlight and Launchpad ignore it, and those builds could not open their window. Rerun the install command to replace the link with the app.
 
 ## Run from source
 
