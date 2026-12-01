@@ -94,6 +94,17 @@ await build({
     modulePreload: false,
     chunkSizeWarningLimit: 4096,
     rolldownOptions: {
+      onLog(level, log, handler) {
+        if (
+          level === "warn" &&
+          log.code === "MODULE_LEVEL_DIRECTIVE" &&
+          /[\\/]@ui-sdk[\\/]react[\\/]/.test(log.id ?? "") &&
+          log.message.includes('"use client"')
+        )
+          return;
+        if (level === "warn") throw new Error(log.message);
+        handler(level, log);
+      },
       input: {
         ...(development ? {} : { index: join(root, "src", "renderer", "index.html") }),
         review: join(root, "src", "renderer", "review", "review.html"),

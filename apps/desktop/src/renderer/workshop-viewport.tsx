@@ -1,5 +1,3 @@
-"use client";
-
 import { generatedCreature } from "@irudd/character/creature";
 import { useLayoutEffect, useEffect, useRef, useState, type ReactNode } from "react";
 import { createParts } from "@ui-sdk/react/primitive";
