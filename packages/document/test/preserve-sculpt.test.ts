@@ -42,7 +42,6 @@ function sculptedCreature(): { state: DocumentState; trunk: string; neck: string
   s = run(
     s,
     env,
-    envelope(human, 1, { type: "policy.set", agentDirectEdit: true }),
     envelope(human, 1, {
       type: "edit",
       ops: [
