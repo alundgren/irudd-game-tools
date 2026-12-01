@@ -1,4 +1,11 @@
-import { isJson, isJsonObject, mergeDiff, type Json } from "@irudd/document";
+import {
+  isJson,
+  isJsonObject,
+  mergeDiff,
+  mergePatch,
+  rebaseJson,
+  type Json,
+} from "@irudd/document";
 import {
   actionObserver,
   runOperation,
@@ -62,6 +69,7 @@ interface RunningAct {
   steps: StepResult[];
   completedSteps: number;
   unchangedSteps: Set<number>;
+  params?: Json;
   fieldResets: Set<() => void>;
   activity?: string;
   image?: ViewportFrame;
@@ -430,7 +438,7 @@ export function createWindowSession(
         act.unchangedSteps.add(act.completedSteps);
         return false;
       }
-      const edit = steerChanges(command);
+      const edit = steerChanges(act, command);
       act.requests.push({
         requestId: `desk-${crypto.randomUUID()}`,
         command: json(
@@ -448,18 +456,27 @@ export function createWindowSession(
     return track(act, work);
   }
 
-  function steerChanges(command: Record<string, unknown>): Record<string, unknown> {
-    const params = store.read().document?.generation?.params;
+  function steerChanges(
+    act: RunningAct,
+    command: Record<string, unknown>,
+  ): Record<string, unknown> {
+    const base = store.read().document?.generation?.params;
     const ops = command["ops"];
-    if (command["type"] !== "edit" || params === undefined || !Array.isArray(ops)) return command;
+    if (command["type"] !== "edit" || base === undefined || !Array.isArray(ops)) return command;
     return {
       ...command,
       ops: ops.map((op: unknown) => {
-        if (!isJson(op) || !isJsonObject(op) || op["op"] !== "generation.steer" || op["merge"])
+        if (!isJson(op) || !isJsonObject(op) || op["op"] !== "generation.steer") return op;
+        const current = act.params ?? base;
+        const next = op["params"] ?? null;
+        if (op["merge"]) {
+          act.params = mergePatch(current, next);
           return op;
-        const next = op["params"];
-        const patch = next === undefined ? undefined : mergeDiff(params, next);
-        return patch === undefined ? op : { ...op, params: patch, merge: true };
+        }
+        const params = rebaseJson(base, current, next);
+        act.params = params;
+        const patch = mergeDiff(current, params);
+        return patch === undefined ? { ...op, params } : { ...op, params: patch, merge: true };
       }),
     };
   }
