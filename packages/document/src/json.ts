@@ -57,6 +57,27 @@ export function mergePatch(target: Json, patch: Json): Json {
   return Object.fromEntries(result);
 }
 
+function holdsNull(value: Json): boolean {
+  return (
+    value === null || (isJsonObject(value) && Object.values(value).some((item) => holdsNull(item)))
+  );
+}
+
+export function mergeDiff(from: Json, to: Json): Json | undefined {
+  if (!isJsonObject(from) || !isJsonObject(to)) return holdsNull(to) ? undefined : to;
+  const patch: Record<string, Json> = {};
+  for (const key of Object.keys(from)) if (!Object.hasOwn(to, key)) patch[key] = null;
+  for (const [key, value] of Object.entries(to)) {
+    const before = from[key];
+    if (before !== undefined && jsonEqual(before, value)) continue;
+    const change =
+      before === undefined ? (holdsNull(value) ? undefined : value) : mergeDiff(before, value);
+    if (change === undefined) return undefined;
+    patch[key] = change;
+  }
+  return patch;
+}
+
 export function canonicalJson(value: Json): string {
   if (!isJsonObject(value)) {
     if (isJsonArray(value)) {

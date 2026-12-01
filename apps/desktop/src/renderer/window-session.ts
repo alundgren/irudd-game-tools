@@ -1,4 +1,4 @@
-import { isJson, isJsonObject, type Json } from "@irudd/document";
+import { isJson, isJsonObject, mergeDiff, type Json } from "@irudd/document";
 import {
   actionObserver,
   runOperation,
@@ -430,12 +430,11 @@ export function createWindowSession(
         act.unchangedSteps.add(act.completedSteps);
         return false;
       }
+      const edit = steerChanges(command);
       act.requests.push({
         requestId: `desk-${crypto.randomUUID()}`,
         command: json(
-          command["type"] === "edit" && !command["summary"]
-            ? { ...command, summary: label }
-            : command,
+          edit["type"] === "edit" && !edit["summary"] ? { ...edit, summary: label } : edit,
         ),
       });
       return true;
@@ -447,6 +446,22 @@ export function createWindowSession(
     );
     actionObserver(source?.event)?.(work);
     return track(act, work);
+  }
+
+  function steerChanges(command: Record<string, unknown>): Record<string, unknown> {
+    const params = store.read().document?.generation?.params;
+    const ops = command["ops"];
+    if (command["type"] !== "edit" || params === undefined || !Array.isArray(ops)) return command;
+    return {
+      ...command,
+      ops: ops.map((op: unknown) => {
+        if (!isJson(op) || !isJsonObject(op) || op["op"] !== "generation.steer" || op["merge"])
+          return op;
+        const next = op["params"];
+        const patch = next === undefined ? undefined : mergeDiff(params, next);
+        return patch === undefined ? op : { ...op, params: patch, merge: true };
+      }),
+    };
   }
 
   function perform<T>(

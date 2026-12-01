@@ -215,7 +215,7 @@ test("creature plan, limbs, equipment and coat return agent document requests", 
       ],
       "Apply head and tail",
     );
-    expect(JSON.stringify(headAndTail)).toContain('"nostrils":true');
+    expect(JSON.stringify(headAndTail)).toContain('"whiskers":true');
     expect(JSON.stringify(headAndTail)).toContain('"ear":"swept"');
     const muzzle = await edit(
       core,
